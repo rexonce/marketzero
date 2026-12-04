@@ -43,12 +43,47 @@ def hit_rate(returns: np.ndarray) -> float:
     return float((r > 0).mean()) if len(r) else 0.0
 
 
-def summary(returns: np.ndarray) -> dict:
-    return {
+def sortino(returns: np.ndarray, periods: int = 365, rf: float = 0.0) -> float:
+    """Mean/downside-deviation, annualized -- penalizes only harmful vol."""
+    r = np.asarray(returns, dtype=np.float64)
+    if len(r) < 2:
+        return 0.0
+    excess = r - rf / periods
+    downside = excess[excess < 0]
+    dd = downside.std(ddof=1) if len(downside) > 1 else 0.0
+    if dd < 1e-12:
+        return 0.0
+    return float(np.sqrt(periods) * excess.mean() / dd)
+
+
+def calmar(returns: np.ndarray, periods: int = 365) -> float:
+    """CAGR / |max drawdown| -- growth bought per unit of pain."""
+    mdd = max_drawdown(returns)
+    if mdd < 1e-9:
+        return 0.0
+    return float(cagr(returns, periods) / mdd)
+
+
+def turnover(positions: np.ndarray) -> float:
+    """Mean absolute exposure change per bar -- cost/churn health."""
+    p = np.asarray(positions, dtype=np.float64)
+    if len(p) < 2:
+        return 0.0
+    return float(np.abs(np.diff(p)).mean())
+
+
+def summary(returns: np.ndarray, periods: int = 365,
+            positions: np.ndarray | None = None) -> dict:
+    out = {
         "total_return": round(total_return(returns), 4),
-        "cagr": round(cagr(returns), 4),
-        "sharpe": round(sharpe(returns), 3),
+        "cagr": round(cagr(returns, periods), 4),
+        "sharpe": round(sharpe(returns, periods), 3),
+        "sortino": round(sortino(returns, periods), 3),
         "max_drawdown": round(max_drawdown(returns), 4),
+        "calmar": round(calmar(returns, periods), 3),
         "hit_rate": round(hit_rate(returns), 3),
-        "n_days": int(len(returns)),
+        "n_bars": int(len(returns)),
     }
+    if positions is not None:
+        out["turnover"] = round(turnover(positions), 4)
+    return out

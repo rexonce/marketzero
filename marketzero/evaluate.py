@@ -221,8 +221,10 @@ def walk_forward(features: np.ndarray, mu: np.ndarray, dates, cfg: Config,
                           seed=cfg.train_seed + w_i)
         df = run_policy(net, features, mu, dates, vs, ve, cfg, ohlcv=ohlcv)
         stitched.append(df["reward"].to_numpy())
-        stats = M.summary(df["reward"].to_numpy())
-        bh = M.summary(buy_hold(mu, vs, ve))
+        bpy = getattr(cfg, "data_bars_per_year", 365)
+        stats = M.summary(df["reward"].to_numpy(), periods=bpy,
+                          positions=df["position"].to_numpy())
+        bh = M.summary(buy_hold(mu, vs, ve), periods=bpy)
         per_window.append({
             "window": w_i,
             "test_range": f"{df['date'].iloc[0]} .. {df['date'].iloc[-1]}",
@@ -237,8 +239,8 @@ def walk_forward(features: np.ndarray, mu: np.ndarray, dates, cfg: Config,
     bh_ret = np.concatenate([buy_hold(mu, vs, ve) for (_a, _b, vs, ve) in windows])
     result = {
         "tag": tag,
-        "agent": M.summary(agent_ret),
-        "buy_hold": M.summary(bh_ret),
+        "agent": M.summary(agent_ret, periods=getattr(cfg, "data_bars_per_year", 365)),
+        "buy_hold": M.summary(bh_ret, periods=getattr(cfg, "data_bars_per_year", 365)),
         "n_windows": len(windows),
         "per_window": per_window,
     }
