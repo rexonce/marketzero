@@ -197,6 +197,6 @@ def load_checkpoint(path: Path, device: str = "cpu") -> tuple[MuZeroNet, Config,
                     window=cfg.obs_window, n_feat=n_feat or 0,
                     tx_layers=cfg.model_tx_layers,
                     reward_scale=getattr(cfg, "train_reward_scale", 1.0))
-    net.load_state_dict(payload["state_dict"])
+    net.load_state_dict(payload["state_dict"], strict=False)
     net.to(device).eval()
     return net, cfg, payload
