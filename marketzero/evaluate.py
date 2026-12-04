@@ -253,6 +253,19 @@ def walk_forward(features: np.ndarray, mu: np.ndarray, dates, cfg: Config,
         agent_ret[:n], bh_mu[:n],
         periods=getattr(cfg, "data_bars_per_year", 365),
         window=min(200, max(20, n // 10)))
+    # headline honesty metric: deflate the stitched OOS sharpe by the number
+    # of registered experiments -- the blueprint's primary anti-overfit test
+    from .dsr import deflated_sharpe
+    n_trials = 1
+    try:
+        ledger = Path(out_dir) / "experiments.jsonl"
+        if ledger.exists():
+            n_trials = max(1, sum(1 for ln in ledger.read_text().splitlines() if ln.strip()))
+    except Exception:
+        pass
+    result["dsr"] = deflated_sharpe(
+        agent_ret[:n], n_trials=n_trials,
+        periods=getattr(cfg, "data_bars_per_year", 365))
     # artifacts: equity curve + plot + registry
     eq = pd.DataFrame({
         "agent_equity": M.equity_curve(agent_ret),
