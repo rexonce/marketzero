@@ -43,6 +43,8 @@ def play_episode(env: TradingEnv, net: MuZeroNet, cfg, rng: np.random.Generator,
         if gov is not None:
             gov.observe_asset_return(_info["mu"])
         game.rewards.append(reward)
+        game.mus.append(float(_info["mu"]))
+        game.scales.append(float(scale))
     game.compute_returns(cfg.env_gamma)
     return game
 

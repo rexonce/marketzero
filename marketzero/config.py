@@ -83,6 +83,8 @@ class Config:
                                           # typical bar maps to several bins)
     train_consistency_w: float = 0.0        # EfficientZero temporal-consistency
                                           # loss weight (0 = off)
+    train_action_augment: float = 0.0       # counterfactual reward supervision
+                                          # for ALL actions at step 1 (0 = off)
     buffer_capacity: int = 512              # replay buffer capacity (games)
     buffer_priority_alpha: float = 0.0      # 0 = uniform replay; ~1 canonical
     buffer_is_beta: float = 0.5             # IS-correction exponent (0 = off)

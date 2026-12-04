@@ -152,16 +152,64 @@ class MuZeroTrainer:
                 total = total + step_w[k] * cfg.train_w_reward * lr_
                 agg["reward"] += float(lr_.detach()) / cfg.train_unroll
 
+        # ---- action augmentation (DRQN-for-trading trick, MuZero form) ----
+        # At the first unroll step the counterfactual reward of EVERY action
+        # is exactly computable: same bar mu, same previous position, same
+        # size scale -- only the target exposure changes. The reward head gets
+        # n_actions x supervision per step instead of 1x, which is exactly the
+        # fee/turnover structure the dynamics model most needs to learn.
+        if getattr(cfg, "train_action_augment", 0.0) > 0.0:
+            nA = self.net.n_actions
+            s0 = self.net.rep(obs0)                     # root latents
+            rows_t, rows_logits, rows_m = [], [], []
+            for a in range(nA):
+                onehot_a = torch.full((len(batch), nA), 0.0, device=device)
+                onehot_a[:, a] = 1.0
+                _, r_logits_a = self.net.dyn(s0, onehot_a)
+                tgt, mm_ = [], []
+                for bi, (g, t, _w) in enumerate(batch):
+                    ok = (t < len(g)) and len(g.mus) > t and len(g.scales) > t
+                    if ok:
+                        mu_bar = g.mus[t]
+                        w_prev = float(g.obs[t][-1])
+                        from .environment import action_to_position
+                        w_new = action_to_position(a, nA) * g.scales[t]
+                        s_simple = float(np.expm1(mu_bar))
+                        wealth = max(1.0 + w_new * s_simple, 1e-8)
+                        rw = float(np.log(wealth)) - cfg.env_fee_rate * abs(w_new - w_prev)
+                        tgt.append(np.clip(rw * getattr(cfg, "train_reward_scale", 1.0),
+                                           -0.999, 0.999))
+                        mm_.append(T_mask[1][bi].item())
+                    else:
+                        tgt.append(0.0)
+                        mm_.append(0.0)
+                rows_t.append(torch.as_tensor(np.array(tgt), dtype=torch.float32))
+                rows_logits.append(r_logits_a)
+                rows_m.append(torch.as_tensor(np.array(mm_), dtype=torch.float32))
+            la_total = torch.zeros((), device=device)
+            for a in range(nA):
+                tt = scalar_to_two_hot(rows_t[a].to(device), cfg.model_support)
+                mm2 = rows_m[a].to(device) * ws
+                la = (-(tt * F.log_softmax(rows_logits[a], dim=-1)).sum(-1)
+                      * mm2).sum() / mm2.sum().clamp_min(1.0)
+                la_total = la_total + la
+            la_total = la_total / nA
+            total = total + cfg.train_action_augment * la_total
+            agg["augment"] = float(la_total.detach())
+
         self.opt.zero_grad()
         total.backward()
         torch.nn.utils.clip_grad_norm_(self.net.parameters(), 2.0)
         self.opt.step()
         self.step_count += 1
-        return {
+        out = {
             "policy": agg["policy"], "value": agg["value"],
             "reward": agg["reward"], "consistency": agg["consistency"],
             "total": float(total.item()),
         }
+        if "augment" in agg:
+            out["augment"] = agg["augment"]
+        return out
 
     def train_epochs(self, buffer: ReplayBuffer, epochs: int) -> dict[str, float]:
         agg: dict[str, float] = {}

@@ -45,7 +45,8 @@ train_seed: 42
 train_reanalyze_games: 2
 train_td_steps: 40
 train_reward_scale: 10      # spread typical bar rewards over the support bins
-train_consistency_w: 1.0       # EfficientZero temporal-consistency loss          # n-step bootstrap (raw-return units; 0 = full MC)
+train_consistency_w: 1.0
+train_action_augment: 0.5      # counterfactual reward supervision for all actions       # EfficientZero temporal-consistency loss          # n-step bootstrap (raw-return units; 0 = full MC)
 buffer_capacity: 512
 buffer_priority_alpha: 1.0  # prioritized replay: sample ~ |z - v|^1 (canonical)
 buffer_is_beta: 0.5         # importance-sampling correction exponent
