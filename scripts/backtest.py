@@ -16,7 +16,8 @@ import numpy as np
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from marketzero.config import Config
-from marketzero.data import FeatureScaler, compute_features, load_daily
+from marketzero.data import FeatureScaler
+from marketzero.dataset import load_market_data
 from marketzero.evaluate import walk_forward, walk_forward_windows
 
 
@@ -30,9 +31,7 @@ def main() -> int:
     cfg = Config.from_yaml(args.config) if args.config else Config()
     np.random.seed(cfg.train_seed)
 
-    df, source = load_daily(cfg.data_symbol, cfg.data_start,
-                            cfg.resolved_path(cfg.data_cache))
-    feats, logret = compute_features(df, cfg.feat_window)
+    df, feats, logret, source = load_market_data(cfg)
     # scaler fitted on the first window only (honest: test data unseen)
     first_train_end = next(iter(walk_forward_windows(len(df), cfg)),
                            (0, 730, 740, 830))[1]

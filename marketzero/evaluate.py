@@ -244,6 +244,15 @@ def walk_forward(features: np.ndarray, mu: np.ndarray, dates, cfg: Config,
         "n_windows": len(windows),
         "per_window": per_window,
     }
+    # blueprint anti-overfitting rule: per-regime breakdown of the stitched
+    # out-of-sample stream; any regime block with maxDD > 25% fails the run
+    from .regime import regime_report
+    bh_mu = np.concatenate([buy_hold(mu, vs, ve) for (_a, _b, vs, ve) in windows])
+    n = min(len(agent_ret), len(bh_mu))
+    result["regimes"] = regime_report(
+        agent_ret[:n], bh_mu[:n],
+        periods=getattr(cfg, "data_bars_per_year", 365),
+        window=min(200, max(20, n // 10)))
     # artifacts: equity curve + plot + registry
     eq = pd.DataFrame({
         "agent_equity": M.equity_curve(agent_ret),
