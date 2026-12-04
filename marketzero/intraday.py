@@ -1,0 +1,156 @@
+"""Intraday data pipeline: Binance klines, incremental caching, and causal
+multi-timeframe feature fusion.
+
+Network notes: Binance is unreliable from some regions, so fetching supports
+a SOCKS5 proxy (e.g. socks5h://127.0.0.1:10808), retries with backoff, and
+progressive cache writes -- an interrupted download resumes from the last
+completed chunk instead of losing everything.
+
+Causality contract for fused features: a higher-timeframe (HTF) bar's features
+become visible to a base bar only once the HTF bar has CLOSED at or before the
+base bar's close. Example: the 4h bar 12:00-16:00 is first visible to the 15m
+bar opening at 16:00 (its decision happens at 16:15's close) -- never earlier.
+"""
+from __future__ import annotations
+
+import time
+from pathlib import Path
+
+import numpy as np
+import pandas as pd
+import requests
+
+TF_MINUTES = {"15m": 15, "1h": 60, "4h": 240, "1d": 1440}
+
+PROXY_URL = "socks5h://127.0.0.1:10808"
+COLUMNS_CHECK = ["open", "high", "low", "close", "volume"]
+
+
+def bars_per_year(interval: str) -> int:
+    return int(round(365 * 1440 / TF_MINUTES[interval]))
+
+
+def _proxies(proxy: str | None) -> dict | None:
+    if proxy is None:
+        return None
+    return {"http": proxy, "https": proxy}
+
+
+def _get_klines_chunk(symbol: str, interval: str, start_ms: int, end_ms: int,
+                      proxy: str | None, retries: int = 6) -> list:
+    """One paginated request with exponential-backoff retries."""
+    err: Exception | None = None
+    for attempt in range(retries):
+        try:
+            r = requests.get(
+                "https://api.binance.com/api/v3/klines",
+                params={"symbol": symbol, "interval": interval, "limit": 1000,
+                        "startTime": int(start_ms), "endTime": int(end_ms)},
+                proxies=_proxies(proxy), timeout=25)
+            if r.status_code in (418, 429):          # rate-limited: back off hard
+                time.sleep(5 * (attempt + 1))
+                continue
+            r.raise_for_status()
+            return r.json()
+        except Exception as exc:  # noqa: BLE001 - network hiccups are expected
+            err = exc
+            time.sleep(min(2.0 * (attempt + 1), 12.0))
+    raise ConnectionError(f"klines chunk failed after retries: {err}")
+
+
+def _rows_to_df(rows: list) -> pd.DataFrame:
+    df = pd.DataFrame(rows, columns=[
+        "open_time", "open", "high", "low", "close", "volume",
+        "close_time", "qv", "trades", "tbb", "tbq", "ignore"])
+    df["date"] = pd.to_datetime(df["open_time"].astype(np.int64), unit="ms",
+                                utc=True).dt.tz_localize(None)
+    out = df[["date", "open", "high", "low", "close", "volume"]].copy()
+    for c in ("open", "high", "low", "close", "volume"):
+        out[c] = out[c].astype(float)
+    close_ms = df["close_time"].astype(np.int64).to_numpy()
+    out["_close_ms"] = close_ms
+    return out.set_index("date").sort_index()
+
+
+def validate_klines(df: pd.DataFrame, interval: str) -> None:
+    """Structural sanity: spacing mostly regular, no NaNs, high>=low."""
+    mins = TF_MINUTES[interval]
+    if len(df) < 10:
+        raise ValueError("too few bars")
+    gaps = df.index.to_series().diff().dropna()
+    expected = pd.Timedelta(minutes=mins)
+    frac_irregular = (gaps != expected).mean()
+    if frac_irregular > 0.01:
+        worst = gaps[gaps != expected]
+        raise ValueError(f"{frac_irregular:.1%} irregular bar spacing; e.g.\n{worst.head()}")
+    if df[COLUMNS_CHECK].isna().any().any():
+        raise ValueError("NaNs in klines frame")
+    if not (df["high"] >= df["low"]).all():
+        raise ValueError("high < low rows")
+
+
+def load_intraday(symbol: str, interval: str, start: str, cache_path: Path,
+                  use_proxy: bool = True, progress: bool = False
+                  ) -> tuple[pd.DataFrame, str]:
+    """Incremental-cache loader with resumable progressive downloads.
+
+    Always re-fetches the tail from the last cached bar (which may have been
+    incomplete when written). Chunks are merged into the cache as they arrive,
+    so a killed download resumes where it stopped. The still-forming final
+    bar is never cached."""
+    proxy = PROXY_URL if use_proxy else None
+    cache_path.parent.mkdir(parents=True, exist_ok=True)
+    cached = None
+    if cache_path.exists():
+        cached = pd.read_csv(cache_path, index_col=0, parse_dates=True)
+        if len(cached) == 0:
+            cached = None
+
+    start_ms = int(pd.Timestamp(start).timestamp() * 1000)
+    end_ms = int(time.time() * 1000)
+    if cached is not None:
+        cursor = int((cached.index[-1] - pd.Timedelta(minutes=TF_MINUTES[interval])).timestamp() * 1000)
+        cursor = max(cursor, start_ms)
+    else:
+        cursor = start_ms
+
+    frames = [cached] if cached is not None else []
+    fetched_any = False
+    n_chunks = 0
+    while cursor < end_ms:
+        chunk = _get_klines_chunk(symbol, interval, cursor, end_ms, proxy)
+        if not chunk:
+            break
+        n_chunks += 1
+        part = _rows_to_df(chunk)
+        frames.append(part[COLUMNS_CHECK])
+        df_all = pd.concat(frames)
+        df_all = df_all[~df_all.index.duplicated(keep="last")].sort_index()
+        # never cache the still-forming final bar
+        last_close_ms = int(part["_close_ms"].iloc[-1])
+        df_all = df_all[df_all.index <= part.index[-1]]
+        if last_close_ms >= end_ms:
+            df_all = df_all.iloc[:-1]
+        if n_chunks % 10 == 0 or len(chunk) < 1000:
+            df_all.to_csv(cache_path)      # progressive write: resume-safe
+            frames = [df_all]
+        fetched_any = True
+        if progress:
+            print(f"    {interval}: ..{df_all.index[-1]} ({len(df_all)} bars)", flush=True)
+        if len(chunk) < 1000:
+            break
+        cursor = int(chunk[-1][0]) + 1
+        time.sleep(0.35)                   # gentle pacing against rate limits
+    if frames and fetched_any:
+        df_final = pd.concat(frames)
+        df_final = df_final[~df_final.index.duplicated(keep="last")].sort_index()
+        df_final.to_csv(cache_path)
+        frames = [df_final]
+
+    if not frames:
+        raise ConnectionError(f"no klines for {symbol} {interval}")
+    df = pd.concat(frames)
+    df = df[~df.index.duplicated(keep="last")].sort_index()
+    validate_klines(df, interval)
+    source = ("cache+tail" if cached is not None else "binance") if fetched_any else "cache"
+    return df, source

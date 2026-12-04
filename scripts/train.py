@@ -15,7 +15,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from marketzero.actor import play_episode
 from marketzero.buffer import ReplayBuffer
 from marketzero.config import Config
-from marketzero.data import FeatureScaler, compute_features, load_daily
+from marketzero.data import FeatureScaler
+from marketzero.dataset import load_market_data
 from marketzero.environment import TradingEnv
 from marketzero.models import MuZeroNet
 from marketzero.trainer import MuZeroTrainer, save_checkpoint
@@ -39,9 +40,7 @@ def main() -> int:
     else:
         device = cfg.train_device
 
-    df, source = load_daily(cfg.data_symbol, cfg.data_start,
-                            cfg.resolved_path(cfg.data_cache))
-    feats, logret = compute_features(df, cfg.feat_window)
+    df, feats, logret, source = load_market_data(cfg)
     cut = int(len(df) * args.train_frac)
     scaler = FeatureScaler().fit(feats.to_numpy()[:cut])
     Xs = scaler.transform(feats.to_numpy())
