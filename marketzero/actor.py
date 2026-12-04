@@ -7,6 +7,7 @@ from .buffer import Game
 from .environment import TradingEnv
 from .models import MuZeroNet
 from .mcts import run_mcts, select_action
+from .risk import RiskGovernor
 
 
 def play_episode(env: TradingEnv, net: MuZeroNet, cfg, rng: np.random.Generator,
@@ -19,6 +20,10 @@ def play_episode(env: TradingEnv, net: MuZeroNet, cfg, rng: np.random.Generator,
     length = episode_len or cfg.env_episode_len
     obs = env.reset(rng=rng, episode_len=length)
     game = Game()
+    # train with the same vol-targeted sizing the agent is evaluated under --
+    # otherwise the learned policy/values fit a reward structure (full-size
+    # positions) that deployment never uses
+    gov = RiskGovernor(cfg) if (training and cfg.risk_apply_vol_target) else None
     done = False
     while not done:
         result = run_mcts(net, obs, cfg, training=training)
@@ -33,7 +38,10 @@ def play_episode(env: TradingEnv, net: MuZeroNet, cfg, rng: np.random.Generator,
         game.policies.append(result["policy"].copy())
         game.root_values.append(result["root_value"])
         game.actions.append(action)
-        obs, reward, done, _info = env.step(action)
+        scale = gov.position_scale(env.w) if gov is not None else 1.0
+        obs, reward, done, _info = env.step(action, size_scale=scale)
+        if gov is not None:
+            gov.observe_asset_return(_info["mu"])
         game.rewards.append(reward)
     game.compute_returns(cfg.env_gamma)
     return game

@@ -63,6 +63,8 @@ class PaperTrader:
                          n_actions=self.cfg.env_n_actions,
                          obs_window=self.cfg.obs_window)
         obs = env.reset(start=start, episode_len=len(df) - start - 1)
+        for r in mu[max(0, start - 100):start]:   # warm vol estimate (causal)
+            self.gov.observe_asset_return(float(r))
         rows, done = [], False
         while not done:
             res = run_mcts(self.net, obs, self.cfg, training=False)
@@ -70,7 +72,7 @@ class PaperTrader:
             scale = (self.gov.position_scale(env.w)
                      if self.cfg.risk_apply_vol_target else 1.0)
             obs, reward, done, info = env.step(action, size_scale=scale)
-            self.gov.observe_return(reward)
+            self.gov.observe_asset_return(info["mu"])
             ok, reasons = self.gov.check(info)
             if not ok:
                 env.force_flat()

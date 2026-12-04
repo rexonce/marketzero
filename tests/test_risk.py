@@ -33,9 +33,25 @@ def test_vol_target_scaling():
     cfg = Config()
     cfg.risk_vol_target = 0.15
     gov = RiskGovernor(cfg)
-    for _ in range(200):                # pump variance up (~high annualized vol)
-        gov.observe_return(0.05)
-    assert gov.position_scale(1) < 0.5  # shrinks a chatty strategy hard
+    for _ in range(200):                # pump ASSET variance up (~high ann. vol)
+        gov.observe_asset_return(0.05)
+    assert gov.position_scale(1) < 0.5  # shrinks exposure in a hot market
+
+
+def test_vol_target_uses_asset_not_strategy_returns():
+    """Flat periods must not shrink measured vol: the governor watches the
+    asset, so staying flat no longer licenses bigger positions."""
+    cfg = Config()
+    cfg.risk_vol_target = 0.15
+    gov = RiskGovernor(cfg)
+    for _ in range(300):
+        gov.observe_asset_return(0.0)   # asset literally not moving
+    # with zero asset movement the target is never binding -> full size allowed
+    assert gov.position_scale(1) == pytest.approx(1.0)
+    gov2 = RiskGovernor(cfg)
+    for _ in range(300):
+        gov2.observe_asset_return(0.04)  # hot asset regardless of what we hold
+    assert gov2.position_scale(1) < 0.6
 
 
 def test_no_vol_target_is_full_size():

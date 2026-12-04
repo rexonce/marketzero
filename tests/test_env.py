@@ -26,8 +26,9 @@ def test_size_scale_shrinks_effective_position():
     env.reset(start=1, episode_len=1)
     _, r, _, info = env.step(2, size_scale=0.5)   # long at half size into +10%
     assert info["position"] == pytest.approx(0.5)
-    # half exposure earns half the market return; fee charged on effective size
-    assert r == pytest.approx(0.5 * 0.10 - 0.001 * 0.5)
+    # exact wealth math: half exposure earns log(1 + 0.5 * simple_return)
+    expected = np.log(1.0 + 0.5 * np.expm1(0.10)) - 0.001 * 0.5
+    assert r == pytest.approx(expected)
 
 
 def test_fee_and_reward_math():
@@ -48,8 +49,37 @@ def test_short_exposure():
     env = TradingEnv(np.zeros((3, 2)), mu, fee_rate=0.0, n_actions=3)
     env.reset(start=1, episode_len=1)
     _, r, _, info = env.step(0)            # short into a +10% day
-    assert r == pytest.approx(-0.10)
+    # exact: simple return of the asset is expm1(0.10) = 10.517%; a full short
+    # loses that in wealth terms -> log(1 - 0.10517), NOT the linear -mu
+    assert r == pytest.approx(np.log(1.0 - np.expm1(0.10)))
     assert info["position"] == -1
+
+
+def test_short_fat_tail_asymmetry():
+    """A -46% simple move must NOT credit the short +62% log-growth.
+
+    mu = log(1 - 0.46); true short simple profit is +46% -> log 0.378.
+    The old linear form would have paid -mu = +0.616 (63% over-credit)."""
+    mu = np.array([0.0, 0.0, float(np.log(0.54))])
+    env = TradingEnv(np.zeros((3, 2)), mu, fee_rate=0.0, n_actions=3)
+    env.reset(start=1, episode_len=1)
+    _, r, _, _ = env.step(0)               # full short into the crash
+    assert r == pytest.approx(np.log(1.46), rel=1e-9)
+    assert r < 0.40                        # linear form would say +0.616
+
+
+def test_full_long_is_exact():
+    """For w=+1 the exact form reduces to mu identically."""
+    rng = np.random.default_rng(0)
+    mus = rng.normal(0, 0.03, size=50)
+    env = TradingEnv(np.zeros((51, 2)), np.concatenate([[0.0], mus]),
+                     fee_rate=0.0, n_actions=3)
+    env.reset(start=1, episode_len=49)
+    for k in range(49):
+        _, r, done, info = env.step(2)     # always full long
+        assert info["mu"] - r == pytest.approx(0.0, abs=1e-12)
+        if done:
+            break
 
 
 def test_observation_contains_position():

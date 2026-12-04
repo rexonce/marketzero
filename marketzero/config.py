@@ -24,6 +24,9 @@ class Config:
     data_force_synthetic: bool = False      # use synthetic generator instead
     data_synthetic_days: int = 3000
     data_synthetic_seed: int = 7
+    data_timeframe: str = "1d"              # bar size: 1d | 4h | 1h | 15m
+    data_bars_per_year: int = 365           # annualization (365d, 2190 4h,
+                                          # 8760 1h, 35040 15m for crypto)
 
     # --- features / environment ----------------------------------------------
     feat_window: int = 8                    # lagged daily log-returns in obs

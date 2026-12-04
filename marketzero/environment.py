@@ -5,9 +5,13 @@ Alignment contract (see data.py): the agent observes features of day i
 day i, and that position earns mu[i+1] -- the log-return from close i to
 close i+1 -- minus proportional fees on turnover.
 
-Reward is the daily log-equity growth:
-    r_t = w_t * mu[i+1] - fee * |w_new - w_t|
-Maximizing the sum of rewards maximizes final log-wealth (Kelly growth).
+Reward is the exact per-bar log-equity growth. If the asset's simple return
+over the bar is s = expm1(mu), a position w earns the wealth factor
+(1 + w*s) -- exact for longs, margin-style for shorts -- so:
+    r_t = log(1 + w_t * s) - fee * |w_new - w_t|
+(The linear approximation w*mu is exact for w=+1 but overstates short gains
+and understates short losses on fat-tailed bars; the exact form prices the
+convexity correctly.) Maximizing summed rewards maximizes final log-wealth.
 """
 from __future__ import annotations
 
@@ -117,7 +121,12 @@ class TradingEnv:
             raise IndexError("step() past end of slice")
         mu = self.mu[j]
         fee = self.fee_rate * abs(w_new - self.w)
-        reward = w_new * mu - fee          # newly chosen position earns day j
+        # exact wealth-relative reward: the newly chosen position earns the
+        # bar's simple return s; log(1 + w*s) == mu exactly for w=+1, but for
+        # shorts/fractional sizes it prices the convexity the linear form missed
+        s = float(np.expm1(mu))
+        wealth = max(1.0 + w_new * s, 1e-8)   # clamp away from ruin
+        reward = float(np.log(wealth)) - fee
         self.w = w_new
         self.i = j
         # bookkeeping

@@ -17,3 +17,7 @@ data/*.csv
 Thumbs.db
 .idea/
 .vscode/
+
+# foreign project dropped into the repo folder -- contains exchange secrets
+TRADE/
+

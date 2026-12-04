@@ -58,12 +58,23 @@ def run_policy(net: MuZeroNet, features: np.ndarray, mu: np.ndarray, dates,
     """Greedy (tau=0) replay of [start, end) with the risk governor active.
 
     `ohlcv` is only needed when `mcts_chance_sampler == "kronos"`: it is the
-    raw OHLCV frame the scenario model forecasts from (causally sliced)."""
-    env = TradingEnv(features[start:end], mu[start:end],
-                     dates=dates[start:end] if dates is not None else None,
+    raw OHLCV frame the scenario model forecasts from (causally sliced).
+
+    Windowed observations burn in: the slice is extended obs_window-1 bars
+    backwards (when available) so the first test decision sees real history
+    instead of zero-padding -- all strictly pre-test data."""
+    burn = min(cfg.obs_window - 1, start) if cfg.obs_window > 1 else 0
+    lo = start - burn
+    env = TradingEnv(features[lo:end], mu[lo:end],
+                     dates=dates[lo:end] if dates is not None else None,
                      fee_rate=cfg.env_fee_rate, n_actions=cfg.env_n_actions,
                      obs_window=cfg.obs_window)
     gov = RiskGovernor(cfg) if use_risk else None
+    if gov is not None:
+        # warm the vol estimate with pre-test asset returns (causal)
+        warm = mu[max(0, start - 200):start]
+        for r in warm[-100:]:
+            gov.observe_asset_return(float(r))
     sampler = None
     sampler_kind = cfg.mcts_chance_sampler
     if cfg.mcts_chance_scenarios > 0:
@@ -75,7 +86,7 @@ def run_policy(net: MuZeroNet, features: np.ndarray, mu: np.ndarray, dates,
                                   device=auto_device(cfg))
         else:
             sampler = get_sampler("bootstrap")
-    obs = env.reset(start=0)   # run to the end of the slice
+    obs = env.reset(start=burn)   # first decision at global `start`, full history
     rows = []
     done = False
     while not done:
@@ -85,7 +96,7 @@ def run_policy(net: MuZeroNet, features: np.ndarray, mu: np.ndarray, dates,
             # Phase-2 hook (expectimax-lite): re-score root actions against
             # sampled market paths and let the scenarios shift visit counts.
             # Context is causal: bars/returns through the current decision bar.
-            cut = start + env.i + 1
+            cut = start + (env.i - burn) + 1
             context = ohlcv.iloc[:cut] if sampler_kind == "kronos" else mu[:cut]
             action = _chance_rerank(net, obs, res, sampler, context, cfg)
         scale = 1.0
@@ -93,7 +104,7 @@ def run_policy(net: MuZeroNet, features: np.ndarray, mu: np.ndarray, dates,
             scale = gov.position_scale(env.w)
         obs, reward, done, info = env.step(action, size_scale=scale)
         if gov is not None:
-            gov.observe_return(reward)
+            gov.observe_asset_return(info["mu"])
             ok, reasons = gov.check(info)
             if not ok:
                 env.force_flat()
@@ -159,7 +170,11 @@ def fit_on_window(net: MuZeroNet, features, mu, dates, cfg: Config,
         buffer = ReplayBuffer(capacity=cfg.buffer_capacity, seed=seed,
                               alpha=cfg.buffer_priority_alpha,
                               is_beta=cfg.buffer_is_beta)
-    env = TradingEnv(features[train_start:train_end], mu[train_start:train_end],
+    # burn-in: extend the slice backwards so windowed observations inside the
+    # training range carry real history instead of zero-padding
+    burn = (cfg.obs_window - 1) if cfg.obs_window > 1 else 0
+    lo = max(0, train_start - burn)
+    env = TradingEnv(features[lo:train_end], mu[lo:train_end],
                      dates=None, fee_rate=cfg.env_fee_rate,
                      n_actions=cfg.env_n_actions, obs_window=cfg.obs_window)
     if trainer is None:
