@@ -55,12 +55,15 @@ class TradingEnv:
 
     def __init__(self, features: np.ndarray, log_returns: np.ndarray,
                  dates=None, fee_rate: float = 0.001, n_actions: int = 3,
-                 obs_window: int = 0):
+                 obs_window: int = 0, slippage_rate: float = 0.0,
+                 bars_per_day: int = 1):
         assert len(features) == len(log_returns), "feature/return length mismatch"
         self.feat = np.asarray(features, dtype=np.float32)
         self.mu = np.asarray(log_returns, dtype=np.float64)
         self.dates = dates
         self.fee_rate = fee_rate
+        self.slippage_rate = slippage_rate
+        self.bars_per_day = max(1, bars_per_day)
         self.n_actions = n_actions
         self.window = max(0, obs_window)
         self.n_bar_feat = self.feat.shape[1]
@@ -120,7 +123,7 @@ class TradingEnv:
         if j >= self.T:
             raise IndexError("step() past end of slice")
         mu = self.mu[j]
-        fee = self.fee_rate * abs(w_new - self.w)
+        fee = (self.fee_rate + self.slippage_rate) * abs(w_new - self.w)
         # exact wealth-relative reward: the newly chosen position earns the
         # bar's simple return s; log(1 + w*s) == mu exactly for w=+1, but for
         # shorts/fractional sizes it prices the convexity the linear form missed
@@ -144,7 +147,8 @@ class TradingEnv:
             "fee": fee,
             "reward": reward,
             "equity": st.equity,
-            "daily_loss": -reward,
+            "daily_loss": max(0.0, -float(np.sum(
+                st.rewards[-self.bars_per_day:]))),
             "drawdown": 1.0 - st.equity / st.peak,
             "halted": self._forced_flat,
         }

@@ -69,7 +69,9 @@ def run_policy(net: MuZeroNet, features: np.ndarray, mu: np.ndarray, dates,
     env = TradingEnv(features[lo:end], mu[lo:end],
                      dates=dates[lo:end] if dates is not None else None,
                      fee_rate=cfg.env_fee_rate, n_actions=cfg.env_n_actions,
-                     obs_window=cfg.obs_window)
+                     obs_window=cfg.obs_window,
+                     slippage_rate=getattr(cfg, 'env_slippage_rate', 0.0),
+                     bars_per_day=max(1, round(getattr(cfg, 'data_bars_per_year', 365) / 365)))
     gov = RiskGovernor(cfg) if use_risk else None
     if gov is not None:
         # warm the vol estimate with pre-test asset returns (causal)
@@ -177,7 +179,9 @@ def fit_on_window(net: MuZeroNet, features, mu, dates, cfg: Config,
     lo = max(0, train_start - burn)
     env = TradingEnv(features[lo:train_end], mu[lo:train_end],
                      dates=None, fee_rate=cfg.env_fee_rate,
-                     n_actions=cfg.env_n_actions, obs_window=cfg.obs_window)
+                     n_actions=cfg.env_n_actions, obs_window=cfg.obs_window,
+                     slippage_rate=getattr(cfg, 'env_slippage_rate', 0.0),
+                     bars_per_day=max(1, round(getattr(cfg, 'data_bars_per_year', 365) / 365)))
     if trainer is None:
         trainer = MuZeroTrainer(net, cfg)
     losses = {}

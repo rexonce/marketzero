@@ -32,7 +32,8 @@ class Config:
     feat_window: int = 8                    # lagged daily log-returns in obs
     obs_window: int = 64                    # bars of history per observation
                                           # (<=1 = flat feature vector mode)
-    env_fee_rate: float = 0.001             # proportional fee per unit turnover
+    env_fee_rate: float = 0.001
+    env_slippage_rate: float = 0.0005     # blueprint 5bps, charged on turnover             # proportional fee per unit turnover
     env_episode_len: int = 252              # trading days per self-play episode
     env_n_actions: int = 3                  # 3: {-1,0,+1}, 5: {-.5 steps}, 2: {0,+1}
     env_gamma: float = 0.997                # daily discount (~1y horizon)

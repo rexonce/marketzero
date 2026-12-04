@@ -48,7 +48,9 @@ def main() -> int:
 
     env = TradingEnv(Xs[:cut], mu[:cut], dates=list(df.index[:cut]),
                      fee_rate=cfg.env_fee_rate, n_actions=cfg.env_n_actions,
-                     obs_window=cfg.obs_window)
+                     obs_window=cfg.obs_window,
+                     slippage_rate=getattr(cfg, 'env_slippage_rate', 0.0),
+                     bars_per_day=max(1, round(getattr(cfg, 'data_bars_per_year', 365) / 365)))
     net = MuZeroNet(env.n_features, cfg.env_n_actions, cfg.model_hidden,
                     cfg.model_latent, cfg.model_support,
                     window=cfg.obs_window, n_feat=Xs.shape[1],
