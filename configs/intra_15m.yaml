@@ -50,6 +50,8 @@ train_w_reward: 0.5
 train_seed: 42
 train_reanalyze_games: 2
 train_td_steps: 40
+train_reward_scale: 100      # spread typical bar rewards over the support bins
+train_consistency_w: 1.0       # EfficientZero temporal-consistency loss
 buffer_capacity: 512
 buffer_priority_alpha: 1.0
 buffer_is_beta: 0.5

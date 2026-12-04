@@ -135,12 +135,15 @@ class MuZeroNet(nn.Module):
 
     def __init__(self, obs_dim: int, n_actions: int = 3,
                  hidden: int = 128, latent: int = 64, support: int = 10,
-                 window: int = 0, n_feat: int = 0, tx_layers: int = 2):
+                 window: int = 0, n_feat: int = 0, tx_layers: int = 2,
+                 reward_scale: float = 1.0):
         super().__init__()
         self.n_actions = n_actions
         self.support = support
         self.window = window
         self.obs_dim = obs_dim
+        self.reward_scale = reward_scale   # reward targets are trained in
+                                           # scaled units; inference unscales
         self.n_feat = n_feat if n_feat else obs_dim - 1
         if window > 1:
             self.rep = TransformerRepresentation(n_feat, window, hidden, latent,
@@ -149,6 +152,19 @@ class MuZeroNet(nn.Module):
             self.rep = RepresentationNet(obs_dim, hidden, latent)
         self.dyn = DynamicsNet(latent, n_actions, hidden, support)
         self.pred = PredictionNet(latent, n_actions, hidden, support)
+        # EfficientZero temporal-consistency heads: training-only, never used
+        # in planning. proj maps latents into the comparison space, predictor
+        # is the asymmetric stop-grad breaker (SimSiam-style).
+        self.cons_proj = nn.Sequential(
+            nn.Linear(latent, latent), nn.ReLU(), nn.Linear(latent, latent))
+        self.cons_pred = nn.Sequential(
+            nn.Linear(latent, latent), nn.ReLU(), nn.Linear(latent, latent))
+
+    def consistency_target(self, latent: torch.Tensor) -> torch.Tensor:
+        return self.cons_proj(latent)
+
+    def consistency_predict(self, latent: torch.Tensor) -> torch.Tensor:
+        return self.cons_pred(self.cons_proj(latent))
 
     # -- inference ------------------------------------------------------------
     def initial_inference(self, obs: torch.Tensor):
@@ -171,7 +187,8 @@ class MuZeroNet(nn.Module):
         s_next, r_logits = self.dyn(state, onehot)
         p_logits, v_logits = self.pred(s_next)
         value = logits_to_scalar(v_logits, self.support)
-        reward = logits_to_scalar(r_logits, self.support)
+        reward = logits_to_scalar(r_logits, self.support) / max(
+            self.reward_scale, 1e-9)
         if single:
             return p_logits[0], value[0], reward[0], s_next[0]
         return p_logits, value, reward, s_next

@@ -60,7 +60,7 @@ def time_features(index: pd.DatetimeIndex) -> pd.DataFrame:
     Crypto microstructure is strongly session-dependent (Asia/EU/US hours);
     on daily bars these collapse to constants and are dropped."""
     hour = index.hour + index.minute / 60.0
-    dow = index.dayofweek + hour / 24.0
+    dow = index.day_of_week + hour / 24.0
     f = pd.DataFrame(index=index)
     f["tod_sin"] = np.sin(2 * np.pi * hour / 24.0)
     f["tod_cos"] = np.cos(2 * np.pi * hour / 24.0)

@@ -65,6 +65,8 @@ class MuZeroTrainer:
                 z += disc * g.root_values[idx + j] * self.value_scale
             return z
 
+        rs = getattr(self.cfg, "train_reward_scale", 1.0)   # rewards are
+        # trained in scaled units so typical bars span several support bins
         T_pol, T_val, T_rew, T_mask = [], [], [], []
         for k in range(unroll + 1):
             pols, zs, rews, mask = [], [], [], []
@@ -75,7 +77,7 @@ class MuZeroTrainer:
                 pols.append(g.policies[idx] if inb else g.policies[-1])
                 zs.append(value_target(g, idx))
                 ridx = idx - 1                      # reward INTO position idx
-                rews.append(g.rewards[ridx] if 0 <= ridx < len(g) else 0.0)
+                rews.append(g.rewards[ridx] * rs if 0 <= ridx < len(g) else 0.0)
             T_pol.append(torch.as_tensor(np.stack(pols), dtype=torch.float32))
             T_val.append(self._value_target(np.array(zs)))
             T_rew.append(torch.as_tensor(np.clip(np.array(rews), -0.999, 0.999),
@@ -104,8 +106,9 @@ class MuZeroTrainer:
 
         # canonical weighting: step 0 counts 1.0; each unroll step counts 1/K
         step_w = [1.0] + [1.0 / cfg.train_unroll] * cfg.train_unroll
+        use_cons = getattr(cfg, "train_consistency_w", 0.0) > 0
         total = torch.zeros((), device=device)
-        agg = {"policy": 0.0, "value": 0.0, "reward": 0.0}
+        agg = {"policy": 0.0, "value": 0.0, "reward": 0.0, "consistency": 0.0}
         s = self.net.rep(obs0)
         for k in range(cfg.train_unroll + 1):
             if k > 0:
@@ -116,6 +119,23 @@ class MuZeroTrainer:
                 onehot = F.one_hot(acts, self.net.n_actions).float()
                 s, r_logits = self.net.dyn(s, onehot)
                 s.register_hook(lambda grad: grad * 0.5)  # MuZero appendix
+            if use_cons:
+                # EfficientZero temporal consistency: the unrolled latent at
+                # step k should match (in projection space, stop-grad target)
+                # the representation of the OBSERVATION at position t+k.
+                obs_k = torch.as_tensor(
+                    np.stack([g.obs[t + k] if t + k < len(g) else g.obs[-1]
+                              for g, t, _w in batch]),
+                    dtype=torch.float32, device=device)
+                with torch.no_grad():
+                    target = self.net.consistency_target(self.net.rep(obs_k))
+                    target = F.normalize(target, dim=-1)
+                pred_c = F.normalize(self.net.consistency_predict(s), dim=-1)
+                cos = (pred_c * target).sum(-1)
+                m_c = T_mask[k] * ws
+                lc = ((1.0 - cos) * m_c).sum() / m_c.sum().clamp_min(1.0)
+                total = total + step_w[k] * cfg.train_consistency_w * lc
+                agg["consistency"] += float(lc.detach()) / (cfg.train_unroll + 1)
             p_logits, v_logits = self.net.pred(s)
             m = T_mask[k] * ws                   # IS-corrected mask
             msum = m.sum().clamp_min(1.0)
@@ -139,7 +159,8 @@ class MuZeroTrainer:
         self.step_count += 1
         return {
             "policy": agg["policy"], "value": agg["value"],
-            "reward": agg["reward"], "total": float(total.item()),
+            "reward": agg["reward"], "consistency": agg["consistency"],
+            "total": float(total.item()),
         }
 
     def train_epochs(self, buffer: ReplayBuffer, epochs: int) -> dict[str, float]:
@@ -174,7 +195,8 @@ def load_checkpoint(path: Path, device: str = "cpu") -> tuple[MuZeroNet, Config,
     net = MuZeroNet(payload["obs_dim"], payload["n_actions"],
                     cfg.model_hidden, cfg.model_latent, cfg.model_support,
                     window=cfg.obs_window, n_feat=n_feat or 0,
-                    tx_layers=cfg.model_tx_layers)
+                    tx_layers=cfg.model_tx_layers,
+                    reward_scale=getattr(cfg, "train_reward_scale", 1.0))
     net.load_state_dict(payload["state_dict"])
     net.to(device).eval()
     return net, cfg, payload

@@ -68,7 +68,8 @@ def main() -> int:
     net = MuZeroNet(obs_dim=env_o.n_features, n_actions=cfg.env_n_actions,
                     hidden=cfg.model_hidden, latent=cfg.model_latent,
                     support=cfg.model_support, window=cfg.obs_window,
-                    n_feat=Xs.shape[1], tx_layers=cfg.model_tx_layers)
+                    n_feat=Xs.shape[1], tx_layers=cfg.model_tx_layers,
+                    reward_scale=getattr(cfg, "train_reward_scale", 1.0))
     res = run_mcts(net, o, cfg, training=True)
     assert res["visits"].sum() == cfg.mcts_sims, res["visits"]
     assert abs(res["policy"].sum() - 1.0) < 1e-9

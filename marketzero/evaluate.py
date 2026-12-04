@@ -42,7 +42,8 @@ def build_net(n_feat: int, cfg: Config, device: str, seed: int) -> MuZeroNet:
     net = MuZeroNet(obs_dim_for(cfg, n_feat), cfg.env_n_actions, cfg.model_hidden,
                     cfg.model_latent, cfg.model_support,
                     window=cfg.obs_window, n_feat=n_feat,
-                    tx_layers=cfg.model_tx_layers)
+                    tx_layers=cfg.model_tx_layers,
+                    reward_scale=getattr(cfg, "train_reward_scale", 1.0))
     return net.to(device)
 
 

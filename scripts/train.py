@@ -52,7 +52,8 @@ def main() -> int:
     net = MuZeroNet(env.n_features, cfg.env_n_actions, cfg.model_hidden,
                     cfg.model_latent, cfg.model_support,
                     window=cfg.obs_window, n_feat=Xs.shape[1],
-                    tx_layers=cfg.model_tx_layers).to(device)
+                    tx_layers=cfg.model_tx_layers,
+                    reward_scale=getattr(cfg, "train_reward_scale", 1.0)).to(device)
     trainer = MuZeroTrainer(net, cfg)
     buffer = ReplayBuffer(capacity=cfg.buffer_capacity, seed=cfg.train_seed,
                           alpha=cfg.buffer_priority_alpha,

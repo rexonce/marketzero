@@ -77,6 +77,12 @@ class Config:
     train_reanalyze_games: int = 1          # buffer games re-searched per iter
     train_td_steps: int = 0                 # 0 = full MC returns; >0 = n-step
                                           # bootstrap with MCTS root values
+    train_reward_scale: float = 1.0         # reward targets trained in scaled
+                                          # units (bin width 0.1 needs rewards
+                                          # spread over the support; pick so a
+                                          # typical bar maps to several bins)
+    train_consistency_w: float = 0.0        # EfficientZero temporal-consistency
+                                          # loss weight (0 = off)
     buffer_capacity: int = 512              # replay buffer capacity (games)
     buffer_priority_alpha: float = 0.0      # 0 = uniform replay; ~1 canonical
     buffer_is_beta: float = 0.5             # IS-correction exponent (0 = off)
