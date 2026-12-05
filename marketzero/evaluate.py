@@ -237,11 +237,19 @@ def walk_forward(features: np.ndarray, mu: np.ndarray, dates, cfg: Config,
             "agent": stats, "buy_hold": bh,
         })
         # incremental persistence: a crash at window 40 must not waste 39
+        pos = df["position"].to_numpy()
+        pos_stats = {
+            "mean_exposure": round(float(np.mean(np.abs(pos))), 3),
+            "pct_short": round(float((pos < -0.01).mean()), 3),
+            "pct_flat": round(float((np.abs(pos) <= 0.01).mean()), 3),
+            "pct_long": round(float((pos > 0.01).mean()), 3),
+        }
         partial = Path(out_dir) / f"{tag}_partial.jsonl"
         with partial.open("a", encoding="utf-8") as fh:
             fh.write(json.dumps({"window": w_i,
                                  "test_range": per_window[-1]["test_range"],
-                                 "agent": stats, "buy_hold": bh}) + "\n")
+                                 "agent": stats, "buy_hold": bh,
+                                 "positions": pos_stats}) + "\n")
         print(f"  W{w_i:02d} {df['date'].iloc[0]}..{df['date'].iloc[-1]} "
               f"agent SR {stats['sharpe']:+.2f} ret {stats['total_return']:+.1%} | "
               f"B&H SR {bh['sharpe']:+.2f} ret {bh['total_return']:+.1%}")
