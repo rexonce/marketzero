@@ -57,7 +57,8 @@ def main() -> int:
     env = TradingEnv(Xs, mu, dates=list(df.index), fee_rate=cfg.env_fee_rate,
                      n_actions=cfg.env_n_actions, obs_window=cfg.obs_window,
                      slippage_rate=getattr(cfg, 'env_slippage_rate', 0.0),
-                     bars_per_day=max(1, round(getattr(cfg, 'data_bars_per_year', 365) / 365)))
+                     bars_per_day=max(1, round(getattr(cfg, 'data_bars_per_year', 365) / 365)),
+                     long_only=getattr(cfg, 'env_long_only', False))
     last = len(df) - 1
     obs = env.reset(start=last, episode_len=1)
     res = run_mcts(net, obs, cfg, training=False)

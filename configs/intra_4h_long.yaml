@@ -1,0 +1,74 @@
+# 4-hour timeframe config: Binance BTCUSDT 4h with causal 1d context.
+# The swing-trading agent: obs window covers ~10.7 days.
+
+# ---- data ----
+data_symbol: BTCUSDT
+data_start: "2017-08-01"
+data_timeframe: 4h
+data_bars_per_year: 2190
+
+# ---- environment ----
+feat_window: 8
+obs_window: 64              # 64 x 4h ~ 10.7 days of context
+env_fee_rate: 0.001
+env_episode_len: 360        # 60 days per episode
+env_n_actions: 5
+env_long_only: true
+env_gamma: 0.9995
+
+# ---- networks ----
+model_hidden: 192
+model_latent: 128
+model_support: 10
+model_tx_layers: 2
+
+# ---- MCTS ----
+mcts_sims: 96
+mcts_eval_sims: 96
+mcts_c_puct: 1.25
+mcts_dirichlet_alpha: 0.3
+mcts_dirichlet_epsilon: 0.25
+mcts_temperature: 1.0
+mcts_temp_explore_steps: 90
+mcts_temp_late: 0.25
+mcts_max_depth: 6
+mcts_leaf_batch: 24
+mcts_chance_scenarios: 0
+mcts_chance_sampler: bootstrap
+kronos_model: NeoQuasar/Kronos-mini
+
+# ---- training ----
+train_games_per_iter: 8
+train_epochs_per_iter: 10
+train_batch_size: 256
+train_unroll: 5
+train_lr: 0.001
+train_weight_decay: 0.0001
+train_w_value: 1.0
+train_w_policy: 1.0
+train_w_reward: 0.5
+train_seed: 42
+train_reanalyze_games: 2
+train_td_steps: 40
+train_reward_scale: 25      # spread typical bar rewards over the support bins
+train_consistency_w: 1.0
+train_action_augment: 0.5      # counterfactual reward supervision for all actions       # EfficientZero temporal-consistency loss
+buffer_capacity: 512
+buffer_priority_alpha: 1.0
+buffer_is_beta: 0.5
+
+# ---- walk-forward (in BARS) ----
+eval_train_window: 4380     # 2 years of 4h bars
+eval_test_window: 270       # 45 days
+eval_purge: 12              # 2 days embargo
+eval_anchored: false
+eval_wf_games: 8
+eval_wf_epochs: 10
+
+# ---- risk ----
+risk_max_drawdown: 0.20
+risk_max_daily_loss: 0.08
+risk_vol_target: 0.15
+risk_apply_vol_target: true
+
+allow_live: false

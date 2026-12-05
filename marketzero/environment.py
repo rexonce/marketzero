@@ -20,11 +20,15 @@ from dataclasses import dataclass, field
 import numpy as np
 
 
-def action_to_position(action: int, n_actions: int) -> float:
+def action_to_position(action: int, n_actions: int, long_only: bool = False) -> float:
     """Map action index to target exposure.
 
-    3 actions: 0/1/2 -> -1/0/+1; 5 actions: -1/-0.5/0/+0.5/+1; 2 actions: 0/+1.
+    Default 5 actions: -1/-0.5/0/+0.5/+1. Long-only 5 actions (spot reality):
+    0/0.25/0.5/0.75/1.0 -- the short side does not exist on spot venues, so
+    training on it wastes capacity and imports a harmful structural bias.
     """
+    if long_only and n_actions == 5:
+        return (0.0, 0.25, 0.5, 0.75, 1.0)[action]
     if n_actions == 5:
         return (-1.0, -0.5, 0.0, 0.5, 1.0)[action]
     if n_actions == 3:
@@ -34,7 +38,9 @@ def action_to_position(action: int, n_actions: int) -> float:
     raise ValueError(f"unsupported n_actions={n_actions}")
 
 
-def flat_action(n_actions: int) -> int:
+def flat_action(n_actions: int, long_only: bool = False) -> int:
+    if long_only:
+        return 0
     return {5: 2, 3: 1, 2: 0}[n_actions]
 
 
@@ -56,7 +62,7 @@ class TradingEnv:
     def __init__(self, features: np.ndarray, log_returns: np.ndarray,
                  dates=None, fee_rate: float = 0.001, n_actions: int = 3,
                  obs_window: int = 0, slippage_rate: float = 0.0,
-                 bars_per_day: int = 1):
+                 bars_per_day: int = 1, long_only: bool = False):
         assert len(features) == len(log_returns), "feature/return length mismatch"
         self.feat = np.asarray(features, dtype=np.float32)
         self.mu = np.asarray(log_returns, dtype=np.float64)
@@ -64,6 +70,7 @@ class TradingEnv:
         self.fee_rate = fee_rate
         self.slippage_rate = slippage_rate
         self.bars_per_day = max(1, bars_per_day)
+        self.long_only = long_only
         self.n_actions = n_actions
         self.window = max(0, obs_window)
         self.n_bar_feat = self.feat.shape[1]
@@ -116,9 +123,9 @@ class TradingEnv:
         assert 0 <= action < self.n_actions
         assert 0.0 <= size_scale <= 1.0
         if self._forced_flat:
-            action = flat_action(self.n_actions)
+            action = flat_action(self.n_actions, self.long_only)
             size_scale = 1.0
-        w_new = action_to_position(action, self.n_actions) * size_scale
+        w_new = action_to_position(action, self.n_actions, self.long_only) * size_scale
         j = self.i + 1
         if j >= self.T:
             raise IndexError("step() past end of slice")

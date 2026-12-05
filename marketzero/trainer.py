@@ -173,7 +173,7 @@ class MuZeroTrainer:
                         mu_bar = g.mus[t]
                         w_prev = float(g.obs[t][-1])
                         from .environment import action_to_position
-                        w_new = action_to_position(a, nA) * g.scales[t]
+                        w_new = action_to_position(a, nA, getattr(cfg, 'env_long_only', False)) * g.scales[t]
                         s_simple = float(np.expm1(mu_bar))
                         wealth = max(1.0 + w_new * s_simple, 1e-8)
                         rw = float(np.log(wealth)) - cfg.env_fee_rate * abs(w_new - w_prev)

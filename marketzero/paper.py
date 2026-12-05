@@ -63,7 +63,8 @@ class PaperTrader:
                          n_actions=self.cfg.env_n_actions,
                          obs_window=self.cfg.obs_window,
                          slippage_rate=getattr(self.cfg, 'env_slippage_rate', 0.0),
-                         bars_per_day=max(1, round(getattr(self.cfg, 'data_bars_per_year', 365) / 365)))
+                         bars_per_day=max(1, round(getattr(self.cfg, 'data_bars_per_year', 365) / 365)),
+                         long_only=getattr(self.cfg, 'env_long_only', False))
         obs = env.reset(start=start, episode_len=len(df) - start - 1)
         for r in mu[max(0, start - 100):start]:   # warm vol estimate (causal)
             self.gov.observe_asset_return(float(r))
