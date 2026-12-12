@@ -224,3 +224,26 @@ def test_stochastic_muzero_train_step_and_checkpoint_roundtrip(tmp_path):
     r2 = run_mcts(net2, obs, cfg2, training=False)
     assert r1["action"] == r2["action"]
     assert np.allclose(r1["policy"], r2["policy"])
+
+
+def test_scenario_q_uses_stochastic_dynamics_not_untrained_dyn():
+    from marketzero.kronos import scenario_q
+
+    class _StubSampler:
+        def sample(self, _ctx, n_scenarios, horizon):
+            return np.full((n_scenarios, horizon), 0.005, dtype=np.float64)
+
+    torch.manual_seed(0)
+    cfg = Config(env_n_actions=3, model_chance_codes=4)
+    net = MuZeroNet(obs_dim=8, n_actions=3, hidden=16, latent=8, support=5,
+                    chance_codes=4)
+
+    def _boom(*_args, **_kwargs):
+        raise AssertionError("scenario_q must not call untrained net.dyn when is_stochastic")
+
+    net.dyn.forward = _boom
+    q = scenario_q(net, np.zeros(8, dtype=np.float32), [0, 1, 2],
+                   _StubSampler(), None, 3, 4, cfg)
+    assert set(q.keys()) == {0, 1, 2}
+    assert all(np.isfinite(v) for v in q.values())
+

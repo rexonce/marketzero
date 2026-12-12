@@ -162,9 +162,7 @@ def scenario_q(net, obs: np.ndarray, actions: list[int], sampler, context,
                     acc += disc * (float(np.log(wealth)) - fees * abs(w_new - w))
                     w = w_new
                     disc *= cfg.env_gamma
-                    onehot = torch.zeros(1, net.n_actions, device=device)
-                    onehot[0, a_h] = 1.0
-                    s = net.dyn(s, onehot)[0]
+                    s = net.recurrent_inference(s, a_h)[3]
                 vals[i] = acc
             q[a] = float(vals.mean())
     return q
