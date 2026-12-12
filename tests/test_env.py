@@ -18,6 +18,21 @@ def test_position_mapping():
     assert [action_to_position(a, 2) for a in range(2)] == [0, 1]
     assert [action_to_position(a, 5) for a in range(5)] == [-1.0, -0.5, 0.0, 0.5, 1.0]
     assert flat_action(5) == 2
+    assert [action_to_position(a, 5, long_only=True) for a in range(5)] == [0.0, 0.25, 0.5, 0.75, 1.0]
+    assert [action_to_position(a, 3, long_only=True) for a in range(3)] == [0.0, 0.5, 1.0]
+    assert action_to_position(flat_action(5, long_only=True), 5, long_only=True) == 0.0
+    assert action_to_position(flat_action(3, long_only=True), 3, long_only=True) == 0.0
+
+
+def test_config_loads_env_long_only_and_dataset_uses_synthetic():
+    from marketzero.dataset import load_market_data
+    cfg = Config.from_yaml(Config().resolved_path("configs/intra_4h_long.yaml"))
+    assert cfg.env_long_only is True
+
+    syn_cfg = Config(data_force_synthetic=True, data_synthetic_days=320, data_synthetic_seed=19)
+    df, feats, logret, source = load_market_data(syn_cfg)
+    assert source == "synthetic"
+    assert len(df) == 320 and len(feats) == 320 and len(logret) == 320
 
 
 def test_size_scale_shrinks_effective_position():

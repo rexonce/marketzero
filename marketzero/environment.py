@@ -29,6 +29,8 @@ def action_to_position(action: int, n_actions: int, long_only: bool = False) -> 
     """
     if long_only and n_actions == 5:
         return (0.0, 0.25, 0.5, 0.75, 1.0)[action]
+    if long_only and n_actions == 3:
+        return (0.0, 0.5, 1.0)[action]
     if n_actions == 5:
         return (-1.0, -0.5, 0.0, 0.5, 1.0)[action]
     if n_actions == 3:

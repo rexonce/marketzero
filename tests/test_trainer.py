@@ -115,3 +115,29 @@ def test_td_bootstrap_value_targets():
     g2.root_values = [0.9] * len(g2)
     _, T_val_end, _, _ = trainer._build_targets([(g2, 7, 1.0)], cfg.train_unroll)
     assert np.isfinite(T_val_end[0].numpy()).all()
+
+
+def test_action_augment_includes_slippage():
+    """Counterfactual reward supervision must charge fee + slippage."""
+    import torch
+    from marketzero.models import MuZeroNet
+
+    def run_augment(slippage: float) -> float:
+        torch.manual_seed(0)
+        cfg = Config(train_batch_size=8, train_unroll=2, train_action_augment=1.0,
+                     env_fee_rate=0.001, env_slippage_rate=slippage, train_reward_scale=10.0)
+        net = MuZeroNet(obs_dim=6, n_actions=3, hidden=32, latent=16, support=10)
+        buf = ReplayBuffer(seed=0)
+        g = FakeGame(6, 3, T=24, seed=0)
+        g.mus = [0.0] * len(g)
+        g.scales = [1.0] * len(g)
+        for o in g.obs:
+            o[-1] = 0.0
+        buf.append(g)  # type: ignore[arg-type]
+        out = MuZeroTrainer(net, cfg).train_step(buf)
+        assert "augment" in out and np.isfinite(out["augment"])
+        return out["augment"]
+
+    loss_no_slip = run_augment(0.0)
+    loss_big_slip = run_augment(0.05)
+    assert loss_no_slip != pytest.approx(loss_big_slip)

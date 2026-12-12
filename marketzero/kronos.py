@@ -40,6 +40,17 @@ class BootstrapScenarioSampler:
         return paths
 
 
+def _infer_bar_step(index):
+    """Infer bar spacing from a DatetimeIndex, falling back to 1 day."""
+    import pandas as pd
+    if len(index) >= 2:
+        diffs = pd.Series(index[-min(len(index), 32):]).diff().dropna()
+        pos = diffs[diffs > pd.Timedelta(0)]
+        if len(pos):
+            return pos.median()
+    return pd.Timedelta(days=1)
+
+
 class KronosScenarioSampler:
     """Kronos-based scenario sampler (optional heavy dependency).
 
@@ -84,8 +95,9 @@ class KronosScenarioSampler:
         x_ts = x_timestamp if x_timestamp is not None else pd.Series(df_ctx.index)
         if y_timestamp is None:
             last = pd.Timestamp(df_ctx.index[-1])
+            step = _infer_bar_step(df_ctx.index)
             y_timestamp = pd.Series(pd.date_range(
-                last + pd.Timedelta(days=1), periods=self.pred_len, freq="D"))
+                last + step, periods=self.pred_len, freq=step))
         paths = []
         for _ in range(n_scenarios):
             pred_df = self.predictor.predict(
@@ -129,7 +141,8 @@ def scenario_q(net, obs: np.ndarray, actions: list[int], sampler, context,
     device = next(net.parameters()).device
     obs_t = torch.as_tensor(obs, dtype=torch.float32, device=device).unsqueeze(0)
     scen = sampler.sample(context, n_scenarios, horizon)
-    fees = cfg.env_fee_rate
+    fees = cfg.env_fee_rate + getattr(cfg, "env_slippage_rate", 0.0)
+    long_only = getattr(cfg, "env_long_only", False)
     q: dict[int, float] = {}
     with torch.no_grad():
         s0 = net.rep(obs_t)
@@ -141,10 +154,12 @@ def scenario_q(net, obs: np.ndarray, actions: list[int], sampler, context,
                 acc, disc = 0.0, 1.0
                 for h in range(horizon):
                     a_h = a if h == 0 else int(torch.argmax(net.pred(s)[0]).item())
-                    w_new = action_to_position(a_h, net.n_actions)
+                    w_new = action_to_position(a_h, net.n_actions, long_only)
                     # env semantics: the position chosen now earns this bar's
-                    # return and pays fees on the turnover into it
-                    acc += disc * (w_new * scen[i, h] - fees * abs(w_new - w))
+                    # return and pays fees + slippage on the turnover into it
+                    s_simple = float(np.expm1(scen[i, h]))
+                    wealth = max(1.0 + w_new * s_simple, 1e-8)
+                    acc += disc * (float(np.log(wealth)) - fees * abs(w_new - w))
                     w = w_new
                     disc *= cfg.env_gamma
                     onehot = torch.zeros(1, net.n_actions, device=device)

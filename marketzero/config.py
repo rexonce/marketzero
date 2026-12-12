@@ -36,6 +36,7 @@ class Config:
     env_slippage_rate: float = 0.0005     # blueprint 5bps, charged on turnover             # proportional fee per unit turnover
     env_episode_len: int = 252              # trading days per self-play episode
     env_n_actions: int = 3                  # 3: {-1,0,+1}, 5: {-.5 steps}, 2: {0,+1}
+    env_long_only: bool = False             # spot-only exposure mapping (no shorts)
     env_gamma: float = 0.997                # daily discount (~1y horizon)
 
     # --- MuZero networks ------------------------------------------------------

@@ -27,8 +27,13 @@ def load_market_data(cfg) -> tuple[pd.DataFrame, pd.DataFrame, pd.Series, str]:
     if tf not in TF_MINUTES:
         raise ValueError(f"unknown data_timeframe {tf!r}")
     if tf == "1d":
-        df, source = load_daily(cfg.data_symbol, cfg.data_start,
-                                cfg.resolved_path(cfg.data_cache))
+        df, source = load_daily(
+            cfg.data_symbol, cfg.data_start,
+            cfg.resolved_path(cfg.data_cache),
+            force_synthetic=cfg.data_force_synthetic,
+            synthetic_days=cfg.data_synthetic_days,
+            synthetic_seed=cfg.data_synthetic_seed,
+        )
         feats, logret = compute_features(df, cfg.feat_window)
         return df, feats, logret, source
 

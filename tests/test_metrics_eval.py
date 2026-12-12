@@ -69,3 +69,25 @@ def test_chance_rerank_bounded_and_causal():
     res["visits"] = np.array([5.9, 6.0, 6.1])
     a = _chance_rerank(net, obs, res, sampler, mu, cfg)
     assert 0 <= a < 3
+
+
+def test_kronos_bar_step_and_scenario_q_semantics():
+    import pandas as pd
+    from marketzero.kronos import _infer_bar_step, scenario_q
+    from marketzero.models import MuZeroNet
+
+    assert _infer_bar_step(pd.date_range("2024-01-01", periods=10, freq="4h")) == pd.Timedelta(hours=4)
+    assert _infer_bar_step(pd.date_range("2024-01-01", periods=10, freq="15min")) == pd.Timedelta(minutes=15)
+    assert _infer_bar_step(pd.date_range("2024-01-01", periods=1, freq="D")) == pd.Timedelta(days=1)
+
+    class ConstSampler:
+        def sample(self, _ctx, n, h):
+            return np.full((n, h), 0.10, dtype=np.float64)
+
+    cfg = Config(env_n_actions=5, env_long_only=True, env_fee_rate=0.001,
+                 env_slippage_rate=0.002, obs_window=0)
+    net = MuZeroNet(obs_dim=4, n_actions=5, hidden=16, latent=8, support=5)
+    obs = np.zeros(4, dtype=np.float32)  # starts flat (obs[-1] == 0.0)
+    q = scenario_q(net, obs, list(range(5)), ConstSampler(), None, horizon=1, n_scenarios=2, cfg=cfg)
+    assert q[0] == pytest.approx(0.0)  # action 0 is flat in long_only mode
+    assert q[4] == pytest.approx(0.10 - 0.003)  # full long pays fee + slippage

@@ -139,7 +139,8 @@ def paper_cycle(cfg: Config, checkpoint: Path, out_dir: Path,
         res = run_mcts(net, obs, cfg, training=False)
         action = int(res["action"])
         scale = gov.position_scale(state["position"]) if cfg.risk_apply_vol_target else 1.0
-        w_new = float(action_to_position(action, cfg.env_n_actions) * scale)
+        w_new = float(action_to_position(
+            action, cfg.env_n_actions, getattr(cfg, "env_long_only", False)) * scale)
         fee = cost_rate * abs(w_new - state["position"])
         state["equity"] *= float(np.exp(-fee))   # turnover cost hits now
         state["pending"] = {"bar_index": last, "w_new": w_new, "action": action}
