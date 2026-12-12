@@ -91,6 +91,15 @@ def test_turnover_and_short_borrow_cost_accounting():
     assert info["borrow"] == pytest.approx(expected_borrow)
     assert r == pytest.approx(expected_r)
 
+    # Repeating the same target on the next bar must pay turnover on drifted holdings
+    drifted = (w * (1.0 + np.expm1(o2o[3]))) / (1.0 + port_simple)
+    assert np.allclose(info["drifted_weights"], drifted)
+    _, _, _, info2 = env.step(w)
+    expected_drift_turnover = float(np.abs(w - drifted).sum())
+    assert expected_drift_turnover > 0.0
+    assert info2["turnover"] == pytest.approx(expected_drift_turnover)
+    assert info2["fee"] == pytest.approx((0.001 + 0.0005) * expected_drift_turnover)
+
 
 def test_force_flat_and_windowed_observation():
     u = synthetic_equity_universe(["AAA", "BBB", "CCC"], n_days=25, seed=9)

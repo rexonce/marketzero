@@ -202,7 +202,8 @@ class PortfolioEnv:
         wealth = max(1.0 + port_simple, 1e-8)
         reward = float(np.log(wealth)) - fee - borrow
 
-        self.w = w_new
+        # Post-bar drifted holdings entering the next rebalance
+        self.w = (w_new * (1.0 + simple_rets)) / wealth
         self.i += 1
 
         st = self.stats
@@ -216,9 +217,10 @@ class PortfolioEnv:
             "index": self.i,
             "ret_index": ret_idx,
             "date": self.dates[self.i] if self.dates is not None else self.i,
-            "weights": self.w.copy(),
-            "gross_leverage": float(np.abs(self.w).sum()),
-            "net_exposure": float(self.w.sum()),
+            "weights": w_new.copy(),
+            "drifted_weights": self.w.copy(),
+            "gross_leverage": float(np.abs(w_new).sum()),
+            "net_exposure": float(w_new.sum()),
             "turnover": turnover,
             "fee": fee,
             "borrow": borrow,
