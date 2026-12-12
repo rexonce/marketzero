@@ -162,6 +162,16 @@ def test_stochastic_mcts_chance_nodes_compute_expectation_not_max():
     assert res["action"] == 0
     assert res["root"].children[0].q() > res["root"].children[1].q()
 
+    # Batched wave selection (mcts_leaf_batch > 1) must still balance equal-prior chance branches
+    cfg_batched = Config(mcts_sims=64, mcts_eval_sims=64, mcts_max_depth=2,
+                         mcts_leaf_batch=8, env_gamma=0.0)
+    res_b = run_mcts(TwoOutcomeMockNet(), np.zeros(4, dtype=np.float32),
+                     cfg_batched, training=False)
+    af0 = res_b["root"].children[0]
+    assert af0.expanded
+    v0, v1 = af0.children[0].visit_count, af0.children[1].visit_count
+    assert abs(v0 - v1) <= 2, f"batched chance visits skewed: {v0} vs {v1}"
+
 
 def test_stochastic_muzero_train_step_and_checkpoint_roundtrip(tmp_path):
     torch.manual_seed(0)

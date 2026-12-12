@@ -146,14 +146,16 @@ def run_mcts(net: MuZeroNet, obs: np.ndarray, cfg, training: bool = True,
                         break
                     node = child
                 if new_node is not None:
-                    pend[id(new_node)] = pend.get(id(new_node), 0) + 1
+                    for n in path[1:]:
+                        pend[id(n)] = pend.get(id(n), 0) + 1
                     parent = path[-2]
                     a = [k for k, v in parent.children.items() if v is new_node][0]
                     todo_eval.append((path, new_node, a))
                 else:
                     # depth-capped node: bootstrap its Q without a net call
                     leaf = path[-1]
-                    pend[id(leaf)] = pend.get(id(leaf), 0) + 1
+                    for n in path[1:]:
+                        pend[id(n)] = pend.get(id(n), 0) + 1
                     todo_leaf.append((path, leaf.q()))
             sims_done += wave_n
 
