@@ -55,8 +55,9 @@ def main() -> int:
     start = int(len(df) * args.train_frac)
     out = run_policy(net, Xs, mu, list(df.index), start, len(df) - 1, cfg,
                      ohlcv=df)
-    agent = M.summary(out["reward"].to_numpy())
-    bh = M.summary(buy_hold(mu, start, len(df) - 1))
+    periods = getattr(cfg, "data_bars_per_year", 365)
+    agent = M.summary(out["reward"].to_numpy(), periods=periods)
+    bh = M.summary(buy_hold(mu, start, len(df) - 1), periods=periods)
     n_long = float((out.position > 0).mean())
     n_short = float((out.position < 0).mean())
     turnover = float(out.position.diff().abs().sum())
