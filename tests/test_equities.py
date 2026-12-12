@@ -113,3 +113,38 @@ def test_equities_us_yaml_loads_config():
     assert cfg.env_execution == "next_open"
     assert cfg.env_short_borrow_rate == pytest.approx(0.01)
     assert cfg.env_max_weight == pytest.approx(0.25)
+
+
+def test_load_equity_universe_respects_requested_start_and_refreshes_stale_cache(tmp_path, monkeypatch):
+    import marketzero.equities as eq
+
+    idx_full = pd.date_range("2020-01-02", periods=60, freq="B")
+    mk = lambda idx: pd.DataFrame(
+        {"open": 100.0, "high": 101.0, "low": 99.0, "close": 100.5, "volume": 1e5},
+        index=idx,
+    )
+    # Pre-populate a cached CSV starting at 2020-01-02 and ending early (first 40 bars)
+    mk(idx_full[:40]).to_csv(tmp_path / "aaa_1d.csv")
+
+    fetched: list[tuple[str, str]] = []
+
+    def fake_fetch(sym, start, **_kw):
+        fetched.append((sym, start))
+        return mk(idx_full).loc[pd.Timestamp(start):]
+
+    monkeypatch.setattr(eq, "fetch_yahoo_equity_daily", fake_fetch)
+
+    # 1. Later start date slices cached data without refetching
+    u_later = load_equity_universe(
+        ["AAA"], "2020-01-20", tmp_path, min_bars=10, warn_survivorship=False
+    )
+    assert u_later.dates[0] >= pd.Timestamp("2020-01-20")
+    assert fetched == []
+
+    # 2. Adding a newer ticker BBB triggers refresh of stale cached AAA
+    u_both = load_equity_universe(
+        ["AAA", "BBB"], "2020-01-02", tmp_path, min_bars=10, warn_survivorship=False
+    )
+    assert u_both.dates[-1] == idx_full[-1]
+    assert {s for s, _ in fetched} == {"AAA", "BBB"}
+

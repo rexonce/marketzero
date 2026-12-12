@@ -245,24 +245,46 @@ def load_equity_universe(symbols: list[str], start: str, cache_dir: str | Path,
         return synthetic_equity_universe(syms, synthetic_days, synthetic_seed)
 
     cdir = Path(cache_dir)
+    req_start = pd.Timestamp(start)
     frames: dict[str, pd.DataFrame] = {}
     sources: set[str] = set()
+    cached_syms: set[str] = set()
     try:
         for sym in syms:
             cpath = cdir / f"{sym.lower().replace('-', '_')}_1d.csv"
             if cpath.exists():
-                df = pd.read_csv(cpath, index_col=0, parse_dates=True)
-                if len(df) >= min_bars and {"open", "high", "low", "close", "volume"} <= set(df.columns):
-                    frames[sym] = df.sort_index()
+                df = pd.read_csv(cpath, index_col=0, parse_dates=True).sort_index()
+                covers_start = (
+                    len(df) > 0
+                    and df.index.min() <= req_start + pd.Timedelta(days=10)
+                )
+                sub = df.loc[req_start:] if covers_start else df.iloc[0:0]
+                if len(sub) >= min_bars and {"open", "high", "low", "close", "volume"} <= set(sub.columns):
+                    frames[sym] = sub
                     sources.add("cache")
+                    cached_syms.add(sym)
                     continue
             df = fetch_yahoo_equity_daily(sym, start)
             buf = io.StringIO()
             df.to_csv(buf)
             cdir.mkdir(parents=True, exist_ok=True)
             cpath.write_text(buf.getvalue(), encoding="utf-8")
-            frames[sym] = df
+            frames[sym] = df.loc[req_start:]
             sources.add("yahoo")
+
+        # If any ticker fetched fresher dates from Yahoo, refresh stale cached tickers
+        # so one outdated CSV cannot truncate newer sessions from the panel.
+        if "yahoo" in sources and cached_syms:
+            freshest = max(frames[s].index.max() for s in syms)
+            for sym in cached_syms:
+                if frames[sym].index.max() < freshest:
+                    df = fetch_yahoo_equity_daily(sym, start)
+                    cpath = cdir / f"{sym.lower().replace('-', '_')}_1d.csv"
+                    buf = io.StringIO()
+                    df.to_csv(buf)
+                    cdir.mkdir(parents=True, exist_ok=True)
+                    cpath.write_text(buf.getvalue(), encoding="utf-8")
+                    frames[sym] = df.loc[req_start:]
     except ConnectionError:
         u = synthetic_equity_universe(syms, synthetic_days, synthetic_seed)
         u.source = "synthetic (network unavailable)"
