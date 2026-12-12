@@ -12,7 +12,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from marketzero.config import Config
-from marketzero.data import compute_features, load_daily
+from marketzero.dataset import load_market_data
 from marketzero.paper import PaperTrader
 
 
@@ -32,9 +32,7 @@ def main() -> int:
     trader.check_live_gates(args.live, os.environ.get("I_UNDERSTAND_THE_RISKS"))
     cfg = trader.cfg  # checkpoint config when --config not given
 
-    df, source = load_daily(cfg.data_symbol, cfg.data_start,
-                            cfg.resolved_path(cfg.data_cache))
-    feats, logret = compute_features(df, cfg.feat_window)
+    df, feats, logret, source = load_market_data(cfg)
     print(f"paper replay | data={source} | last {args.bars} bars of {cfg.data_symbol}\n")
     out = trader.run_replay(df, feats, logret, last_n=args.bars,
                             out_csv=cfg.resolved_path("artifacts/paper_decisions.csv"))

@@ -17,7 +17,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from marketzero import metrics as M
 from marketzero.config import Config
-from marketzero.data import FeatureScaler, compute_features, load_daily
+from marketzero.data import FeatureScaler
+from marketzero.dataset import load_market_data
 from marketzero.evaluate import buy_hold, run_policy
 from marketzero.trainer import load_checkpoint
 
@@ -37,9 +38,7 @@ def main() -> int:
         Config().resolved_path(args.checkpoint), device)
     cfg = Config.from_yaml(args.config) if args.config else ckpt_cfg
 
-    df, source = load_daily(cfg.data_symbol, cfg.data_start,
-                            cfg.resolved_path(cfg.data_cache))
-    feats, logret = compute_features(df, cfg.feat_window)
+    df, feats, logret, source = load_market_data(cfg)
     scaler = (FeatureScaler.from_state(payload["scaler"])
               if payload.get("scaler") else None)
     Xs = scaler.transform(feats.to_numpy()) if scaler else feats.to_numpy()
