@@ -74,6 +74,12 @@ def paper_cycle(cfg: Config, checkpoint: Path, out_dir: Path,
     state = load_state(spath)
 
     net, ckpt_cfg, payload = load_checkpoint(checkpoint, device)
+    if getattr(cfg, "env_long_only", False) != getattr(ckpt_cfg, "env_long_only", False):
+        raise ValueError(
+            f"config/checkpoint mismatch on env_long_only "
+            f"(config={getattr(cfg, 'env_long_only', False)}, "
+            f"checkpoint={getattr(ckpt_cfg, 'env_long_only', False)})"
+        )
     scaler = FeatureScaler.from_state(payload["scaler"]) if payload.get("scaler") else None
     df, feats, logret, _src = load_market_data(cfg)   # loader refreshes the tail
     X = feats.to_numpy()

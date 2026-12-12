@@ -40,8 +40,8 @@ def main() -> int:
 
     net, ckpt_cfg, payload = load_checkpoint(Path(args.checkpoint))
     cfg = Config.from_yaml(args.config) if args.config else ckpt_cfg
-    for f in ("env_n_actions", "feat_window", "model_support", "obs_window",
-              "data_timeframe"):
+    for f in ("env_n_actions", "env_long_only", "feat_window", "model_support",
+              "obs_window", "data_timeframe"):
         if getattr(cfg, f, None) != getattr(ckpt_cfg, f, None):
             raise SystemExit(f"config/checkpoint mismatch on {f}; "
                              "run without --config to use the checkpoint's own config")

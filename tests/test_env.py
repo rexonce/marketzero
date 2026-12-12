@@ -147,3 +147,26 @@ def test_windowed_observation():
     win2 = obs2[:-1].reshape(4, 2)
     assert (win2[:2] == 0).all()               # zero-padded before day 0
     assert (win2[3] == feats[1]).all()
+
+
+def test_paper_cycle_rejects_long_only_mismatch(tmp_path):
+    """paper_cycle must reject a checkpoint whose env_long_only disagrees with cfg."""
+    from marketzero.models import MuZeroNet
+    from marketzero.trainer import save_checkpoint
+    from scripts.paper_live import paper_cycle
+
+    ckpt_cfg = Config(env_n_actions=5, env_long_only=False, obs_window=2,
+                      model_hidden=16, model_latent=8, model_support=5,
+                      model_tx_layers=0, data_force_synthetic=True,
+                      data_synthetic_days=120)
+    net = MuZeroNet(obs_dim=2 * 16 + 1, n_actions=5, hidden=16, latent=8, support=5)
+    ckpt = tmp_path / "old.pt"
+    save_checkpoint(ckpt, net, ckpt_cfg, None)
+
+    long_cfg = Config(env_n_actions=5, env_long_only=True, obs_window=2,
+                      model_hidden=16, model_latent=8, model_support=5,
+                      model_tx_layers=0, data_force_synthetic=True,
+                      data_synthetic_days=120)
+    with pytest.raises(ValueError, match="env_long_only"):
+        paper_cycle(long_cfg, ckpt, tmp_path / "out", verbose=False)
+
