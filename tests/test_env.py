@@ -170,3 +170,34 @@ def test_paper_cycle_rejects_long_only_mismatch(tmp_path):
     with pytest.raises(ValueError, match="env_long_only"):
         paper_cycle(long_cfg, ckpt, tmp_path / "out", verbose=False)
 
+
+def test_paper_cycle_rejects_synthetic_real_mix(tmp_path, monkeypatch):
+    """paper_cycle must not reuse synthetic paper state on real data."""
+    from marketzero.models import MuZeroNet
+    from marketzero.trainer import save_checkpoint
+    import scripts.paper_live as paper_live
+
+    cfg = Config(env_n_actions=3, obs_window=2, model_hidden=16,
+                 model_latent=8, model_support=5, model_tx_layers=1,
+                 mcts_sims=4, data_force_synthetic=True,
+                 data_synthetic_days=120, data_synthetic_seed=7)
+    net = MuZeroNet(obs_dim=2 * 16 + 1, n_actions=3, hidden=16, latent=8,
+                    support=5, window=2, n_feat=16, tx_layers=1)
+    ckpt = tmp_path / "syn.pt"
+    save_checkpoint(ckpt, net, cfg, None)
+
+    out_dir = tmp_path / "out"
+    out_dir.mkdir()
+    state = paper_live.paper_cycle(cfg, ckpt, out_dir, verbose=False)
+    assert state["is_synthetic"] is True
+
+    # Simulate switching to real data while reusing the same state file
+    orig_loader = paper_live.load_market_data
+    df, feats, logret, _ = orig_loader(cfg)
+    monkeypatch.setattr(
+        paper_live, "load_market_data", lambda _c: (df, feats, logret, "yahoo")
+    )
+    with pytest.raises(ValueError, match="source mismatch"):
+        paper_live.paper_cycle(cfg, ckpt, out_dir, verbose=False)
+
+

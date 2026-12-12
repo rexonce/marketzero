@@ -81,7 +81,20 @@ def paper_cycle(cfg: Config, checkpoint: Path, out_dir: Path,
             f"checkpoint={getattr(ckpt_cfg, 'env_long_only', False)})"
         )
     scaler = FeatureScaler.from_state(payload["scaler"]) if payload.get("scaler") else None
-    df, feats, logret, _src = load_market_data(cfg)   # loader refreshes the tail
+    df, feats, logret, src = load_market_data(cfg)   # loader refreshes the tail
+    is_synthetic = (src == "synthetic")
+    has_history = (
+        "is_synthetic" in state
+        or state.get("pending") is not None
+        or state.get("last_close") is not None
+    )
+    if has_history and bool(state.get("is_synthetic", False)) != is_synthetic:
+        prev_kind = "synthetic" if state.get("is_synthetic", False) else "real"
+        raise ValueError(
+            f"paper state source mismatch: existing state is {prev_kind} "
+            f"but loaded data is {src!r}; use a separate --out-dir or reset {spath}"
+        )
+    state["is_synthetic"] = is_synthetic
     X = feats.to_numpy()
     if scaler is not None:
         X = scaler.transform(X)
