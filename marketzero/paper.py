@@ -24,7 +24,8 @@ class PaperTrader:
     def __init__(self, checkpoint: Path, cfg: Config | None = None, device: str = "cpu"):
         self.net, ckpt_cfg, payload = load_checkpoint(checkpoint, device)
         self.cfg = cfg or ckpt_cfg
-        for f in ("env_n_actions", "feat_window", "model_support", "obs_window"):
+        for f in ("env_n_actions", "env_long_only", "feat_window",
+                  "model_support", "obs_window", "data_timeframe"):
             if getattr(self.cfg, f) != getattr(ckpt_cfg, f):
                 raise ValueError(
                     f"config/checkpoint mismatch on {f}: "

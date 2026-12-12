@@ -207,3 +207,23 @@ def test_paper_cycle_rejects_synthetic_real_mix(tmp_path, monkeypatch):
         paper_live.paper_cycle(cfg, ckpt, out_dir, verbose=False)
 
 
+def test_paper_trader_rejects_timeframe_mismatch(tmp_path):
+    """PaperTrader must reject a --config whose data_timeframe disagrees with ckpt."""
+    from marketzero.models import MuZeroNet
+    from marketzero.paper import PaperTrader
+    from marketzero.trainer import save_checkpoint
+
+    ckpt_cfg = Config(data_timeframe="1h", obs_window=2, model_hidden=16,
+                      model_latent=8, model_support=5, model_tx_layers=1)
+    net = MuZeroNet(obs_dim=2 * 16 + 1, n_actions=3, hidden=16, latent=8,
+                    support=5, window=2, n_feat=16, tx_layers=1)
+    ckpt = tmp_path / "m1h.pt"
+    save_checkpoint(ckpt, net, ckpt_cfg, None)
+
+    other_cfg = Config(data_timeframe="15m", obs_window=2, model_hidden=16,
+                       model_latent=8, model_support=5, model_tx_layers=1)
+    with pytest.raises(ValueError, match="data_timeframe"):
+        PaperTrader(ckpt, other_cfg)
+
+
+
