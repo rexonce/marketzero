@@ -50,8 +50,14 @@ def test_stochastic_muzero_networks_and_straight_through_grad():
     c_l1, af_v1, af1 = net.afterstate_inference(s0[0], 1)
     assert c_l1.shape == (6,) and af_v1.dim() == 0 and af1.shape == (16,)
 
-    # Straight-through encoder produces exact one-hot forward and non-zero grads backward
+    # Straight-through encoder produces exact one-hot forward, ignores trailing
+    # agent position obs[..., -1], and flows non-zero grads backward
+    obs_diff_pos = obs.clone()
+    obs_diff_pos[:, -1] = -obs_diff_pos[:, -1] + 2.5
     c_st, c_hard, c_probs = net.encode_chance(obs)
+    c_st2, c_hard2, c_probs2 = net.encode_chance(obs_diff_pos)
+    assert torch.allclose(c_probs, c_probs2)
+    assert torch.allclose(c_hard, c_hard2)
     assert torch.allclose(c_st, c_hard)
     assert torch.allclose(c_hard.sum(dim=-1), torch.ones(4))
     loss = (c_st * torch.arange(6, dtype=torch.float32)).sum()

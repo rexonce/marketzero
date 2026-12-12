@@ -216,11 +216,15 @@ class MuZeroNet(nn.Module):
             self.after_dyn = AfterstateDynamicsNet(latent, n_actions, hidden)
             self.after_pred = AfterstatePredictionNet(latent, self.chance_codes, hidden, support)
             self.stoch_dyn = DynamicsNet(latent, self.chance_codes, hidden, support)
-            self.chance_enc = ChanceEncoder(obs_dim, self.chance_codes, hidden)
+            # Strip trailing agent-position scalar (obs[..., -1]) so chance codes
+            # encode only exogenous market movement, never the executed action.
+            self._chance_in_dim = obs_dim - 1 if obs_dim > 1 else obs_dim
+            self.chance_enc = ChanceEncoder(self._chance_in_dim, self.chance_codes, hidden)
         else:
             self.after_dyn = None
             self.after_pred = None
             self.stoch_dyn = None
+            self._chance_in_dim = 0
             self.chance_enc = None
         # EfficientZero temporal-consistency heads: training-only, never used
         # in planning. proj maps latents into the comparison space, predictor
@@ -236,7 +240,8 @@ class MuZeroNet(nn.Module):
 
     def encode_chance(self, obs_next: torch.Tensor):
         assert self.chance_enc is not None, "chance_enc requires chance_codes > 0"
-        return self.chance_enc(obs_next)
+        mkt = obs_next[..., :self._chance_in_dim]
+        return self.chance_enc(mkt)
 
     def consistency_target(self, latent: torch.Tensor) -> torch.Tensor:
         return self.cons_proj(latent)
