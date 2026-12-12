@@ -126,17 +126,76 @@ class PredictionNet(nn.Module):
         return self.head_policy(h), self.head_value(h)
 
 
+class AfterstateDynamicsNet(nn.Module):
+    """Stochastic MuZero deterministic afterstate transition: g_after(s, a) -> afterstate."""
+
+    def __init__(self, latent: int, n_actions: int, hidden: int):
+        super().__init__()
+        self.net = nn.Sequential(
+            nn.Linear(latent + n_actions, hidden), nn.ReLU(),
+            nn.Linear(hidden, hidden), nn.ReLU(),
+            nn.Linear(hidden, latent),
+        )
+
+    def forward(self, state: torch.Tensor, action_onehot: torch.Tensor) -> torch.Tensor:
+        return self.net(torch.cat([state, action_onehot], dim=-1))
+
+
+class AfterstatePredictionNet(nn.Module):
+    """Stochastic MuZero afterstate prediction: f_after(af) -> (chance_logits, q_logits)."""
+
+    def __init__(self, latent: int, chance_codes: int, hidden: int, support: int):
+        super().__init__()
+        self.body = nn.Sequential(
+            nn.Linear(latent, hidden), nn.ReLU(),
+            nn.Linear(hidden, hidden), nn.ReLU(),
+        )
+        self.head_chance = nn.Linear(hidden, chance_codes)
+        self.head_value = nn.Linear(hidden, 2 * support + 1)
+
+    def forward(self, afterstate: torch.Tensor):
+        h = self.body(afterstate)
+        return self.head_chance(h), self.head_value(h)
+
+
+class ChanceEncoder(nn.Module):
+    """Training-only encoder mapping realized next observation -> discrete chance code.
+
+    Uses a straight-through one-hot estimator (Stochastic MuZero, ICLR 2022) so
+    the forward pass emits an exact discrete code while gradients flow smoothly
+    through the softmax probabilities.
+    """
+
+    def __init__(self, obs_dim: int, chance_codes: int, hidden: int):
+        super().__init__()
+        self.chance_codes = chance_codes
+        self.net = nn.Sequential(
+            nn.Linear(obs_dim, hidden), nn.ReLU(),
+            nn.Linear(hidden, chance_codes),
+        )
+
+    def forward(self, obs_next: torch.Tensor):
+        logits = self.net(obs_next)
+        probs = F.softmax(logits, dim=-1)
+        idx = probs.argmax(dim=-1)
+        hard = F.one_hot(idx, self.chance_codes).float()
+        c_st = hard - probs.detach() + probs
+        return c_st, hard, probs
+
+
 class MuZeroNet(nn.Module):
-    """The complete MuZero model with batched inference helpers.
+    """The complete MuZero / Stochastic MuZero model with batched inference helpers.
 
     Windowed mode (window > 1): obs is a flattened (window * n_feat + 1)
     vector and h is a transformer encoder over bar tokens.
-    Flat mode (window <= 1): obs is a (n_feat + 1) vector and h is an MLP."""
+    Flat mode (window <= 1): obs is a (n_feat + 1) vector and h is an MLP.
+    Stochastic mode (chance_codes > 0): factors transitions into deterministic
+    afterstates g_after(s, a) and stochastic chance steps g_stoch(af, c)."""
 
     def __init__(self, obs_dim: int, n_actions: int = 3,
                  hidden: int = 128, latent: int = 64, support: int = 10,
                  window: int = 0, n_feat: int = 0, tx_layers: int = 2,
-                 reward_scale: float = 1.0):
+                 reward_scale: float = 1.0, chance_codes: int = 0):
         super().__init__()
         self.n_actions = n_actions
         self.support = support
@@ -144,6 +203,7 @@ class MuZeroNet(nn.Module):
         self.obs_dim = obs_dim
         self.reward_scale = reward_scale   # reward targets are trained in
                                            # scaled units; inference unscales
+        self.chance_codes = max(0, int(chance_codes))
         self.n_feat = n_feat if n_feat else obs_dim - 1
         if window > 1:
             self.rep = TransformerRepresentation(n_feat, window, hidden, latent,
@@ -152,6 +212,16 @@ class MuZeroNet(nn.Module):
             self.rep = RepresentationNet(obs_dim, hidden, latent)
         self.dyn = DynamicsNet(latent, n_actions, hidden, support)
         self.pred = PredictionNet(latent, n_actions, hidden, support)
+        if self.chance_codes > 0:
+            self.after_dyn = AfterstateDynamicsNet(latent, n_actions, hidden)
+            self.after_pred = AfterstatePredictionNet(latent, self.chance_codes, hidden, support)
+            self.stoch_dyn = DynamicsNet(latent, self.chance_codes, hidden, support)
+            self.chance_enc = ChanceEncoder(obs_dim, self.chance_codes, hidden)
+        else:
+            self.after_dyn = None
+            self.after_pred = None
+            self.stoch_dyn = None
+            self.chance_enc = None
         # EfficientZero temporal-consistency heads: training-only, never used
         # in planning. proj maps latents into the comparison space, predictor
         # is the asymmetric stop-grad breaker (SimSiam-style).
@@ -159,6 +229,14 @@ class MuZeroNet(nn.Module):
             nn.Linear(latent, latent), nn.ReLU(), nn.Linear(latent, latent))
         self.cons_pred = nn.Sequential(
             nn.Linear(latent, latent), nn.ReLU(), nn.Linear(latent, latent))
+
+    @property
+    def is_stochastic(self) -> bool:
+        return self.chance_codes > 0
+
+    def encode_chance(self, obs_next: torch.Tensor):
+        assert self.chance_enc is not None, "chance_enc requires chance_codes > 0"
+        return self.chance_enc(obs_next)
 
     def consistency_target(self, latent: torch.Tensor) -> torch.Tensor:
         return self.cons_proj(latent)
@@ -174,9 +252,56 @@ class MuZeroNet(nn.Module):
         value = logits_to_scalar(v_logits, self.support)
         return p_logits, value, torch.zeros_like(value), s
 
+    def afterstate_inference(self, state: torch.Tensor, action):
+        """Stochastic MuZero decision -> afterstate step:
+        returns (chance_logits, afterstate_value, afterstate)."""
+        assert self.is_stochastic, "afterstate_inference requires chance_codes > 0"
+        single = state.dim() == 1
+        if single:
+            state = state.unsqueeze(0)
+        if isinstance(action, int):
+            action = torch.full((state.shape[0],), action,
+                                dtype=torch.long, device=state.device)
+        onehot = F.one_hot(action.to(state.device), self.n_actions).float()
+        af = self.after_dyn(state, onehot)
+        c_logits, v_logits = self.after_pred(af)
+        value = logits_to_scalar(v_logits, self.support)
+        if single:
+            return c_logits[0], value[0], af[0]
+        return c_logits, value, af
+
+    def chance_inference(self, afterstate: torch.Tensor, chance_code):
+        """Stochastic MuZero afterstate + chance -> next decision step:
+        returns (policy_logits, value, reward, next_state)."""
+        assert self.is_stochastic, "chance_inference requires chance_codes > 0"
+        single = afterstate.dim() == 1
+        if single:
+            afterstate = afterstate.unsqueeze(0)
+        if isinstance(chance_code, int):
+            chance_code = torch.full((afterstate.shape[0],), chance_code,
+                                     dtype=torch.long, device=afterstate.device)
+        onehot = F.one_hot(chance_code.to(afterstate.device), self.chance_codes).float()
+        s_next, r_logits = self.stoch_dyn(afterstate, onehot)
+        p_logits, v_logits = self.pred(s_next)
+        value = logits_to_scalar(v_logits, self.support)
+        reward = logits_to_scalar(r_logits, self.support) / max(
+            self.reward_scale, 1e-9)
+        if single:
+            return p_logits[0], value[0], reward[0], s_next[0]
+        return p_logits, value, reward, s_next
+
     def recurrent_inference(self, state: torch.Tensor, action):
         """One g+f step from a latent state. `action` is an int for a single
-        transition or a 1-D tensor of ints for a batch of transitions."""
+        transition or a 1-D tensor of ints for a batch of transitions.
+
+        When `is_stochastic` is True, falls back to the most probable chance
+        outcome so legacy callers keep working seamlessly."""
+        if self.is_stochastic:
+            c_logits, _, af = self.afterstate_inference(state, action)
+            best_c = c_logits.argmax(dim=-1)
+            if af.dim() == 1:
+                return self.chance_inference(af, int(best_c.item()))
+            return self.chance_inference(af, best_c)
         single = state.dim() == 1
         if single:
             state = state.unsqueeze(0)

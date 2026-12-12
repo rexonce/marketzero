@@ -52,6 +52,7 @@ class Config:
     model_support: int = 10                 # value/reward bins = 2*10+1 on [-1,1]
     model_tx_layers: int = 2                # transformer encoder layers in h
                                           # (windowed-obs mode only)
+    model_chance_codes: int = 0             # 0=deterministic MuZero; >0=Stochastic MuZero K codes
 
     # --- MCTS -----------------------------------------------------------------
     mcts_sims: int = 32                     # simulations per move (training)
@@ -81,6 +82,9 @@ class Config:
     train_w_value: float = 1.0              # loss weights (blueprint v:p:r = 1:1:0.5)
     train_w_policy: float = 1.0
     train_w_reward: float = 0.5
+    train_w_afterstate_value: float = 0.5   # Stochastic MuZero Q(afterstate) weight
+    train_w_chance: float = 0.5             # Stochastic MuZero P(c|afterstate) CE weight
+    train_chance_entropy_w: float = 0.01    # codebook diversity regularizer weight
     train_seed: int = 42
     train_device: str = "auto"              # auto = cuda when available
     train_reanalyze_games: int = 1          # buffer games re-searched per iter

@@ -38,7 +38,7 @@ def main() -> int:
         Config().resolved_path(args.checkpoint), device)
     cfg = Config.from_yaml(args.config) if args.config else ckpt_cfg
     for f in ("env_n_actions", "env_long_only", "feat_window", "model_support",
-              "obs_window", "data_timeframe"):
+              "model_chance_codes", "obs_window", "data_timeframe"):
         if getattr(cfg, f, None) != getattr(ckpt_cfg, f, None):
             raise SystemExit(
                 f"config/checkpoint mismatch on {f}: "

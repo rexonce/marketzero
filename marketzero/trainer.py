@@ -107,26 +107,56 @@ class MuZeroTrainer:
         # canonical weighting: step 0 counts 1.0; each unroll step counts 1/K
         step_w = [1.0] + [1.0 / cfg.train_unroll] * cfg.train_unroll
         use_cons = getattr(cfg, "train_consistency_w", 0.0) > 0
+        stochastic = self.net.is_stochastic
         total = torch.zeros((), device=device)
         agg = {"policy": 0.0, "value": 0.0, "reward": 0.0, "consistency": 0.0}
+        if stochastic:
+            agg["afterstate_value"] = 0.0
+            agg["chance"] = 0.0
         s = self.net.rep(obs0)
         for k in range(cfg.train_unroll + 1):
+            obs_k = None
+            if use_cons or (stochastic and k > 0):
+                obs_k = torch.as_tensor(
+                    np.stack([g.obs[t + k] if t + k < len(g) else g.obs[-1]
+                              for g, t, _w in batch]),
+                    dtype=torch.float32, device=device)
             if k > 0:
                 # dynamics step with the action stored at t+k-1
                 acts = torch.as_tensor([g.actions[t + k - 1] if t + k - 1 < len(g)
                                         else g.actions[-1] for g, t, _w in batch],
                                        device=device)
                 onehot = F.one_hot(acts, self.net.n_actions).float()
-                s, r_logits = self.net.dyn(s, onehot)
-                s.register_hook(lambda grad: grad * 0.5)  # MuZero appendix
+                if stochastic:
+                    af = self.net.after_dyn(s, onehot)
+                    c_logits, af_v_logits = self.net.after_pred(af)
+                    c_st, c_hard, c_probs = self.net.encode_chance(obs_k)
+                    s, r_logits = self.net.stoch_dyn(af, c_st)
+                    s.register_hook(lambda grad: grad * 0.5)
+                    m_k = T_mask[k] * ws
+                    msum_k = m_k.sum().clamp_min(1.0)
+                    l_af_v = (-(T_val[k - 1] * F.log_softmax(af_v_logits, dim=-1)).sum(-1)
+                              * m_k).sum() / msum_k
+                    l_ch = (-(c_hard.detach() * F.log_softmax(c_logits, dim=-1)).sum(-1)
+                            * m_k).sum() / msum_k
+                    w_af_v = getattr(cfg, "train_w_afterstate_value", 0.5)
+                    w_ch = getattr(cfg, "train_w_chance", 0.5)
+                    w_div = getattr(cfg, "train_chance_entropy_w", 0.01)
+                    l_div = torch.zeros((), device=device)
+                    if w_div > 0.0 and self.net.chance_codes > 1:
+                        p_bar = (c_probs * m_k.unsqueeze(-1)).sum(dim=0) / msum_k
+                        ent = -(p_bar * torch.log(p_bar.clamp_min(1e-8))).sum()
+                        l_div = (float(np.log(self.net.chance_codes)) - ent).clamp_min(0.0)
+                    total = total + step_w[k] * (w_af_v * l_af_v + w_ch * l_ch + w_div * l_div)
+                    agg["afterstate_value"] += float(l_af_v.detach()) / cfg.train_unroll
+                    agg["chance"] += float(l_ch.detach()) / cfg.train_unroll
+                else:
+                    s, r_logits = self.net.dyn(s, onehot)
+                    s.register_hook(lambda grad: grad * 0.5)  # MuZero appendix
             if use_cons:
                 # EfficientZero temporal consistency: the unrolled latent at
                 # step k should match (in projection space, stop-grad target)
                 # the representation of the OBSERVATION at position t+k.
-                obs_k = torch.as_tensor(
-                    np.stack([g.obs[t + k] if t + k < len(g) else g.obs[-1]
-                              for g, t, _w in batch]),
-                    dtype=torch.float32, device=device)
                 with torch.no_grad():
                     target = self.net.consistency_target(self.net.rep(obs_k))
                     target = F.normalize(target, dim=-1)
@@ -161,11 +191,23 @@ class MuZeroTrainer:
         if getattr(cfg, "train_action_augment", 0.0) > 0.0:
             nA = self.net.n_actions
             s0 = self.net.rep(obs0)                     # root latents
+            c1_hard = None
+            if stochastic:
+                obs1 = torch.as_tensor(
+                    np.stack([g.obs[t + 1] if t + 1 < len(g) else g.obs[-1]
+                              for g, t, _w in batch]),
+                    dtype=torch.float32, device=device)
+                with torch.no_grad():
+                    _, c1_hard, _ = self.net.encode_chance(obs1)
             rows_t, rows_logits, rows_m = [], [], []
             for a in range(nA):
                 onehot_a = torch.full((len(batch), nA), 0.0, device=device)
                 onehot_a[:, a] = 1.0
-                _, r_logits_a = self.net.dyn(s0, onehot_a)
+                if stochastic:
+                    af_a = self.net.after_dyn(s0, onehot_a)
+                    _, r_logits_a = self.net.stoch_dyn(af_a, c1_hard)
+                else:
+                    _, r_logits_a = self.net.dyn(s0, onehot_a)
                 tgt, mm_ = [], []
                 for bi, (g, t, _w) in enumerate(batch):
                     ok = (t < len(g)) and len(g.mus) > t and len(g.scales) > t
@@ -208,6 +250,9 @@ class MuZeroTrainer:
             "reward": agg["reward"], "consistency": agg["consistency"],
             "total": float(total.item()),
         }
+        if stochastic:
+            out["afterstate_value"] = agg["afterstate_value"]
+            out["chance"] = agg["chance"]
         if "augment" in agg:
             out["augment"] = agg["augment"]
         return out
@@ -245,7 +290,8 @@ def load_checkpoint(path: Path, device: str = "cpu") -> tuple[MuZeroNet, Config,
                     cfg.model_hidden, cfg.model_latent, cfg.model_support,
                     window=cfg.obs_window, n_feat=n_feat or 0,
                     tx_layers=cfg.model_tx_layers,
-                    reward_scale=getattr(cfg, "train_reward_scale", 1.0))
+                    reward_scale=getattr(cfg, "train_reward_scale", 1.0),
+                    chance_codes=getattr(cfg, "model_chance_codes", 0))
     net.load_state_dict(payload["state_dict"], strict=False)
     net.to(device).eval()
     return net, cfg, payload
