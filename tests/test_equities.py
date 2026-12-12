@@ -141,10 +141,14 @@ def test_load_equity_universe_respects_requested_start_and_refreshes_stale_cache
     assert u_later.dates[0] >= pd.Timestamp("2020-01-20")
     assert fetched == []
 
-    # 2. Adding a newer ticker BBB triggers refresh of stale cached AAA
+    # 2. Adding a newer ticker BBB with a later start refreshes stale AAA
+    #    while preserving AAA's earlier cached history on disk
     u_both = load_equity_universe(
-        ["AAA", "BBB"], "2020-01-02", tmp_path, min_bars=10, warn_survivorship=False
+        ["AAA", "BBB"], "2020-01-20", tmp_path, min_bars=10, warn_survivorship=False
     )
+    assert u_both.dates[0] >= pd.Timestamp("2020-01-20")
     assert u_both.dates[-1] == idx_full[-1]
     assert {s for s, _ in fetched} == {"AAA", "BBB"}
+    aaa_cached = pd.read_csv(tmp_path / "aaa_1d.csv", index_col=0, parse_dates=True)
+    assert aaa_cached.index.min() == idx_full[0]
 

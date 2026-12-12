@@ -248,7 +248,7 @@ def load_equity_universe(symbols: list[str], start: str, cache_dir: str | Path,
     req_start = pd.Timestamp(start)
     frames: dict[str, pd.DataFrame] = {}
     sources: set[str] = set()
-    cached_syms: set[str] = set()
+    cached_starts: dict[str, pd.Timestamp] = {}
     try:
         for sym in syms:
             cpath = cdir / f"{sym.lower().replace('-', '_')}_1d.csv"
@@ -262,7 +262,7 @@ def load_equity_universe(symbols: list[str], start: str, cache_dir: str | Path,
                 if len(sub) >= min_bars and {"open", "high", "low", "close", "volume"} <= set(sub.columns):
                     frames[sym] = sub
                     sources.add("cache")
-                    cached_syms.add(sym)
+                    cached_starts[sym] = df.index.min()
                     continue
             df = fetch_yahoo_equity_daily(sym, start)
             buf = io.StringIO()
@@ -273,12 +273,13 @@ def load_equity_universe(symbols: list[str], start: str, cache_dir: str | Path,
             sources.add("yahoo")
 
         # If any ticker fetched fresher dates from Yahoo, refresh stale cached tickers
-        # so one outdated CSV cannot truncate newer sessions from the panel.
-        if "yahoo" in sources and cached_syms:
+        # from the earlier of req_start and the cached first date so older history is preserved.
+        if "yahoo" in sources and cached_starts:
             freshest = max(frames[s].index.max() for s in syms)
-            for sym in cached_syms:
+            for sym, prev_min in cached_starts.items():
                 if frames[sym].index.max() < freshest:
-                    df = fetch_yahoo_equity_daily(sym, start)
+                    fetch_start = min(req_start, prev_min).strftime("%Y-%m-%d")
+                    df = fetch_yahoo_equity_daily(sym, fetch_start)
                     cpath = cdir / f"{sym.lower().replace('-', '_')}_1d.csv"
                     buf = io.StringIO()
                     df.to_csv(buf)
