@@ -82,7 +82,7 @@ def paper_cycle(cfg: Config, checkpoint: Path, out_dir: Path,
         )
     scaler = FeatureScaler.from_state(payload["scaler"]) if payload.get("scaler") else None
     df, feats, logret, src = load_market_data(cfg)   # loader refreshes the tail
-    is_synthetic = (src == "synthetic")
+    is_synthetic = src.startswith("synthetic")
     has_history = (
         "is_synthetic" in state
         or state.get("pending") is not None

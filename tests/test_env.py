@@ -188,12 +188,18 @@ def test_paper_cycle_rejects_synthetic_real_mix(tmp_path, monkeypatch):
 
     out_dir = tmp_path / "out"
     out_dir.mkdir()
+    orig_loader = paper_live.load_market_data
+    df, feats, logret, _ = orig_loader(cfg)
+    # Network-unavailable fallback returns "synthetic (network unavailable)"
+    monkeypatch.setattr(
+        paper_live,
+        "load_market_data",
+        lambda _c: (df, feats, logret, "synthetic (network unavailable)"),
+    )
     state = paper_live.paper_cycle(cfg, ckpt, out_dir, verbose=False)
     assert state["is_synthetic"] is True
 
     # Simulate switching to real data while reusing the same state file
-    orig_loader = paper_live.load_market_data
-    df, feats, logret, _ = orig_loader(cfg)
     monkeypatch.setattr(
         paper_live, "load_market_data", lambda _c: (df, feats, logret, "yahoo")
     )
