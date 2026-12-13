@@ -38,7 +38,14 @@ def main() -> None:
     ap.add_argument("--out", default="", help="optional path to save discovered AlphaPool JSON")
     args = ap.parse_args()
 
-    cfg = Config.from_yaml(args.config) if Path(args.config).exists() else Config()
+    cfg_path = Path(args.config)
+    if not cfg_path.exists():
+        alt = Config().resolved_path(args.config)
+        if alt.exists():
+            cfg_path = alt
+        else:
+            raise FileNotFoundError(f"config file not found: {args.config}")
+    cfg = Config.from_yaml(cfg_path)
     symbols = list(cfg.data_universe) if cfg.data_universe else list(DEFAULT_US_UNIVERSE)
     universe = load_equity_universe(
         symbols=symbols,
