@@ -302,6 +302,7 @@ class MetaPortfolioEnv:
         obs_window: int = 20,
         start_offset: int = 0,
         burn_in: int = 0,
+        rebalance_band: float = 0.0,
     ):
         self.feat = np.asarray(meta_features, dtype=np.float32)
         self.universe = universe
@@ -314,6 +315,7 @@ class MetaPortfolioEnv:
         self.window = max(0, int(obs_window))
         self.start_offset = int(start_offset)
         self.burn_in = max(0, int(burn_in))
+        self.rebalance_band = max(0.0, float(rebalance_band))
 
         self.T = int(self.feat.shape[0])
         self.N = universe.n_assets
@@ -389,6 +391,12 @@ class MetaPortfolioEnv:
     ) -> tuple[float, np.ndarray, float, float, float]:
         """Exact multi-stock portfolio step for a candidate action."""
         w_target = self.book.weights_at(global_t, action) * float(size_scale)
+        # No-trade band (identical semantics to PortfolioEnv): skip small
+        # per-asset adjustments; closing trades (target exactly 0) exempt.
+        if self.rebalance_band > 0.0:
+            dev = np.abs(w_target - w_prev)
+            skip = (dev <= self.rebalance_band) & (w_target != 0.0)
+            w_target = np.where(skip, w_prev, w_target)
         turnover = float(np.abs(w_target - w_prev).sum())
         fee = (self.fee_rate + self.slippage_rate) * turnover
         short_notional = float(np.maximum(0.0, -w_target).sum())

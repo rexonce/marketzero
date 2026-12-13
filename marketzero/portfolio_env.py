@@ -84,6 +84,7 @@ class PortfolioEnv:
         slippage_rate: float = 0.0005,
         short_borrow_rate: float = 0.01,
         bars_per_year: int = 252,
+        rebalance_band: float = 0.0,
         obs_window: int = 0,
         long_only: bool = False,
         market_neutral: bool = False,
@@ -117,6 +118,7 @@ class PortfolioEnv:
         self.slippage_rate = float(slippage_rate)
         self.short_borrow_rate = float(short_borrow_rate)
         self.bars_per_year = max(1, int(bars_per_year))
+        self.rebalance_band = max(0.0, float(rebalance_band))
         self.window = max(0, int(obs_window))
         self.long_only = bool(long_only)
         self.market_neutral = bool(market_neutral)
@@ -186,6 +188,14 @@ class PortfolioEnv:
                 max_gross_leverage=self.max_gross_leverage,
             )
             w_new = w_proj * float(size_scale)
+
+        # No-trade band: skip per-asset adjustments smaller than the band.
+        # Closing trades (target exactly 0) are exempt -- risk reduction must
+        # never be blocked by cost logic.
+        if self.rebalance_band > 0.0 and not self._forced_flat:
+            dev = np.abs(w_new - self.w)
+            skip = (dev <= self.rebalance_band) & (w_new != 0.0)
+            w_new = np.where(skip, self.w, w_new)
 
         ret_idx = self.i + self._ret_offset
         if ret_idx >= self.T:

@@ -50,6 +50,8 @@ class Config:
     env_max_gross_leverage: float = 1.0     # sum(|w_i|) cap in PortfolioEnv
     env_gamma: float = 0.997                # daily discount (~1y horizon)
     env_book_smooth_span: float = 3.0       # EMA bars smoothing of alpha signal in
+    env_rebalance_band: float = 0.0       # no-trade band per-asset weight deviation;
+                                            # 0=off (exact), 0.005-0.02 typical
                                             # the action book (cost-of-turnover scaled:
                                             # daily ~3, 4h crypto ~12-18, 1h ~36-72)
 

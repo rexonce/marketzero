@@ -100,6 +100,7 @@ def _eval_static_action(
         obs_window=cfg.obs_window,
         start_offset=lo,
         burn_in=burn,
+        rebalance_band=cfg.env_rebalance_band,
     )
     gov = RiskGovernor(cfg)
     mkt_mu = universe.close_to_close_ret.mean(axis=1)
@@ -160,6 +161,7 @@ def _eval_muzero_ensemble(
         obs_window=cfg.obs_window,
         start_offset=lo,
         burn_in=burn,
+        rebalance_band=cfg.env_rebalance_band,
     )
     gov = RiskGovernor(cfg)
     mkt_mu = universe.close_to_close_ret.mean(axis=1)
@@ -236,6 +238,7 @@ def _train_one_seed(
         obs_window=cfg.obs_window,
         start_offset=lo,
         burn_in=burn,
+        rebalance_band=cfg.env_rebalance_band,
     )
 
     net = MuZeroNet(
