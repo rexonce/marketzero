@@ -1,0 +1,447 @@
+"""Multi-objective evolutionary alpha discovery engine and synergistic AlphaPool.
+
+Inspired by AlphaGen (2023) and AlphaPareto (2026): searches a strictly causal
+symbolic expression space on the training split only, enforces low cross-sectional
+correlation between pool members, fits ridge combination weights on train only,
+and reports strictly out-of-sample metrics after a purge gap.
+"""
+from __future__ import annotations
+
+import json
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any
+
+import numpy as np
+
+from ..equities import EquityUniverse, compute_equity_features
+from .grammar import (
+    TERMINALS,
+    AlphaExpr,
+    crossover_expr,
+    extract_base_panels,
+    mutate_expr,
+    random_expr,
+)
+from .metrics import (
+    AlphaMetrics,
+    evaluate_alpha,
+    forward_returns,
+    panel_correlation,
+)
+
+
+@dataclass
+class SearchConfig:
+    population_size: int = 32
+    generations: int = 10
+    max_depth: int = 4
+    pool_size: int = 6
+    max_corr: float = 0.55
+    tournament_k: int = 4
+    elite_frac: float = 0.20
+    crossover_prob: float = 0.55
+    seed: int = 42
+
+    # Split & execution discipline
+    execution: str = "next_open"
+    warmup_bars: int = 60
+    train_frac: float = 0.65
+    purge_bars: int = 5
+    fee_rate: float = 0.0005
+    slippage_rate: float = 0.0005
+    long_only: bool = False
+    bars_per_year: int = 252
+
+    # Multi-objective fitness weights (train split only)
+    w_ic_ir: float = 2.0
+    w_sharpe: float = 0.6
+    w_stability: float = 0.4
+    w_corr_penalty: float = 1.0
+    w_turnover: float = 0.25
+    w_complexity: float = 0.03
+    ridge_alpha: float = 5.0
+
+
+@dataclass
+class DiscoveredAlpha:
+    expr: AlphaExpr
+    sign: int
+    weight: float
+    train_score: float
+    train_metrics: AlphaMetrics
+    val_metrics: AlphaMetrics
+
+    @property
+    def formula(self) -> str:
+        prefix = "-" if self.sign < 0 else ""
+        return f"{prefix}{self.expr.to_formula()}"
+
+    def evaluate(self, panels: dict[str, np.ndarray]) -> np.ndarray:
+        return float(self.sign) * self.expr.evaluate(panels)
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "formula": self.formula,
+            "expr": self.expr.to_dict(),
+            "sign": int(self.sign),
+            "weight": float(self.weight),
+            "train_score": float(self.train_score),
+            "train_metrics": self.train_metrics.to_dict(),
+            "val_metrics": self.val_metrics.to_dict(),
+        }
+
+    @classmethod
+    def from_dict(cls, d: dict[str, Any]) -> "DiscoveredAlpha":
+        def _m(md: dict[str, Any]) -> AlphaMetrics:
+            return AlphaMetrics(
+                ic_mean=float(md["ic_mean"]),
+                ic_ir=float(md["ic_ir"]),
+                net_sharpe=float(md["net_sharpe"]),
+                turnover=float(md["turnover"]),
+                stability=float(md["stability"]),
+                total_return=float(md["total_return"]),
+                n_days=int(md["n_days"]),
+            )
+
+        return cls(
+            expr=AlphaExpr.from_dict(d["expr"]),
+            sign=int(d["sign"]),
+            weight=float(d["weight"]),
+            train_score=float(d["train_score"]),
+            train_metrics=_m(d["train_metrics"]),
+            val_metrics=_m(d["val_metrics"]),
+        )
+
+
+def _cs_zscore_panel(x: np.ndarray) -> np.ndarray:
+    if x.shape[1] <= 1:
+        return np.zeros_like(x)
+    mu = x.mean(axis=1, keepdims=True)
+    sd = np.maximum(x.std(axis=1, keepdims=True), 1e-8)
+    return np.clip((x - mu) / sd, -5.0, 5.0)
+
+
+@dataclass
+class AlphaPool:
+    """Diverse, low-correlation pool of discovered symbolic alpha factors."""
+    factors: list[DiscoveredAlpha] = field(default_factory=list)
+    train_metrics: AlphaMetrics | None = None
+    val_metrics: AlphaMetrics | None = None
+    metadata: dict[str, Any] = field(default_factory=dict)
+
+    def __len__(self) -> int:
+        return len(self.factors)
+
+    def composite_signal(self, panels: dict[str, np.ndarray]) -> np.ndarray:
+        """Weighted sum of cross-sectionally standardized factor panels (causal)."""
+        if not self.factors:
+            sample = next(iter(panels.values()))
+            return np.zeros_like(sample)
+        acc = np.zeros_like(next(iter(panels.values())), dtype=np.float64)
+        for f in self.factors:
+            acc += f.weight * _cs_zscore_panel(f.evaluate(panels))
+        return acc
+
+    def transform(self, universe: EquityUniverse,
+                  include_composite: bool = True) -> tuple[np.ndarray, list[str]]:
+        """Evaluate the pool causally on `universe` -> `(T, N, K)` feature tensor."""
+        panels = extract_base_panels(universe)
+        T, N = universe.n_bars, universe.n_assets
+        if not self.factors:
+            return np.zeros((T, N, 0), dtype=np.float32), []
+
+        cols: list[np.ndarray] = []
+        names: list[str] = []
+        for idx, f in enumerate(self.factors):
+            cols.append(_cs_zscore_panel(f.evaluate(panels)))
+            names.append(f"alpha_{idx}")
+        if include_composite:
+            cols.append(_cs_zscore_panel(self.composite_signal(panels)))
+            names.append("alpha_pool_composite")
+        out = np.stack(cols, axis=-1).astype(np.float32)
+        return np.nan_to_num(out, nan=0.0, posinf=0.0, neginf=0.0), names
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "factors": [f.to_dict() for f in self.factors],
+            "train_metrics": self.train_metrics.to_dict() if self.train_metrics else None,
+            "val_metrics": self.val_metrics.to_dict() if self.val_metrics else None,
+            "metadata": dict(self.metadata),
+        }
+
+    def save_json(self, path: str | Path) -> Path:
+        p = Path(path)
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_text(json.dumps(self.to_dict(), indent=2), encoding="utf-8")
+        return p
+
+    @classmethod
+    def load_json(cls, path: str | Path) -> "AlphaPool":
+        data = json.loads(Path(path).read_text(encoding="utf-8"))
+
+        def _opt_m(md: dict[str, Any] | None) -> AlphaMetrics | None:
+            if not md:
+                return None
+            return AlphaMetrics(
+                ic_mean=float(md["ic_mean"]),
+                ic_ir=float(md["ic_ir"]),
+                net_sharpe=float(md["net_sharpe"]),
+                turnover=float(md["turnover"]),
+                stability=float(md["stability"]),
+                total_return=float(md["total_return"]),
+                n_days=int(md["n_days"]),
+            )
+
+        return cls(
+            factors=[DiscoveredAlpha.from_dict(fd) for fd in data.get("factors", [])],
+            train_metrics=_opt_m(data.get("train_metrics")),
+            val_metrics=_opt_m(data.get("val_metrics")),
+            metadata=dict(data.get("metadata", {})),
+        )
+
+
+def augment_equity_features(universe: EquityUniverse, pool: AlphaPool,
+                            feat_window: int = 5) -> tuple[np.ndarray, list[str]]:
+    """Concatenate base equity panel features with a discovered AlphaPool's causal signals."""
+    base, base_names = compute_equity_features(universe, feat_window=feat_window)
+    alpha_f, alpha_names = pool.transform(universe, include_composite=True)
+    if alpha_f.shape[-1] == 0:
+        return base, base_names
+    return np.concatenate([base, alpha_f], axis=-1), base_names + alpha_names
+
+
+def _fit_ridge_weights(signals: list[np.ndarray], fwd_ret: np.ndarray,
+                       start: int, end: int, ridge: float) -> np.ndarray:
+    """Fit L2-regularized non-negative pool weights strictly on `[start, end)`."""
+    K = len(signals)
+    if K == 0:
+        return np.zeros(0, dtype=np.float64)
+    if K == 1:
+        return np.ones(1, dtype=np.float64)
+
+    # Cross-sectionally standardized predictors vs demeaned forward returns
+    X_cols = [_cs_zscore_panel(s[start:end]).reshape(-1) for s in signals]
+    X = np.stack(X_cols, axis=1)
+    y_mat = fwd_ret[start:end]
+    y = (y_mat - y_mat.mean(axis=1, keepdims=True)).reshape(-1)
+
+    A = X.T @ X + max(float(ridge), 1e-6) * np.eye(K, dtype=np.float64)
+    b = X.T @ y
+    w = np.linalg.solve(A, b)
+    # Keep positive-contribution factors (all candidates are already sign-oriented
+    # on train); fall back to uniform if ridge returns all <= 0
+    w = np.maximum(w, 0.0)
+    total = float(w.sum())
+    if total <= 1e-12:
+        return np.full(K, 1.0 / K, dtype=np.float64)
+    return w / total
+
+
+class AlphaSearchEngine:
+    """Evolutionary multi-objective alpha discovery engine."""
+
+    def __init__(self, cfg: SearchConfig | None = None,
+                 terminals: tuple[str, ...] = TERMINALS):
+        self.cfg = cfg or SearchConfig()
+        self.terminals = terminals
+
+    def _score_candidate(
+        self,
+        expr: AlphaExpr,
+        panels: dict[str, np.ndarray],
+        fwd_ret: np.ndarray,
+        train_start: int,
+        train_end: int,
+        pool_signals: list[tuple[str, np.ndarray]],
+    ) -> tuple[float, float, int, AlphaMetrics, np.ndarray]:
+        cfg = self.cfg
+        raw = expr.evaluate(panels)
+        # Orient sign strictly on the training slice
+        m_pos = evaluate_alpha(
+            raw, fwd_ret, train_start, train_end,
+            fee_rate=cfg.fee_rate, slippage_rate=cfg.slippage_rate,
+            long_only=cfg.long_only, bars_per_year=cfg.bars_per_year,
+        )
+        if m_pos.ic_mean < 0.0:
+            sign = -1
+            sig = -raw
+            m = evaluate_alpha(
+                sig, fwd_ret, train_start, train_end,
+                fee_rate=cfg.fee_rate, slippage_rate=cfg.slippage_rate,
+                long_only=cfg.long_only, bars_per_year=cfg.bars_per_year,
+            )
+        else:
+            sign = 1
+            sig = raw
+            m = m_pos
+
+        formula = expr.to_formula()
+        max_c = 0.0
+        for pk, ps in pool_signals:
+            if pk == formula:
+                continue
+            c = abs(panel_correlation(sig, ps, train_start, train_end))
+            if c > max_c:
+                max_c = c
+
+        base_score = (
+            cfg.w_ic_ir * m.ic_ir
+            + cfg.w_sharpe * m.net_sharpe
+            + cfg.w_stability * m.stability
+            - cfg.w_turnover * m.turnover
+            - cfg.w_complexity * float(expr.size())
+        )
+        search_score = base_score - cfg.w_corr_penalty * max_c
+        return float(search_score), float(base_score), sign, m, sig
+
+    def run(self, universe: EquityUniverse,
+            extra_panels: dict[str, np.ndarray] | None = None) -> AlphaPool:
+        """Run evolutionary alpha search on `universe` and return a validated AlphaPool."""
+        cfg = self.cfg
+        if universe.n_assets < 2:
+            raise ValueError("AlphaSearchEngine requires at least 2 assets for cross-sectional ranking")
+
+        panels = extract_base_panels(universe)
+        if extra_panels:
+            for k, v in extra_panels.items():
+                panels[k] = np.nan_to_num(np.asarray(v, dtype=np.float64),
+                                          nan=0.0, posinf=0.0, neginf=0.0)
+        terminals = tuple(panels.keys())
+
+        fwd_ret, valid_end = forward_returns(universe, execution=cfg.execution)
+        train_start = min(cfg.warmup_bars, max(0, valid_end // 4))
+        train_end = max(train_start + 20, int(valid_end * cfg.train_frac))
+        val_start = min(valid_end, train_end + max(0, cfg.purge_bars))
+        val_end = valid_end
+        if train_end >= valid_end - 5:
+            raise ValueError(
+                f"universe too short ({universe.n_bars} bars) for warmup={train_start}, "
+                f"train_frac={cfg.train_frac}, purge={cfg.purge_bars}"
+            )
+
+        rng = np.random.default_rng(cfg.seed)
+        pop_size = max(1, int(cfg.population_size))
+        # Seed population with terminals (capped at pop_size) + random expression trees
+        if len(terminals) <= pop_size:
+            pop: list[AlphaExpr] = [AlphaExpr(t) for t in terminals]
+        else:
+            pick = rng.choice(len(terminals), size=pop_size, replace=False)
+            pop = [AlphaExpr(terminals[int(i)]) for i in pick]
+        seen_init = {e.to_formula() for e in pop}
+        while len(pop) < pop_size:
+            cand = random_expr(rng, max_depth=cfg.max_depth, terminals=terminals)
+            f = cand.to_formula()
+            if f not in seen_init:
+                seen_init.add(f)
+                pop.append(cand)
+
+        # Track best unique candidates discovered across all generations
+        archive: dict[str, tuple[float, AlphaExpr, int, AlphaMetrics, np.ndarray]] = {}
+        elite_n = min(pop_size, max(1, int(round(pop_size * cfg.elite_frac))))
+
+        for _gen in range(cfg.generations):
+            # Reference top archive signals as soft diversity anchor during search
+            top_sigs = [
+                (k, v[4])
+                for k, v in sorted(archive.items(), key=lambda kv: kv[1][0], reverse=True)[:cfg.pool_size]
+            ]
+            scored: list[tuple[float, AlphaExpr, int, AlphaMetrics, np.ndarray]] = []
+            for expr in pop:
+                key = expr.to_formula()
+                search_score, base_score, sign, m, sig = self._score_candidate(
+                    expr, panels, fwd_ret, train_start, train_end, top_sigs
+                )
+                scored.append((search_score, expr, sign, m, sig))
+                prev = archive.get(key)
+                if prev is None or base_score > prev[0]:
+                    archive[key] = (base_score, expr, sign, m, sig)
+
+            scored.sort(key=lambda x: x[0], reverse=True)
+            next_pop: list[AlphaExpr] = [rec[1] for rec in scored[:elite_n]]
+            next_seen = {e.to_formula() for e in next_pop}
+
+            def _tournament() -> AlphaExpr:
+                idxs = rng.integers(0, len(scored), size=min(cfg.tournament_k, len(scored)))
+                best_i = min(int(i) for i in idxs)  # scored is already sorted descending
+                return scored[best_i][1]
+
+            attempts = 0
+            while len(next_pop) < cfg.population_size and attempts < cfg.population_size * 6:
+                attempts += 1
+                if rng.random() < cfg.crossover_prob:
+                    child = crossover_expr(_tournament(), _tournament(), rng, max_depth=cfg.max_depth)
+                    if rng.random() < 0.35:
+                        child = mutate_expr(child, rng, max_depth=cfg.max_depth, terminals=terminals)
+                else:
+                    child = mutate_expr(_tournament(), rng, max_depth=cfg.max_depth, terminals=terminals)
+                cf = child.to_formula()
+                if cf not in next_seen:
+                    next_seen.add(cf)
+                    next_pop.append(child)
+
+            while len(next_pop) < cfg.population_size:
+                next_pop.append(random_expr(rng, max_depth=cfg.max_depth, terminals=terminals))
+            pop = next_pop
+
+        # Greedy diverse pool selection strictly on training slice
+        ranked = sorted(archive.values(), key=lambda x: x[0], reverse=True)
+        selected: list[tuple[float, AlphaExpr, int, AlphaMetrics, np.ndarray]] = []
+        for rec in ranked:
+            if len(selected) >= cfg.pool_size:
+                break
+            sig = rec[4]
+            if np.std(sig[train_start:train_end]) <= 1e-12:
+                continue
+            too_corr = any(
+                abs(panel_correlation(sig, s[4], train_start, train_end)) > cfg.max_corr
+                for s in selected
+            )
+            if not too_corr:
+                selected.append(rec)
+
+        weights = _fit_ridge_weights(
+            [s[4] for s in selected], fwd_ret, train_start, train_end, cfg.ridge_alpha
+        )
+
+        factors: list[DiscoveredAlpha] = []
+        for idx, (score, expr, sign, train_m, sig) in enumerate(selected):
+            val_m = evaluate_alpha(
+                sig, fwd_ret, val_start, val_end,
+                fee_rate=cfg.fee_rate, slippage_rate=cfg.slippage_rate,
+                long_only=cfg.long_only, bars_per_year=cfg.bars_per_year,
+            )
+            factors.append(DiscoveredAlpha(
+                expr=expr,
+                sign=sign,
+                weight=float(weights[idx]),
+                train_score=score,
+                train_metrics=train_m,
+                val_metrics=val_m,
+            ))
+
+        pool = AlphaPool(
+            factors=factors,
+            metadata={
+                "symbols": list(universe.symbols),
+                "source": universe.source,
+                "execution": cfg.execution,
+                "train_range": [int(train_start), int(train_end)],
+                "val_range": [int(val_start), int(val_end)],
+                "purge_bars": int(cfg.purge_bars),
+                "seed": int(cfg.seed),
+                "n_evaluated": len(archive),
+            },
+        )
+        comp = pool.composite_signal(panels)
+        pool.train_metrics = evaluate_alpha(
+            comp, fwd_ret, train_start, train_end,
+            fee_rate=cfg.fee_rate, slippage_rate=cfg.slippage_rate,
+            long_only=cfg.long_only, bars_per_year=cfg.bars_per_year,
+        )
+        pool.val_metrics = evaluate_alpha(
+            comp, fwd_ret, val_start, val_end,
+            fee_rate=cfg.fee_rate, slippage_rate=cfg.slippage_rate,
+            long_only=cfg.long_only, bars_per_year=cfg.bars_per_year,
+        )
+        return pool
