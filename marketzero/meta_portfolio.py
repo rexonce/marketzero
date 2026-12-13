@@ -93,22 +93,37 @@ def build_action_book(
     long_only: bool = False,
     max_weight: float = 0.25,
     max_gross_leverage: float = 1.0,
+    smooth_span: float = 3.0,
+    bars_per_day: int = 1,
 ) -> PortfolioActionBook:
-    """Build strictly causal target-weight books for each discrete meta-action."""
+    """Build strictly causal target-weight books for each discrete meta-action.
+
+    `smooth_span` is the EMA span (in bars) applied to the composite alpha signal
+    before weight construction. Higher-frequency bars need proportionally longer
+    spans to keep sleeve turnover survivable under that market's cost model:
+    daily equities ~3, 4h crypto ~12-18 (2-3 days), 1h crypto ~36-72.
+
+    `bars_per_day` scales trading-day-based windows (e.g. the 20-day low-vol
+    window) so they measure the same economic horizon at any bar frequency.
+    """
     T, N = universe.n_bars, universe.n_assets
     panels = extract_base_panels(universe)
     comp = pool.composite_signal(panels)          # (T, N), strictly causal
 
-    # Smooth composite signal slightly (3-bar EMA) to damp single-day microstructure churn
-    comp_smooth = pd.DataFrame(comp).ewm(span=3, adjust=False).mean().to_numpy(dtype=np.float64)
+    # Smooth composite signal to damp single-bar microstructure churn; the span
+    # must reflect the cost-of-turnover at this bar frequency, not the clock.
+    comp_smooth = pd.DataFrame(comp).ewm(span=smooth_span, adjust=False).mean().to_numpy(dtype=np.float64)
 
     # 1) Cross-sectional alpha sleeves
     w_ls_raw = signal_to_weights(comp_smooth, long_only=False)
     w_lo_raw = signal_to_weights(comp_smooth, long_only=True)
 
-    # 2) Defensive low-volatility book: inverse 20-day realized vol (strictly causal)
+    # 2) Defensive low-volatility book: inverse realized vol (strictly causal).
+    # Window is scaled to ~20 trading days regardless of bar frequency:
+    # daily equities use 20 bars, 4h crypto (6 bars/day) uses 120.
+    vol_window = max(5, int(round(20 * max(1, bars_per_day))))
     vol20 = pd.DataFrame(universe.close_to_close_ret).rolling(
-        20, min_periods=3
+        vol_window, min_periods=3
     ).std(ddof=0).to_numpy(dtype=np.float64)
     vol20 = np.where(np.isfinite(vol20) & (vol20 > 1e-4), vol20, 0.02)
     inv_vol = 1.0 / vol20

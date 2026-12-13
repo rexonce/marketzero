@@ -89,6 +89,8 @@ def main() -> int:
         long_only=cfg.env_long_only,
         max_weight=cfg.env_max_weight,
         max_gross_leverage=cfg.env_max_gross_leverage,
+        smooth_span=cfg.env_book_smooth_span,
+        bars_per_day=max(1, round(cfg.data_bars_per_year / 365)),
     )
     meta_feats, meta_names = compute_meta_features(universe, book, execution=cfg.env_execution)
     Xs = scaler.transform(meta_feats) if scaler is not None else meta_feats

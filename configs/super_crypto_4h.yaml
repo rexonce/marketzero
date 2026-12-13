@@ -52,6 +52,7 @@ env_max_gross_leverage: 1.0
 env_episode_len: 240        # 40 days of 4h bars
 env_n_actions: 9
 env_gamma: 0.999            # 4h bars: ~0.5y effective horizon
+env_book_smooth_span: 15.0    # ~2.5d at 4h: cost-aware sleeve smoothing (crypto turnover 15bps vs equities 7bps)
 
 # ---- Stochastic MuZero networks ----
 model_hidden: 192
