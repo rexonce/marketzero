@@ -24,6 +24,13 @@ TERMINALS: tuple[str, ...] = (
     "hl_range",
     "dvol_ratio",
     "close_pos",
+    "parkinson_vol",
+    "gk_vol",
+    "amihud",
+    "idio_ret5",
+    "idio_ret20",
+    "overnight_spread",
+    "vol_ratio",
 )
 
 UNARY_OPS: tuple[str, ...] = (
@@ -44,6 +51,9 @@ ROLLING_OPS: tuple[str, ...] = (
     "ts_rank",
     "ts_ema",
     "ts_decay",
+    "ts_max",
+    "ts_min",
+    "ts_skew",
 )
 
 BINARY_OPS: tuple[str, ...] = (
@@ -69,6 +79,7 @@ def _clean(x: np.ndarray) -> np.ndarray:
 
 def extract_base_panels(universe: EquityUniverse) -> dict[str, np.ndarray]:
     """Compute strictly causal (T, N) terminal panels from an EquityUniverse."""
+    op = np.maximum(universe.open, 1e-12)
     cl = np.maximum(universe.close, 1e-12)
     hi = np.maximum(universe.high, 1e-12)
     lo = np.maximum(universe.low, 1e-12)
@@ -81,21 +92,48 @@ def extract_base_panels(universe: EquityUniverse) -> dict[str, np.ndarray]:
             out[k:] = np.log(cl[k:] / cl[:-k])
         return out
 
+    ret1 = _clean(universe.close_to_close_ret)
+    ret5 = _clean(_log_ret_k(5))
+    ret20 = _clean(_log_ret_k(20))
+    gap = _clean(universe.close_to_open_ret)
+    intraday = _clean(universe.open_to_close_ret)
+
     dvol = vo * cl
     dvol_ma20 = pd.DataFrame(dvol).rolling(20, min_periods=1).mean().to_numpy(dtype=np.float64)
     dvol_ratio = np.log((dvol + 1.0) / (dvol_ma20 + 1.0))
     hl_range = (hi - lo) / cl
     close_pos = (cl - lo) / (hi - lo + 1e-12) - 0.5
 
+    # Institutional OHLC volatility, microstructure, and market-relative terminals
+    log_hl = np.log(np.maximum(hi / lo, 1.0))
+    log_co = np.log(cl / op)
+    parkinson_vol = np.sqrt(np.maximum(0.0, (log_hl ** 2) / (4.0 * np.log(2.0))))
+    gk_var = 0.5 * (log_hl ** 2) - (2.0 * np.log(2.0) - 1.0) * (log_co ** 2)
+    gk_vol = np.sqrt(np.maximum(0.0, gk_var))
+    amihud = np.log1p(np.abs(ret1) / (dvol * 1e-6 + 1.0))
+    idio_ret5 = ret5 - ret5.mean(axis=1, keepdims=True)
+    idio_ret20 = ret20 - ret20.mean(axis=1, keepdims=True)
+    overnight_spread = gap - intraday
+    std5 = _ts_std(ret1, 5)
+    std20 = _ts_std(ret1, 20)
+    vol_ratio = np.clip(std5 / np.maximum(std20, 1e-4), 0.0, 5.0)
+
     return {
-        "ret1": _clean(universe.close_to_close_ret),
-        "ret5": _clean(_log_ret_k(5)),
-        "ret20": _clean(_log_ret_k(20)),
-        "gap": _clean(universe.close_to_open_ret),
-        "intraday": _clean(universe.open_to_close_ret),
+        "ret1": ret1,
+        "ret5": ret5,
+        "ret20": ret20,
+        "gap": gap,
+        "intraday": intraday,
         "hl_range": _clean(hl_range),
         "dvol_ratio": _clean(dvol_ratio),
         "close_pos": _clean(close_pos),
+        "parkinson_vol": _clean(parkinson_vol),
+        "gk_vol": _clean(gk_vol),
+        "amihud": _clean(amihud),
+        "idio_ret5": _clean(idio_ret5),
+        "idio_ret20": _clean(idio_ret20),
+        "overnight_spread": _clean(overnight_spread),
+        "vol_ratio": _clean(vol_ratio),
     }
 
 
@@ -186,6 +224,19 @@ def _ts_corr(a: np.ndarray, b: np.ndarray, w: int) -> np.ndarray:
     df_b = pd.DataFrame(b)
     corr = df_a.rolling(w, min_periods=3).corr(df_b)
     return np.clip(_clean(corr.to_numpy(dtype=np.float64)), -1.0, 1.0)
+
+
+def _ts_max(x: np.ndarray, w: int) -> np.ndarray:
+    return pd.DataFrame(x).rolling(w, min_periods=1).max().to_numpy(dtype=np.float64)
+
+
+def _ts_min(x: np.ndarray, w: int) -> np.ndarray:
+    return pd.DataFrame(x).rolling(w, min_periods=1).min().to_numpy(dtype=np.float64)
+
+
+def _ts_skew(x: np.ndarray, w: int) -> np.ndarray:
+    out = pd.DataFrame(x).rolling(w, min_periods=4).skew().to_numpy(dtype=np.float64)
+    return np.clip(_clean(out), -5.0, 5.0)
 
 
 def _protected_div(a: np.ndarray, b: np.ndarray) -> np.ndarray:
@@ -280,6 +331,12 @@ class AlphaExpr:
                 out = _ts_ema(x, w)
             elif self.op == "ts_decay":
                 out = _ts_decay(x, w)
+            elif self.op == "ts_max":
+                out = _ts_max(x, w)
+            elif self.op == "ts_min":
+                out = _ts_min(x, w)
+            elif self.op == "ts_skew":
+                out = _ts_skew(x, w)
             else:
                 raise ValueError(f"unsupported rolling op: {self.op}")
             return _clean(out)
@@ -368,8 +425,10 @@ def mutate_expr(expr: AlphaExpr, rng: np.random.Generator,
     path, target = nodes[int(rng.integers(0, len(nodes)))]
     rem_depth = max(1, max_depth - len(path))
 
-    # 50% point mutation (preserve arity), 50% fresh subtree
-    if rng.random() < 0.5:
+    # 35% point mutation (preserve arity), 35% wrap target with a causal unary/rolling op
+    # (lets evolution refine strong terminals like gap -> ts_mean(gap, 5)), 30% fresh subtree
+    u = float(rng.random())
+    if u < 0.35:
         if target.is_terminal():
             new_term = str(terminals[int(rng.integers(0, len(terminals)))])
             cand = AlphaExpr(new_term)
@@ -386,6 +445,14 @@ def mutate_expr(expr: AlphaExpr, rng: np.random.Generator,
         else:
             w = int(WINDOWS[int(rng.integers(0, len(WINDOWS)))])
             cand = AlphaExpr(target.op, target.args, window=w)
+    elif u < 0.70 and len(path) + target.depth() + 1 <= max_depth:
+        if rng.random() < 0.65:
+            op = str(ROLLING_OPS[int(rng.integers(0, len(ROLLING_OPS)))])
+            w = int(WINDOWS[int(rng.integers(0, len(WINDOWS)))])
+            cand = AlphaExpr(op, (target,), window=w)
+        else:
+            op = str(UNARY_OPS[int(rng.integers(0, len(UNARY_OPS)))])
+            cand = AlphaExpr(op, (target,))
     else:
         cand = random_expr(rng, max_depth=rem_depth, terminals=terminals, min_depth=1)
 

@@ -16,6 +16,7 @@ class Game:
     returns: list[float] = field(default_factory=list)         # discounted returns-to-go
     mus: list[float] = field(default_factory=list)             # realized asset mu per step
     scales: list[float] = field(default_factory=list)          # vol-target size scale per step
+    cf_rewards: list[np.ndarray] = field(default_factory=list) # optional exact counterfactual rewards (n_actions,)
 
     def compute_returns(self, gamma: float) -> None:
         """z_t = r_t + gamma * z_{t+1}; terminal z = 0."""

@@ -1,0 +1,134 @@
+# MarketZero: Hierarchical Alpha-Meta Stochastic MuZero for U.S. Equities
+#
+# Unifies all four phases on 51 liquid U.S. equities (next-open execution):
+#   Level 1: Symbolic cross-sectional alpha discovery (institutional OHLC vol,
+#            Amihud illiquidity, idiosyncratic returns, overnight flow, k-fold purged)
+#   Level 2: Stochastic MuZero (chance_codes=8) with Transformer regime encoder,
+#            EfficientZero temporal consistency, and exact 9x multi-stock
+#            counterfactual reward augmentation
+#   Level 3: Institutional audit (3-stage purged split, 3-seed ensemble,
+#            CPCV + PBO, DSR, bull/bear/chop regime slicing, Promotion Gate)
+
+# ---- data (51 liquid U.S. equities, cached in data/equities) ----
+data_universe:
+  - AAPL
+  - MSFT
+  - NVDA
+  - AMZN
+  - GOOGL
+  - META
+  - JPM
+  - XOM
+  - UNH
+  - SPY
+  - AVGO
+  - AMD
+  - CRM
+  - ORCL
+  - ADBE
+  - QCOM
+  - INTC
+  - IBM
+  - CSCO
+  - BAC
+  - WFC
+  - GS
+  - MS
+  - C
+  - V
+  - MA
+  - HD
+  - WMT
+  - COST
+  - TGT
+  - NKE
+  - MCD
+  - SBUX
+  - PFE
+  - MRK
+  - ABBV
+  - LLY
+  - TMO
+  - CAT
+  - DE
+  - BA
+  - HON
+  - GE
+  - CVX
+  - COP
+  - SLB
+  - KO
+  - PEP
+  - PG
+  - NFLX
+  - DIS
+data_start: "2018-01-01"
+data_equities_cache_dir: "data/equities"
+data_timeframe: "1d"
+data_bars_per_year: 252
+
+# ---- environment (realistic next-open equity execution) ----
+feat_window: 5
+obs_window: 20              # ~1 trading month of daily regime + sleeve history
+env_execution: "next_open"
+env_fee_rate: 0.0002        # 2 bps commission
+env_slippage_rate: 0.0005   # 5 bps half-spread + impact
+env_short_borrow_rate: 0.01 # 100 bps/yr borrow fee on gross shorts
+env_long_only: false
+env_market_neutral: false
+env_max_weight: 0.15
+env_max_gross_leverage: 1.0
+env_episode_len: 160
+env_n_actions: 9            # 9 structured meta-portfolio stances
+env_gamma: 0.995
+
+# ---- Stochastic MuZero networks ----
+model_hidden: 192
+model_latent: 128
+model_support: 10
+model_tx_layers: 2
+model_chance_codes: 8       # 8 learned exogenous market surprise regimes
+
+# ---- MCTS ----
+mcts_sims: 48
+mcts_eval_sims: 96
+mcts_c_puct: 1.25
+mcts_dirichlet_alpha: 0.3
+mcts_dirichlet_epsilon: 0.25
+mcts_temperature: 1.0
+mcts_temp_explore_steps: 40
+mcts_temp_late: 0.20
+mcts_max_depth: 5
+mcts_leaf_batch: 16
+
+# ---- training ----
+train_games_per_iter: 6
+train_epochs_per_iter: 8
+train_batch_size: 192
+train_unroll: 5
+train_lr: 0.0008
+train_weight_decay: 0.0002
+train_w_value: 1.0
+train_w_policy: 1.0
+train_w_reward: 0.5
+train_w_afterstate_value: 0.5
+train_w_chance: 0.5
+train_chance_entropy_w: 0.02
+train_seed: 42
+train_device: "auto"
+train_reanalyze_games: 2
+train_td_steps: 20
+train_reward_scale: 60.0    # daily portfolio returns ~0.5-1% span support bins
+train_consistency_w: 1.0    # EfficientZero temporal consistency loss
+train_action_augment: 0.75  # exact 9x multi-stock counterfactual supervision
+buffer_capacity: 512
+buffer_priority_alpha: 1.0
+buffer_is_beta: 0.5
+
+# ---- risk governor ----
+risk_max_drawdown: 0.20
+risk_max_daily_loss: 0.05
+risk_vol_target: 0.14
+risk_apply_vol_target: true
+
+allow_live: false

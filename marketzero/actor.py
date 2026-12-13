@@ -45,6 +45,8 @@ def play_episode(env: TradingEnv, net: MuZeroNet, cfg, rng: np.random.Generator,
         game.rewards.append(reward)
         game.mus.append(float(_info["mu"]))
         game.scales.append(float(scale))
+        if "cf_rewards" in _info:
+            game.cf_rewards.append(np.asarray(_info["cf_rewards"], dtype=np.float64).copy())
     game.compute_returns(cfg.env_gamma)
     return game
 

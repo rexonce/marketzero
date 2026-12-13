@@ -210,8 +210,15 @@ class MuZeroTrainer:
                     _, r_logits_a = self.net.dyn(s0, onehot_a)
                 tgt, mm_ = [], []
                 for bi, (g, t, _w) in enumerate(batch):
-                    ok = (t < len(g)) and len(g.mus) > t and len(g.scales) > t
-                    if ok:
+                    cf_list = getattr(g, "cf_rewards", None)
+                    has_cf = (t < len(g)) and (cf_list is not None) and len(cf_list) > t and len(cf_list[t]) == nA
+                    ok_single = (t < len(g)) and len(g.mus) > t and len(g.scales) > t
+                    if has_cf:
+                        rw = float(cf_list[t][a])
+                        tgt.append(np.clip(rw * getattr(cfg, "train_reward_scale", 1.0),
+                                           -0.999, 0.999))
+                        mm_.append(T_mask[1][bi].item())
+                    elif ok_single:
                         mu_bar = g.mus[t]
                         w_prev = float(g.obs[t][-1])
                         from .environment import action_to_position
