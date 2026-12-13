@@ -184,12 +184,7 @@ def _ts_corr(a: np.ndarray, b: np.ndarray, w: int) -> np.ndarray:
     """Strictly causal rolling Pearson correlation per asset over `w` bars."""
     df_a = pd.DataFrame(a)
     df_b = pd.DataFrame(b)
-    ma = df_a.rolling(w, min_periods=3).mean()
-    mb = df_b.rolling(w, min_periods=3).mean()
-    cov = ((df_a - ma) * (df_b - mb)).rolling(w, min_periods=3).mean()
-    va = ((df_a - ma) ** 2).rolling(w, min_periods=3).mean()
-    vb = ((df_b - mb) ** 2).rolling(w, min_periods=3).mean()
-    corr = cov / (np.sqrt(np.maximum(va * vb, 0.0)) + 1e-8)
+    corr = df_a.rolling(w, min_periods=3).corr(df_b)
     return np.clip(_clean(corr.to_numpy(dtype=np.float64)), -1.0, 1.0)
 
 

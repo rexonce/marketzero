@@ -85,6 +85,15 @@ def test_all_grammar_operators_are_strictly_causal():
         assert np.all(np.isfinite(v1))
         assert np.allclose(v1[:t0 + 1], v2[:t0 + 1], atol=1e-12), f"op {e.to_formula()} leaked future data"
 
+    # Verify ts_corr matches exact window-centered Pearson correlation
+    x = np.arange(20, dtype=np.float64)[:, None] * np.array([[1.0, -2.0]])
+    y = np.sin(x) + 0.3 * x
+    corr = AlphaExpr("ts_corr", (AlphaExpr("x"), AlphaExpr("y")), window=6).evaluate({"x": x, "y": y})
+    for t in range(5, 20):
+        for k in range(2):
+            expected = np.corrcoef(x[t - 5:t + 1, k], y[t - 5:t + 1, k])[0, 1]
+            assert corr[t, k] == pytest.approx(expected, abs=1e-6)
+
 
 def test_forward_returns_alignment_matches_portfolio_env():
     u = synthetic_equity_universe(["A", "B", "C"], n_days=40, seed=3)
