@@ -211,3 +211,9 @@ def test_alpha_pool_json_roundtrip_and_portfolio_env_integration(tmp_path):
     nxt, rew, done, info = env.step(np.full(u.n_assets, 1.0 / u.n_assets))
     assert nxt.shape == obs.shape and np.isfinite(rew) and not done
     assert "turnover" in info
+
+    # Small population_size < len(TERMINALS) must be respected during seeding
+    small = AlphaSearchEngine(SearchConfig(
+        population_size=4, generations=1, pool_size=3, seed=5, warmup_bars=25
+    )).run(u)
+    assert small.metadata["n_evaluated"] <= 4

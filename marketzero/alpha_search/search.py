@@ -321,10 +321,15 @@ class AlphaSearchEngine:
             )
 
         rng = np.random.default_rng(cfg.seed)
-        # Seed population with all single terminals + random expression trees
-        pop: list[AlphaExpr] = [AlphaExpr(t) for t in terminals]
+        pop_size = max(1, int(cfg.population_size))
+        # Seed population with terminals (capped at pop_size) + random expression trees
+        if len(terminals) <= pop_size:
+            pop: list[AlphaExpr] = [AlphaExpr(t) for t in terminals]
+        else:
+            pick = rng.choice(len(terminals), size=pop_size, replace=False)
+            pop = [AlphaExpr(terminals[int(i)]) for i in pick]
         seen_init = {e.to_formula() for e in pop}
-        while len(pop) < cfg.population_size:
+        while len(pop) < pop_size:
             cand = random_expr(rng, max_depth=cfg.max_depth, terminals=terminals)
             f = cand.to_formula()
             if f not in seen_init:
@@ -333,7 +338,7 @@ class AlphaSearchEngine:
 
         # Track best unique candidates discovered across all generations
         archive: dict[str, tuple[float, AlphaExpr, int, AlphaMetrics, np.ndarray]] = {}
-        elite_n = max(2, int(round(cfg.population_size * cfg.elite_frac)))
+        elite_n = min(pop_size, max(1, int(round(pop_size * cfg.elite_frac))))
 
         for _gen in range(cfg.generations):
             # Reference top archive signals as soft diversity anchor during search
