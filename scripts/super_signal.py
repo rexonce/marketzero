@@ -70,11 +70,20 @@ def main() -> int:
 
     pool = AlphaPool.load_json(cfg.resolved_path(args.pool))
     symbols = list(cfg.data_universe) if cfg.data_universe else list(DEFAULT_US_UNIVERSE)
-    universe = load_equity_universe(
-        symbols=symbols, start=cfg.data_start,
-        cache_dir=cfg.resolved_path(cfg.data_equities_cache_dir),
-        warn_survivorship=False,
-    )
+    if cfg.data_asset_class == "crypto":
+        from marketzero.crypto_universe import DEFAULT_CRYPTO_UNIVERSE, load_crypto_universe
+        symbols = list(cfg.data_universe) if cfg.data_universe else list(DEFAULT_CRYPTO_UNIVERSE)
+        universe = load_crypto_universe(
+            symbols=symbols, interval=cfg.data_crypto_interval, start=cfg.data_start,
+            cache_dir=cfg.resolved_path(cfg.data_crypto_cache_dir),
+            use_proxy=cfg.data_crypto_use_proxy, warn_survivorship=False,
+        )
+    else:
+        universe = load_equity_universe(
+            symbols=symbols, start=cfg.data_start,
+            cache_dir=cfg.resolved_path(cfg.data_equities_cache_dir),
+            warn_survivorship=False,
+        )
     book = build_action_book(
         universe, pool,
         long_only=cfg.env_long_only,

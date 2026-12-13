@@ -29,6 +29,10 @@ class Config:
                                           # 8760 1h, 35040 15m for crypto; 252 equities)
     data_universe: list[str] = field(default_factory=list)  # multi-asset tickers
     data_equities_cache_dir: str = "data/equities"          # per-ticker CSV cache
+    data_asset_class: str = "equities"        # equities | crypto
+    data_crypto_interval: str = "4h"          # binance kline interval for crypto
+    data_crypto_cache_dir: str = "data/crypto"
+    data_crypto_use_proxy: bool = True        # binance unreachable from some regions
 
     # --- features / environment ----------------------------------------------
     feat_window: int = 8                    # lagged daily log-returns in obs

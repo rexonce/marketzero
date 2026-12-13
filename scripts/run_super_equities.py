@@ -314,14 +314,26 @@ def main() -> int:
     out_dir.mkdir(parents=True, exist_ok=True)
 
     symbols = list(cfg.data_universe) if cfg.data_universe else list(DEFAULT_US_UNIVERSE)
-    universe = load_equity_universe(
-        symbols=symbols,
-        start=cfg.data_start,
-        cache_dir=cfg.resolved_path(cfg.data_equities_cache_dir),
-        force_synthetic=args.synthetic or cfg.data_force_synthetic,
-        synthetic_days=cfg.data_synthetic_days,
-        synthetic_seed=cfg.data_synthetic_seed,
-    )
+    if cfg.data_asset_class == "crypto":
+        from marketzero.crypto_universe import DEFAULT_CRYPTO_UNIVERSE, load_crypto_universe
+        symbols = list(cfg.data_universe) if cfg.data_universe else list(DEFAULT_CRYPTO_UNIVERSE)
+        universe = load_crypto_universe(
+            symbols=symbols,
+            interval=cfg.data_crypto_interval,
+            start=cfg.data_start,
+            cache_dir=cfg.resolved_path(cfg.data_crypto_cache_dir),
+            use_proxy=cfg.data_crypto_use_proxy,
+            progress=True,
+        )
+    else:
+        universe = load_equity_universe(
+            symbols=symbols,
+            start=cfg.data_start,
+            cache_dir=cfg.resolved_path(cfg.data_equities_cache_dir),
+            force_synthetic=args.synthetic or cfg.data_force_synthetic,
+            synthetic_days=cfg.data_synthetic_days,
+            synthetic_seed=cfg.data_synthetic_seed,
+        )
     T = universe.n_bars
     purge = 10
 

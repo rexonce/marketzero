@@ -1,0 +1,105 @@
+# MarketZero: Hierarchical Alpha-Meta Stochastic MuZero for CRYPTO 4h
+#
+# Same Level-1/Level-2/Phase-4 stack as super_equities.yaml, re-pointed at the
+# statistically superior domain: 20 liquid Binance USDT pairs at 4h bars.
+#   - 2190 bars/year (6x daily breadth per year of history)
+#   - continuous 24/7 market -> honest close execution, no overnight gaps
+#   - cross-sectional dispersion several times wider than mega-cap equities
+# Honest cost model: 10bps taker fee + 5bps slippage per unit turnover (2x the
+# equity cost!) -- only genuinely predictive low-turnover alpha can survive.
+
+# ---- data (20 liquid USDT pairs, cached in data/crypto) ----
+data_asset_class: "crypto"
+data_crypto_interval: "4h"
+data_crypto_cache_dir: "data/crypto"
+data_crypto_use_proxy: true
+data_universe:
+  - BTCUSDT
+  - ETHUSDT
+  - BNBUSDT
+  - XRPUSDT
+  - ADAUSDT
+  - SOLUSDT
+  - DOGEUSDT
+  - TRXUSDT
+  - LINKUSDT
+  - LTCUSDT
+  - ATOMUSDT
+  - ETCUSDT
+  - XLMUSDT
+  - NEOUSDT
+  - EOSUSDT
+  - AVAXUSDT
+  - MATICUSDT
+  - DOTUSDT
+  - UNIUSDT
+  - AAVEUSDT
+data_start: "2020-01-01"
+data_timeframe: "4h"
+data_bars_per_year: 2190     # 6 x 365
+
+# ---- environment (continuous market: honest close execution) ----
+feat_window: 6
+obs_window: 42              # one week of 4h bars
+env_execution: "close"      # continuous market: close[t] ~ open[t+1]
+env_fee_rate: 0.001         # 10 bps taker (Binance spot baseline)
+env_slippage_rate: 0.0005   # 5 bps impact
+env_short_borrow_rate: 0.05 # conservative funding/borrow estimate for shorts
+env_long_only: false
+env_market_neutral: false
+env_max_weight: 0.20
+env_max_gross_leverage: 1.0
+env_episode_len: 240        # 40 days of 4h bars
+env_n_actions: 9
+env_gamma: 0.999            # 4h bars: ~0.5y effective horizon
+
+# ---- Stochastic MuZero networks ----
+model_hidden: 192
+model_latent: 128
+model_support: 10
+model_tx_layers: 2
+model_chance_codes: 8
+
+# ---- MCTS ----
+mcts_sims: 48
+mcts_eval_sims: 96
+mcts_c_puct: 1.25
+mcts_dirichlet_alpha: 0.3
+mcts_dirichlet_epsilon: 0.25
+mcts_temperature: 1.0
+mcts_temp_explore_steps: 60
+mcts_temp_late: 0.20
+mcts_max_depth: 5
+mcts_leaf_batch: 16
+
+# ---- training ----
+train_games_per_iter: 6
+train_epochs_per_iter: 8
+train_batch_size: 192
+train_unroll: 5
+train_lr: 0.0008
+train_weight_decay: 0.0002
+train_w_value: 1.0
+train_w_policy: 1.0
+train_w_reward: 0.5
+train_w_afterstate_value: 0.5
+train_w_chance: 0.5
+train_chance_entropy_w: 0.02
+train_seed: 42
+train_device: "auto"
+train_reanalyze_games: 2
+train_td_steps: 20
+train_reward_scale: 60.0
+train_consistency_w: 1.0
+train_action_augment: 0.75
+buffer_capacity: 512
+buffer_priority_alpha: 1.0
+buffer_is_beta: 0.5
+
+# ---- risk governor ----
+risk_max_drawdown: 0.20
+risk_max_daily_loss: 0.05
+risk_vol_target: 0.20        # crypto vol is structurally higher
+risk_apply_vol_target: true
+
+allow_live: false
