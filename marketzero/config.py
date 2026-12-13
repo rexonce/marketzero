@@ -6,7 +6,7 @@ checkpoints dead simple.
 """
 from __future__ import annotations
 
-from dataclasses import asdict, dataclass, fields
+from dataclasses import asdict, dataclass, field, fields
 from pathlib import Path
 from typing import Any
 
@@ -26,7 +26,9 @@ class Config:
     data_synthetic_seed: int = 7
     data_timeframe: str = "1d"              # bar size: 1d | 4h | 1h | 15m
     data_bars_per_year: int = 365           # annualization (365d, 2190 4h,
-                                          # 8760 1h, 35040 15m for crypto)
+                                          # 8760 1h, 35040 15m for crypto; 252 equities)
+    data_universe: list[str] = field(default_factory=list)  # multi-asset tickers
+    data_equities_cache_dir: str = "data/equities"          # per-ticker CSV cache
 
     # --- features / environment ----------------------------------------------
     feat_window: int = 8                    # lagged daily log-returns in obs
@@ -36,6 +38,12 @@ class Config:
     env_slippage_rate: float = 0.0005     # blueprint 5bps, charged on turnover             # proportional fee per unit turnover
     env_episode_len: int = 252              # trading days per self-play episode
     env_n_actions: int = 3                  # 3: {-1,0,+1}, 5: {-.5 steps}, 2: {0,+1}
+    env_long_only: bool = False             # spot-only exposure mapping (no shorts)
+    env_execution: str = "close"            # close | next_open (equities)
+    env_short_borrow_rate: float = 0.0      # annualized borrow fee on gross shorts
+    env_market_neutral: bool = False        # enforce sum(w) == 0 in PortfolioEnv
+    env_max_weight: float = 1.0             # per-asset |w_i| cap in PortfolioEnv
+    env_max_gross_leverage: float = 1.0     # sum(|w_i|) cap in PortfolioEnv
     env_gamma: float = 0.997                # daily discount (~1y horizon)
 
     # --- MuZero networks ------------------------------------------------------
@@ -44,6 +52,7 @@ class Config:
     model_support: int = 10                 # value/reward bins = 2*10+1 on [-1,1]
     model_tx_layers: int = 2                # transformer encoder layers in h
                                           # (windowed-obs mode only)
+    model_chance_codes: int = 0             # 0=deterministic MuZero; >0=Stochastic MuZero K codes
 
     # --- MCTS -----------------------------------------------------------------
     mcts_sims: int = 32                     # simulations per move (training)
@@ -73,6 +82,9 @@ class Config:
     train_w_value: float = 1.0              # loss weights (blueprint v:p:r = 1:1:0.5)
     train_w_policy: float = 1.0
     train_w_reward: float = 0.5
+    train_w_afterstate_value: float = 0.5   # Stochastic MuZero Q(afterstate) weight
+    train_w_chance: float = 0.5             # Stochastic MuZero P(c|afterstate) CE weight
+    train_chance_entropy_w: float = 0.01    # codebook diversity regularizer weight
     train_seed: int = 42
     train_device: str = "auto"              # auto = cuda when available
     train_reanalyze_games: int = 1          # buffer games re-searched per iter

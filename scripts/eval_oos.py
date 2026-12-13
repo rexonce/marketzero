@@ -17,7 +17,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from marketzero import metrics as M
 from marketzero.config import Config
-from marketzero.data import FeatureScaler, compute_features, load_daily
+from marketzero.data import FeatureScaler
+from marketzero.dataset import load_market_data
 from marketzero.evaluate import buy_hold, run_policy
 from marketzero.trainer import load_checkpoint
 
@@ -36,10 +37,16 @@ def main() -> int:
     net, ckpt_cfg, payload = load_checkpoint(
         Config().resolved_path(args.checkpoint), device)
     cfg = Config.from_yaml(args.config) if args.config else ckpt_cfg
+    for f in ("env_n_actions", "env_long_only", "feat_window", "model_support",
+              "model_chance_codes", "obs_window", "data_timeframe"):
+        if getattr(cfg, f, None) != getattr(ckpt_cfg, f, None):
+            raise SystemExit(
+                f"config/checkpoint mismatch on {f}: "
+                f"{getattr(cfg, f, None)} != {getattr(ckpt_cfg, f, None)}; "
+                "run without --config to use the checkpoint's own config"
+            )
 
-    df, source = load_daily(cfg.data_symbol, cfg.data_start,
-                            cfg.resolved_path(cfg.data_cache))
-    feats, logret = compute_features(df, cfg.feat_window)
+    df, feats, logret, source = load_market_data(cfg)
     scaler = (FeatureScaler.from_state(payload["scaler"])
               if payload.get("scaler") else None)
     Xs = scaler.transform(feats.to_numpy()) if scaler else feats.to_numpy()
@@ -48,8 +55,9 @@ def main() -> int:
     start = int(len(df) * args.train_frac)
     out = run_policy(net, Xs, mu, list(df.index), start, len(df) - 1, cfg,
                      ohlcv=df)
-    agent = M.summary(out["reward"].to_numpy())
-    bh = M.summary(buy_hold(mu, start, len(df) - 1))
+    periods = getattr(cfg, "data_bars_per_year", 365)
+    agent = M.summary(out["reward"].to_numpy(), periods=periods)
+    bh = M.summary(buy_hold(mu, start, len(df) - 1), periods=periods)
     n_long = float((out.position > 0).mean())
     n_short = float((out.position < 0).mean())
     turnover = float(out.position.diff().abs().sum())

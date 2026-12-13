@@ -74,8 +74,27 @@ def paper_cycle(cfg: Config, checkpoint: Path, out_dir: Path,
     state = load_state(spath)
 
     net, ckpt_cfg, payload = load_checkpoint(checkpoint, device)
+    if getattr(cfg, "env_long_only", False) != getattr(ckpt_cfg, "env_long_only", False):
+        raise ValueError(
+            f"config/checkpoint mismatch on env_long_only "
+            f"(config={getattr(cfg, 'env_long_only', False)}, "
+            f"checkpoint={getattr(ckpt_cfg, 'env_long_only', False)})"
+        )
     scaler = FeatureScaler.from_state(payload["scaler"]) if payload.get("scaler") else None
-    df, feats, logret, _src = load_market_data(cfg)   # loader refreshes the tail
+    df, feats, logret, src = load_market_data(cfg)   # loader refreshes the tail
+    is_synthetic = src.startswith("synthetic")
+    has_history = (
+        "is_synthetic" in state
+        or state.get("pending") is not None
+        or state.get("last_close") is not None
+    )
+    if has_history and bool(state.get("is_synthetic", False)) != is_synthetic:
+        prev_kind = "synthetic" if state.get("is_synthetic", False) else "real"
+        raise ValueError(
+            f"paper state source mismatch: existing state is {prev_kind} "
+            f"but loaded data is {src!r}; use a separate --out-dir or reset {spath}"
+        )
+    state["is_synthetic"] = is_synthetic
     X = feats.to_numpy()
     if scaler is not None:
         X = scaler.transform(X)
@@ -139,7 +158,8 @@ def paper_cycle(cfg: Config, checkpoint: Path, out_dir: Path,
         res = run_mcts(net, obs, cfg, training=False)
         action = int(res["action"])
         scale = gov.position_scale(state["position"]) if cfg.risk_apply_vol_target else 1.0
-        w_new = float(action_to_position(action, cfg.env_n_actions) * scale)
+        w_new = float(action_to_position(
+            action, cfg.env_n_actions, getattr(cfg, "env_long_only", False)) * scale)
         fee = cost_rate * abs(w_new - state["position"])
         state["equity"] *= float(np.exp(-fee))   # turnover cost hits now
         state["pending"] = {"bar_index": last, "w_new": w_new, "action": action}

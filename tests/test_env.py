@@ -18,6 +18,21 @@ def test_position_mapping():
     assert [action_to_position(a, 2) for a in range(2)] == [0, 1]
     assert [action_to_position(a, 5) for a in range(5)] == [-1.0, -0.5, 0.0, 0.5, 1.0]
     assert flat_action(5) == 2
+    assert [action_to_position(a, 5, long_only=True) for a in range(5)] == [0.0, 0.25, 0.5, 0.75, 1.0]
+    assert [action_to_position(a, 3, long_only=True) for a in range(3)] == [0.0, 0.5, 1.0]
+    assert action_to_position(flat_action(5, long_only=True), 5, long_only=True) == 0.0
+    assert action_to_position(flat_action(3, long_only=True), 3, long_only=True) == 0.0
+
+
+def test_config_loads_env_long_only_and_dataset_uses_synthetic():
+    from marketzero.dataset import load_market_data
+    cfg = Config.from_yaml(Config().resolved_path("configs/intra_4h_long.yaml"))
+    assert cfg.env_long_only is True
+
+    syn_cfg = Config(data_force_synthetic=True, data_synthetic_days=320, data_synthetic_seed=19)
+    df, feats, logret, source = load_market_data(syn_cfg)
+    assert source == "synthetic"
+    assert len(df) == 320 and len(feats) == 320 and len(logret) == 320
 
 
 def test_size_scale_shrinks_effective_position():
@@ -132,3 +147,83 @@ def test_windowed_observation():
     win2 = obs2[:-1].reshape(4, 2)
     assert (win2[:2] == 0).all()               # zero-padded before day 0
     assert (win2[3] == feats[1]).all()
+
+
+def test_paper_cycle_rejects_long_only_mismatch(tmp_path):
+    """paper_cycle must reject a checkpoint whose env_long_only disagrees with cfg."""
+    from marketzero.models import MuZeroNet
+    from marketzero.trainer import save_checkpoint
+    from scripts.paper_live import paper_cycle
+
+    ckpt_cfg = Config(env_n_actions=5, env_long_only=False, obs_window=2,
+                      model_hidden=16, model_latent=8, model_support=5,
+                      model_tx_layers=0, data_force_synthetic=True,
+                      data_synthetic_days=120)
+    net = MuZeroNet(obs_dim=2 * 16 + 1, n_actions=5, hidden=16, latent=8, support=5)
+    ckpt = tmp_path / "old.pt"
+    save_checkpoint(ckpt, net, ckpt_cfg, None)
+
+    long_cfg = Config(env_n_actions=5, env_long_only=True, obs_window=2,
+                      model_hidden=16, model_latent=8, model_support=5,
+                      model_tx_layers=0, data_force_synthetic=True,
+                      data_synthetic_days=120)
+    with pytest.raises(ValueError, match="env_long_only"):
+        paper_cycle(long_cfg, ckpt, tmp_path / "out", verbose=False)
+
+
+def test_paper_cycle_rejects_synthetic_real_mix(tmp_path, monkeypatch):
+    """paper_cycle must not reuse synthetic paper state on real data."""
+    from marketzero.models import MuZeroNet
+    from marketzero.trainer import save_checkpoint
+    import scripts.paper_live as paper_live
+
+    cfg = Config(env_n_actions=3, obs_window=2, model_hidden=16,
+                 model_latent=8, model_support=5, model_tx_layers=1,
+                 mcts_sims=4, data_force_synthetic=True,
+                 data_synthetic_days=120, data_synthetic_seed=7)
+    net = MuZeroNet(obs_dim=2 * 16 + 1, n_actions=3, hidden=16, latent=8,
+                    support=5, window=2, n_feat=16, tx_layers=1)
+    ckpt = tmp_path / "syn.pt"
+    save_checkpoint(ckpt, net, cfg, None)
+
+    out_dir = tmp_path / "out"
+    out_dir.mkdir()
+    orig_loader = paper_live.load_market_data
+    df, feats, logret, _ = orig_loader(cfg)
+    # Network-unavailable fallback returns "synthetic (network unavailable)"
+    monkeypatch.setattr(
+        paper_live,
+        "load_market_data",
+        lambda _c: (df, feats, logret, "synthetic (network unavailable)"),
+    )
+    state = paper_live.paper_cycle(cfg, ckpt, out_dir, verbose=False)
+    assert state["is_synthetic"] is True
+
+    # Simulate switching to real data while reusing the same state file
+    monkeypatch.setattr(
+        paper_live, "load_market_data", lambda _c: (df, feats, logret, "yahoo")
+    )
+    with pytest.raises(ValueError, match="source mismatch"):
+        paper_live.paper_cycle(cfg, ckpt, out_dir, verbose=False)
+
+
+def test_paper_trader_rejects_timeframe_mismatch(tmp_path):
+    """PaperTrader must reject a --config whose data_timeframe disagrees with ckpt."""
+    from marketzero.models import MuZeroNet
+    from marketzero.paper import PaperTrader
+    from marketzero.trainer import save_checkpoint
+
+    ckpt_cfg = Config(data_timeframe="1h", obs_window=2, model_hidden=16,
+                      model_latent=8, model_support=5, model_tx_layers=1)
+    net = MuZeroNet(obs_dim=2 * 16 + 1, n_actions=3, hidden=16, latent=8,
+                    support=5, window=2, n_feat=16, tx_layers=1)
+    ckpt = tmp_path / "m1h.pt"
+    save_checkpoint(ckpt, net, ckpt_cfg, None)
+
+    other_cfg = Config(data_timeframe="15m", obs_window=2, model_hidden=16,
+                       model_latent=8, model_support=5, model_tx_layers=1)
+    with pytest.raises(ValueError, match="data_timeframe"):
+        PaperTrader(ckpt, other_cfg)
+
+
+

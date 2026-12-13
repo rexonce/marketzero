@@ -34,12 +34,14 @@ def main() -> int:
     ap.add_argument("--checkpoint", required=True)
     ap.add_argument("--config", default=None,
                     help="optional config override (must match checkpoint dims)")
+    ap.add_argument("--position", type=float, default=0.0,
+                    help="current effective exposure in [-1, 1] (default 0.0 = flat)")
     args = ap.parse_args()
 
     net, ckpt_cfg, payload = load_checkpoint(Path(args.checkpoint))
     cfg = Config.from_yaml(args.config) if args.config else ckpt_cfg
-    for f in ("env_n_actions", "feat_window", "model_support", "obs_window",
-              "data_timeframe"):
+    for f in ("env_n_actions", "env_long_only", "feat_window", "model_support",
+              "model_chance_codes", "obs_window", "data_timeframe"):
         if getattr(cfg, f, None) != getattr(ckpt_cfg, f, None):
             raise SystemExit(f"config/checkpoint mismatch on {f}; "
                              "run without --config to use the checkpoint's own config")
@@ -60,17 +62,20 @@ def main() -> int:
                      bars_per_day=max(1, round(getattr(cfg, 'data_bars_per_year', 365) / 365)),
                      long_only=getattr(cfg, 'env_long_only', False))
     last = len(df) - 1
-    obs = env.reset(start=last, episode_len=1)
+    env.reset(start=last, episode_len=1)
+    env.w = float(np.clip(args.position, -1.0, 1.0))
+    obs = env.obs()
     res = run_mcts(net, obs, cfg, training=False)
 
     # vol-targeted size from causal history
     gov = RiskGovernor(cfg)
     for r in mu[max(0, last - 100):last]:
         gov.observe_asset_return(float(r))
-    scale = gov.position_scale(0.0) if cfg.risk_apply_vol_target else 1.0
+    scale = gov.position_scale(env.w) if cfg.risk_apply_vol_target else 1.0
 
+    long_only = getattr(cfg, "env_long_only", False)
     action = res["action"]
-    target = action_to_position(action, cfg.env_n_actions)
+    target = action_to_position(action, cfg.env_n_actions, long_only)
     eff = target * scale
     side = "LONG" if eff > 0.01 else "SHORT" if eff < -0.01 else "FLAT"
     fa, en = ACTION_FA[side]
@@ -85,7 +90,8 @@ def main() -> int:
     print(f"  >>> {en}  ({fa})  size={abs(eff):.2f}x equity <<<")
     print()
     print("  action distribution (MCTS visit share):")
-    labels = {5: [-1.0, -0.5, 0.0, 0.5, 1.0], 3: [-1, 0, 1], 2: [0, 1]}[cfg.env_n_actions]
+    labels = [action_to_position(a, cfg.env_n_actions, long_only)
+              for a in range(cfg.env_n_actions)]
     for a, p in enumerate(visits):
         bar = "#" * int(round(30 * p))
         print(f"    pos {labels[a]:+.1f} : {p:5.1%} {bar}")

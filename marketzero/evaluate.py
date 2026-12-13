@@ -43,7 +43,8 @@ def build_net(n_feat: int, cfg: Config, device: str, seed: int) -> MuZeroNet:
                     cfg.model_latent, cfg.model_support,
                     window=cfg.obs_window, n_feat=n_feat,
                     tx_layers=cfg.model_tx_layers,
-                    reward_scale=getattr(cfg, "train_reward_scale", 1.0))
+                    reward_scale=getattr(cfg, "train_reward_scale", 1.0),
+                    chance_codes=getattr(cfg, "model_chance_codes", 0))
     return net.to(device)
 
 
