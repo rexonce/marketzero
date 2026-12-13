@@ -91,6 +91,18 @@ def load_crypto_universe(
         if s not in keep:
             dropped.append(f"{s} (young listing: {len(frames[s])}/{max_len} bars)")
             del frames[s]
+
+    # Drop delisted/migrated pairs: a symbol whose series ENDS far before the
+    # global latest bar (e.g. MATIC->POL migration) would otherwise truncate the
+    # entire aligned panel at its death date. Rectangular panels cannot carry
+    # dead coins; the survivorship warning documents this honest limitation.
+    if frames:
+        max_end = max(df.index[-1] for df in frames.values())
+        end_tol = pd.Timedelta(minutes=TF_MINUTES[interval] * 8)
+        for s in list(frames):
+            if frames[s].index[-1] < max_end - end_tol:
+                dropped.append(f"{s} (delisted/migrated: last bar {frames[s].index[-1].date()})")
+                del frames[s]
     if len(frames) < 2:
         raise ValueError(f"fewer than 2 crypto symbols survive history filter; dropped: {dropped}")
 
