@@ -1,0 +1,81 @@
+# Phase 1: Multi-asset U.S. equities research configuration.
+# Static large-cap universe for prototyping -- see SURVIVORSHIP_WARNING in
+# marketzero/equities.py before drawing live-capital conclusions.
+
+data_universe:
+  - AAPL
+  - MSFT
+  - NVDA
+  - AMZN
+  - GOOGL
+  - META
+  - JPM
+  - XOM
+  - UNH
+  - SPY
+  - AVGO
+  - AMD
+  - CRM
+  - ORCL
+  - ADBE
+  - QCOM
+  - INTC
+  - IBM
+  - CSCO
+  - BAC
+  - WFC
+  - GS
+  - MS
+  - C
+  - V
+  - MA
+  - HD
+  - WMT
+  - COST
+  - TGT
+  - NKE
+  - MCD
+  - SBUX
+  - PFE
+  - MRK
+  - ABBV
+  - LLY
+  - TMO
+  - CAT
+  - DE
+  - BA
+  - HON
+  - GE
+  - CVX
+  - COP
+  - SLB
+  - KO
+  - PEP
+  - PG
+  - NFLX
+  - DIS
+data_start: "2018-01-01"
+data_equities_cache_dir: "data/equities"
+data_timeframe: "1d"
+data_bars_per_year: 252
+
+feat_window: 5
+obs_window: 20
+
+env_execution: "next_open"
+env_fee_rate: 0.0002          # 2 bps commission
+env_slippage_rate: 0.0005     # 5 bps half-spread + market impact
+env_short_borrow_rate: 0.01   # 100 bps/yr borrow cost on gross short notional
+env_long_only: false
+env_market_neutral: false
+env_max_weight: 0.25
+env_max_gross_leverage: 1.0
+env_episode_len: 252
+env_n_actions: 5
+env_gamma: 0.996
+
+risk_max_drawdown: 0.20
+risk_max_daily_loss: 0.05
+risk_vol_target: 0.12
+risk_apply_vol_target: true
+allow_live: false

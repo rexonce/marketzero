@@ -61,6 +61,8 @@ class SearchConfig:
     w_turnover: float = 0.25
     w_complexity: float = 0.03
     ridge_alpha: float = 5.0
+    fitness_folds: int = 3              # purged folds inside train for fitness
+    w_fold_consistency: float = 0.5     # penalty on cross-fold dispersion
 
 
 @dataclass
@@ -285,11 +287,44 @@ class AlphaSearchEngine:
             if c > max_c:
                 max_c = c
 
+        # ---- purged k-fold fitness aggregation ----
+        # Selection on a single contiguous window rewards formulas fitted to
+        # that window's noise. Noise does not replicate across folds; genuine
+        # signal does. Fitness therefore uses mean - penalty*std across purged
+        # folds strictly inside the training span (val stays untouched).
+        k_folds = max(1, int(getattr(cfg, "fitness_folds", 1)))
+        if k_folds > 1:
+            span = train_end - train_start
+            fold_len = max(20, span // k_folds)
+            purge = min(5, max(1, fold_len // 10))
+            f_icir, f_sharpe, f_stab, f_turn = [], [], [], []
+            for k in range(k_folds):
+                fs = train_start + k * fold_len
+                fe = fs + fold_len if k < k_folds - 1 else train_end
+                fe = max(fs + 10, fe - purge)          # purge fwd-return bleed
+                fm = evaluate_alpha(
+                    sig, fwd_ret, fs, fe,
+                    fee_rate=cfg.fee_rate, slippage_rate=cfg.slippage_rate,
+                    long_only=cfg.long_only, bars_per_year=cfg.bars_per_year,
+                )
+                f_icir.append(fm.ic_ir)
+                f_sharpe.append(fm.net_sharpe)
+                f_stab.append(fm.stability)
+                f_turn.append(fm.turnover)
+            pc = float(getattr(cfg, "w_fold_consistency", 0.5))
+            fit_icir = float(np.mean(f_icir)) - pc * float(np.std(f_icir))
+            fit_sharpe = float(np.mean(f_sharpe)) - pc * float(np.std(f_sharpe))
+            fit_stab = float(np.mean(f_stab))
+            fit_turn = float(np.mean(f_turn))
+        else:
+            fit_icir, fit_sharpe, fit_stab, fit_turn = (
+                m.ic_ir, m.net_sharpe, m.stability, m.turnover)
+
         base_score = (
-            cfg.w_ic_ir * m.ic_ir
-            + cfg.w_sharpe * m.net_sharpe
-            + cfg.w_stability * m.stability
-            - cfg.w_turnover * m.turnover
+            cfg.w_ic_ir * fit_icir
+            + cfg.w_sharpe * fit_sharpe
+            + cfg.w_stability * fit_stab
+            - cfg.w_turnover * fit_turn
             - cfg.w_complexity * float(expr.size())
         )
         search_score = base_score - cfg.w_corr_penalty * max_c

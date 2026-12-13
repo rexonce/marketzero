@@ -35,6 +35,8 @@ def main() -> None:
     ap.add_argument("--pool-size", type=int, default=6, help="max diverse factors in AlphaPool")
     ap.add_argument("--max-corr", type=float, default=0.55, help="max pairwise train correlation")
     ap.add_argument("--seed", type=int, default=42)
+    ap.add_argument("--w-turnover", type=float, default=0.25, help="fitness penalty on turnover")
+    ap.add_argument("--w-corr", type=float, default=1.0, help="fitness penalty on pool correlation")
     ap.add_argument("--out", default="", help="optional path to save discovered AlphaPool JSON")
     args = ap.parse_args()
 
@@ -62,6 +64,8 @@ def main() -> None:
         generations=args.generations,
         pool_size=args.pool_size,
         max_corr=args.max_corr,
+        w_corr_penalty=args.w_corr,
+        w_turnover=args.w_turnover,
         seed=args.seed,
         execution=cfg.env_execution,
         fee_rate=cfg.env_fee_rate,
