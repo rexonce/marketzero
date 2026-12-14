@@ -198,12 +198,13 @@ def main() -> None:
         if len(pair) < 100 or float(pair["volume_quote_spot"].mean()) < args.min_mean_spot_quote_volume:
             continue
         modes = {}
+        uniform_cost = args.cost_bps_per_leg is not None
         for mode in ["carry", "basis_carry", "two_sided_research_only", "always_short_perp"]:
             modes[mode] = replay_fixed_quantity_basis_carry(
                 pair, desired_positions(pair, mode),
                 cost_bps_per_leg=args.cost_bps_per_leg,
-                spot_cost_bps=args.spot_cost_bps,
-                perp_cost_bps=args.perp_cost_bps,
+                spot_cost_bps=None if uniform_cost else args.spot_cost_bps,
+                perp_cost_bps=None if uniform_cost else args.perp_cost_bps,
             )
         rows[base] = {
             "start": str(pair.index[0]),
