@@ -202,12 +202,52 @@ def current_carry_weights(universe, funding_rates, cfg: Config, initial_bar: int
     )
 
 
+def target_weighted_impact_bps(est: dict, fallback_bps: float) -> float | None:
+    """Weight measured asset impact by target notional, flooring unfilled depth.
+
+    Partial fills still contribute their measured cost; the unfilled remainder
+    is charged at least the fixed-slippage floor rather than treated as free.
+    """
+    assets = est.get("assets") or []
+    weighted = 0.0
+    target_total = 0.0
+    for asset in assets:
+        try:
+            target = float(asset.get("target_notional"))
+        except (TypeError, ValueError):
+            continue
+        if not np.isfinite(target) or target <= 0.0:
+            continue
+        try:
+            filled = float(asset.get("filled_notional", 0.0))
+        except (TypeError, ValueError):
+            filled = 0.0
+        try:
+            cost_bps = float(asset.get("cost_bps"))
+        except (TypeError, ValueError):
+            cost_bps = float(fallback_bps)
+        if not np.isfinite(filled):
+            filled = 0.0
+        if not np.isfinite(cost_bps):
+            cost_bps = float(fallback_bps)
+        filled = min(max(filled, 0.0), target)
+        weighted += max(cost_bps, 0.0) * filled + float(fallback_bps) * (target - filled)
+        target_total += target
+    if target_total > 0.0:
+        return weighted / target_total
+    try:
+        impact = float(est.get("impact_bps_ex_fees"))
+    except (TypeError, ValueError):
+        return None
+    return impact if np.isfinite(impact) else None
+
+
 def decision_cost_rate_overrides(cfg: Config, decisions: list[dict], universe) -> dict[int, float]:
     """Conservative per-decision taker cost fractions from captured public depth.
 
     Displayed impact replaces only the fixed slippage assumption and is floored
-    at that assumption; fees are always charged. Only complete depth snapshots
-    are used, so missing/incomplete snapshots cannot make replay optimistic.
+    at that assumption; fees are always charged. Partial fills retain their
+    measured cost, while unfilled target notional is charged at least the fixed floor.
     """
     overrides: dict[int, float] = {}
     for rec in decisions:
@@ -215,13 +255,14 @@ def decision_cost_rate_overrides(cfg: Config, decisions: list[dict], universe) -
         est = rec.get("execution_estimate") or {}
         try:
             turnover = float(est.get("turnover"))
-            impact_bps = float(est.get("impact_bps_ex_fees"))
         except (TypeError, ValueError):
             continue
-        if (bar is None or est.get("complete") is not True or not np.isfinite(turnover)
-                or turnover < 0.0 or not np.isfinite(impact_bps)):
+        fallback_bps = float(cfg.env_slippage_rate) * 10_000.0
+        impact_bps = target_weighted_impact_bps(est, fallback_bps)
+        if (bar is None or not np.isfinite(turnover) or turnover < 0.0
+                or impact_bps is None or not np.isfinite(impact_bps)):
             continue
-        impact_rate = max(float(cfg.env_slippage_rate), impact_bps / 10_000.0)
+        impact_rate = max(float(cfg.env_slippage_rate), float(impact_bps) / 10_000.0)
         overrides[int(bar)] = float(cfg.env_fee_rate) + impact_rate
     return overrides
 

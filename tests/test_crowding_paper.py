@@ -52,5 +52,15 @@ def test_decision_cost_override_uses_impact_with_slippage_floor():
     assert decision_cost_rate_overrides(cfg, [rec], universe)[0] == pytest.approx(0.0015)
     rec["execution_estimate"]["impact_bps_ex_fees"] = None
     assert decision_cost_rate_overrides(cfg, [rec], universe) == {}
-    rec["execution_estimate"] = {"turnover": 1.0, "impact_bps_ex_fees": 20.0, "complete": False}
-    assert decision_cost_rate_overrides(cfg, [rec], universe) == {}
+    rec["execution_estimate"] = {
+        "turnover": 1.0,
+        "complete": False,
+        "assets": [{
+            "target_notional": 20000.0,
+            "filled_notional": 10000.0,
+            "cost_bps": 40.0,
+        }],
+    }
+    # Half the target costs 40bps; the unfilled half is floored at 5bps, so
+    # the rate is 10bps fee + 22.5bps measured/floor impact.
+    assert decision_cost_rate_overrides(cfg, [rec], universe)[0] == pytest.approx(0.00325)
