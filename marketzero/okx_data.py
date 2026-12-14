@@ -409,6 +409,57 @@ def update_okx_klines_cache(symbol: str, cache_dir: Path | str, bar: str = "4H",
     return fresh
 
 
+def fetch_xstock_klines_before(symbol: str, before_ms: int, start: str | pd.Timestamp,
+                               bar: str = "4H", limit: int = 300,
+                               pause_secs: float = 0.06, adjust: str | None = None,
+                               max_pages: int = 100) -> pd.DataFrame:
+    """Backward-paginate confirmed xstock candles strictly before `before_ms`."""
+    start_ts = pd.Timestamp(start)
+    if start_ts.tzinfo is not None:
+        start_ts = start_ts.tz_convert("UTC").tz_localize(None)
+    cursor = int(before_ms)
+    pages = []
+    for _ in range(max(1, int(max_pages))):
+        page = fetch_xstock_klines(
+            symbol, bar=bar, limit=limit, adjust=adjust, after_ms=cursor
+        )
+        if not len(page):
+            break
+        pages.append(page)
+        oldest = pd.Timestamp(page.index.min())
+        if oldest <= start_ts or len(page) < limit:
+            break
+        cursor = int(oldest.value // 1_000_000)
+        time.sleep(max(0.0, float(pause_secs)))
+    if not pages:
+        return pd.DataFrame().set_index(pd.DatetimeIndex([], name="date"))
+    df = pd.concat(pages)
+    df = df[df.index >= start_ts]
+    return df[~df.index.duplicated(keep="last")].sort_index()
+
+
+def fetch_xstock_klines_since(symbol: str, start: str | pd.Timestamp, bar: str = "4H",
+                              limit: int = 300, pause_secs: float = 0.06,
+                              adjust: str | None = None) -> pd.DataFrame:
+    """Fetch confirmed xstock candles from `start` through the latest page."""
+    start_ts = pd.Timestamp(start)
+    if start_ts.tzinfo is not None:
+        start_ts = start_ts.tz_convert("UTC").tz_localize(None)
+    latest = fetch_xstock_klines(symbol, bar=bar, limit=limit, adjust=adjust)
+    if not len(latest):
+        return latest
+    oldest = pd.Timestamp(latest.index.min())
+    pieces = [latest]
+    if oldest > start_ts:
+        pieces.append(fetch_xstock_klines_before(
+            symbol, int(oldest.value // 1_000_000), start_ts,
+            bar=bar, limit=limit, pause_secs=pause_secs, adjust=adjust,
+        ))
+    df = pd.concat(pieces)
+    df = df[df.index >= start_ts]
+    return df[~df.index.duplicated(keep="last")].sort_index()
+
+
 def xstock_klines_cache_path(symbol: str, cache_dir: Path | str, bar: str = "4H",
                               adjust: str | None = None) -> Path:
     suffix = f"_{str(adjust).lower()}" if adjust is not None else ""
@@ -417,13 +468,30 @@ def xstock_klines_cache_path(symbol: str, cache_dir: Path | str, bar: str = "4H"
 
 def update_xstock_klines_cache(symbol: str, cache_dir: Path | str, bar: str = "4H",
                                limit: int = 300, pause_secs: float = 0.06,
-                               adjust: str | None = None) -> pd.DataFrame:
-    """Merge recent confirmed xstock spot candles into a persistent CSV cache."""
+                               adjust: str | None = None,
+                               start: str | pd.Timestamp | None = None) -> pd.DataFrame:
+    """Merge confirmed xstock spot candles into a persistent CSV cache."""
     path = xstock_klines_cache_path(symbol, cache_dir, bar=bar, adjust=adjust)
-    fresh = fetch_xstock_klines(symbol, bar=bar, limit=limit, adjust=adjust)
+    if start is not None and not path.exists():
+        fresh = fetch_xstock_klines_since(
+            symbol, start, bar=bar, limit=limit, pause_secs=pause_secs, adjust=adjust
+        )
+    else:
+        fresh = fetch_xstock_klines(symbol, bar=bar, limit=limit, adjust=adjust)
     time.sleep(max(0.0, float(pause_secs)))
     if path.exists():
         old = pd.read_csv(path, index_col=0, parse_dates=True)
+        if start is not None and len(old):
+            start_ts = pd.Timestamp(start)
+            if start_ts.tzinfo is not None:
+                start_ts = start_ts.tz_convert("UTC").tz_localize(None)
+            oldest = pd.Timestamp(old.index.min())
+            if oldest > start_ts:
+                older = fetch_xstock_klines_before(
+                    symbol, int(oldest.value // 1_000_000), start_ts,
+                    bar=bar, limit=limit, pause_secs=pause_secs, adjust=adjust,
+                )
+                old = pd.concat([old, older])
         fresh = pd.concat([old, fresh])
         fresh = fresh[~fresh.index.duplicated(keep="last")].sort_index()
     if not len(fresh):

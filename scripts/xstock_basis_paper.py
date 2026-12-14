@@ -88,7 +88,7 @@ def load_pair_caches(base: str, data_dir: Path, start: str | None = None) -> tup
         base, data_dir / "klines", bar="4H", adjust="forward", start=start
     )
     spot = update_xstock_klines_cache(
-        base, data_dir / "klines", bar="4H", adjust="forward"
+        base, data_dir / "klines", bar="4H", adjust="forward", start=start
     )
     return perp, spot
 
