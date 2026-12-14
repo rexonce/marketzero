@@ -37,7 +37,7 @@ def _trailing_return_z(universe, active: np.ndarray, window: int) -> np.ndarray:
     """Cross-sectional z of trailing close-to-close returns with warmup masking."""
     window = max(1, int(window))
     age = active_age(active)
-    valid = active.astype(bool) & (age >= window)
+    valid = active.astype(bool) & (age > window)
     trailing = pd.DataFrame(universe.close_to_close_ret).rolling(
         window, min_periods=window
     ).sum().to_numpy(dtype=np.float64)
