@@ -20,6 +20,7 @@ from marketzero import metrics as M
 from marketzero.alpha_search import AlphaSearchEngine, SearchConfig
 from marketzero.config import Config
 from marketzero.equities import DEFAULT_US_UNIVERSE, load_equity_universe
+from marketzero.dsr import deflated_sharpe
 from marketzero.meta_portfolio import build_action_book, compute_meta_features
 from run_super_equities import _eval_static_action, _slice_universe
 
@@ -128,6 +129,7 @@ def main() -> int:
             "stats": res["stats"],
             "market_stats": M.summary(mkt, periods=cfg.data_bars_per_year),
             "validation_passed": bool(pool.metadata.get("validation_passed")),
+            "n_evaluated": int(pool.metadata.get("n_evaluated", 0)),
             "n_validation_screened": int(pool.metadata.get("n_validation_screened", 0)),
             "n_validation_survivors": int(pool.metadata.get("n_validation_survivors", 0)),
             "pool_val_metrics": pool.val_metrics.to_dict() if pool.val_metrics else None,
@@ -147,6 +149,15 @@ def main() -> int:
         raise ValueError("no walk-forward folds fit inside the universe")
     oos = np.concatenate(all_oos)
     mkt = np.concatenate(all_mkt)
+    n_trials = int(sum(f["n_evaluated"] for f in folds))
+    dsr = deflated_sharpe(oos, n_trials=n_trials, periods=cfg.data_bars_per_year)
+    positive_frac = float(np.mean([f["stats"]["total_return"] > 0.0 for f in folds]))
+    process_passed = bool(
+        len(folds) >= 4
+        and positive_frac >= 0.60
+        and dsr.get("dsr", 0.0) >= 0.95
+        and M.summary(oos, periods=cfg.data_bars_per_year)["sharpe"] > 0.0
+    )
     summary = {
         "config": args.config,
         "train_bars": args.train_bars,
@@ -154,16 +165,20 @@ def main() -> int:
         "step_bars": args.step_bars,
         "purge_bars": args.purge_bars,
         "n_folds": len(folds),
+        "n_trials": n_trials,
         "oos_stats": M.summary(oos, periods=cfg.data_bars_per_year),
         "market_stats": M.summary(mkt, periods=cfg.data_bars_per_year),
-        "positive_fold_fraction": float(np.mean([f["stats"]["total_return"] > 0.0 for f in folds])),
+        "positive_fold_fraction": positive_frac,
+        "dsr": dsr,
+        "process_validation_passed": process_passed,
         "folds": folds,
     }
     out = Path(args.out)
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(json.dumps(summary, indent=2), encoding="utf-8")
     print(f"\nconcatenated OOS ret={summary['oos_stats']['total_return']:+.2%} "
-          f"SR={summary['oos_stats']['sharpe']:+.2f} positive_folds={summary['positive_fold_fraction']:.0%}")
+          f"SR={summary['oos_stats']['sharpe']:+.2f} positive_folds={summary['positive_fold_fraction']:.0%} "
+          f"DSR={dsr.get('dsr', 0.0):.3f} PASS={process_passed}")
     print(f"saved {out}")
     return 0
 
