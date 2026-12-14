@@ -52,6 +52,25 @@ def _load_universe(cfg: Config, cache_only: bool):
     )
 
 
+def _alpha_pool_contamination_cutoff(pool: AlphaPool) -> int:
+    """Last full-universe bar index used to fit/select a prefit AlphaPool.
+
+    Walk-forward test rows before this index are not out of sample because the
+    fixed symbolic factors/weights already used those bars for selection.
+    """
+    meta = dict(pool.metadata or {})
+    val_range = meta.get("val_range")
+    train_range = meta.get("train_range")
+    if val_range and len(val_range) >= 2:
+        return int(val_range[1]) - 1
+    if train_range and len(train_range) >= 2:
+        return int(train_range[1]) - 1
+    raise ValueError(
+        "prefit alpha pools need metadata train_range/val_range; "
+        "otherwise walk-forward folds cannot be certified out-of-sample"
+    )
+
+
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--config", default="configs/super_crypto_4h.yaml")
@@ -133,6 +152,8 @@ def main() -> int:
     action_idx = {name: i for i, name in enumerate(book.action_names)}
     beta_action = action_idx.get("MARKET_BETA", 0)
 
+    alpha_cutoff = _alpha_pool_contamination_cutoff(pool) if args.alpha_pool else None
+
     folds: list[dict] = []
     all_oos: list[np.ndarray] = []
     all_beta: list[np.ndarray] = []
@@ -146,6 +167,12 @@ def main() -> int:
         train_start = max(0, train_end - args.train_bars)
         test_start = train_end + args.purge_bars
         test_end = test_start + args.test_bars
+        if alpha_cutoff is not None and test_start <= alpha_cutoff:
+            raise ValueError(
+                "prefit alpha pool overlaps this walk-forward test fold "
+                f"(test_start={test_start}, alpha_fit_cutoff={alpha_cutoff}); "
+                "use a pool fitted strictly before the test window or refit inside each fold"
+            )
         rows, cf = collect_behavior_rows(
             meta, universe, book,
             start=train_start,
@@ -217,6 +244,7 @@ def main() -> int:
         "config": args.config,
         "point_in_time": use_pit,
         "alpha_pool": args.alpha_pool,
+        "alpha_fit_cutoff": alpha_cutoff,
         "train_bars": args.train_bars,
         "test_bars": args.test_bars,
         "step_bars": args.step_bars,

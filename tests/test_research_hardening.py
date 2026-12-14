@@ -470,3 +470,20 @@ def test_archive_scan_stops_at_transport_failure_without_leapfrogging(monkeypatc
     rows = intraday._get_archive_klines("X", "4h", start, end, proxy=None)
     assert len(rows) == 6
     assert len(urls) == 2
+
+
+def test_walkforward_meta_alpha_pool_requires_time_cutoff_metadata():
+    from pathlib import Path
+    import sys
+    from marketzero.alpha_search import AlphaPool
+    sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "scripts"))
+    from walkforward_meta_policy import _alpha_pool_contamination_cutoff
+
+    pool = AlphaPool(metadata={"train_range": [10, 100], "val_range": [105, 200]})
+    assert _alpha_pool_contamination_cutoff(pool) == 199
+    try:
+        _alpha_pool_contamination_cutoff(AlphaPool())
+    except ValueError as exc:
+        assert "cannot be certified out-of-sample" in str(exc)
+    else:
+        raise AssertionError("missing metadata accepted")
