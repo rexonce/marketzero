@@ -535,3 +535,10 @@ def test_crypto_paper_replay_holds_positions_between_scheduled_rebalances():
     held = dict(base, rebalance_every=3)
     held_curve, _ = replay(cfg, u, [held])
     assert sum(c["turnover"] for c in held_curve) < sum(c["turnover"] for c in every_curve)
+
+
+def test_ml_paper_imports_and_freezes_research_config():
+    import scripts.ml_paper as ml_paper
+
+    assert ml_paper.FROZEN_ML_CONFIG["label_horizon"] == 24
+    assert ml_paper.FROZEN_ML_CONFIG["validation_dsr"] < 0.95
