@@ -1,0 +1,140 @@
+"""Regression tests for research-hardening fixes."""
+import numpy as np
+import pytest
+import pandas as pd
+
+from marketzero.alpha_search.search import cross_sectional_dispersion_fraction
+from marketzero.config import Config
+from marketzero.equities import EquityUniverse
+from scripts.crypto_paper import _weights_from_record, replay
+
+
+def test_cross_sectional_dispersion_rejects_time_varying_but_rankless_signal():
+    # Constant across assets on every bar, but varying over time: no cross-sectional
+    # ranking exists even though the scalar stddev of the whole panel is nonzero.
+    x = np.linspace(-1.0, 1.0, 40)[:, None] * np.ones((1, 5))
+    assert cross_sectional_dispersion_fraction(x, 0, 40) == 0.0
+    y = x + np.arange(5)[None, :] * 1e-3
+    assert cross_sectional_dispersion_fraction(y, 0, 40) == 1.0
+
+
+def _tiny_universe():
+    T, N = 7, 2
+    dates = pd.date_range("2024-01-01", periods=T, freq="4h")
+    close = np.exp(np.cumsum(np.full((T, N), 0.001), axis=0)) * 100.0
+    open_ = close.copy()
+    high = close * 1.001
+    low = close * 0.999
+    vol = np.ones((T, N))
+    c2c = np.zeros((T, N)); c2c[1:] = np.log(close[1:] / close[:-1])
+    o2o = np.zeros((T, N)); o2o[1:] = c2c[1:]
+    return EquityUniverse(
+        symbols=["A", "B"], dates=dates, open=open_, high=high, low=low,
+        close=close, volume=vol, close_to_close_ret=c2c, open_to_open_ret=o2o,
+        close_to_open_ret=np.zeros((T, N)), open_to_close_ret=np.zeros((T, N)),
+        source="synthetic",
+    )
+
+
+def test_crypto_paper_decision_symbols_are_explicitly_mapped():
+    u = _tiny_universe()
+    rec = {"symbols": ["B", "A"], "weights": [0.2, 0.3]}
+    np.testing.assert_allclose(_weights_from_record(rec, u), [0.3, 0.2])
+
+
+def test_crypto_paper_replay_includes_final_executable_bar():
+    u = _tiny_universe()
+    cfg = Config(
+        env_fee_rate=0.0, env_slippage_rate=0.0, env_short_borrow_rate=0.0,
+        env_max_weight=1.0, env_max_gross_leverage=1.0, env_rebalance_band=0.0,
+        data_bars_per_year=2190,
+    )
+    decisions = [
+        {"bar_index": 1, "symbols": ["A", "B"], "weights": [0.5, -0.5]},
+        {"bar_index": 2, "symbols": ["A", "B"], "weights": [0.5, -0.5]},
+    ]
+    curve, _ = replay(cfg, u, decisions)
+    # n=7, first decision=1: close execution at t earns t+1, so decisions
+    # at bars 1..5 all have realized outcomes through the final close row.
+    assert len(curve) == 5
+    assert [c["bar"] for c in curve] == [1, 2, 3, 4, 5]
+
+
+def test_alpha_evaluation_charges_short_borrow_cost():
+    from marketzero.alpha_search import evaluate_alpha
+    # Asset ordering fixed: first asset always high signal => long, second low => short.
+    sig = np.tile(np.array([1.0, -1.0, 0.0]), (40, 1))
+    fwd = np.zeros_like(sig)
+    no_borrow = evaluate_alpha(sig, fwd, 0, 40, fee_rate=0.0, slippage_rate=0.0,
+                               bars_per_year=252, short_borrow_rate=0.0)
+    borrow = evaluate_alpha(sig, fwd, 0, 40, fee_rate=0.0, slippage_rate=0.0,
+                            bars_per_year=252, short_borrow_rate=0.10)
+    assert no_borrow.total_return == 0.0
+    assert borrow.total_return < 0.0
+
+
+def test_next_open_observation_excludes_future_overnight_drift():
+    """Public holdings at close t+1 must not depend on the future close->open move.
+
+    Turnover accounting may use hidden execution-time holdings, but exposing them
+    at the next close leaks the overnight component of open[t+1]->open[t+2].
+    """
+    from marketzero.equities import synthetic_equity_universe
+    from marketzero.portfolio_env import PortfolioEnv
+
+    u = synthetic_equity_universe(["A", "B", "C"], n_days=80, seed=41)
+    start = 20
+    alt_o2o = u.open_to_open_ret.copy()
+    alt_o2o[start + 2] += np.array([0.09, -0.07, 0.05])
+
+    envs = []
+    for o2o in (u.open_to_open_ret, alt_o2o):
+        env = PortfolioEnv(
+            np.zeros((u.n_bars, u.n_assets, 1), dtype=np.float32),
+            u.close_to_close_ret,
+            open_to_open_ret=o2o,
+            open_to_close_ret=u.open_to_close_ret,
+            execution="next_open",
+            fee_rate=0.0,
+            slippage_rate=0.0,
+        )
+        env.reset(start=start, episode_len=4)
+        obs, reward, _, _ = env.step(np.array([0.4, 0.2, -0.2]))
+        envs.append((obs, reward))
+
+    assert envs[0][1] != pytest.approx(envs[1][1], abs=1e-12)
+    np.testing.assert_allclose(envs[0][0][-u.n_assets:], envs[1][0][-u.n_assets:], atol=1e-12)
+    assert np.abs(envs[0][0][-u.n_assets:] - np.array([0.4, 0.2, -0.2])).sum() > 1e-4
+
+
+def test_meta_next_open_observation_excludes_future_overnight_drift():
+    from marketzero.equities import EquityUniverse, synthetic_equity_universe
+    from marketzero.meta_portfolio import MetaPortfolioEnv, build_action_book, compute_meta_features
+    from tests.test_meta_portfolio import _dummy_pool
+
+    u = synthetic_equity_universe(["A", "B", "C", "D"], n_days=100, seed=43)
+    pool = _dummy_pool()
+    book = build_action_book(u, pool, long_only=False)
+    feats, _ = compute_meta_features(u, book, execution="next_open")
+    start = 30
+
+    alt_o2o = u.open_to_open_ret.copy()
+    alt_o2o[start + 2] += np.array([0.08, -0.06, 0.04, -0.03])
+    u2 = EquityUniverse(
+        symbols=u.symbols, dates=u.dates, open=u.open, high=u.high, low=u.low,
+        close=u.close, volume=u.volume, close_to_close_ret=u.close_to_close_ret,
+        open_to_open_ret=alt_o2o, close_to_open_ret=u.close_to_open_ret,
+        open_to_close_ret=u.open_to_close_ret, source=u.source,
+    )
+
+    obs = []
+    rewards = []
+    for uu in (u, u2):
+        env = MetaPortfolioEnv(feats, uu, book, execution="next_open", obs_window=4)
+        env.reset(start=start, episode_len=4)
+        ob, rw, _, _ = env.step(book.n_actions - 1)
+        obs.append(ob)
+        rewards.append(rw)
+
+    assert rewards[0] != pytest.approx(rewards[1], abs=1e-12)
+    np.testing.assert_allclose(obs[0][-u.n_assets:], obs[1][-u.n_assets:], atol=1e-12)

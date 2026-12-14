@@ -52,6 +52,7 @@ class SearchConfig:
     slippage_rate: float = 0.0005
     long_only: bool = False
     bars_per_year: int = 252
+    short_borrow_rate: float = 0.0
 
     # Multi-objective fitness weights (train split only)
     w_ic_ir: float = 2.0
@@ -240,6 +241,22 @@ def _fit_ridge_weights(signals: list[np.ndarray], fwd_ret: np.ndarray,
     return w / total
 
 
+def cross_sectional_dispersion_fraction(signal: np.ndarray, start: int, end: int,
+                                        eps: float = 1e-12) -> float:
+    """Fraction of bars with meaningful cross-sectional dispersion.
+
+    A signal constant across all assets at a bar has no tradable cross-sectional
+    ranking even if it varies over time. The previous pool selection measured
+    the scalar stddev of the whole `(time, asset)` slice, which let such
+    degenerate expressions pass whenever they changed from bar to bar.
+    """
+    x = np.asarray(signal, dtype=np.float64)
+    if start >= end:
+        return 0.0
+    cs_std = np.std(x[start:end], axis=1)
+    return float(np.mean(cs_std > eps))
+
+
 class AlphaSearchEngine:
     """Evolutionary multi-objective alpha discovery engine."""
 
@@ -264,6 +281,7 @@ class AlphaSearchEngine:
             raw, fwd_ret, train_start, train_end,
             fee_rate=cfg.fee_rate, slippage_rate=cfg.slippage_rate,
             long_only=cfg.long_only, bars_per_year=cfg.bars_per_year,
+            short_borrow_rate=cfg.short_borrow_rate,
         )
         if m_pos.ic_mean < 0.0:
             sign = -1
@@ -272,6 +290,7 @@ class AlphaSearchEngine:
                 sig, fwd_ret, train_start, train_end,
                 fee_rate=cfg.fee_rate, slippage_rate=cfg.slippage_rate,
                 long_only=cfg.long_only, bars_per_year=cfg.bars_per_year,
+                short_borrow_rate=cfg.short_borrow_rate,
             )
         else:
             sign = 1
@@ -306,6 +325,7 @@ class AlphaSearchEngine:
                     sig, fwd_ret, fs, fe,
                     fee_rate=cfg.fee_rate, slippage_rate=cfg.slippage_rate,
                     long_only=cfg.long_only, bars_per_year=cfg.bars_per_year,
+                    short_borrow_rate=cfg.short_borrow_rate,
                 )
                 f_icir.append(fm.ic_ir)
                 f_sharpe.append(fm.net_sharpe)
@@ -426,7 +446,7 @@ class AlphaSearchEngine:
             if len(selected) >= cfg.pool_size:
                 break
             sig = rec[4]
-            if np.std(sig[train_start:train_end]) <= 1e-12:
+            if cross_sectional_dispersion_fraction(sig, train_start, train_end) < 0.50:
                 continue
             too_corr = any(
                 abs(panel_correlation(sig, s[4], train_start, train_end)) > cfg.max_corr
@@ -445,6 +465,7 @@ class AlphaSearchEngine:
                 sig, fwd_ret, val_start, val_end,
                 fee_rate=cfg.fee_rate, slippage_rate=cfg.slippage_rate,
                 long_only=cfg.long_only, bars_per_year=cfg.bars_per_year,
+                short_borrow_rate=cfg.short_borrow_rate,
             )
             factors.append(DiscoveredAlpha(
                 expr=expr,
@@ -473,10 +494,17 @@ class AlphaSearchEngine:
             comp, fwd_ret, train_start, train_end,
             fee_rate=cfg.fee_rate, slippage_rate=cfg.slippage_rate,
             long_only=cfg.long_only, bars_per_year=cfg.bars_per_year,
+            short_borrow_rate=cfg.short_borrow_rate,
         )
         pool.val_metrics = evaluate_alpha(
             comp, fwd_ret, val_start, val_end,
             fee_rate=cfg.fee_rate, slippage_rate=cfg.slippage_rate,
             long_only=cfg.long_only, bars_per_year=cfg.bars_per_year,
+            short_borrow_rate=cfg.short_borrow_rate,
+        )
+        pool.metadata["validation_passed"] = bool(
+            pool.val_metrics is not None
+            and pool.val_metrics.ic_mean > 0.0
+            and pool.val_metrics.net_sharpe > 0.0
         )
         return pool

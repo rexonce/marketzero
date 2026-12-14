@@ -92,6 +92,7 @@ def test_meta_env_matches_portfolio_env_and_counterfactual_rewards_exact():
     ref_env = PortfolioEnv(
         np.zeros((u.n_bars, u.n_assets, 1), dtype=np.float32),
         u.close_to_close_ret, open_to_open_ret=u.open_to_open_ret,
+        open_to_close_ret=u.open_to_close_ret,
         dates=u.dates, symbols=u.symbols,
         execution="next_open", fee_rate=0.0003, slippage_rate=0.0005,
         short_borrow_rate=0.015, bars_per_year=252,
@@ -148,6 +149,7 @@ def test_stochastic_muzero_trains_end_to_end_on_meta_portfolio_env():
     cfg.train_reward_scale = 40.0
     cfg.train_consistency_w = 0.5
     cfg.train_action_augment = 0.5
+    cfg.train_chance_commitment_w = 0.25
     cfg.data_bars_per_year = 252
 
     net = MuZeroNet(
@@ -167,5 +169,45 @@ def test_stochastic_muzero_trains_end_to_end_on_meta_portfolio_env():
 
     trainer = MuZeroTrainer(net, cfg)
     losses = trainer.train_epochs(buf, 2)
-    for k in ("policy", "value", "reward", "consistency", "afterstate_value", "chance", "augment", "total"):
+    for k in ("policy", "value", "reward", "consistency", "afterstate_value", "chance",
+              "chance_commitment", "augment", "total"):
         assert k in losses and np.isfinite(losses[k]), f"bad loss {k}: {losses}"
+
+
+def test_meta_observation_contains_drifted_holdings_and_chance_excludes_account_block():
+    """The meta state must be Markov: actual drifted holdings are observable,
+    while the stochastic chance encoder must not read stance/holdings."""
+    import torch
+    u = synthetic_equity_universe(["A", "B", "C", "D", "E"], n_days=120, seed=23)
+    pool = _dummy_pool()
+    book = build_action_book(u, pool, long_only=False)
+    feats, _ = compute_meta_features(u, book, execution="next_open")
+    env = MetaPortfolioEnv(feats, u, book, execution="next_open", obs_window=8)
+    obs0 = env.reset(start=30, episode_len=8)
+    assert obs0.shape == (8 * env.n_bar_feat + 1 + u.n_assets,)
+    np.testing.assert_allclose(obs0[-u.n_assets:], 0.0, atol=1e-8)
+
+    obs1, _, _, _ = env.step(book.n_actions - 1, size_scale=1.0)  # MARKET_BETA
+    np.testing.assert_allclose(obs1[-u.n_assets:], env.w, atol=1e-8)
+    assert np.abs(obs1[-u.n_assets:]).sum() > 0.0
+
+    net = MuZeroNet(
+        obs_dim=env.n_features, n_actions=env.n_actions, hidden=24, latent=12,
+        support=5, window=8, n_feat=env.n_bar_feat, tx_layers=1, chance_codes=4,
+    )
+    x = torch.as_tensor(obs1, dtype=torch.float32).unsqueeze(0).repeat(2, 1)
+    x2 = x.clone()
+    x2[1, -(u.n_assets + 1):] += 0.37  # alter only stance+holdings account block
+    assert torch.allclose(net.encode_chance(x)[2], net.encode_chance(x2)[2])
+
+
+def test_next_open_risk_mu_is_close_causal_not_future_overnight():
+    u = synthetic_equity_universe(["A", "B", "C"], n_days=100, seed=31)
+    pool = _dummy_pool()
+    book = build_action_book(u, pool, long_only=False)
+    feats, _ = compute_meta_features(u, book, execution="next_open")
+    env = MetaPortfolioEnv(feats, u, book, execution="next_open", obs_window=4)
+    env.reset(start=40, episode_len=5)
+    _, _, _, info = env.step(book.n_actions - 1)
+    expected = float(u.close_to_close_ret[41].mean())
+    assert info["mu"] == pytest.approx(expected, abs=1e-12)

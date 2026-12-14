@@ -77,6 +77,7 @@ class PortfolioEnv:
         features: np.ndarray,
         close_to_close_ret: np.ndarray,
         open_to_open_ret: np.ndarray | None = None,
+        open_to_close_ret: np.ndarray | None = None,
         dates=None,
         symbols: list[str] | None = None,
         execution: str = "next_open",
@@ -110,6 +111,12 @@ class PortfolioEnv:
             raise ValueError("close_to_close_ret shape mismatch")
         if self.o2o is not None and self.o2o.shape != (self.T, self.N):
             raise ValueError("open_to_open_ret shape mismatch")
+        self.o2c = (
+            np.asarray(open_to_close_ret, dtype=np.float64)
+            if open_to_close_ret is not None else None
+        )
+        if self.o2c is not None and self.o2c.shape != (self.T, self.N):
+            raise ValueError("open_to_close_ret shape mismatch")
 
         self.dates = dates
         self.symbols = list(symbols) if symbols is not None else [f"A{k}" for k in range(self.N)]
@@ -135,7 +142,8 @@ class PortfolioEnv:
 
         self.i = 0
         self._end = self._max_end
-        self.w = np.zeros(self.N, dtype=np.float64)
+        self.w = np.zeros(self.N, dtype=np.float64)          # causal close-visible holdings
+        self._w_hidden = np.zeros(self.N, dtype=np.float64)  # execution-time holdings
         self.stats = EpisodeStats()
         self._forced_flat = False
 
@@ -150,6 +158,7 @@ class PortfolioEnv:
         self.i = int(start)
         self._end = min(self.i + length, self._max_end)
         self.w = np.zeros(self.N, dtype=np.float64)
+        self._w_hidden = np.zeros(self.N, dtype=np.float64)
         self.stats = EpisodeStats()
         self._forced_flat = False
         return self.obs()
@@ -193,16 +202,16 @@ class PortfolioEnv:
         # Closing trades (target exactly 0) are exempt -- risk reduction must
         # never be blocked by cost logic.
         if self.rebalance_band > 0.0 and not self._forced_flat:
-            dev = np.abs(w_new - self.w)
+            dev = np.abs(w_new - self._w_hidden)
             skip = (dev <= self.rebalance_band) & (w_new != 0.0)
-            w_new = np.where(skip, self.w, w_new)
+            w_new = np.where(skip, self._w_hidden, w_new)
 
         ret_idx = self.i + self._ret_offset
         if ret_idx >= self.T:
             raise IndexError("step() past end of slice")
 
         ret_vec = self.o2o[ret_idx] if self.execution == "next_open" else self.c2c[ret_idx]
-        turnover = float(np.abs(w_new - self.w).sum())
+        turnover = float(np.abs(w_new - self._w_hidden).sum())
         fee = (self.fee_rate + self.slippage_rate) * turnover
         short_notional = float(np.maximum(0.0, -w_new).sum())
         borrow = (self.short_borrow_rate / self.bars_per_year) * short_notional
@@ -212,8 +221,23 @@ class PortfolioEnv:
         wealth = max(1.0 + port_simple, 1e-8)
         reward = float(np.log(wealth)) - fee - borrow
 
-        # Post-bar drifted holdings entering the next rebalance
-        self.w = (w_new * (1.0 + simple_rets)) / wealth
+        # Hidden execution-time holdings entering the next open rebalance use the
+        # full open-to-open outcome. They are realistic for turnover accounting but
+        # are NOT yet observable at the next close because they include the future
+        # overnight move. The public causal holding state uses only the intraday
+        # open-to-close move already known at that close.
+        self._w_hidden = (w_new * (1.0 + simple_rets)) / wealth
+        if self.execution == "next_open":
+            if self.o2c is not None:
+                intra = np.expm1(self.o2c[self.i + 1])
+                intra_wealth = max(1.0 + float(np.dot(w_new, intra)), 1e-8)
+                self.w = (w_new * (1.0 + intra)) / intra_wealth
+            else:
+                # Conservative causal fallback when only return arrays are supplied:
+                # expose the executed target rather than future-drifted holdings.
+                self.w = w_new.copy()
+        else:
+            self.w = self._w_hidden.copy()
         self.i += 1
 
         st = self.stats
@@ -228,7 +252,7 @@ class PortfolioEnv:
             "ret_index": ret_idx,
             "date": self.dates[self.i] if self.dates is not None else self.i,
             "weights": w_new.copy(),
-            "drifted_weights": self.w.copy(),
+            "drifted_weights": self._w_hidden.copy(),
             "gross_leverage": float(np.abs(w_new).sum()),
             "net_exposure": float(w_new.sum()),
             "turnover": turnover,

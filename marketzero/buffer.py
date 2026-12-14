@@ -34,8 +34,8 @@ class Game:
 class ReplayBuffer:
     """Uniform or prioritized replay (canonical MuZero priorities).
 
-    Priority p_t = |z_t/s - v_t| + eps: the gap between the realized
-    (scaled) return and the MCTS root value at that position -- i.e. the
+    Priority p_t = |z_t - v_t| + eps: the gap between the realized
+    raw-unit return and the MCTS root value at that position -- i.e. the
     model's surprise. Sampled with p^alpha; importance-sampling weights
     (N·P_i)^-beta (normalized to max 1) correct the bias. alpha=0 reduces
     exactly to uniform replay with weights 1."""
@@ -50,7 +50,8 @@ class ReplayBuffer:
 
     @staticmethod
     def _priorities(game: Game, value_scale: float) -> np.ndarray:
-        z = np.asarray(game.returns, dtype=np.float64) / max(value_scale, 1e-6)
+        # value_scale is retained for backward-compatible call sites only.
+        z = np.asarray(game.returns, dtype=np.float64)
         v = np.asarray(game.root_values, dtype=np.float64)
         return np.abs(z - v) + 1e-6
 

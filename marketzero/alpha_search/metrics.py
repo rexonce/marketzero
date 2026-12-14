@@ -102,7 +102,8 @@ def evaluate_alpha(signal: np.ndarray, fwd_ret: np.ndarray,
                    fee_rate: float = 0.0005,
                    slippage_rate: float = 0.0005,
                    long_only: bool = False,
-                   bars_per_year: int = 252) -> AlphaMetrics:
+                   bars_per_year: int = 252,
+                   short_borrow_rate: float = 0.0) -> AlphaMetrics:
     """Evaluate a (T, N) alpha signal on `[start, end)` with drift-aware costs."""
     end = min(end, signal.shape[0], fwd_ret.shape[0])
     start = max(0, start)
@@ -130,7 +131,9 @@ def evaluate_alpha(signal: np.ndarray, fwd_ret: np.ndarray,
         turnovers[i] = to
         sr = simple_rets[i]
         wealth = max(1.0 + float(np.dot(w_t, sr)), 1e-8)
-        bar_log_rets[i] = float(np.log(wealth)) - cost_rate * to
+        short_notional = float(np.maximum(0.0, -w_t).sum())
+        borrow = (float(short_borrow_rate) / max(1, bars_per_year)) * short_notional
+        bar_log_rets[i] = float(np.log(wealth)) - cost_rate * to - borrow
         w_prev = (w_t * (1.0 + sr)) / wealth
 
     net_sharpe = _annualized_sharpe(bar_log_rets, bars_per_year)

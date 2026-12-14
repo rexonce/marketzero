@@ -42,6 +42,24 @@ def two_hot_numpy(x: float, support: int) -> np.ndarray:
     return t[0].numpy()
 
 
+def scalar_transform(x: torch.Tensor, eps: float = 1e-3) -> torch.Tensor:
+    """Canonical MuZero invertible scalar squash, preserving small values while
+    compressing large tails into a bounded representation. Computed in float64
+    because sqrt(1+x)-1 is ill-conditioned for trading-scale small x."""
+    xx = x.double()
+    out = torch.sign(xx) * (torch.sqrt(torch.abs(xx) + 1.0) - 1.0) + eps * xx
+    return out.to(dtype=x.dtype)
+
+
+def inverse_scalar_transform(y: torch.Tensor, eps: float = 1e-3) -> torch.Tensor:
+    """Exact inverse of scalar_transform, computed in float64 because the
+    numerator is numerically ill-conditioned near zero in float32."""
+    yy = y.double()
+    disc = torch.sqrt(1.0 + 4.0 * eps * (torch.abs(yy) + 1.0 + eps))
+    out = torch.sign(yy) * (((disc - 1.0) / (2.0 * eps)) ** 2 - 1.0)
+    return out.to(dtype=y.dtype)
+
+
 # ------------------------------------------------------------------ networks
 class RepresentationNet(nn.Module):
     """h(obs) -> latent state (flat observation vector)."""
@@ -67,12 +85,12 @@ class TransformerRepresentation(nn.Module):
     over bars lets the model locate regime structure without hand-coding."""
 
     def __init__(self, n_feat: int, window: int, hidden: int, latent: int,
-                 n_layers: int = 2, n_heads: int = 4):
+                 n_layers: int = 2, n_heads: int = 4, account_dim: int = 1):
         super().__init__()
         self.n_feat, self.window = n_feat, window
         self.token = nn.Linear(n_feat, hidden)
         self.pos_emb = nn.Parameter(torch.zeros(1, window, hidden))
-        self.acct = nn.Linear(1, hidden)
+        self.acct = nn.Linear(max(1, int(account_dim)), hidden)
         layer = nn.TransformerEncoderLayer(
             d_model=hidden, nhead=n_heads, dim_feedforward=hidden * 2,
             batch_first=True, norm_first=True, dropout=0.0)
@@ -174,8 +192,11 @@ class ChanceEncoder(nn.Module):
             nn.Linear(hidden, chance_codes),
         )
 
+    def embedding(self, obs_next: torch.Tensor) -> torch.Tensor:
+        return self.net(obs_next)
+
     def forward(self, obs_next: torch.Tensor):
-        logits = self.net(obs_next)
+        logits = self.embedding(obs_next)
         probs = F.softmax(logits, dim=-1)
         idx = probs.argmax(dim=-1)
         hard = F.one_hot(idx, self.chance_codes).float()
@@ -195,7 +216,8 @@ class MuZeroNet(nn.Module):
     def __init__(self, obs_dim: int, n_actions: int = 3,
                  hidden: int = 128, latent: int = 64, support: int = 10,
                  window: int = 0, n_feat: int = 0, tx_layers: int = 2,
-                 reward_scale: float = 1.0, chance_codes: int = 0):
+                 reward_scale: float = 1.0, chance_codes: int = 0,
+        scalar_transform_enabled: bool = False):
         super().__init__()
         self.n_actions = n_actions
         self.support = support
@@ -204,10 +226,14 @@ class MuZeroNet(nn.Module):
         self.reward_scale = reward_scale   # reward targets are trained in
                                            # scaled units; inference unscales
         self.chance_codes = max(0, int(chance_codes))
+        self.scalar_transform_enabled = bool(scalar_transform_enabled)
         self.n_feat = n_feat if n_feat else obs_dim - 1
+        self.account_dim = max(1, obs_dim - window * n_feat) if window > 1 else 1
         if window > 1:
-            self.rep = TransformerRepresentation(n_feat, window, hidden, latent,
-                                                 n_layers=tx_layers)
+            self.rep = TransformerRepresentation(
+                n_feat, window, hidden, latent, n_layers=tx_layers,
+                account_dim=self.account_dim,
+            )
         else:
             self.rep = RepresentationNet(obs_dim, hidden, latent)
         self.dyn = DynamicsNet(latent, n_actions, hidden, support)
@@ -216,9 +242,10 @@ class MuZeroNet(nn.Module):
             self.after_dyn = AfterstateDynamicsNet(latent, n_actions, hidden)
             self.after_pred = AfterstatePredictionNet(latent, self.chance_codes, hidden, support)
             self.stoch_dyn = DynamicsNet(latent, self.chance_codes, hidden, support)
-            # Strip trailing agent-position scalar (obs[..., -1]) so chance codes
-            # encode only exogenous market movement, never the executed action.
-            self._chance_in_dim = obs_dim - 1 if obs_dim > 1 else obs_dim
+            # Strip the complete endogenous account block (stance/position/holdings),
+            # not just one trailing scalar, so chance codes encode exogenous market
+            # movement rather than the executed action or portfolio state.
+            self._chance_in_dim = max(1, obs_dim - self.account_dim)
             self.chance_enc = ChanceEncoder(self._chance_in_dim, self.chance_codes, hidden)
         else:
             self.after_dyn = None
@@ -243,18 +270,29 @@ class MuZeroNet(nn.Module):
         mkt = obs_next[..., :self._chance_in_dim]
         return self.chance_enc(mkt)
 
+    def chance_embedding(self, obs_next: torch.Tensor) -> torch.Tensor:
+        assert self.chance_enc is not None, "chance_enc requires chance_codes > 0"
+        return self.chance_enc.embedding(obs_next[..., :self._chance_in_dim])
+
     def consistency_target(self, latent: torch.Tensor) -> torch.Tensor:
         return self.cons_proj(latent)
 
     def consistency_predict(self, latent: torch.Tensor) -> torch.Tensor:
         return self.cons_pred(self.cons_proj(latent))
 
+    def _decode_scalar(self, logits: torch.Tensor) -> torch.Tensor:
+        """Decode a categorical scalar to raw environment units."""
+        x = logits_to_scalar(logits, self.support)
+        if self.scalar_transform_enabled:
+            x = inverse_scalar_transform(x)
+        return x / max(self.reward_scale, 1e-9)
+
     # -- inference ------------------------------------------------------------
     def initial_inference(self, obs: torch.Tensor):
         """Root inference: returns (policy_logits, value, reward=0, latent)."""
         s = self.rep(obs)
         p_logits, v_logits = self.pred(s)
-        value = logits_to_scalar(v_logits, self.support)
+        value = self._decode_scalar(v_logits)
         return p_logits, value, torch.zeros_like(value), s
 
     def afterstate_inference(self, state: torch.Tensor, action):
@@ -270,7 +308,7 @@ class MuZeroNet(nn.Module):
         onehot = F.one_hot(action.to(state.device), self.n_actions).float()
         af = self.after_dyn(state, onehot)
         c_logits, v_logits = self.after_pred(af)
-        value = logits_to_scalar(v_logits, self.support)
+        value = self._decode_scalar(v_logits)
         if single:
             return c_logits[0], value[0], af[0]
         return c_logits, value, af
@@ -288,9 +326,8 @@ class MuZeroNet(nn.Module):
         onehot = F.one_hot(chance_code.to(afterstate.device), self.chance_codes).float()
         s_next, r_logits = self.stoch_dyn(afterstate, onehot)
         p_logits, v_logits = self.pred(s_next)
-        value = logits_to_scalar(v_logits, self.support)
-        reward = logits_to_scalar(r_logits, self.support) / max(
-            self.reward_scale, 1e-9)
+        value = self._decode_scalar(v_logits)
+        reward = self._decode_scalar(r_logits)
         if single:
             return p_logits[0], value[0], reward[0], s_next[0]
         return p_logits, value, reward, s_next
@@ -316,9 +353,8 @@ class MuZeroNet(nn.Module):
         onehot = F.one_hot(action.to(state.device), self.n_actions).float()
         s_next, r_logits = self.dyn(state, onehot)
         p_logits, v_logits = self.pred(s_next)
-        value = logits_to_scalar(v_logits, self.support)
-        reward = logits_to_scalar(r_logits, self.support) / max(
-            self.reward_scale, 1e-9)
+        value = self._decode_scalar(v_logits)
+        reward = self._decode_scalar(r_logits)
         if single:
             return p_logits[0], value[0], reward[0], s_next[0]
         return p_logits, value, reward, s_next

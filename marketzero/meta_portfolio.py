@@ -321,7 +321,14 @@ class MetaPortfolioEnv:
         self.N = universe.n_assets
         self.n_bar_feat = int(self.feat.shape[1])
         self.n_actions = action_book.n_actions
-        self.n_features = (self.window * self.n_bar_feat + 1) if self.window > 1 else (self.n_bar_feat + 1)
+        # Markov state = causal market/sleeve window + current stance + actual
+        # drifted asset holdings. Omitting holdings made the same observation map
+        # to different transition/reward distributions because turnover cost and
+        # next-bar exposure depend on the portfolio vector.
+        self.n_features = (
+            (self.window * self.n_bar_feat + 1 + self.N)
+            if self.window > 1 else (self.n_bar_feat + 1 + self.N)
+        )
 
         self._ret_offset = 2 if execution == "next_open" else 1
         self._ret_mat = (
@@ -334,7 +341,8 @@ class MetaPortfolioEnv:
 
         self.i = 0
         self._end = self._max_end
-        self.w = np.zeros(self.N, dtype=np.float64)
+        self.w = np.zeros(self.N, dtype=np.float64)          # causal close-visible holdings
+        self._w_hidden = np.zeros(self.N, dtype=np.float64)  # execution-time holdings
         self.last_action = 0
         self.stats = EpisodeStats()
         self._forced_flat = False
@@ -362,6 +370,7 @@ class MetaPortfolioEnv:
         self.i = int(np.clip(start, 0, self._max_end - 1))
         self._end = min(self.i + episode_len, self._max_end)
         self.w = np.zeros(self.N, dtype=np.float64)
+        self._w_hidden = np.zeros(self.N, dtype=np.float64)
         self.last_action = 0
         self.stats = EpisodeStats()
         self._forced_flat = False
@@ -378,8 +387,16 @@ class MetaPortfolioEnv:
             pad = self.window - win.shape[0]
             if pad > 0:
                 win = np.vstack([np.zeros((pad, self.n_bar_feat), dtype=np.float32), win])
-            return np.append(win.reshape(-1), sc).astype(np.float32)
-        return np.append(self.feat[self.i], sc).astype(np.float32)
+            return np.concatenate([
+                win.reshape(-1),
+                np.array([sc], dtype=np.float32),
+                self.w.astype(np.float32),
+            ])
+        return np.concatenate([
+            self.feat[self.i],
+            np.array([sc], dtype=np.float32),
+            self.w.astype(np.float32),
+        ])
 
     def _eval_action_reward(
         self,
@@ -388,7 +405,7 @@ class MetaPortfolioEnv:
         w_prev: np.ndarray,
         simple_rets: np.ndarray,
         size_scale: float,
-    ) -> tuple[float, np.ndarray, float, float, float]:
+    ) -> tuple[float, np.ndarray, float, float, float, np.ndarray]:
         """Exact multi-stock portfolio step for a candidate action."""
         w_target = self.book.weights_at(global_t, action) * float(size_scale)
         # No-trade band (identical semantics to PortfolioEnv): skip small
@@ -405,7 +422,7 @@ class MetaPortfolioEnv:
         wealth = max(1.0 + port_simple, 1e-8)
         reward = float(np.log(wealth)) - fee - borrow
         w_drifted = (w_target * (1.0 + simple_rets)) / wealth
-        return reward, w_drifted, turnover, fee, borrow
+        return reward, w_drifted, turnover, fee, borrow, w_target
 
     def step(self, action: int, size_scale: float = 1.0) -> tuple[np.ndarray, float, bool, dict]:
         assert 0 <= action < self.n_actions
@@ -420,7 +437,7 @@ class MetaPortfolioEnv:
 
         ret_vec = self._ret_mat[ret_idx]
         simple_rets = np.expm1(ret_vec)
-        w_prev = self.w
+        w_prev = self._w_hidden
 
         # Exact counterfactual rewards for ALL K actions (for Stochastic MuZero augmentation!)
         cf_rewards = np.empty(self.n_actions, dtype=np.float64)
@@ -432,10 +449,16 @@ class MetaPortfolioEnv:
                 chosen_out = res_a
 
         assert chosen_out is not None
-        reward, w_drifted, turnover, fee, borrow = chosen_out
+        reward, w_drifted, turnover, fee, borrow, w_exec = chosen_out
         w_chosen = self.book.weights_at(global_t, eff_action) * eff_scale
 
-        self.w = w_drifted
+        self._w_hidden = w_drifted
+        if self.execution == "next_open":
+            intra = np.expm1(self.universe.open_to_close_ret[global_t + 1])
+            intra_wealth = max(1.0 + float(np.dot(w_exec, intra)), 1e-8)
+            self.w = (w_exec * (1.0 + intra)) / intra_wealth
+        else:
+            self.w = w_drifted.copy()
         self.last_action = eff_action
         self.i += 1
 
@@ -455,7 +478,11 @@ class MetaPortfolioEnv:
             "weights": w_chosen.copy(),
             "position": float(w_chosen.sum()),
             "gross_leverage": float(np.abs(w_chosen).sum()),
-            "mu": float(self._mkt_mu[min(ret_idx, self.universe.n_bars - 1)]),
+            # Market-volatility information available when the next decision is
+            # made (close t+1). In next-open mode the reward itself extends to
+            # open t+2, but using that future overnight return for risk sizing
+            # would leak information into the next close decision.
+            "mu": float(self._mkt_mu[min(global_t + 1, self.universe.n_bars - 1)]),
             "turnover": turnover,
             "fee": fee,
             "borrow": borrow,

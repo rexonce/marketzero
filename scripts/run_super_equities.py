@@ -252,6 +252,7 @@ def _train_one_seed(
         tx_layers=cfg.model_tx_layers,
         reward_scale=cfg.train_reward_scale,
         chance_codes=cfg.model_chance_codes,
+        scalar_transform_enabled=getattr(cfg, "train_scalar_transform", False),
     ).to(device)
     trainer = MuZeroTrainer(net, cfg)
     buffer = ReplayBuffer(
@@ -383,6 +384,7 @@ def main() -> int:
             slippage_rate=cfg.env_slippage_rate,
             long_only=cfg.env_long_only,
             bars_per_year=cfg.data_bars_per_year,
+            short_borrow_rate=cfg.env_short_borrow_rate,
         )
         pool = AlphaSearchEngine(scfg).run(u_stage1)
         pool.save_json(pool_path)
@@ -390,6 +392,20 @@ def main() -> int:
         for idx, f in enumerate(pool.factors):
             print(f"  [{idx}] w={f.weight:.3f} | S1_tr(SR={f.train_metrics.net_sharpe:+.2f}) | "
                   f"S1_val(SR={f.val_metrics.net_sharpe:+.2f}, TO={f.val_metrics.turnover:.2f}) | {f.formula}")
+
+    validation_passed = (
+        bool(pool.metadata.get("validation_passed"))
+        if "validation_passed" in pool.metadata
+        else (pool.val_metrics is not None and pool.val_metrics.ic_mean > 0.0
+              and pool.val_metrics.net_sharpe > 0.0)
+    )
+    if pool.val_metrics is not None and not validation_passed:
+        print(
+            "\nWARNING: AlphaPool failed its internal validation window "
+            f"(val IC={pool.val_metrics.ic_mean:+.4f}, val net Sharpe="
+            f"{pool.val_metrics.net_sharpe:+.2f}). Continuing for research measurement only; "
+            "do not treat downstream results as production validation."
+        )
 
     # ---- Build Causal Action Book & Meta Features across full timeline ----
     book = build_action_book(
@@ -501,10 +517,14 @@ def main() -> int:
         periods=cfg.data_bars_per_year,
     )
 
+    alpha_trials = int(pool.metadata.get("n_evaluated", 0) or 0)
     gate = evaluate_promotion_gate(
         oos_returns=ens_res["rewards"],
         benchmark_mu=spy_bh["rewards"],
-        n_trials=len(seeds) + len(baselines) + 1,
+        # Include the evolutionary search itself in the multiple-testing count.
+        # Counting only final dashboard streams would materially understate the
+        # selection hurdle (typically 500+ evaluated expressions vs ~10 streams).
+        n_trials=max(1, alpha_trials + len(seeds) + len(baselines) + 1),
         periods=cfg.data_bars_per_year,
         positions=ens_res["positions"],
         cpcv_result=cpcv_res,
@@ -543,6 +563,10 @@ def main() -> int:
         "baselines": {lbl: b["stats"] for lbl, b in baselines.items()},
         "benchmark": {"label": spy_bh["label"], "stats": spy_bh["stats"]},
         "promotion_gate": gate.to_dict(),
+        "multiple_testing": {
+            "alpha_expressions_evaluated": alpha_trials,
+            "n_trials_used_in_dsr": max(1, alpha_trials + len(seeds) + len(baselines) + 1),
+        },
     }
     rep_path = out_dir / "super_equities_report.json"
     rep_path.write_text(json.dumps(report, indent=2), encoding="utf-8")

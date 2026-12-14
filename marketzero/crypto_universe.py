@@ -56,6 +56,7 @@ def load_crypto_universe(
     min_history_frac: float = 0.85,
     progress: bool = False,
     warn_survivorship: bool = True,
+    cache_only: bool = False,
 ) -> EquityUniverse:
     """Fetch & align a multi-coin Binance kline panel into an EquityUniverse.
 
@@ -74,7 +75,7 @@ def load_crypto_universe(
         try:
             df, src = load_intraday(
                 sym, interval, start, cache_dir / _cache_name(sym, interval),
-                use_proxy=use_proxy, progress=progress,
+                use_proxy=use_proxy, progress=progress, cache_only=cache_only,
             )
             frames[sym] = df[["open", "high", "low", "close", "volume"]]
             if progress:

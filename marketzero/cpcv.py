@@ -185,6 +185,11 @@ def evaluate_strategy_matrix_cpcv(
 
     Returns exact PBO statistics plus reconstructed OOS backtest path Sharpes
     for the in-sample-selected strategy on every combinatorial split.
+
+    Important limitation: this evaluates selection among already-fixed return
+    streams. It does NOT re-run alpha discovery or RL training inside each CPCV
+    training fold, so it is a useful stability diagnostic but not a complete
+    measure of pipeline-level backtest overfitting.
     """
     R = np.asarray(returns_matrix, dtype=np.float64)
     if R.ndim != 2:

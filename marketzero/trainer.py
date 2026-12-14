@@ -3,6 +3,7 @@ against stored search policies, observed rewards and discounted returns."""
 from __future__ import annotations
 
 from pathlib import Path
+import warnings
 
 import numpy as np
 import torch
@@ -10,7 +11,7 @@ import torch.nn.functional as F
 
 from .buffer import ReplayBuffer
 from .config import Config
-from .models import MuZeroNet, scalar_to_two_hot
+from .models import MuZeroNet, scalar_to_two_hot, scalar_transform
 
 
 class MuZeroTrainer:
@@ -19,18 +20,26 @@ class MuZeroTrainer:
         self.cfg = cfg
         self.opt = torch.optim.AdamW(net.parameters(), lr=cfg.train_lr,
                                      weight_decay=cfg.train_weight_decay)
-        self.value_scale = 1.0      # running EMA of std of returns-to-go
+        self.value_scale = 1.0      # legacy API only; targets use train_reward_scale
         self.step_count = 0
 
     # ------------------------------------------------------------------ core
+    def _scalar_target(self, x: torch.Tensor) -> torch.Tensor:
+        if getattr(self.cfg, "train_scalar_transform", False):
+            x = scalar_transform(x)
+        return scalar_to_two_hot(x, self.cfg.model_support)
+
     def _value_target(self, z: np.ndarray) -> torch.Tensor:
-        """Scale discounted returns by a running std, clip into the support."""
-        zs = np.std(z) if len(z) > 1 else self.cfg.train_value_std_floor
-        zs = max(zs, self.cfg.train_value_std_floor)
-        self.value_scale = 0.9 * self.value_scale + 0.1 * zs
-        scaled = np.clip(z / self.value_scale, -0.999, 0.999)
-        return scalar_to_two_hot(torch.as_tensor(scaled, dtype=torch.float32),
-                                 self.cfg.model_support)
+        """Scale discounted returns with the SAME fixed scale as rewards.
+
+        MCTS adds rewards and values directly. Scaling values by a moving batch
+        stddev while scaling rewards by train_reward_scale made those quantities
+        dimensionally incompatible. One fixed positive scale preserves the exact
+        raw-unit objective after inference unscaling.
+        """
+        rs = max(float(getattr(self.cfg, "train_reward_scale", 1.0)), 1e-9)
+        scaled = z * rs
+        return self._scalar_target(torch.as_tensor(scaled, dtype=torch.float32))
 
     def _build_targets(self, batch: list, unroll: int):
         """Targets aligned to a K-step unroll (canonical MuZero conventions).
@@ -42,10 +51,9 @@ class MuZeroTrainer:
         - value target  = return-to-go at position t+k. With train_td_steps
           n>0 this is the canonical n-step bootstrap:
               z = r_idx + γ r_{idx+1} + ... + γ^{n-1} r_{idx+n-1}
-                  + γ^n · v(root_{idx+n}) · value_scale
-          (the stored root value is in the network's scaled units, so the
-          EMA value_scale maps it back to raw-return units -- same
-          approximation canonical MuZero code makes)
+                  + γ^n · v(root_{idx+n})
+          (the stored root value is already raw-return units; rewards and
+          values share one fixed train_reward_scale only inside the network)
         - reward target = rewards[t+k-1]  (the reward INTO position t+k)
         """
         td = self.cfg.train_td_steps
@@ -62,7 +70,9 @@ class MuZeroTrainer:
                 disc *= gamma
                 j += 1
             if idx + j < len(g):
-                z += disc * g.root_values[idx + j] * self.value_scale
+                # root_values are raw environment units because both value and
+                # reward inference are unscaled by the same fixed factor.
+                z += disc * g.root_values[idx + j]
             return z
 
         rs = getattr(self.cfg, "train_reward_scale", 1.0)   # rewards are
@@ -80,8 +90,7 @@ class MuZeroTrainer:
                 rews.append(g.rewards[ridx] * rs if 0 <= ridx < len(g) else 0.0)
             T_pol.append(torch.as_tensor(np.stack(pols), dtype=torch.float32))
             T_val.append(self._value_target(np.array(zs)))
-            T_rew.append(torch.as_tensor(np.clip(np.array(rews), -0.999, 0.999),
-                                         dtype=torch.float32))
+            T_rew.append(torch.as_tensor(np.array(rews), dtype=torch.float32))
             T_mask.append(torch.as_tensor(np.array(mask), dtype=torch.float32))
         return T_pol, T_val, T_rew, T_mask
 
@@ -113,6 +122,7 @@ class MuZeroTrainer:
         if stochastic:
             agg["afterstate_value"] = 0.0
             agg["chance"] = 0.0
+            agg["chance_commitment"] = 0.0
         s = self.net.rep(obs0)
         for k in range(cfg.train_unroll + 1):
             obs_k = None
@@ -147,9 +157,19 @@ class MuZeroTrainer:
                         p_bar = (c_probs * m_k.unsqueeze(-1)).sum(dim=0) / msum_k
                         ent = -(p_bar * torch.log(p_bar.clamp_min(1e-8))).sum()
                         l_div = (float(np.log(self.net.chance_codes)) - ent).clamp_min(0.0)
-                    total = total + step_w[k] * (w_af_v * l_af_v + w_ch * l_ch + w_div * l_div)
+                    w_commit = getattr(cfg, "train_chance_commitment_w", 0.0)
+                    l_commit = torch.zeros((), device=device)
+                    if w_commit > 0.0:
+                        c_emb = self.net.chance_embedding(obs_k)
+                        l_commit = (((c_hard.detach() - c_emb) ** 2).mean(-1)
+                                    * m_k).sum() / msum_k
+                    total = total + step_w[k] * (
+                        w_af_v * l_af_v + w_ch * l_ch + w_div * l_div
+                        + w_commit * l_commit
+                    )
                     agg["afterstate_value"] += float(l_af_v.detach()) / cfg.train_unroll
                     agg["chance"] += float(l_ch.detach()) / cfg.train_unroll
+                    agg["chance_commitment"] += float(l_commit.detach()) / cfg.train_unroll
                 else:
                     s, r_logits = self.net.dyn(s, onehot)
                     s.register_hook(lambda grad: grad * 0.5)  # MuZero appendix
@@ -176,7 +196,7 @@ class MuZeroTrainer:
             agg["policy"] += float(lp.detach()) / (cfg.train_unroll + 1)
             agg["value"] += float(lv.detach()) / (cfg.train_unroll + 1)
             if k > 0:
-                r_target = scalar_to_two_hot(T_rew[k], cfg.model_support)
+                r_target = self._scalar_target(T_rew[k])
                 lr_ = (-(r_target * F.log_softmax(r_logits, dim=-1)).sum(-1)
                        * m).sum() / msum
                 total = total + step_w[k] * cfg.train_w_reward * lr_
@@ -215,8 +235,7 @@ class MuZeroTrainer:
                     ok_single = (t < len(g)) and len(g.mus) > t and len(g.scales) > t
                     if has_cf:
                         rw = float(cf_list[t][a])
-                        tgt.append(np.clip(rw * getattr(cfg, "train_reward_scale", 1.0),
-                                           -0.999, 0.999))
+                        tgt.append(rw * getattr(cfg, "train_reward_scale", 1.0))
                         mm_.append(T_mask[1][bi].item())
                     elif ok_single:
                         mu_bar = g.mus[t]
@@ -227,8 +246,7 @@ class MuZeroTrainer:
                         wealth = max(1.0 + w_new * s_simple, 1e-8)
                         cost_rate = cfg.env_fee_rate + getattr(cfg, "env_slippage_rate", 0.0)
                         rw = float(np.log(wealth)) - cost_rate * abs(w_new - w_prev)
-                        tgt.append(np.clip(rw * getattr(cfg, "train_reward_scale", 1.0),
-                                           -0.999, 0.999))
+                        tgt.append(rw * getattr(cfg, "train_reward_scale", 1.0))
                         mm_.append(T_mask[1][bi].item())
                     else:
                         tgt.append(0.0)
@@ -238,7 +256,7 @@ class MuZeroTrainer:
                 rows_m.append(torch.as_tensor(np.array(mm_), dtype=torch.float32))
             la_total = torch.zeros((), device=device)
             for a in range(nA):
-                tt = scalar_to_two_hot(rows_t[a].to(device), cfg.model_support)
+                tt = self._scalar_target(rows_t[a].to(device))
                 mm2 = rows_m[a].to(device) * ws
                 la = (-(tt * F.log_softmax(rows_logits[a], dim=-1)).sum(-1)
                       * mm2).sum() / mm2.sum().clamp_min(1.0)
@@ -260,6 +278,7 @@ class MuZeroTrainer:
         if stochastic:
             out["afterstate_value"] = agg["afterstate_value"]
             out["chance"] = agg["chance"]
+            out["chance_commitment"] = agg["chance_commitment"]
         if "augment" in agg:
             out["augment"] = agg["augment"]
         return out
@@ -283,6 +302,7 @@ def save_checkpoint(path: Path, net: MuZeroNet, cfg: Config, scaler, extra: dict
         "n_feat": net.n_feat,
         "n_actions": net.n_actions,
         "param_count": net.param_count(),
+        "format_version": 2,  # unified raw-unit reward/value inference
         **(extra or {}),
     }
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -291,6 +311,13 @@ def save_checkpoint(path: Path, net: MuZeroNet, cfg: Config, scaler, extra: dict
 
 def load_checkpoint(path: Path, device: str = "cpu") -> tuple[MuZeroNet, Config, dict]:
     payload = torch.load(path, map_location=device, weights_only=False)
+    if payload.get("format_version", 1) < 2:
+        warnings.warn(
+            "checkpoint uses pre-v2 mixed reward/value units and pre-Markov meta observations; "
+            "retrain before research or paper-trading use",
+            UserWarning,
+            stacklevel=2,
+        )
     cfg = Config.from_dict(payload["config"])
     n_feat = payload.get("n_feat")
     net = MuZeroNet(payload["obs_dim"], payload["n_actions"],
@@ -298,7 +325,8 @@ def load_checkpoint(path: Path, device: str = "cpu") -> tuple[MuZeroNet, Config,
                     window=cfg.obs_window, n_feat=n_feat or 0,
                     tx_layers=cfg.model_tx_layers,
                     reward_scale=getattr(cfg, "train_reward_scale", 1.0),
-                    chance_codes=getattr(cfg, "model_chance_codes", 0))
+                    chance_codes=getattr(cfg, "model_chance_codes", 0),
+                    scalar_transform_enabled=getattr(cfg, "train_scalar_transform", False))
     net.load_state_dict(payload["state_dict"], strict=False)
     net.to(device).eval()
     return net, cfg, payload

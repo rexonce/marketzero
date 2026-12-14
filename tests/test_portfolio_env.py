@@ -44,6 +44,7 @@ def test_next_open_execution_telescopes_without_lookahead():
         feats,
         u.close_to_close_ret,
         u.open_to_open_ret,
+        open_to_close_ret=u.open_to_close_ret,
         execution="next_open",
         fee_rate=0.0,
         slippage_rate=0.0,
@@ -106,6 +107,7 @@ def test_force_flat_and_windowed_observation():
     feats = np.ones((25, 3, 4), dtype=np.float32)
     env = PortfolioEnv(
         feats, u.close_to_close_ret, u.open_to_open_ret,
+        open_to_close_ret=u.open_to_close_ret,
         execution="next_open", obs_window=5,
     )
     obs = env.reset(start=1, episode_len=4)
@@ -147,6 +149,7 @@ def test_portfolio_action_space_and_equal_weight_benchmark():
     bh = equal_weight_buy_hold(u, start, start + K, execution="next_open")
     env = PortfolioEnv(
         feats, u.close_to_close_ret, u.open_to_open_ret,
+        open_to_close_ret=u.open_to_close_ret,
         execution="next_open", fee_rate=0.0, slippage_rate=0.0,
         short_borrow_rate=0.0, long_only=True,
     )

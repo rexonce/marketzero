@@ -84,7 +84,7 @@ def test_reward_targets_align_with_consumed_action():
 
 
 def test_td_bootstrap_value_targets():
-    """train_td_steps=n -> z_t = r_t + γr_{t+1} + γ^n · v_{t+n}·scale."""
+    """train_td_steps=n -> z_t = r_t + γr_{t+1} + γ^n · v_{t+n} in raw units."""
     from marketzero.models import MuZeroNet
     cfg = Config()
     cfg.train_unroll = 2
@@ -99,15 +99,13 @@ def test_td_bootstrap_value_targets():
     _, T_val, _, _ = trainer._build_targets([(g, 5, 1.0)], cfg.train_unroll)
 
     # decode the two-hot target at unroll step 0 (position t=5) back to a
-    # scalar. z = r5 + γ r6 + γ² r7 + γ³ · root_v8 · scale_at_build (0.5);
-    # _value_target then divides by the post-EMA scale (batch of 1 -> floor):
-    # vs_used = 0.9·0.5 + 0.1·floor
+    # scalar. z = r5 + γ r6 + γ² r7 + γ³ · root_v8, all in raw units; the
+    # network target then applies the same fixed train_reward_scale (=1 here).
     r, gm = 0.01, 0.9
-    z = r + gm * r + gm**2 * r + gm**3 * (0.2 * 0.5)
-    vs_used = 0.9 * 0.5 + 0.1 * cfg.train_value_std_floor
+    z = r + gm * r + gm**2 * r + gm**3 * 0.2
     grid = np.linspace(-1, 1, 2 * cfg.model_support + 1)
     decoded = float((T_val[0][0].numpy() * grid).sum())
-    assert decoded == pytest.approx(z / vs_used, abs=2e-3)
+    assert decoded == pytest.approx(z * cfg.train_reward_scale, abs=2e-3)
 
     # near-episode end: bootstrap tail truncated, pure reward sum remains
     g2 = FakeGame(6, 3, T=8, seed=1)

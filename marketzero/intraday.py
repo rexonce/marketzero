@@ -90,7 +90,8 @@ def validate_klines(df: pd.DataFrame, interval: str) -> None:
 
 
 def load_intraday(symbol: str, interval: str, start: str, cache_path: Path,
-                  use_proxy: bool = True, progress: bool = False
+                  use_proxy: bool = True, progress: bool = False,
+                  cache_only: bool = False,
                   ) -> tuple[pd.DataFrame, str]:
     """Incremental-cache loader with resumable progressive downloads.
 
@@ -108,6 +109,10 @@ def load_intraday(symbol: str, interval: str, start: str, cache_path: Path,
 
     start_ms = int(pd.Timestamp(start).timestamp() * 1000)
     end_ms = int(time.time() * 1000)
+    if cache_only and cached is not None:
+        validate_klines(cached, interval)
+        return cached, "cache"
+
     if cached is not None:
         cursor = int((cached.index[-1] - pd.Timedelta(minutes=TF_MINUTES[interval])).timestamp() * 1000)
         cursor = max(cursor, start_ms)
@@ -118,7 +123,18 @@ def load_intraday(symbol: str, interval: str, start: str, cache_path: Path,
     fetched_any = False
     n_chunks = 0
     while cursor < end_ms:
-        chunk = _get_klines_chunk(symbol, interval, cursor, end_ms, proxy)
+        try:
+            chunk = _get_klines_chunk(
+                symbol, interval, cursor, end_ms, proxy,
+                retries=1 if cached is not None else 6,
+            )
+        except Exception:
+            # A complete local cache remains useful when the exchange/proxy is
+            # unreachable. The returned panel ends at its cached timestamp; callers
+            # surface that staleness instead of incorrectly discarding the symbol.
+            if cached is not None:
+                break
+            raise
         if not chunk:
             break
         n_chunks += 1
