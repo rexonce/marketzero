@@ -201,3 +201,19 @@ def test_alpha_search_smooths_signal_like_production_book():
     assert 0.0 < y[3, 0] < 1.0
     assert y[-1, 0] > y[3, 0]
     np.testing.assert_allclose(y[:, 1], -y[:, 0], atol=1e-12)
+
+
+def test_deployment_alpha_signal_zscores_before_temporal_smoothing():
+    from marketzero.alpha_search.search import causal_ema_panel, deployment_alpha_signal
+    from marketzero.alpha_search.search import _cs_zscore_panel
+
+    x = np.array([
+        [1.0, 2.0, 3.0],
+        [1.0, 2.0, 30.0],   # time-varying cross-sectional scale
+        [1.0, 2.0, 3.0],
+        [3.0, 2.0, 1.0],
+    ])
+    correct = causal_ema_panel(_cs_zscore_panel(x), 2.0)
+    wrong_order = _cs_zscore_panel(causal_ema_panel(x, 2.0))
+    assert not np.allclose(correct, wrong_order)
+    np.testing.assert_allclose(deployment_alpha_signal(x, 2.0), correct)

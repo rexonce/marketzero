@@ -76,6 +76,16 @@ def causal_ema_panel(x: np.ndarray, span: float) -> np.ndarray:
     return pd.DataFrame(x).ewm(span=span, adjust=False, min_periods=1).mean().to_numpy(dtype=np.float64)
 
 
+def deployment_alpha_signal(signal: np.ndarray, span: float) -> np.ndarray:
+    """Transform a raw factor exactly like the production composite pipeline.
+
+    `AlphaPool.composite_signal` first cross-sectionally z-scores each raw factor;
+    `build_action_book` then applies a causal time-series EMA. Because the
+    cross-sectional mean/std vary through time, these operations do not commute.
+    """
+    return causal_ema_panel(_cs_zscore_panel(np.asarray(signal, dtype=np.float64)), span)
+
+
 @dataclass
 class DiscoveredAlpha:
     expr: AlphaExpr
@@ -285,9 +295,9 @@ class AlphaSearchEngine:
         pool_signals: list[tuple[str, np.ndarray]],
     ) -> tuple[float, float, int, AlphaMetrics, np.ndarray]:
         cfg = self.cfg
-        raw = causal_ema_panel(expr.evaluate(panels), cfg.signal_smooth_span)
+        raw = deployment_alpha_signal(expr.evaluate(panels), cfg.signal_smooth_span)
         # Orient sign strictly on the training slice, using the same causal
-        # smoothing the production action book applies before weight construction.
+        # z-score-then-EMA transformation as the production action book.
         m_pos = evaluate_alpha(
             raw, fwd_ret, train_start, train_end,
             fee_rate=cfg.fee_rate, slippage_rate=cfg.slippage_rate,
