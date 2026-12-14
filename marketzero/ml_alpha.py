@@ -91,7 +91,11 @@ def build_funding_features(funding_rates: np.ndarray, active: np.ndarray, *, bar
     return np.stack(cols, axis=2).astype(np.float32)
 
 
-def forward_residual_returns(universe: EquityUniverse, horizon: int = 1) -> tuple[np.ndarray, np.ndarray]:
+def forward_residual_returns(
+    universe: EquityUniverse,
+    horizon: int = 1,
+    funding_rates: np.ndarray | None = None,
+) -> tuple[np.ndarray, np.ndarray]:
     """Forward active-universe residual log returns as training labels.
 
     The label at decision bar `t` is the cumulative close-to-close return over
@@ -103,6 +107,8 @@ def forward_residual_returns(universe: EquityUniverse, horizon: int = 1) -> tupl
     horizon = max(1, int(horizon))
     c2c = universe.close_to_close_ret
     active = universe.active if universe.active is not None else np.ones_like(c2c, dtype=bool)
+    if funding_rates is not None and np.asarray(funding_rates).shape != c2c.shape:
+        raise ValueError("funding rates and close-to-close returns shape mismatch")
     T, N = c2c.shape
     y = np.full((T, N), np.nan, dtype=np.float64)
     valid = np.zeros((T, N), dtype=bool)
@@ -115,6 +121,11 @@ def forward_residual_returns(universe: EquityUniverse, horizon: int = 1) -> tupl
         if ok.sum() < 4:
             continue
         r = fut.sum(axis=0)
+        if funding_rates is not None:
+            # Positive funding is paid by longs and received by shorts. A long-asset
+            # alpha label therefore subtracts the funding events inside the forward
+            # holding window; events at the decision close itself remain outside it.
+            r = r - np.asarray(funding_rates, dtype=np.float64)[t + 1:t + horizon + 1].sum(axis=0)
         resid = r - r[ok].mean()
         y[t, ok] = resid[ok]
         valid[t, ok] = True

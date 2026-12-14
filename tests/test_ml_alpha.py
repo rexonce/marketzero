@@ -249,3 +249,15 @@ def test_evaluate_missing_weight_rows_do_not_liquidate():
     # bars. If missing rows were treated as zero targets, a second liquidation
     # turnover of 0.5 would double the mean.
     assert stats["mean_turnover"] < 0.13
+
+
+def test_forward_residual_labels_can_include_long_side_funding_cost():
+    u = synthetic_equity_universe(["A", "B", "C", "D", "E"], n_days=20, seed=7)
+    funding = np.zeros_like(u.close, dtype=np.float64)
+    funding[1:5, 0] = 0.001
+    plain, _ = forward_residual_returns(u, horizon=2)
+    adjusted, valid = forward_residual_returns(u, horizon=2, funding_rates=funding)
+    assert valid[0, 0]
+    assert np.isclose(plain[0, 0] - adjusted[0, 0], 0.0016)
+    zero_decision, _ = forward_residual_returns(u, horizon=2, funding_rates=np.zeros_like(funding))
+    assert np.allclose(zero_decision[0], plain[0], equal_nan=True)

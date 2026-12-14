@@ -1,0 +1,85 @@
+import io
+import zipfile
+
+import numpy as np
+import pandas as pd
+
+from marketzero.futures_metrics import (
+    METRIC_COLUMNS,
+    align_metrics_to_bars,
+    read_metrics_zip,
+)
+
+
+def metrics_zip(rows):
+    df = pd.DataFrame(rows)
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as zf:
+        zf.writestr("BTCUSDT-metrics-2024-01-01.csv", df.to_csv(index=False))
+    return buf.getvalue()
+
+
+def test_read_metrics_zip_parses_positioning_schema():
+    content = metrics_zip([{
+        "create_time": "2024-01-01 00:00:00",
+        "symbol": "BTCUSDT",
+        "sum_open_interest": "1.5",
+        "sum_open_interest_value": "100.0",
+        "count_toptrader_long_short_ratio": "1.1",
+        "sum_toptrader_long_short_ratio": "1.2",
+        "count_long_short_ratio": "1.3",
+        "sum_taker_long_short_vol_ratio": "1.4",
+    }])
+    out = read_metrics_zip(content)
+    assert list(out.columns) == ["create_time", *METRIC_COLUMNS]
+    assert out.loc[0, "sum_open_interest"] == np.float32(1.5)
+    assert out.loc[0, "count_long_short_ratio"] == np.float32(1.3)
+
+
+def test_metrics_alignment_uses_preclose_observation_not_same_close():
+    times = pd.date_range("2024-01-01 03:50:00", periods=3, freq="5min")
+    frame = pd.DataFrame({
+        "create_time": times,
+        "sum_open_interest": [1.0, 2.0, 3.0],
+        "sum_open_interest_value": [10.0, 20.0, 30.0],
+        "count_toptrader_long_short_ratio": [1.0, 2.0, 3.0],
+        "sum_toptrader_long_short_ratio": [1.0, 2.0, 3.0],
+        "count_long_short_ratio": [1.0, 2.0, 3.0],
+        "sum_taker_long_short_vol_ratio": [1.0, 2.0, 3.0],
+    })
+    dates = pd.DatetimeIndex(["2024-01-01 00:00:00"])
+    out = align_metrics_to_bars(frame, dates, "4h", observation_lag_minutes=5)
+    assert out.iloc[0]["metric_time"] == pd.Timestamp("2024-01-01 03:55:00")
+    assert out.iloc[0]["sum_open_interest"] == 2.0
+
+
+def test_metrics_alignment_marks_stale_data_missing():
+    frame = pd.DataFrame({
+        "create_time": [pd.Timestamp("2024-01-01 01:00:00")],
+        **{c: [1.0] for c in METRIC_COLUMNS},
+    })
+    out = align_metrics_to_bars(
+        frame, pd.DatetimeIndex(["2024-01-01 00:00:00"]), "4h",
+        observation_lag_minutes=5, max_staleness_minutes=60,
+    )
+    assert pd.isna(out.iloc[0]["metric_time"])
+    assert not np.isfinite(out.iloc[0]["sum_open_interest"])
+
+
+def test_positioning_features_are_causal_and_preserve_missing():
+    from marketzero.futures_metrics import build_positioning_features
+
+    T, N, C = 30, 4, 6
+    base = np.ones((T, N, C), dtype=np.float32)
+    active = np.ones((T, N), dtype=bool)
+    a = base.copy()
+    b = base.copy()
+    b[20:, 0, 3] = 5.0
+    fa = build_positioning_features(a, active, bars_per_day=6, smooth_bars=3)
+    fb = build_positioning_features(b, active, bars_per_day=6, smooth_bars=3)
+    np.testing.assert_allclose(fa[:20], fb[:20], equal_nan=True)
+    assert fa.shape == (T, N, 7)
+    bad = base.copy()
+    bad[:, 0, 3] = 0.0
+    out = build_positioning_features(bad, active, bars_per_day=6, smooth_bars=3)
+    assert np.isnan(out[10, 0, 1])
