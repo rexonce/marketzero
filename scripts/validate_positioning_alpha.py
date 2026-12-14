@@ -241,6 +241,7 @@ def main() -> int:
         "oos_stats": M.summary(cat, periods=cfg.data_bars_per_year),
         "positive_fold_fraction": float(np.mean([x["stats"]["total_return"] > 0.0 for x in folds])),
         "alpha_beta": total_beta,
+        "beta_adjusted_oos_stats": M.summary(cat - total_beta * beta_cat, periods=cfg.data_bars_per_year),
         "dsr": deflated_sharpe(cat, n_trials=args.oos_trials, periods=cfg.data_bars_per_year),
         "folds": folds,
     }
