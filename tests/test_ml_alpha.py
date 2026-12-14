@@ -171,3 +171,13 @@ def test_funding_feature_windows_scale_with_bar_frequency():
     # inside the 24-bar hourly one-day window.
     assert hourly[8, 0, 1] > 0.0
     assert four_hour[8, 0, 1] == 0.0
+
+
+def test_hysteresis_initial_bar_starts_flat():
+    rng = np.random.default_rng(4)
+    signal = rng.normal(size=(8, 5))
+    active = np.ones_like(signal, dtype=bool)
+    from marketzero.ml_alpha import hysteresis_quantile_weights
+    out = hysteresis_quantile_weights(signal, active, initial_bar=5)
+    assert np.all(out[:5] == 0.0)
+    assert np.abs(out[5]).sum() > 0.0

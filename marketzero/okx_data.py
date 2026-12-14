@@ -1,0 +1,114 @@
+"""Public OKX swap market-data helpers for cross-exchange forward research.
+
+OKX data are not a substitute for Binance execution validation. They are useful
+because the public API is reachable where Binance futures endpoints are blocked,
+making them suitable for explicitly marked cross-exchange paper falsification.
+"""
+from __future__ import annotations
+
+import time
+from pathlib import Path
+
+import pandas as pd
+import requests
+
+OKX_BASE = "https://www.okx.com"
+
+
+def swap_inst_id(symbol: str) -> str:
+    """Convert Binance-style `BTCUSDT` to OKX `BTC-USDT-SWAP`."""
+    sym = symbol.upper()
+    if sym.endswith("USDT"):
+        return f"{sym[:-4]}-USDT-SWAP"
+    raise ValueError(f"unsupported USDT symbol: {symbol}")
+
+
+def binance_symbol(inst_id: str) -> str:
+    return inst_id.replace("-USDT-SWAP", "USDT")
+
+
+def _get_json(path: str, params: dict, timeout: int = 15) -> list:
+    resp = requests.get(OKX_BASE + path, params=params, timeout=timeout)
+    resp.raise_for_status()
+    payload = resp.json()
+    if str(payload.get("code")) != "0":
+        raise ValueError(f"OKX API error {payload.get('code')}: {payload.get('msg')}")
+    return payload.get("data", [])
+
+
+def fetch_swap_klines(symbol: str, bar: str = "4H", limit: int = 300) -> pd.DataFrame:
+    """Fetch recent confirmed OKX perpetual-swap candles, ascending by open time."""
+    rows = _get_json("/api/v5/market/history-candles", {
+        "instId": swap_inst_id(symbol), "bar": bar, "limit": str(limit),
+    })
+    parsed = []
+    for row in rows:
+        # ts, open, high, low, close, volume, volume_ccy, volume_quote, confirm
+        if len(row) < 9 or str(row[8]) != "1":
+            continue
+        parsed.append({
+            "date": pd.to_datetime(int(row[0]), unit="ms"),
+            "open": float(row[1]),
+            "high": float(row[2]),
+            "low": float(row[3]),
+            "close": float(row[4]),
+            "volume": float(row[5]),
+        })
+    df = pd.DataFrame(parsed)
+    if not len(df):
+        return df.set_index(pd.DatetimeIndex([], name="date"))
+    return df.drop_duplicates("date").sort_values("date").set_index("date")
+
+
+def fetch_funding_history(symbol: str, limit: int = 100) -> pd.DataFrame:
+    """Fetch recent realized OKX funding events, ascending by settlement time."""
+    rows = _get_json("/api/v5/public/funding-rate-history", {
+        "instId": swap_inst_id(symbol), "limit": str(limit),
+    })
+    parsed = []
+    for row in rows:
+        rate = row.get("realizedRate") or row.get("fundingRate")
+        if rate in (None, ""):
+            continue
+        parsed.append({
+            "calc_time": pd.to_datetime(int(row["fundingTime"]), unit="ms"),
+            "last_funding_rate": float(rate),
+        })
+    df = pd.DataFrame(parsed)
+    if not len(df):
+        return pd.DataFrame(columns=["calc_time", "last_funding_rate"])
+    return df.drop_duplicates("calc_time").sort_values("calc_time").reset_index(drop=True)
+
+
+def update_okx_klines_cache(symbol: str, cache_dir: Path | str, bar: str = "4H",
+                            limit: int = 300, pause_secs: float = 0.06) -> pd.DataFrame:
+    """Merge recent confirmed candles into a persistent local CSV cache."""
+    path = Path(cache_dir) / f"{symbol.lower()}_{bar.lower()}.csv"
+    fresh = fetch_swap_klines(symbol, bar=bar, limit=limit)
+    time.sleep(max(0.0, float(pause_secs)))
+    if path.exists():
+        old = pd.read_csv(path, index_col=0, parse_dates=True)
+        fresh = pd.concat([old, fresh])
+        fresh = fresh[~fresh.index.duplicated(keep="last")].sort_index()
+    if not len(fresh):
+        raise ValueError(f"no confirmed OKX klines for {symbol}")
+    path.parent.mkdir(parents=True, exist_ok=True)
+    fresh.to_csv(path)
+    return fresh
+
+
+def update_okx_funding_cache(symbol: str, cache_dir: Path | str,
+                             limit: int = 100, pause_secs: float = 0.06) -> pd.DataFrame:
+    """Merge recent realized funding events into a persistent local CSV cache."""
+    path = Path(cache_dir) / f"{symbol.lower()}_funding.csv"
+    fresh = fetch_funding_history(symbol, limit=limit)
+    time.sleep(max(0.0, float(pause_secs)))
+    if path.exists():
+        old = pd.read_csv(path, parse_dates=["calc_time"])
+        fresh = pd.concat([old, fresh], ignore_index=True)
+        fresh = fresh.drop_duplicates("calc_time", keep="last").sort_values("calc_time")
+    if not len(fresh):
+        raise ValueError(f"no OKX funding history for {symbol}")
+    path.parent.mkdir(parents=True, exist_ok=True)
+    fresh.to_csv(path, index=False)
+    return fresh.reset_index(drop=True)

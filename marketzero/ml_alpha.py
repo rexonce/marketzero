@@ -284,7 +284,8 @@ def hysteresis_quantile_weights(signal: np.ndarray, active: np.ndarray,
                                 *, entry_quantile: float = 0.25,
                                 exit_quantile: float = 0.40,
                                 max_weight: float = 0.20,
-                                max_gross: float = 1.0) -> np.ndarray:
+                                max_gross: float = 1.0,
+                                initial_bar: int = 0) -> np.ndarray:
     """Causal top/bottom fractile weights with rank hysteresis.
 
     Holdings are kept until they leave the wider exit fractile, then vacancies
@@ -298,8 +299,11 @@ def hysteresis_quantile_weights(signal: np.ndarray, active: np.ndarray,
     shorts: set[int] = set()
     entry_q = min(max(float(entry_quantile), 0.0), 0.5)
     exit_q = min(max(float(exit_quantile), entry_q), 0.5)
+    initial_bar = max(0, int(initial_bar))
 
     for t in range(T):
+        if t < initial_bar:
+            continue
         ok = active[t] & np.isfinite(signal[t])
         n_ok = int(ok.sum())
         if n_ok >= 4:
