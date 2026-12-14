@@ -162,8 +162,10 @@ def test_crypto_paper_staleness_uses_bar_close_not_open_time():
     from scripts.crypto_paper import _data_is_fresh
 
     u = _tiny_universe()
-    # Last tiny-universe bar opens at 2024-01-02 04:00 and closes at 08:00.
-    assert _data_is_fresh(u, "4h", datetime(2024, 1, 2, 8, 30, tzinfo=timezone.utc))
+    # Last tiny-universe bar opens at 2024-01-02 00:00 and closes at 04:00.
+    assert _data_is_fresh(u, "4h", datetime(2024, 1, 2, 4, 30, tzinfo=timezone.utc))
+    assert not _data_is_fresh(u, "4h", datetime(2024, 1, 2, 4, 31, tzinfo=timezone.utc))
+    assert not _data_is_fresh(u, "4h", datetime(2024, 1, 2, 8, 5, tzinfo=timezone.utc))
     assert not _data_is_fresh(u, "4h", datetime(2024, 1, 2, 14, 0, tzinfo=timezone.utc))
 
 

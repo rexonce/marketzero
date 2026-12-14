@@ -56,13 +56,18 @@ def _data_is_fresh(universe, interval: str, now: datetime | None = None) -> bool
     Binance kline indices are bar OPEN times. A decision may only be written after
     that bar's close; allowing arbitrarily old cache tails would backdate a new
     decision and credit already-known returns to it. Permit one interval plus a
-    small operational grace period, but no more.
+    small operational grace period, but never into the next completed bar.
     """
     mins = TF_MINUTES[interval]
     close_ts = pd.Timestamp(universe.dates[-1]) + pd.Timedelta(minutes=mins)
     now_naive = (now or datetime.now(timezone.utc)).astimezone(timezone.utc).replace(tzinfo=None)
     age_min = (now_naive - close_ts).total_seconds() / 60.0
-    return age_min <= mins * 1.25
+    # A closed-bar decision is operationally valid only in a short grace window
+    # after that close. Waiting a substantial fraction of the next bar would make
+    # the close-execution assumption untenable; waiting into/after the next close
+    # would credit an already-known return.
+    grace_min = min(30.0, mins * 0.25)
+    return -1e-9 <= age_min <= grace_min + 1e-9
 
 
 
