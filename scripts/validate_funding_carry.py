@@ -206,6 +206,11 @@ def main() -> int:
             fee_rate=0.0, slippage_rate=0.0,
             funding_rates=funding_rates, include_price=False, **common,
         )
+        funding_cash_net, _ = evaluate_masked_weights(
+            weights, universe, test_start, test_end,
+            fee_rate=total_cost, slippage_rate=0.0,
+            funding_rates=funding_rates, include_price=False, **common,
+        )
         beta_rets = universe.close_to_close_ret[test_start + 1:test_end]
         beta_act = universe.active[test_start:test_end - 1].astype(bool)
         bench = []
@@ -225,6 +230,7 @@ def main() -> int:
             "costless_total": costless_total,
             "price_only_costless": price_only,
             "funding_cash_only": funding_cash_only,
+            "funding_cash_net": funding_cash_net,
             "alpha_beta": alpha_beta,
         })
         all_oos.append(rewards)
