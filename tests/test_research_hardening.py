@@ -519,3 +519,19 @@ def test_binance_klines_falls_back_to_public_market_data_mirror(monkeypatch):
         "https://api.binance.com/api/v3/klines",
         "https://data-api.binance.vision/api/v3/klines",
     ]
+
+
+def test_crypto_paper_replay_holds_positions_between_scheduled_rebalances():
+    u = _tiny_universe()
+    u.close_to_close_ret[:, 0] = 0.001
+    u.close_to_close_ret[:, 1] = -0.001
+    cfg = Config(
+        env_fee_rate=0.0, env_slippage_rate=0.0, env_short_borrow_rate=0.0,
+        env_max_weight=1.0, env_max_gross_leverage=1.0, env_rebalance_band=0.0,
+        data_bars_per_year=2190,
+    )
+    base = {"bar_index": 1, "symbols": ["A", "B"], "weights": [0.5, -0.5]}
+    every_curve, _ = replay(cfg, u, [dict(base)])
+    held = dict(base, rebalance_every=3)
+    held_curve, _ = replay(cfg, u, [held])
+    assert sum(c["turnover"] for c in held_curve) < sum(c["turnover"] for c in every_curve)

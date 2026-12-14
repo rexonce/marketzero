@@ -164,10 +164,16 @@ def replay(cfg: Config, universe, decisions: list[dict], return_state: bool = Fa
     curve: list[dict] = []
     di = 0
     cur_w = np.zeros(universe.n_assets)
+    rebalance_every = max(1, int(indexed[-1][1].get("rebalance_every", 1) or 1))
     for step_bar in range(first, end_bar - 1):
         while di < len(indexed) and indexed[di][0] == step_bar:
-            cur_w = _weights_from_record(indexed[di][1], universe)
+            if (step_bar - first) % rebalance_every == 0:
+                cur_w = _weights_from_record(indexed[di][1], universe)
             di += 1
+        if rebalance_every > 1 and (step_bar - first) % rebalance_every != 0:
+            # A scheduled-rebalance experiment holds drifted positions between
+            # decision bars rather than silently rebalancing back every bar.
+            cur_w = env.w.copy()
         try:
             _, reward, done, info = env.step(cur_w)
         except IndexError:
