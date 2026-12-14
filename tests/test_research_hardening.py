@@ -152,3 +152,13 @@ def test_super_signal_latest_observation_includes_holdings_block():
     obs = latest_observation(feats, u, book, obs_window=8, current_action=book.n_actions - 1)
     assert obs.shape == (8 * feats.shape[1] + 1 + u.n_assets,)
     np.testing.assert_allclose(obs[-u.n_assets:], book.weights_at(u.n_bars - 1, book.n_actions - 1), atol=1e-7)
+
+
+def test_crypto_paper_staleness_uses_bar_close_not_open_time():
+    from datetime import datetime, timezone
+    from scripts.crypto_paper import _data_is_fresh
+
+    u = _tiny_universe()
+    # Last tiny-universe bar opens at 2024-01-02 04:00 and closes at 08:00.
+    assert _data_is_fresh(u, "4h", datetime(2024, 1, 2, 8, 30, tzinfo=timezone.utc))
+    assert not _data_is_fresh(u, "4h", datetime(2024, 1, 2, 14, 0, tzinfo=timezone.utc))

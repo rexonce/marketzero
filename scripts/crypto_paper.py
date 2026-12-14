@@ -21,6 +21,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 import numpy as np
+import pandas as pd
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
@@ -28,6 +29,7 @@ from marketzero import metrics as M
 from marketzero.alpha_search import AlphaPool
 from marketzero.config import Config
 from marketzero.crypto_universe import DEFAULT_CRYPTO_UNIVERSE, load_crypto_universe
+from marketzero.intraday import TF_MINUTES
 from marketzero.meta_portfolio import build_action_book
 from marketzero.portfolio_env import PortfolioEnv
 
@@ -44,6 +46,23 @@ def _load_decisions(path: Path) -> list[dict]:
     if not path.exists():
         return []
     return [json.loads(x) for x in path.read_text().splitlines() if x.strip()]
+
+
+
+
+def _data_is_fresh(universe, interval: str, now: datetime | None = None) -> bool:
+    """Whether the latest cached bar was already closed recently enough to trade.
+
+    Binance kline indices are bar OPEN times. A decision may only be written after
+    that bar's close; allowing arbitrarily old cache tails would backdate a new
+    decision and credit already-known returns to it. Permit one interval plus a
+    small operational grace period, but no more.
+    """
+    mins = TF_MINUTES[interval]
+    close_ts = pd.Timestamp(universe.dates[-1]) + pd.Timedelta(minutes=mins)
+    now_naive = (now or datetime.now(timezone.utc)).astimezone(timezone.utc).replace(tzinfo=None)
+    age_min = (now_naive - close_ts).total_seconds() / 60.0
+    return age_min <= mins * 1.25
 
 
 def _weights_from_record(rec: dict, universe) -> np.ndarray:
@@ -159,8 +178,14 @@ def paper_cycle(cfg: Config, pool_path: Path, out_dir: Path, verbose: bool = Tru
     n = universe.n_bars
     last_close_bar = n - 1
 
+    fresh = _data_is_fresh(universe, cfg.data_crypto_interval)
     have = any(d["bar_index"] == last_close_bar for d in decisions)
-    if not have:
+    if not fresh and verbose:
+        close_est = pd.Timestamp(universe.dates[last_close_bar]) + pd.Timedelta(
+            minutes=TF_MINUTES[cfg.data_crypto_interval]
+        )
+        print(f"WARNING: cached data is stale (latest bar close ~{close_est}); no new decision written")
+    if not have and fresh:
         w = book.weights_at(last_close_bar, a_ls)
         rec = {
             "bar_index": int(last_close_bar),
@@ -183,6 +208,7 @@ def paper_cycle(cfg: Config, pool_path: Path, out_dir: Path, verbose: bool = Tru
     curve, last_w = replay(cfg, universe, decisions)
     status: dict = {
         "as_of": str(universe.dates[last_close_bar]),
+        "data_fresh": bool(fresh),
         "n_decisions": len(decisions),
         "bars_tracked": len(curve),
         "updated": datetime.now(timezone.utc).isoformat(),
