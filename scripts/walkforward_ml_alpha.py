@@ -48,6 +48,8 @@ def main() -> int:
                     help="optional wider exit fractile for quantile rank hysteresis")
     ap.add_argument("--cache-only", action="store_true")
     ap.add_argument("--out", default="results/walkforward_ml_alpha.json")
+    ap.add_argument("--save-weights-dir", default=None,
+                    help="optional directory for compressed per-fold weight diagnostics")
     args = ap.parse_args()
     if args.step_bars < args.test_bars:
         raise ValueError("step_bars must be >= test_bars so concatenated out-of-sample folds never overlap")
@@ -155,6 +157,19 @@ def main() -> int:
             "beta_stats": beta_stats,
             "alpha_beta": alpha_beta,
         })
+        if args.save_weights_dir:
+            diag_dir = Path(args.save_weights_dir)
+            diag_dir.mkdir(parents=True, exist_ok=True)
+            np.savez_compressed(
+                diag_dir / f"fold_{fold}.npz",
+                weights=weights[test_start:test_end],
+                signal=signal[test_start:test_end],
+                active=active[test_start:test_end],
+                returns=universe.close_to_close_ret[test_start:test_end],
+                dates=np.array([str(x) for x in universe.dates[test_start:test_end]]),
+                symbols=np.asarray(universe.symbols),
+                test_start=np.array([test_start], dtype=np.int64),
+            )
         all_oos.append(oos_rets)
         all_beta.append(beta_arr)
         print(
