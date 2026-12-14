@@ -210,7 +210,7 @@ def estimate_book_cost(book: dict, side: str, target_notional: float,
 
 
 def fetch_swap_klines(symbol: str, bar: str = "4H", limit: int = 300,
-                        adjust: str | None = None) -> pd.DataFrame:
+                        adjust: str | None = None, after_ms: int | None = None) -> pd.DataFrame:
     """Fetch recent confirmed OKX perpetual-swap candles, ascending by open time.
 
     Equity-style perpetuals can use `adjust="forward"` so split/rebase-adjusted
@@ -220,6 +220,8 @@ def fetch_swap_klines(symbol: str, bar: str = "4H", limit: int = 300,
     params = {"instId": swap_inst_id(symbol), "bar": bar, "limit": str(limit)}
     if adjust is not None:
         params["adjust"] = str(adjust)
+    if after_ms is not None:
+        params["after"] = str(int(after_ms))
     rows = _get_json("/api/v5/market/history-candles", params)
     parsed = []
     for row in rows:
@@ -239,6 +241,57 @@ def fetch_swap_klines(symbol: str, bar: str = "4H", limit: int = 300,
     if not len(df):
         return df.set_index(pd.DatetimeIndex([], name="date"))
     return df.drop_duplicates("date").sort_values("date").set_index("date")
+
+
+def fetch_swap_klines_before(symbol: str, before_ms: int, start: str | pd.Timestamp,
+                             bar: str = "4H", limit: int = 300,
+                             pause_secs: float = 0.06, adjust: str | None = None,
+                             max_pages: int = 100) -> pd.DataFrame:
+    """Backward-paginate confirmed candles strictly before `before_ms` to `start`."""
+    start_ts = pd.Timestamp(start)
+    if start_ts.tzinfo is not None:
+        start_ts = start_ts.tz_convert("UTC").tz_localize(None)
+    cursor = int(before_ms)
+    pages = []
+    for _ in range(max(1, int(max_pages))):
+        page = fetch_swap_klines(
+            symbol, bar=bar, limit=limit, adjust=adjust, after_ms=cursor
+        )
+        if not len(page):
+            break
+        pages.append(page)
+        oldest = pd.Timestamp(page.index.min())
+        if oldest <= start_ts or len(page) < limit:
+            break
+        cursor = int(oldest.value // 1_000_000)
+        time.sleep(max(0.0, float(pause_secs)))
+    if not pages:
+        return pd.DataFrame().set_index(pd.DatetimeIndex([], name="date"))
+    df = pd.concat(pages)
+    df = df[df.index >= start_ts]
+    return df[~df.index.duplicated(keep="last")].sort_index()
+
+
+def fetch_swap_klines_since(symbol: str, start: str | pd.Timestamp, bar: str = "4H",
+                            limit: int = 300, pause_secs: float = 0.06,
+                            adjust: str | None = None) -> pd.DataFrame:
+    """Fetch confirmed candles from `start` through the latest public page."""
+    start_ts = pd.Timestamp(start)
+    if start_ts.tzinfo is not None:
+        start_ts = start_ts.tz_convert("UTC").tz_localize(None)
+    latest = fetch_swap_klines(symbol, bar=bar, limit=limit, adjust=adjust)
+    if not len(latest):
+        return latest
+    oldest = pd.Timestamp(latest.index.min())
+    pieces = [latest]
+    if oldest > start_ts:
+        pieces.append(fetch_swap_klines_before(
+            symbol, int(oldest.value // 1_000_000), start_ts,
+            bar=bar, limit=limit, pause_secs=pause_secs, adjust=adjust,
+        ))
+    df = pd.concat(pieces)
+    df = df[df.index >= start_ts]
+    return df[~df.index.duplicated(keep="last")].sort_index()
 
 
 def _parse_funding_rows(rows: list[dict]) -> pd.DataFrame:
@@ -304,13 +357,30 @@ def okx_klines_cache_path(symbol: str, cache_dir: Path | str, bar: str = "4H",
 
 def update_okx_klines_cache(symbol: str, cache_dir: Path | str, bar: str = "4H",
                             limit: int = 300, pause_secs: float = 0.06,
-                            adjust: str | None = None) -> pd.DataFrame:
-    """Merge recent confirmed candles into a persistent local CSV cache."""
+                            adjust: str | None = None,
+                            start: str | pd.Timestamp | None = None) -> pd.DataFrame:
+    """Merge confirmed candles into a persistent CSV cache, optionally backfilled to `start`."""
     path = okx_klines_cache_path(symbol, cache_dir, bar=bar, adjust=adjust)
-    fresh = fetch_swap_klines(symbol, bar=bar, limit=limit, adjust=adjust)
+    if start is not None and not path.exists():
+        fresh = fetch_swap_klines_since(
+            symbol, start, bar=bar, limit=limit, pause_secs=pause_secs, adjust=adjust
+        )
+    else:
+        fresh = fetch_swap_klines(symbol, bar=bar, limit=limit, adjust=adjust)
     time.sleep(max(0.0, float(pause_secs)))
     if path.exists():
         old = pd.read_csv(path, index_col=0, parse_dates=True)
+        if start is not None and len(old):
+            start_ts = pd.Timestamp(start)
+            if start_ts.tzinfo is not None:
+                start_ts = start_ts.tz_convert("UTC").tz_localize(None)
+            oldest = pd.Timestamp(old.index.min())
+            if oldest > start_ts:
+                older = fetch_swap_klines_before(
+                    symbol, int(oldest.value // 1_000_000), start_ts,
+                    bar=bar, limit=limit, pause_secs=pause_secs, adjust=adjust,
+                )
+                old = pd.concat([old, older])
         fresh = pd.concat([old, fresh])
         fresh = fresh[~fresh.index.duplicated(keep="last")].sort_index()
     if not len(fresh):

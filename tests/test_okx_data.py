@@ -265,3 +265,27 @@ def test_fetch_funding_archive_month_parses_zip(monkeypatch):
     assert len(df) == 1
     assert df.iloc[0]["funding_rate"] == 0.0001
     assert str(df.iloc[0]["calc_time"]) == "2026-12-11 16:00:00"
+
+
+def test_update_klines_cache_backfills_adjusted_start(monkeypatch, tmp_path):
+    import pandas as pd
+    import marketzero.okx_data as od
+
+    def fake_fetch(symbol, bar="4H", limit=300, adjust=None, after_ms=None):
+        base = pd.Timestamp("2026-12-14 16:00") if after_ms is None else pd.to_datetime(int(after_ms), unit="ms") - pd.Timedelta(hours=4)
+        rows = []
+        for k in range(int(limit)):
+            ts = base - pd.Timedelta(hours=4 * k)
+            rows.append({
+                "date": ts, "open": 1.0, "high": 1.0, "low": 1.0,
+                "close": 1.0, "volume": 1.0, "volume_quote": 1.0,
+            })
+        df = pd.DataFrame(rows).drop_duplicates("date").sort_values("date").set_index("date")
+        return df
+
+    monkeypatch.setattr(od, "fetch_swap_klines", fake_fetch)
+    df = od.update_okx_klines_cache(
+        "NVDAUSDT", tmp_path, adjust="forward", start="2026-12-14 00:00"
+    )
+    assert df.index.min() <= pd.Timestamp("2026-12-14 00:00")
+    assert (tmp_path / "nvdausdt_4h_forward.csv").exists()
