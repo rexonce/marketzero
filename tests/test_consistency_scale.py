@@ -134,3 +134,19 @@ def test_transformed_reward_decodes_large_scaled_values_without_hard_unit_clip()
     acts = torch.randint(0, 5, (2,))
     _, _, r, _ = net.recurrent_inference(s, acts)
     assert float(r[0]) == pytest.approx(2.0 / 50.0, abs=0.01)
+
+
+def test_shipped_scalar_support_distinguishes_large_but_plausible_returns():
+    """5% and 10% bar outcomes must not collapse into the same categorical label."""
+    import yaml
+    from marketzero.models import scalar_transform, scalar_to_two_hot
+    raw_cfg = yaml.safe_load(open("configs/super_crypto_4h.yaml", encoding="utf-8"))
+    scale = float(raw_cfg["train_reward_scale"])
+    support = int(raw_cfg["model_support"])
+    x = torch.tensor([0.05 * scale, 0.10 * scale])
+    enc = scalar_to_two_hot(scalar_transform(x), support)
+    assert not torch.allclose(enc[0], enc[1])
+    # Typical 0.5%-1% trading outcomes still occupy distinct interior bins.
+    x_small = torch.tensor([0.005 * scale, 0.010 * scale])
+    enc_small = scalar_to_two_hot(scalar_transform(x_small), support)
+    assert not torch.allclose(enc_small[0], enc_small[1])

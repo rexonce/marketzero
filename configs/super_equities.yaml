@@ -85,7 +85,7 @@ env_gamma: 0.995
 # ---- Stochastic MuZero networks ----
 model_hidden: 192
 model_latent: 128
-model_support: 20
+model_support: 100
 model_tx_layers: 2
 model_chance_codes: 8       # 8 learned exogenous market surprise regimes
 
@@ -119,7 +119,7 @@ train_seed: 42
 train_device: "auto"
 train_reanalyze_games: 2
 train_td_steps: 20
-train_reward_scale: 60.0
+train_reward_scale: 10.0
 train_scalar_transform: true   # canonical invertible MuZero scalar squash (no hard tail collapse)
 train_consistency_w: 1.0    # EfficientZero temporal consistency loss
 train_action_augment: 0.75  # exact 9x multi-stock counterfactual supervision
