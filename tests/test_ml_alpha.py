@@ -290,3 +290,18 @@ def test_torch_mlp_alpha_purges_validation_and_excludes_it_from_scalers():
     train = times + 5 <= model.validation_start_time
     np.testing.assert_allclose(model.x_mean, X[train].mean(axis=0), rtol=1e-6, atol=1e-7)
     assert not np.allclose(model.x_mean, X.mean(axis=0))
+
+
+def test_torch_mlp_alpha_adapts_validation_cutoff_for_long_horizons():
+    from marketzero.ml_alpha import fit_torch_mlp_alpha
+
+    rng = np.random.default_rng(2)
+    times = np.repeat(np.arange(100), 12)
+    X = rng.normal(size=(len(times), 3)).astype(np.float32)
+    y = rng.normal(scale=0.01, size=len(times)).astype(np.float32)
+    model = fit_torch_mlp_alpha(
+        X, y, seed=0, max_epochs=1, device="cpu",
+        row_times=times, label_horizon=78,
+    )
+    assert model.validation_start_time > 85
+    assert model.train_end_time + 78 <= model.validation_start_time

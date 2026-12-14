@@ -240,11 +240,24 @@ def fit_torch_mlp_alpha(X: np.ndarray, y: np.ndarray, *, seed: int = 42,
     unique_times = np.unique(row_times)
     if len(unique_times) < 4:
         raise ValueError("too few distinct training times for torch alpha validation")
-    val_time = int(unique_times[min(len(unique_times) - 2, max(1, int(len(unique_times) * 0.85)))])
     horizon = max(1, int(label_horizon))
-    train_mask = row_times + horizon <= val_time
-    val_mask = row_times >= val_time
-    if train_mask.sum() < 100 or val_mask.sum() < 10:
+    desired = min(len(unique_times) - 2, max(1, int(len(unique_times) * 0.85)))
+    candidates = sorted(
+        range(1, len(unique_times) - 1),
+        key=lambda i: (abs(i - desired), -i),
+    )
+    val_time = None
+    train_mask = val_mask = None
+    for idx in candidates:
+        candidate_time = int(unique_times[idx])
+        candidate_train = row_times + horizon <= candidate_time
+        candidate_val = row_times >= candidate_time
+        if candidate_train.sum() >= 100 and candidate_val.sum() >= 10:
+            val_time = candidate_time
+            train_mask = candidate_train
+            val_mask = candidate_val
+            break
+    if val_time is None:
         raise ValueError("too few non-overlapping torch train/validation rows")
 
     # Fit scalers only on rows used for gradient descent. In particular, the
