@@ -56,6 +56,12 @@ class SearchConfig:
     short_borrow_rate: float = 0.0
     signal_smooth_span: float = 1.0      # causal EMA span matching deployment book
 
+    # Validation-aware pool purification. Validation is for model selection;
+    # final evidence must still come from the untouched holdout / forward paper log.
+    validation_prune: bool = True
+    validation_min_ic: float = 0.005
+    validation_min_net_sharpe: float = 0.25
+
     # Multi-objective fitness weights (train split only)
     w_ic_ir: float = 2.0
     w_sharpe: float = 0.6
@@ -243,8 +249,10 @@ def _fit_ridge_weights(signals: list[np.ndarray], fwd_ret: np.ndarray,
     if K == 1:
         return np.ones(1, dtype=np.float64)
 
-    # Cross-sectionally standardized predictors vs demeaned forward returns
-    X_cols = [_cs_zscore_panel(s[start:end]).reshape(-1) for s in signals]
+    # `signals` are already deployment-aligned (cross-sectionally z-scored,
+    # sign-oriented, then causally smoothed). Re-z-scoring after smoothing would
+    # change their time-varying scale and no longer match production composition.
+    X_cols = [s[start:end].reshape(-1) for s in signals]
     X = np.stack(X_cols, axis=1)
     y_mat = fwd_ret[start:end]
     y = (y_mat - y_mat.mean(axis=1, keepdims=True)).reshape(-1)
@@ -476,18 +484,34 @@ class AlphaSearchEngine:
             if not too_corr:
                 selected.append(rec)
 
-        weights = _fit_ridge_weights(
-            [s[4] for s in selected], fwd_ret, train_start, train_end, cfg.ridge_alpha
-        )
-
-        factors: list[DiscoveredAlpha] = []
-        for idx, (score, expr, sign, train_m, sig) in enumerate(selected):
+        candidates: list[tuple[float, AlphaExpr, int, AlphaMetrics, AlphaMetrics, np.ndarray]] = []
+        for score, expr, sign, train_m, sig in selected:
             val_m = evaluate_alpha(
                 sig, fwd_ret, val_start, val_end,
                 fee_rate=cfg.fee_rate, slippage_rate=cfg.slippage_rate,
                 long_only=cfg.long_only, bars_per_year=cfg.bars_per_year,
                 short_borrow_rate=cfg.short_borrow_rate,
             )
+            candidates.append((score, expr, sign, train_m, val_m, sig))
+
+        # Pool construction must not combine one genuinely validated factor with
+        # rankless or regime-broken factors merely because the blend looked good
+        # in-sample. Validation is used only for selection/pruning; the untouched
+        # benchmark holdout and forward paper log remain the evidentiary tests.
+        survivors = candidates
+        if cfg.validation_prune:
+            survivors = [
+                rec for rec in candidates
+                if rec[4].ic_mean >= cfg.validation_min_ic
+                and rec[4].net_sharpe >= cfg.validation_min_net_sharpe
+            ]
+
+        weights = _fit_ridge_weights(
+            [s[5] for s in survivors], fwd_ret, train_start, train_end, cfg.ridge_alpha
+        )
+
+        factors: list[DiscoveredAlpha] = []
+        for idx, (score, expr, sign, train_m, val_m, _sig) in enumerate(survivors):
             factors.append(DiscoveredAlpha(
                 expr=expr,
                 sign=sign,
@@ -508,6 +532,11 @@ class AlphaSearchEngine:
                 "purge_bars": int(cfg.purge_bars),
                 "seed": int(cfg.seed),
                 "n_evaluated": len(archive),
+                "n_train_selected": len(selected),
+                "n_validation_survivors": len(survivors),
+                "validation_prune": bool(cfg.validation_prune),
+                "validation_min_ic": float(cfg.validation_min_ic),
+                "validation_min_net_sharpe": float(cfg.validation_min_net_sharpe),
                 "signal_smooth_span": float(cfg.signal_smooth_span),
             },
         )
