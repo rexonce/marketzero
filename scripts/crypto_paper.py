@@ -304,6 +304,8 @@ def main() -> int:
     ap.add_argument("--loop", action="store_true")
     ap.add_argument("--cache-only", action="store_true",
                     help="use committed/local CSV caches without contacting Binance")
+    ap.add_argument("--sleep-secs", type=int, default=300,
+                    help="loop poll interval; must fit inside the post-close freshness window")
     args = ap.parse_args()
 
     cfg = Config.from_yaml(args.config)
@@ -317,7 +319,7 @@ def main() -> int:
                 paper_cycle(cfg, pool_path, out_dir, cache_only=args.cache_only)
             except Exception as exc:
                 print(f"cycle error: {exc}")
-            time.sleep(3600)      # check hourly; decisions are per-4h-bar
+            time.sleep(max(5, args.sleep_secs))
     else:
         paper_cycle(cfg, pool_path, out_dir, cache_only=args.cache_only)
     return 0
