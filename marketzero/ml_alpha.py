@@ -367,7 +367,13 @@ def evaluate_masked_weights(weights: np.ndarray, universe: EquityUniverse,
     cost = fee_rate + slippage_rate
     rebalance_every = max(1, int(rebalance_every))
     for t in range(start, end_i):
-        w = weights[t].copy()
+        raw_w = weights[t]
+        if not np.any(np.isfinite(raw_w)):
+            # A fully missing row means no immutable instruction existed at this
+            # bar, not an explicit liquidation to cash.
+            w = w_prev.copy()
+        else:
+            w = np.nan_to_num(raw_w, nan=0.0, posinf=0.0, neginf=0.0).copy()
         if rebalance_every > 1 and (t - start) % rebalance_every != 0:
             w = w_prev.copy()
         if rebalance_band > 0.0:

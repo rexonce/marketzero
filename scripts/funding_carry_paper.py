@@ -201,7 +201,7 @@ def replay_carry(cfg: Config, universe, funding_rates, decisions):
     """Replay sparse immutable decisions with futures funding and zero borrow."""
     if not decisions:
         return [], {}, np.zeros(universe.n_assets)
-    weight_panel = np.zeros((universe.n_bars, universe.n_assets), dtype=np.float64)
+    weight_panel = np.full((universe.n_bars, universe.n_assets), np.nan, dtype=np.float64)
     indexed = []
     for rec in decisions:
         bar = _decision_bar(rec, universe)

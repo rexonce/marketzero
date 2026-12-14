@@ -218,3 +218,22 @@ def test_evaluate_return_state_tracks_price_drift():
     )
     assert state_w[0] > 0.59
     assert abs(state_w[1]) < 1e-12
+
+
+
+def test_evaluate_missing_weight_rows_do_not_liquidate():
+    from marketzero.ml_alpha import evaluate_masked_weights
+    u = synthetic_equity_universe(["A", "B", "C", "D"], n_days=80, seed=10)
+    u.active = np.ones_like(u.close, dtype=bool)
+    u.close_to_close_ret[:] = 0.0
+    weights = np.full_like(u.close, np.nan, dtype=np.float64)
+    weights[10, 0] = 0.5
+    stats = evaluate_masked_weights(
+        weights, u, 10, 15, fee_rate=0.0, slippage_rate=0.0,
+        short_borrow_rate=0.0, bars_per_year=365,
+        rebalance_every=1,
+    )
+    # Entering the half-weight position costs one turnover of 0.5 across four
+    # bars. If missing rows were treated as zero targets, a second liquidation
+    # turnover of 0.5 would double the mean.
+    assert stats["mean_turnover"] < 0.13
