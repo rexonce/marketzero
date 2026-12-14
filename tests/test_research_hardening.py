@@ -308,7 +308,8 @@ def test_intraday_archive_refresh_preserves_newer_cached_tail(tmp_path, monkeypa
     out, src = intraday.load_intraday("X", "4h", "2026-12-01", path, cache_only=False)
     assert len(out) == 20
     assert out.index[-1] == idx[-1]
-    assert src == "cache+tail"
+    assert float(out["close"].iloc[-2]) == float(df["close"].iloc[-2])
+    assert src == "cache"
 
 
 def test_intraday_cache_only_accepts_timezone_aware_start(tmp_path):
@@ -374,3 +375,21 @@ def test_archive_gap_fill_only_bridges_short_outages():
     sparse = [rows[0], [8 * step, "1", "2", "0.5", "1.5", "10", 9 * step - 1, "20", "3", "4", "5", "0"]]
     with pytest.raises(ValueError, match="internal gap"):
         _fill_archive_gaps(sparse, "4h")
+
+def test_archive_get_retries_http_block_through_proxy(monkeypatch):
+    import marketzero.intraday as intraday
+
+    class Resp:
+        def __init__(self, code):
+            self.status_code = code
+            self.content = b""
+
+    calls = []
+    def fake_get(url, proxies=None, timeout=0):
+        calls.append(proxies)
+        return Resp(403 if proxies is None else 200)
+
+    monkeypatch.setattr(intraday.requests, "get", fake_get)
+    resp = intraday._archive_get("https://example.test/file.zip", "socks5h://proxy", 1)
+    assert resp.status_code == 200
+    assert calls == [None, {"http": "socks5h://proxy", "https": "socks5h://proxy"}]

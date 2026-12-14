@@ -96,7 +96,13 @@ def _archive_get(url: str, proxy: str | None, timeout: int) -> requests.Response
     attempts = [None, proxy] if proxy else [None]
     for pxy in attempts:
         try:
-            return requests.get(url, proxies=_proxies(pxy), timeout=timeout)
+            resp = requests.get(url, proxies=_proxies(pxy), timeout=timeout)
+            # A direct network path can be blocked by an intermediary even though
+            # the object exists. Retry those HTTP blocks through the configured
+            # proxy; a real 404 is authoritative and must not be retried forever.
+            if pxy is None and proxy is not None and resp.status_code in (401, 403, 407, 418, 429, 451):
+                continue
+            return resp
         except Exception as exc:  # noqa: BLE001 - try the other network path
             err = exc
     raise ConnectionError(f"archive fetch failed: {err}")
@@ -286,6 +292,11 @@ def load_intraday(symbol: str, interval: str, start: str, cache_path: Path,
                 raise
         if not chunk:
             break
+        if archive_chunk and cached is not None:
+            cached_open_ms = set((cached.index.astype("int64") // 1_000_000).tolist())
+            chunk = [r for r in chunk if int(r[0]) not in cached_open_ms]
+            if not chunk:
+                break
         n_chunks += 1
         part = _rows_to_df(chunk)
         frames.append(part[COLUMNS_CHECK])
