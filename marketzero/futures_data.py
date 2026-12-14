@@ -1,6 +1,6 @@
-"""Public Binance USD-M futures funding-rate archive loader.
+"""Public Binance USD-M futures archive loaders.
 
-Funding rates are essential execution economics for crypto long/short research:
+Funding rates and futures klines are essential execution economics for crypto long/short research:
 positive funding is paid by longs to shorts, so ignoring it can materially
 misstate persistent cross-sectional positions. This loader uses only completed
 monthly public archive files; it never fabricates current-month rates.
