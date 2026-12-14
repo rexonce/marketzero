@@ -19,6 +19,7 @@ def download_symbol(symbol: str, out_dir: Path, start: pd.Timestamp,
                     pause_secs: float = 0.5, max_pages: int = 5000) -> dict:
     """Backward-download one symbol to `start`, resuming from an existing parquet."""
     path = out_dir / f"{symbol.lower()}_premium.parquet"
+    out_dir.mkdir(parents=True, exist_ok=True)
     frames = []
     cursor = None
     if path.exists():
