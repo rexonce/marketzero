@@ -79,7 +79,8 @@ def test_metrics_snapshot_combines_liquidity_and_positioning(monkeypatch):
         "bids": [["99.9", "10"]], "asks": [["100.1", "10"]], "ts": 1,
     })
     monkeypatch.setattr(rec, "fetch_funding_rate_snapshot", lambda sym: {
-        "fundingRate": "0.0001", "settFundingRate": "0.0002", "fundingTime": "123",
+        "fundingRate": "0.0001", "settFundingRate": "0.0002",
+        "fundingTime": "123", "settState": "settled",
     })
     monkeypatch.setattr(rec, "fetch_open_interest", lambda sym: {"oiUsd": "1000"})
     monkeypatch.setattr(rec, "fetch_long_short_account_ratio", lambda sym: {"long_short_ratio": 2.0})
@@ -89,6 +90,7 @@ def test_metrics_snapshot_combines_liquidity_and_positioning(monkeypatch):
     out = rec.collect_metrics_snapshot(["BTCUSDT"], {}, pause_secs=0.0)
     row = out["assets"][0]
     assert row["next_funding_rate"] == 0.0001
+    assert row["settled_funding_rate"] == 0.0002
     assert row["oi_usd"] == 1000.0
     assert row["liquidation_notional_usdt"] == 200.0
     assert row["bid_depth_10bps_usdt"] == 999.0
@@ -115,3 +117,21 @@ def test_metrics_snapshot_preserves_row_when_ratio_is_rate_limited(monkeypatch):
     assert row["next_funding_rate"] == 0.0001
     assert row["long_short_ratio"] is None
     assert row["metric_errors"]["long_short_ratio"] == "rate limited"
+
+
+def test_metrics_snapshot_hides_pending_settlement_rate(monkeypatch):
+    from scripts import okx_metrics_recorder as rec
+
+    monkeypatch.setattr(rec, "fetch_swap_instrument", lambda sym: {"ctVal": "1"})
+    monkeypatch.setattr(rec, "fetch_order_book", lambda sym, depth=20: {
+        "bids": [["99.9", "10"]], "asks": [["100.1", "10"]], "ts": 1,
+    })
+    monkeypatch.setattr(rec, "fetch_funding_rate_snapshot", lambda sym: {
+        "fundingRate": "0.0001", "settFundingRate": "0.0002", "settState": "processing",
+    })
+    monkeypatch.setattr(rec, "fetch_open_interest", lambda sym: {})
+    monkeypatch.setattr(rec, "fetch_long_short_account_ratio", lambda sym: {})
+    monkeypatch.setattr(rec, "fetch_liquidation_orders", lambda sym, limit=20: [])
+    row = rec.collect_metrics_snapshot(["BTCUSDT"], {}, pause_secs=0.0)["assets"][0]
+    assert row["settled_funding_rate"] is None
+    assert row["settlement_state"] == "processing"

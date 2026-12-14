@@ -95,7 +95,11 @@ def collect_metrics_snapshot(symbols: list[str], instruments: dict | None = None
                 "ask_depth_10bps_usdt": round(book_depth_notional(book["asks"], mid, ctval), 2),
                 "next_funding_rate": _float_or_none(funding.get("fundingRate")),
                 "funding_time": funding.get("fundingTime"),
-                "settled_funding_rate": _float_or_none(funding.get("settFundingRate")),
+                "settled_funding_rate": (
+                    _float_or_none(funding.get("settFundingRate"))
+                    if funding.get("settState") == "settled" else None
+                ),
+                "settlement_state": funding.get("settState"),
                 "oi_usd": _float_or_none(oi.get("oiUsd")),
                 "long_short_ratio": _float_or_none(ls.get("long_short_ratio")),
                 "liquidation_count": liq_count,
