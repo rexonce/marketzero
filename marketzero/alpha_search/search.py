@@ -62,6 +62,8 @@ class SearchConfig:
     validation_prune: bool = True
     validation_min_ic: float = 0.005
     validation_min_net_sharpe: float = 0.25
+    validation_min_ic_t: float = 2.0
+    validation_min_sharpe_t: float = 2.0
 
     # Multi-objective fitness weights (train split only)
     w_ic_ir: float = 2.0
@@ -268,6 +270,25 @@ def _fit_ridge_weights(signals: list[np.ndarray], fwd_ret: np.ndarray,
     if total <= 1e-12:
         return np.full(K, 1.0 / K, dtype=np.float64)
     return w / total
+
+
+def validation_ic_tstat(m: AlphaMetrics) -> float:
+    """Approximate cross-sectional IC t-statistic from mean/std over bars."""
+    return float(m.ic_ir * np.sqrt(max(1, m.n_days)))
+
+
+def validation_sharpe_tstat(m: AlphaMetrics, bars_per_year: int) -> float:
+    """Approximate t-statistic of an annualized Sharpe over `n_days` bars."""
+    return float((m.net_sharpe / np.sqrt(max(1, bars_per_year))) * np.sqrt(max(1, m.n_days)))
+
+
+def validation_metrics_pass(m: AlphaMetrics, cfg: SearchConfig) -> bool:
+    return bool(
+        m.ic_mean >= cfg.validation_min_ic
+        and m.net_sharpe >= cfg.validation_min_net_sharpe
+        and validation_ic_tstat(m) >= cfg.validation_min_ic_t
+        and validation_sharpe_tstat(m, cfg.bars_per_year) >= cfg.validation_min_sharpe_t
+    )
 
 
 def cross_sectional_dispersion_fraction(signal: np.ndarray, start: int, end: int,
@@ -498,10 +519,7 @@ class AlphaSearchEngine:
             rebalance_band=cfg.rebalance_band,
             )
             n_validation_screened += 1
-            if cfg.validation_prune and not (
-                val_m.ic_mean >= cfg.validation_min_ic
-                and val_m.net_sharpe >= cfg.validation_min_net_sharpe
-            ):
+            if cfg.validation_prune and not validation_metrics_pass(val_m, cfg):
                 continue
             survivors.append((score, expr, sign, train_m, val_m, sig))
 
@@ -539,7 +557,10 @@ class AlphaSearchEngine:
                 "validation_prune": bool(cfg.validation_prune),
                 "validation_min_ic": float(cfg.validation_min_ic),
                 "validation_min_net_sharpe": float(cfg.validation_min_net_sharpe),
+                "validation_min_ic_t": float(cfg.validation_min_ic_t),
+                "validation_min_sharpe_t": float(cfg.validation_min_sharpe_t),
                 "signal_smooth_span": float(cfg.signal_smooth_span),
+                "rebalance_band": float(cfg.rebalance_band),
             },
         )
         comp = causal_ema_panel(pool.composite_signal(panels), cfg.signal_smooth_span)
