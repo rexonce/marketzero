@@ -52,7 +52,7 @@ def _status_path(out_dir: Path) -> Path:
     return out_dir / "ml_paper_status.json"
 
 
-def train_current_ml_policy(universe, cfg: Config):
+def fit_current_ml_model(universe, cfg: Config):
     cfgd = FROZEN_ML_CONFIG
     features, ages = build_ml_alpha_features(universe)
     labels, label_valid = forward_residual_returns(
@@ -68,6 +68,13 @@ def train_current_ml_policy(universe, cfg: Config):
     model = fit_ml_alpha(
         X, y, seed=int(cfgd["seed"]), max_iter=int(cfgd["max_iter"])
     )
+    return model, len(X)
+
+
+def infer_ml_weights(universe, cfg: Config, model):
+    cfgd = FROZEN_ML_CONFIG
+    features, ages = build_ml_alpha_features(universe)
+    end = universe.n_bars
     active = universe.active if universe.active is not None else np.ones_like(
         universe.close_to_close_ret, dtype=bool
     )
@@ -80,19 +87,25 @@ def train_current_ml_policy(universe, cfg: Config):
         end=end,
     )
     signal = causal_smooth_masked_signal(signal, active, span)
-    weights = masked_signal_weights(
+    return masked_signal_weights(
         signal, active,
         max_weight=cfg.env_max_weight,
         max_gross=cfg.env_max_gross_leverage,
         quantile=float(cfgd["quantile"]),
     )
-    return model, weights, len(X)
+
+
+def train_current_ml_policy(universe, cfg: Config):
+    model, n_rows = fit_current_ml_model(universe, cfg)
+    return model, infer_ml_weights(universe, cfg, model), n_rows
 
 
 def paper_cycle(cfg: Config, out_dir: Path, verbose: bool = True,
-                cache_only: bool = False) -> dict:
+                cache_only: bool = False, model_cache: dict | None = None) -> dict:
     from marketzero.pit_crypto import load_point_in_time_crypto_universe
 
+    if model_cache is None:
+        model_cache = {}
     dpath = _decisions_path(out_dir)
     decisions = _load_decisions(dpath)
     pinned = _pinned_universe_symbols(decisions)
@@ -127,33 +140,59 @@ def paper_cycle(cfg: Config, out_dir: Path, verbose: bool = True,
                 first_bar = int(first["bar_index"])
         scheduled = (decision_bar - first_bar) % int(FROZEN_ML_CONFIG["rebalance_every"]) == 0
         if scheduled:
-            _, all_weights, n_train_rows = train_current_ml_policy(universe, cfg)
-            w = all_weights[decision_bar]
+            # Fitting after the fresh close can exceed the strict execution grace
+            # window. Use a model prefit during the prior bar; this remains causal
+            # because training labels never extend beyond that earlier boundary.
+            if model_cache.get("train_end") == decision_bar:
+                model = model_cache["model"]
+                n_train_rows = int(model_cache["n_train_rows"])
+                all_weights = infer_ml_weights(universe, cfg, model)
+                w = all_weights[decision_bar]
+            else:
+                n_train_rows = None
+                w = None
+                if verbose:
+                    print(f"no prefit causal ML model for {decision_date}; skipping this close")
         else:
             n_train_rows = None
             w = state_w.copy()
-        rec = {
-            "bar_index": int(decision_bar),
-            "date": decision_date,
-            "symbols": list(universe.symbols),
-            "weights": [round(float(x), 6) for x in w],
-            "rebalance": bool(scheduled),
-            "rebalance_every": int(FROZEN_ML_CONFIG["rebalance_every"]),
-            "model": dict(FROZEN_ML_CONFIG),
-            "n_train_rows": None if n_train_rows is None else int(n_train_rows),
-            "validation_passed": False,
-            "research_only": True,
-            "caveat": "historical walk-forward rejected this ML alpha; prospective paper evidence only",
-            "ts": datetime.now(timezone.utc).isoformat(),
-        }
-        decisions.append(rec)
-        dpath.parent.mkdir(parents=True, exist_ok=True)
-        with dpath.open("a", encoding="utf-8") as fh:
-            fh.write(json.dumps(rec) + "\n")
+        if w is not None:
+            rec = {
+                "bar_index": int(decision_bar),
+                "date": decision_date,
+                "symbols": list(universe.symbols),
+                "weights": [round(float(x), 6) for x in w],
+                "rebalance": bool(scheduled),
+                "rebalance_every": int(FROZEN_ML_CONFIG["rebalance_every"]),
+                "model": dict(FROZEN_ML_CONFIG),
+                "n_train_rows": None if n_train_rows is None else int(n_train_rows),
+                "validation_passed": False,
+                "research_only": True,
+                "caveat": "historical walk-forward rejected this ML alpha; prospective paper evidence only",
+                "ts": datetime.now(timezone.utc).isoformat(),
+            }
+            decisions.append(rec)
+            dpath.parent.mkdir(parents=True, exist_ok=True)
+            with dpath.open("a", encoding="utf-8") as fh:
+                fh.write(json.dumps(rec) + "\n")
+            if verbose:
+                gross = float(np.abs(w).sum())
+                print(f"new ML paper decision @ {decision_date}: gross={gross:.3f} rebalance={scheduled}")
+            curve, target_w, state_w = replay(cfg, universe, decisions, return_state=True)
+
+    # Fit during the current completed bar so the next close can be traded inside
+    # the tight freshness window. If this process starts too late to prefit, it
+    # skips that close rather than backdating or using a late execution.
+    if model_cache.get("train_end") != universe.n_bars:
+        model, n_rows = fit_current_ml_model(universe, cfg)
+        model_cache.clear()
+        model_cache.update({
+            "train_end": int(universe.n_bars),
+            "model": model,
+            "n_train_rows": int(n_rows),
+        })
         if verbose:
-            gross = float(np.abs(w).sum())
-            print(f"new ML paper decision @ {decision_date}: gross={gross:.3f} rebalance={scheduled}")
-        curve, target_w, state_w = replay(cfg, universe, decisions, return_state=True)
+            print(f"prefit causal ML model through bar end {universe.n_bars} rows={n_rows}")
 
     rewards = np.asarray([r["reward"] for r in curve], dtype=np.float64)
     stats = M.summary(rewards, periods=cfg.data_bars_per_year) if len(rewards) else {}
@@ -195,9 +234,10 @@ def main() -> int:
     cfg = Config.from_yaml(args.config)
     out_dir = cfg.resolved_path(args.out_dir)
     if args.loop:
+        model_cache = {}
         while True:
             try:
-                paper_cycle(cfg, out_dir, verbose=True, cache_only=args.cache_only)
+                paper_cycle(cfg, out_dir, verbose=True, cache_only=args.cache_only, model_cache=model_cache)
             except Exception as exc:  # noqa: BLE001 - daemon survives transient data failures
                 print(f"ML paper cycle error: {exc}", flush=True)
             time.sleep(args.sleep_secs)
