@@ -57,7 +57,8 @@ def main() -> int:
                     window=cfg.obs_window, n_feat=Xs.shape[1],
                     tx_layers=cfg.model_tx_layers,
                     reward_scale=getattr(cfg, "train_reward_scale", 1.0),
-                    chance_codes=getattr(cfg, "model_chance_codes", 0)).to(device)
+                    chance_codes=getattr(cfg, "model_chance_codes", 0),
+                    scalar_transform_enabled=getattr(cfg, "train_scalar_transform", False)).to(device)
     trainer = MuZeroTrainer(net, cfg)
     buffer = ReplayBuffer(capacity=cfg.buffer_capacity, seed=cfg.train_seed,
                           alpha=cfg.buffer_priority_alpha,

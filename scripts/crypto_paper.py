@@ -21,6 +21,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 import numpy as np
+import pandas as pd
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
@@ -28,6 +29,7 @@ from marketzero import metrics as M
 from marketzero.alpha_search import AlphaPool
 from marketzero.config import Config
 from marketzero.crypto_universe import DEFAULT_CRYPTO_UNIVERSE, load_crypto_universe
+from marketzero.intraday import TF_MINUTES
 from marketzero.meta_portfolio import build_action_book
 from marketzero.portfolio_env import PortfolioEnv
 
@@ -46,6 +48,78 @@ def _load_decisions(path: Path) -> list[dict]:
     return [json.loads(x) for x in path.read_text().splitlines() if x.strip()]
 
 
+
+
+def _data_is_fresh(universe, interval: str, now: datetime | None = None) -> bool:
+    """Whether the latest cached bar was already closed recently enough to trade.
+
+    Binance kline indices are bar OPEN times. A decision may only be written after
+    that bar's close; allowing arbitrarily old cache tails would backdate a new
+    decision and credit already-known returns to it. Permit one interval plus a
+    small operational grace period, but no more.
+    """
+    mins = TF_MINUTES[interval]
+    close_ts = pd.Timestamp(universe.dates[-1]) + pd.Timedelta(minutes=mins)
+    now_naive = (now or datetime.now(timezone.utc)).astimezone(timezone.utc).replace(tzinfo=None)
+    age_min = (now_naive - close_ts).total_seconds() / 60.0
+    return age_min <= mins * 1.25
+
+
+
+
+def _decision_bar(rec: dict, universe) -> int | None:
+    """Map an append-only decision to the current calendar by timestamp.
+
+    Bar indices are unstable when universe membership changes the aligned calendar;
+    timestamps are the durable key. Missing timestamps mean the historical bar is
+    unavailable in the current rectangular panel and must not be silently remapped.
+    """
+    if rec.get("date"):
+        ts = pd.Timestamp(rec["date"])
+        if ts.tzinfo is not None:
+            ts = ts.tz_convert("UTC").tz_localize(None)
+        loc = universe.dates.get_indexer([ts])
+        return int(loc[0]) if len(loc) and loc[0] >= 0 else None
+    return int(rec["bar_index"])
+
+
+def _pinned_universe_symbols(decisions: list[dict]) -> list[str] | None:
+    """Freeze the experiment universe to the first symbol-aware decision.
+
+    A paper-trading experiment is defined by its universe. Adding a coin later
+    must start a new experiment/out-dir, not rewrite the aligned calendar under
+    an existing append-only decision log.
+    """
+    for rec in decisions:
+        if rec.get("symbols"):
+            return list(rec["symbols"])
+    return None
+
+
+def _weights_from_record(rec: dict, universe) -> np.ndarray:
+    """Decode a decision record into current universe order.
+
+    New records carry an explicit symbol list; legacy records are positionally
+    aligned to the universe that produced them. Explicit symbols make the
+    append-only log auditable even if the configured universe changes later.
+    """
+    raw = np.asarray(rec["weights"], dtype=np.float64)
+    syms = rec.get("symbols")
+    if not syms:
+        if raw.shape != (universe.n_assets,):
+            raise ValueError(f"legacy weight width {raw.shape} != universe {universe.n_assets}")
+        return raw
+    out = np.zeros(universe.n_assets, dtype=np.float64)
+    loc = {s: i for i, s in enumerate(universe.symbols)}
+    if len(syms) != len(raw):
+        raise ValueError("decision symbols/weights length mismatch")
+    for sym, w in zip(syms, raw):
+        if sym not in loc:
+            raise ValueError(f"decision symbol {sym} absent from current universe")
+        out[loc[sym]] = w
+    return out
+
+
 def replay(cfg: Config, universe, decisions: list[dict]) -> tuple[list[dict], np.ndarray]:
     """Deterministically replay the decision log through PortfolioEnv with exact
     cost/band semantics. Returns per-bar curve rows and final weights."""
@@ -53,6 +127,7 @@ def replay(cfg: Config, universe, decisions: list[dict]) -> tuple[list[dict], np
     env = PortfolioEnv(
         feats, universe.close_to_close_ret,
         open_to_open_ret=universe.open_to_open_ret,
+        open_to_close_ret=universe.open_to_close_ret,
         dates=universe.dates, symbols=universe.symbols,
         execution="close",
         fee_rate=cfg.env_fee_rate, slippage_rate=cfg.env_slippage_rate,
@@ -63,20 +138,27 @@ def replay(cfg: Config, universe, decisions: list[dict]) -> tuple[list[dict], np
         max_gross_leverage=cfg.env_max_gross_leverage,
         rebalance_band=cfg.env_rebalance_band,
     )
-    if not decisions:
+    indexed: list[tuple[int, dict]] = []
+    for rec in decisions:
+        bar = _decision_bar(rec, universe)
+        if bar is not None:
+            indexed.append((bar, rec))
+    if not indexed:
         return [], np.zeros(universe.n_assets)
-    first = decisions[0]["bar_index"]
+    first = indexed[0][0]
     end_bar = universe.n_bars
     if end_bar - first < 3:
-        return [], np.asarray(decisions[-1]["weights"], dtype=np.float64)
+        return [], _weights_from_record(indexed[-1][1], universe)
 
-    env.reset(start=first, episode_len=end_bar - first - 2)
+    # close execution at decision bar t earns c2c[t+1]. With n bars, the last
+    # executable decision is n-2, so exactly n-first-1 decisions have outcomes.
+    env.reset(start=first, episode_len=end_bar - first - 1)
     curve: list[dict] = []
     di = 0
     cur_w = np.zeros(universe.n_assets)
     for step_bar in range(first, end_bar - 1):
-        while di < len(decisions) and decisions[di]["bar_index"] == step_bar:
-            cur_w = np.asarray(decisions[di]["weights"], dtype=np.float64)
+        while di < len(indexed) and indexed[di][0] == step_bar:
+            cur_w = _weights_from_record(indexed[di][1], universe)
             di += 1
         try:
             _, reward, done, info = env.step(cur_w)
@@ -94,13 +176,35 @@ def replay(cfg: Config, universe, decisions: list[dict]) -> tuple[list[dict], np
     return curve, cur_w
 
 
-def paper_cycle(cfg: Config, pool_path: Path, out_dir: Path, verbose: bool = True) -> dict:
+def _validation_state(pool: AlphaPool) -> dict:
+    """Honest validation gate metadata carried into every paper decision."""
+    vm = pool.val_metrics
+    passed = bool(pool.metadata.get("validation_passed")) if "validation_passed" in pool.metadata else bool(
+        vm is not None and vm.ic_mean > 0.0 and vm.net_sharpe > 0.0
+    )
+    return {
+        "validation_passed": passed,
+        "validation_ic": round(float(vm.ic_mean), 5) if vm is not None else None,
+        "validation_net_sharpe": round(float(vm.net_sharpe), 4) if vm is not None else None,
+    }
+
+
+def paper_cycle(cfg: Config, pool_path: Path, out_dir: Path, verbose: bool = True,
+                cache_only: bool = False) -> dict:
     pool = AlphaPool.load_json(pool_path)
+    validation = _validation_state(pool)
+    dpath = _decisions_path(out_dir)
+    decisions = _load_decisions(dpath)
+    pinned = _pinned_universe_symbols(decisions)
+    universe_symbols = pinned or (
+        list(cfg.data_universe) if cfg.data_universe else list(DEFAULT_CRYPTO_UNIVERSE)
+    )
     universe = load_crypto_universe(
-        symbols=list(cfg.data_universe) if cfg.data_universe else list(DEFAULT_CRYPTO_UNIVERSE),
+        symbols=universe_symbols,
         interval=cfg.data_crypto_interval, start=cfg.data_start,
         cache_dir=cfg.resolved_path(cfg.data_crypto_cache_dir),
         use_proxy=cfg.data_crypto_use_proxy, warn_survivorship=False,
+        cache_only=cache_only,
     )
     book = build_action_book(
         universe, pool, long_only=cfg.env_long_only,
@@ -111,19 +215,29 @@ def paper_cycle(cfg: Config, pool_path: Path, out_dir: Path, verbose: bool = Tru
     )
     a_ls = list(book.action_names).index("LS_FULL")
 
-    dpath = _decisions_path(out_dir)
-    decisions = _load_decisions(dpath)
     n = universe.n_bars
     last_close_bar = n - 1
 
-    have = any(d["bar_index"] == last_close_bar for d in decisions)
-    if not have:
+    fresh = _data_is_fresh(universe, cfg.data_crypto_interval)
+    last_close_date = str(universe.dates[last_close_bar])
+    have = any(
+        (d.get("date") == last_close_date) if d.get("date") else d["bar_index"] == last_close_bar
+        for d in decisions
+    )
+    if not fresh and verbose:
+        close_est = pd.Timestamp(universe.dates[last_close_bar]) + pd.Timedelta(
+            minutes=TF_MINUTES[cfg.data_crypto_interval]
+        )
+        print(f"WARNING: cached data is stale (latest bar close ~{close_est}); no new decision written")
+    if not have and fresh:
         w = book.weights_at(last_close_bar, a_ls)
         rec = {
             "bar_index": int(last_close_bar),
             "date": str(universe.dates[last_close_bar]),
+            "symbols": list(universe.symbols),
             "weights": [round(float(x), 6) for x in w],
             "ts": datetime.now(timezone.utc).isoformat(),
+            **validation,
         }
         decisions.append(rec)
         dpath.parent.mkdir(parents=True, exist_ok=True)
@@ -138,9 +252,13 @@ def paper_cycle(cfg: Config, pool_path: Path, out_dir: Path, verbose: bool = Tru
     curve, last_w = replay(cfg, universe, decisions)
     status: dict = {
         "as_of": str(universe.dates[last_close_bar]),
+        "data_fresh": bool(fresh),
+        "universe_pinned": pinned is not None,
+        "calendar_missing_decisions": int(sum(_decision_bar(d, universe) is None for d in decisions)),
         "n_decisions": len(decisions),
         "bars_tracked": len(curve),
         "updated": datetime.now(timezone.utc).isoformat(),
+        **validation,
     }
     if curve:
         rets = np.array([c["reward"] for c in curve])
@@ -157,6 +275,8 @@ def paper_cycle(cfg: Config, pool_path: Path, out_dir: Path, verbose: bool = Tru
             status["btc_benchmark_ret"] = round(float(np.expm1(bench.sum())), 4)
     _status_path(out_dir).write_text(json.dumps(status, indent=1))
 
+    if verbose and not validation["validation_passed"]:
+        print("WARNING: alpha pool failed validation; paper record is research evidence, not a tradable signal")
     if verbose:
         print(f"crypto paper: {status.get('bars_tracked', 0)} bars tracked | "
               f"equity {status.get('equity', 1.0):.4f} | "
@@ -168,10 +288,12 @@ def paper_cycle(cfg: Config, pool_path: Path, out_dir: Path, verbose: bool = Tru
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--config", default="configs/super_crypto_4h.yaml")
-    ap.add_argument("--pool", default="artifacts/super_crypto/super_alpha_pool.json")
-    ap.add_argument("--out-dir", default="artifacts/crypto_paper")
+    ap.add_argument("--pool", default="results/alpha_pool_crypto.json")
+    ap.add_argument("--out-dir", default="results")
     ap.add_argument("--once", action="store_true")
     ap.add_argument("--loop", action="store_true")
+    ap.add_argument("--cache-only", action="store_true",
+                    help="use committed/local CSV caches without contacting Binance")
     args = ap.parse_args()
 
     cfg = Config.from_yaml(args.config)
@@ -182,12 +304,12 @@ def main() -> int:
         print("crypto paper loop: 4h decision cycle (ctrl-C to stop). Paper only.")
         while True:
             try:
-                paper_cycle(cfg, pool_path, out_dir)
+                paper_cycle(cfg, pool_path, out_dir, cache_only=args.cache_only)
             except Exception as exc:
                 print(f"cycle error: {exc}")
             time.sleep(3600)      # check hourly; decisions are per-4h-bar
     else:
-        paper_cycle(cfg, pool_path, out_dir)
+        paper_cycle(cfg, pool_path, out_dir, cache_only=args.cache_only)
     return 0
 
 

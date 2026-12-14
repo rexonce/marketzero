@@ -71,6 +71,7 @@ def main() -> int:
         Xs,
         u.close_to_close_ret,
         u.open_to_open_ret,
+        open_to_close_ret=u.open_to_close_ret,
         dates=list(u.dates),
         symbols=u.symbols,
         execution=cfg.env_execution,

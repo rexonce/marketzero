@@ -13,7 +13,10 @@ bar opening at 16:00 (its decision happens at 16:15's close) -- never earlier.
 """
 from __future__ import annotations
 
+import csv
+import io
 import time
+import zipfile
 from pathlib import Path
 
 import numpy as np
@@ -36,6 +39,13 @@ def _proxies(proxy: str | None) -> dict | None:
     return {"http": proxy, "https": proxy}
 
 
+def _utc_naive_timestamp(x: str | pd.Timestamp) -> pd.Timestamp:
+    ts = pd.Timestamp(x)
+    if ts.tzinfo is not None:
+        ts = ts.tz_convert("UTC").tz_localize(None)
+    return ts
+
+
 def _get_klines_chunk(symbol: str, interval: str, start_ms: int, end_ms: int,
                       proxy: str | None, retries: int = 6) -> list:
     """One paginated request with exponential-backoff retries."""
@@ -56,6 +66,155 @@ def _get_klines_chunk(symbol: str, interval: str, start_ms: int, end_ms: int,
             err = exc
             time.sleep(min(2.0 * (attempt + 1), 12.0))
     raise ConnectionError(f"klines chunk failed after retries: {err}")
+
+
+def _read_klines_zip(content: bytes) -> list:
+    """Parse a Binance Vision kline zip into API-shaped row lists."""
+    rows = []
+    with zipfile.ZipFile(io.BytesIO(content)) as zf:
+        name = zf.namelist()[0]
+        text = zf.read(name).decode("utf-8")
+    for rec in csv.reader(io.StringIO(text)):
+        if len(rec) >= 12 and rec[0].isdigit():
+            # Binance Vision switched some recent files from millisecond to
+            # microsecond timestamps (16 digits). Normalize both to milliseconds.
+            scale = 1000 if len(rec[0]) >= 16 else 1
+            middle = rec[1:11]
+            middle[5] = str(int(rec[6]) // scale)
+            rows.append([int(rec[0]) // scale] + middle + [int(rec[11]) // scale])
+    return rows
+
+
+class ArchiveTransportError(ConnectionError):
+    """Archive object could not be fetched through either network path."""
+
+
+def _archive_get(url: str, proxy: str | None, timeout: int) -> requests.Response:
+    """Fetch a public archive object, trying direct access before SOCKS.
+
+    The trading-API proxy is not required for Binance Vision and may not even be
+    running on a standard install; proxy-only networks are still supported by the
+    fallback attempt.
+    """
+    err: Exception | None = None
+    attempts = [None, proxy] if proxy else [None]
+    for pxy in attempts:
+        try:
+            resp = requests.get(url, proxies=_proxies(pxy), timeout=timeout)
+            # A direct network path can be blocked by an intermediary even though
+            # the object exists. Retry those HTTP blocks through the configured
+            # proxy; a real 404 is authoritative and must not be retried forever.
+            if pxy is None and proxy is not None and resp.status_code in (401, 403, 407, 418, 429, 451):
+                continue
+            return resp
+        except Exception as exc:  # noqa: BLE001 - try the other network path
+            err = exc
+    raise ArchiveTransportError(f"archive fetch failed: {err}")
+
+
+def _fill_archive_gaps(rows: list, interval: str, max_fill: int = 2) -> list:
+    """Fill isolated missing archive bars as flat-price/zero-volume bars.
+
+    Binance occasionally omits an individual no-trade bar. Filling at most two
+    consecutive missing bars matches the cache's existing short-outage policy;
+    larger gaps mean missing archive files or delisting and are rejected.
+    """
+    if len(rows) <= 1:
+        return list(rows)
+    step_ms = int(TF_MINUTES[interval]) * 60_000
+    rows = sorted(rows, key=lambda r: int(r[0]))
+    out = [rows[0]]
+    for row in rows[1:]:
+        prev = out[-1]
+        gap = int(row[0]) - int(prev[0])
+        missing = int(round(gap / step_ms)) - 1
+        if missing < 0 or gap % step_ms != 0:
+            raise ValueError("archive klines have irregular timestamps")
+        if missing > max_fill:
+            raise ValueError(
+                f"archive klines contain an internal gap of {missing} bars; refusing sparse backfill"
+            )
+        for k in range(1, missing + 1):
+            ot = int(prev[0]) + k * step_ms
+            close = str(prev[4])
+            out.append([ot, close, close, close, close, "0", ot + step_ms - 1,
+                        "0", "0", "0", "0", "0"])
+        out.append(row)
+    return out
+
+
+def _get_archive_klines(symbol: str, interval: str, start_ms: int, end_ms: int,
+                        proxy: str | None = None) -> list:
+    """Download public Binance Vision monthly/daily klines for `[start_ms, end_ms)`.
+
+    The static archive remains reachable in regions where the trading API returns
+    HTTP 451. Monthly files cover completed months; the current month is assembled
+    from completed daily files, so no still-forming bar is ever returned.
+    """
+    start = pd.to_datetime(int(start_ms), unit="ms", utc=True).tz_localize(None)
+    end = pd.to_datetime(int(end_ms), unit="ms", utc=True).tz_localize(None)
+    if end <= start:
+        return []
+    rows = []
+    transport_failed = False
+    now = pd.Timestamp.utcnow().tz_localize(None)
+    current_month = pd.Period(now, freq="M")
+    base = "https://data.binance.vision/data/spot"
+
+    for month in pd.period_range(start, end, freq="M"):
+        month_rows: list | None = None
+        if month < current_month:
+            url = f"{base}/monthly/klines/{symbol}/{interval}/{symbol}-{interval}-{month}.zip"
+            try:
+                r = _archive_get(url, proxy, timeout=30)
+            except ArchiveTransportError:
+                # Stop at the first inaccessible object rather than leapfrogging
+                # it. Returning only the contiguous prefix lets a later refresh
+                # resume at the hole instead of caching beyond it permanently.
+                transport_failed = True
+                break
+            if r.status_code == 200:
+                month_rows = _read_klines_zip(r.content)
+
+        if month_rows is None:
+            # Current month (or a rare missing monthly file) is available as one
+            # zip per completed UTC day. Do not scan ancient missing months day by
+            # day: absence there normally means the pair did not exist yet.
+            if month < current_month - 1:
+                continue
+            month_rows = []
+            month_start = max(start, month.start_time)
+            month_end = min(end, month.end_time)
+            for day in pd.date_range(month_start.normalize(), month_end.normalize(), freq="D"):
+                if day.normalize() >= now.normalize():
+                    continue
+                d = day.strftime("%Y-%m-%d")
+                url = f"{base}/daily/klines/{symbol}/{interval}/{symbol}-{interval}-{d}.zip"
+                try:
+                    r = _archive_get(url, proxy, timeout=20)
+                except ArchiveTransportError:
+                    transport_failed = True
+                    break
+                if r.status_code == 200:
+                    month_rows.extend(_read_klines_zip(r.content))
+
+        # A daily-scan failure still leaves a contiguous prefix for that month.
+        # Keep it; the next refresh resumes at the hole rather than skipping it.
+        rows.extend(month_rows or [])
+        if transport_failed:
+            break
+
+    # API rows are numeric-like lists; keep only fully closed bars in range.
+    out = []
+    seen = set()
+    for row in rows:
+        ot = int(row[0])
+        ct = int(row[6])
+        if ot >= int(start_ms) and ct < int(end_ms) and ot not in seen:
+            seen.add(ot)
+            out.append(row)
+    out.sort(key=lambda r: int(r[0]))
+    return _fill_archive_gaps(out, interval)
 
 
 def _rows_to_df(rows: list) -> pd.DataFrame:
@@ -90,7 +249,8 @@ def validate_klines(df: pd.DataFrame, interval: str) -> None:
 
 
 def load_intraday(symbol: str, interval: str, start: str, cache_path: Path,
-                  use_proxy: bool = True, progress: bool = False
+                  use_proxy: bool = True, progress: bool = False,
+                  cache_only: bool = False,
                   ) -> tuple[pd.DataFrame, str]:
     """Incremental-cache loader with resumable progressive downloads.
 
@@ -106,8 +266,18 @@ def load_intraday(symbol: str, interval: str, start: str, cache_path: Path,
         if len(cached) == 0:
             cached = None
 
-    start_ms = int(pd.Timestamp(start).timestamp() * 1000)
+    start_naive = _utc_naive_timestamp(start)
+    start_ms = int(start_naive.timestamp() * 1000)
     end_ms = int(time.time() * 1000)
+    if cache_only:
+        if cached is None:
+            raise FileNotFoundError(f"cache-only requested but missing cache: {cache_path}")
+        validate_klines(cached, interval)
+        out = cached[cached.index >= start_naive]
+        if len(out) < 10:
+            raise ValueError(f"cache has fewer than 10 bars at/after start={start}: {cache_path}")
+        return out, "cache"
+
     if cached is not None:
         cursor = int((cached.index[-1] - pd.Timedelta(minutes=TF_MINUTES[interval])).timestamp() * 1000)
         cursor = max(cursor, start_ms)
@@ -118,9 +288,35 @@ def load_intraday(symbol: str, interval: str, start: str, cache_path: Path,
     fetched_any = False
     n_chunks = 0
     while cursor < end_ms:
-        chunk = _get_klines_chunk(symbol, interval, cursor, end_ms, proxy)
+        archive_chunk = False
+        try:
+            chunk = _get_klines_chunk(
+                symbol, interval, cursor, end_ms, proxy,
+                retries=1 if cached is not None else 6,
+            )
+        except Exception:
+            # Binance's trading API is region-restricted in some environments
+            # (HTTP 451), while the static public data archive remains reachable.
+            # Use that archive as a tail fallback before settling for a stale cache.
+            try:
+                chunk = _get_archive_klines(symbol, interval, cursor, end_ms, proxy=proxy)
+                if not chunk:
+                    raise ConnectionError("no archive rows")
+                archive_chunk = True
+            except Exception:
+                # A complete local cache remains useful when the exchange/proxy is
+                # unreachable. The returned panel ends at its cached timestamp; callers
+                # surface that staleness instead of incorrectly discarding the symbol.
+                if cached is not None:
+                    break
+                raise
         if not chunk:
             break
+        if archive_chunk and cached is not None:
+            cached_open_ms = set((cached.index.astype("int64") // 1_000_000).tolist())
+            chunk = [r for r in chunk if int(r[0]) not in cached_open_ms]
+            if not chunk:
+                break
         n_chunks += 1
         part = _rows_to_df(chunk)
         frames.append(part[COLUMNS_CHECK])
@@ -128,8 +324,7 @@ def load_intraday(symbol: str, interval: str, start: str, cache_path: Path,
         df_all = df_all[~df_all.index.duplicated(keep="last")].sort_index()
         # never cache the still-forming final bar
         last_close_ms = int(part["_close_ms"].iloc[-1])
-        df_all = df_all[df_all.index <= part.index[-1]]
-        if last_close_ms >= end_ms:
+        if not archive_chunk and last_close_ms >= end_ms:
             df_all = df_all.iloc[:-1]
         if n_chunks % 10 == 0 or len(chunk) < 1000:
             df_all.to_csv(cache_path)      # progressive write: resume-safe
@@ -137,7 +332,7 @@ def load_intraday(symbol: str, interval: str, start: str, cache_path: Path,
         fetched_any = True
         if progress:
             print(f"    {interval}: ..{df_all.index[-1]} ({len(df_all)} bars)", flush=True)
-        if len(chunk) < 1000:
+        if archive_chunk or len(chunk) < 1000:
             break
         cursor = int(chunk[-1][0]) + 1
         time.sleep(0.35)                   # gentle pacing against rate limits
@@ -152,5 +347,8 @@ def load_intraday(symbol: str, interval: str, start: str, cache_path: Path,
     df = pd.concat(frames)
     df = df[~df.index.duplicated(keep="last")].sort_index()
     validate_klines(df, interval)
+    df = df[df.index >= start_naive]
+    if len(df) < 10:
+        raise ValueError(f"fewer than 10 bars at/after start={start} for {symbol} {interval}")
     source = ("cache+tail" if cached is not None else "binance") if fetched_any else "cache"
     return df, source

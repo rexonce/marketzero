@@ -94,6 +94,7 @@ class Config:
     train_w_afterstate_value: float = 0.5   # Stochastic MuZero Q(afterstate) weight
     train_w_chance: float = 0.5             # Stochastic MuZero P(c|afterstate) CE weight
     train_chance_entropy_w: float = 0.01    # codebook diversity regularizer weight
+    train_chance_commitment_w: float = 0.0  # VQ-VAE commitment cost weight beta
     train_seed: int = 42
     train_device: str = "auto"              # auto = cuda when available
     train_reanalyze_games: int = 1          # buffer games re-searched per iter
@@ -103,6 +104,7 @@ class Config:
                                           # units (bin width 0.1 needs rewards
                                           # spread over the support; pick so a
                                           # typical bar maps to several bins)
+    train_scalar_transform: bool = False    # canonical MuZero invertible value squash
     train_consistency_w: float = 0.0        # EfficientZero temporal-consistency
                                           # loss weight (0 = off)
     train_action_augment: float = 0.0       # counterfactual reward supervision

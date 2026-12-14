@@ -13,6 +13,7 @@ from pathlib import Path
 from typing import Any
 
 import numpy as np
+import pandas as pd
 
 from ..equities import EquityUniverse, compute_equity_features
 from .grammar import (
@@ -52,6 +53,20 @@ class SearchConfig:
     slippage_rate: float = 0.0005
     long_only: bool = False
     bars_per_year: int = 252
+    short_borrow_rate: float = 0.0
+    signal_smooth_span: float = 1.0      # causal EMA span matching deployment book
+    rebalance_band: float = 0.0          # no-trade band matching deployment execution
+
+    # Validation-aware pool purification. Validation is for model selection;
+    # final evidence must still come from the untouched holdout / forward paper log.
+    validation_prune: bool = True
+    train_min_ic: float = 0.005
+    train_min_net_sharpe: float = 0.0
+    train_min_stability: float = 0.0
+    validation_min_ic: float = 0.005
+    validation_min_net_sharpe: float = 0.25
+    validation_min_ic_t: float = 0.0
+    validation_min_sharpe_t: float = 0.0
 
     # Multi-objective fitness weights (train split only)
     w_ic_ir: float = 2.0
@@ -63,6 +78,24 @@ class SearchConfig:
     ridge_alpha: float = 5.0
     fitness_folds: int = 3              # purged folds inside train for fitness
     w_fold_consistency: float = 0.5     # penalty on cross-fold dispersion
+
+
+def causal_ema_panel(x: np.ndarray, span: float) -> np.ndarray:
+    """Causal exponential moving average of a `(T, N)` signal panel."""
+    x = np.asarray(x, dtype=np.float64)
+    if span <= 1.0:
+        return x
+    return pd.DataFrame(x).ewm(span=span, adjust=False, min_periods=1).mean().to_numpy(dtype=np.float64)
+
+
+def deployment_alpha_signal(signal: np.ndarray, span: float) -> np.ndarray:
+    """Transform a raw factor exactly like the production composite pipeline.
+
+    `AlphaPool.composite_signal` first cross-sectionally z-scores each raw factor;
+    `build_action_book` then applies a causal time-series EMA. Because the
+    cross-sectional mean/std vary through time, these operations do not commute.
+    """
+    return causal_ema_panel(_cs_zscore_panel(np.asarray(signal, dtype=np.float64)), span)
 
 
 @dataclass
@@ -222,8 +255,10 @@ def _fit_ridge_weights(signals: list[np.ndarray], fwd_ret: np.ndarray,
     if K == 1:
         return np.ones(1, dtype=np.float64)
 
-    # Cross-sectionally standardized predictors vs demeaned forward returns
-    X_cols = [_cs_zscore_panel(s[start:end]).reshape(-1) for s in signals]
+    # `signals` are already deployment-aligned (cross-sectionally z-scored,
+    # sign-oriented, then causally smoothed). Re-z-scoring after smoothing would
+    # change their time-varying scale and no longer match production composition.
+    X_cols = [s[start:end].reshape(-1) for s in signals]
     X = np.stack(X_cols, axis=1)
     y_mat = fwd_ret[start:end]
     y = (y_mat - y_mat.mean(axis=1, keepdims=True)).reshape(-1)
@@ -238,6 +273,41 @@ def _fit_ridge_weights(signals: list[np.ndarray], fwd_ret: np.ndarray,
     if total <= 1e-12:
         return np.full(K, 1.0 / K, dtype=np.float64)
     return w / total
+
+
+def validation_ic_tstat(m: AlphaMetrics) -> float:
+    """Approximate cross-sectional IC t-statistic from mean/std over bars."""
+    return float(m.ic_ir * np.sqrt(max(1, m.n_days)))
+
+
+def validation_sharpe_tstat(m: AlphaMetrics, bars_per_year: int) -> float:
+    """Approximate t-statistic of an annualized Sharpe over `n_days` bars."""
+    return float((m.net_sharpe / np.sqrt(max(1, bars_per_year))) * np.sqrt(max(1, m.n_days)))
+
+
+def validation_metrics_pass(m: AlphaMetrics, cfg: SearchConfig) -> bool:
+    return bool(
+        m.ic_mean >= cfg.validation_min_ic
+        and m.net_sharpe >= cfg.validation_min_net_sharpe
+        and validation_ic_tstat(m) >= cfg.validation_min_ic_t
+        and validation_sharpe_tstat(m, cfg.bars_per_year) >= cfg.validation_min_sharpe_t
+    )
+
+
+def cross_sectional_dispersion_fraction(signal: np.ndarray, start: int, end: int,
+                                        eps: float = 1e-12) -> float:
+    """Fraction of bars with meaningful cross-sectional dispersion.
+
+    A signal constant across all assets at a bar has no tradable cross-sectional
+    ranking even if it varies over time. The previous pool selection measured
+    the scalar stddev of the whole `(time, asset)` slice, which let such
+    degenerate expressions pass whenever they changed from bar to bar.
+    """
+    x = np.asarray(signal, dtype=np.float64)
+    if start >= end:
+        return 0.0
+    cs_std = np.std(x[start:end], axis=1)
+    return float(np.mean(cs_std > eps))
 
 
 class AlphaSearchEngine:
@@ -258,12 +328,15 @@ class AlphaSearchEngine:
         pool_signals: list[tuple[str, np.ndarray]],
     ) -> tuple[float, float, int, AlphaMetrics, np.ndarray]:
         cfg = self.cfg
-        raw = expr.evaluate(panels)
-        # Orient sign strictly on the training slice
+        raw = deployment_alpha_signal(expr.evaluate(panels), cfg.signal_smooth_span)
+        # Orient sign strictly on the training slice, using the same causal
+        # z-score-then-EMA transformation as the production action book.
         m_pos = evaluate_alpha(
             raw, fwd_ret, train_start, train_end,
             fee_rate=cfg.fee_rate, slippage_rate=cfg.slippage_rate,
             long_only=cfg.long_only, bars_per_year=cfg.bars_per_year,
+            short_borrow_rate=cfg.short_borrow_rate,
+            rebalance_band=cfg.rebalance_band,
         )
         if m_pos.ic_mean < 0.0:
             sign = -1
@@ -272,6 +345,8 @@ class AlphaSearchEngine:
                 sig, fwd_ret, train_start, train_end,
                 fee_rate=cfg.fee_rate, slippage_rate=cfg.slippage_rate,
                 long_only=cfg.long_only, bars_per_year=cfg.bars_per_year,
+                short_borrow_rate=cfg.short_borrow_rate,
+                rebalance_band=cfg.rebalance_band,
             )
         else:
             sign = 1
@@ -306,6 +381,8 @@ class AlphaSearchEngine:
                     sig, fwd_ret, fs, fe,
                     fee_rate=cfg.fee_rate, slippage_rate=cfg.slippage_rate,
                     long_only=cfg.long_only, bars_per_year=cfg.bars_per_year,
+                    short_borrow_rate=cfg.short_borrow_rate,
+                    rebalance_band=cfg.rebalance_band,
                 )
                 f_icir.append(fm.ic_ir)
                 f_sharpe.append(fm.net_sharpe)
@@ -419,33 +496,60 @@ class AlphaSearchEngine:
                 next_pop.append(random_expr(rng, max_depth=cfg.max_depth, terminals=terminals))
             pop = next_pop
 
-        # Greedy diverse pool selection strictly on training slice
+        # Greedy diverse pool selection. Ranking/diversity use only the training
+        # slice, but validation-rejected candidates are removed *before* the
+        # pool cap and correlation exclusions are applied. Otherwise a failed
+        # high-ranked expression can crowd out a lower-ranked validated cousin.
         ranked = sorted(archive.values(), key=lambda x: x[0], reverse=True)
-        selected: list[tuple[float, AlphaExpr, int, AlphaMetrics, np.ndarray]] = []
-        for rec in ranked:
-            if len(selected) >= cfg.pool_size:
+        survivors: list[tuple[float, AlphaExpr, int, AlphaMetrics, AlphaMetrics, np.ndarray]] = []
+        n_validation_screened = 0
+        n_rejected_train_gate = 0
+        n_rejected_dispersion = 0
+        n_rejected_correlation = 0
+        n_rejected_validation = 0
+        for score, expr, sign, train_m, sig in ranked:
+            if len(survivors) >= cfg.pool_size:
                 break
-            sig = rec[4]
-            if np.std(sig[train_start:train_end]) <= 1e-12:
+            # Validation may confirm training evidence, never rescue a factor
+            # that could not survive costs in-sample. Allowing validation to
+            # rescue train-negative expressions selects regime-reversal noise.
+            if (train_m.ic_mean < cfg.train_min_ic
+                    or train_m.net_sharpe < cfg.train_min_net_sharpe
+                    or train_m.stability < cfg.train_min_stability):
+                n_rejected_train_gate += 1
+                continue
+            if cross_sectional_dispersion_fraction(sig, train_start, train_end) < 0.50:
+                n_rejected_dispersion += 1
                 continue
             too_corr = any(
-                abs(panel_correlation(sig, s[4], train_start, train_end)) > cfg.max_corr
-                for s in selected
+                abs(panel_correlation(sig, s[5], train_start, train_end)) > cfg.max_corr
+                for s in survivors
             )
-            if not too_corr:
-                selected.append(rec)
-
-        weights = _fit_ridge_weights(
-            [s[4] for s in selected], fwd_ret, train_start, train_end, cfg.ridge_alpha
-        )
-
-        factors: list[DiscoveredAlpha] = []
-        for idx, (score, expr, sign, train_m, sig) in enumerate(selected):
+            if too_corr:
+                n_rejected_correlation += 1
+                continue
             val_m = evaluate_alpha(
                 sig, fwd_ret, val_start, val_end,
                 fee_rate=cfg.fee_rate, slippage_rate=cfg.slippage_rate,
                 long_only=cfg.long_only, bars_per_year=cfg.bars_per_year,
+                short_borrow_rate=cfg.short_borrow_rate,
+                rebalance_band=cfg.rebalance_band,
             )
+            n_validation_screened += 1
+            if cfg.validation_prune and not validation_metrics_pass(val_m, cfg):
+                n_rejected_validation += 1
+                continue
+            survivors.append((score, expr, sign, train_m, val_m, sig))
+
+        # Validation is used only for selection/pruning; the untouched benchmark
+        # holdout and forward paper log remain the evidentiary tests.
+
+        weights = _fit_ridge_weights(
+            [s[5] for s in survivors], fwd_ret, train_start, train_end, cfg.ridge_alpha
+        )
+
+        factors: list[DiscoveredAlpha] = []
+        for idx, (score, expr, sign, train_m, val_m, _sig) in enumerate(survivors):
             factors.append(DiscoveredAlpha(
                 expr=expr,
                 sign=sign,
@@ -466,17 +570,45 @@ class AlphaSearchEngine:
                 "purge_bars": int(cfg.purge_bars),
                 "seed": int(cfg.seed),
                 "n_evaluated": len(archive),
+                "n_validation_screened": int(n_validation_screened),
+                "n_validation_survivors": len(survivors),
+                "n_rejected_train_gate": int(n_rejected_train_gate),
+                "n_rejected_dispersion": int(n_rejected_dispersion),
+                "n_rejected_correlation": int(n_rejected_correlation),
+                "n_rejected_validation": int(n_rejected_validation),
+                "validation_prune": bool(cfg.validation_prune),
+                "train_min_ic": float(cfg.train_min_ic),
+                "train_min_net_sharpe": float(cfg.train_min_net_sharpe),
+                "train_min_stability": float(cfg.train_min_stability),
+                "validation_min_ic": float(cfg.validation_min_ic),
+                "validation_min_net_sharpe": float(cfg.validation_min_net_sharpe),
+                "validation_min_ic_t": float(cfg.validation_min_ic_t),
+                "validation_min_sharpe_t": float(cfg.validation_min_sharpe_t),
+                "signal_smooth_span": float(cfg.signal_smooth_span),
+                "rebalance_band": float(cfg.rebalance_band),
             },
         )
-        comp = pool.composite_signal(panels)
+        comp = causal_ema_panel(pool.composite_signal(panels), cfg.signal_smooth_span)
         pool.train_metrics = evaluate_alpha(
             comp, fwd_ret, train_start, train_end,
             fee_rate=cfg.fee_rate, slippage_rate=cfg.slippage_rate,
             long_only=cfg.long_only, bars_per_year=cfg.bars_per_year,
+            short_borrow_rate=cfg.short_borrow_rate,
+            rebalance_band=cfg.rebalance_band,
         )
         pool.val_metrics = evaluate_alpha(
             comp, fwd_ret, val_start, val_end,
             fee_rate=cfg.fee_rate, slippage_rate=cfg.slippage_rate,
             long_only=cfg.long_only, bars_per_year=cfg.bars_per_year,
+            short_borrow_rate=cfg.short_borrow_rate,
+            rebalance_band=cfg.rebalance_band,
+        )
+        pool.metadata["validation_passed"] = bool(
+            pool.train_metrics is not None
+            and pool.val_metrics is not None
+            and pool.train_metrics.ic_mean >= cfg.train_min_ic
+            and pool.train_metrics.net_sharpe >= cfg.train_min_net_sharpe
+            and pool.train_metrics.stability >= cfg.train_min_stability
+            and validation_metrics_pass(pool.val_metrics, cfg)
         )
         return pool

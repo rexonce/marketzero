@@ -105,6 +105,7 @@ def main() -> None:
         scaler.transform(feats),
         universe.close_to_close_ret,
         open_to_open_ret=universe.open_to_open_ret,
+        open_to_close_ret=universe.open_to_close_ret,
         dates=universe.dates,
         symbols=universe.symbols,
         execution=cfg.env_execution,
