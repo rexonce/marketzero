@@ -1,0 +1,35 @@
+import pandas as pd
+
+from scripts.xstock_basis_paper import (
+    desired_panel_from_decisions,
+    select_basis_targets,
+    trailing_settled_funding_mean,
+)
+
+
+def test_trailing_settled_funding_uses_only_boundary_observations():
+    funding = pd.DataFrame({
+        "calc_time": pd.to_datetime(["2026-01-01 00:00", "2026-01-01 08:00", "2026-01-01 16:00"]),
+        "last_funding_rate": [0.001, 0.002, 0.010],
+    })
+    got = trailing_settled_funding_mean(
+        funding, pd.Timestamp("2026-01-01 08:00"), events=3, min_events=2
+    )
+    assert got == 0.0015
+
+
+def test_select_basis_targets_caps_positive_carry():
+    targets = select_basis_targets({"A": 0.003, "B": 0.002, "C": -0.001, "D": 0.001}, 2)
+    assert list(targets) == ["A", "B"]
+    assert targets["A"] == 0.5
+
+
+def test_decision_panel_is_causal_at_boundary():
+    idx = pd.date_range("2026-01-01 00:00", periods=4, freq="4h")
+    decisions = [{
+        "decision_boundary": "2026-01-01 08:00:00",
+        "weights": {"A": 0.125},
+    }]
+    got = desired_panel_from_decisions(decisions, idx, "A")
+    assert got.iloc[:2].sum() == 0.0
+    assert got.iloc[2:].eq(0.125).all()

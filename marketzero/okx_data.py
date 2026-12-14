@@ -209,20 +209,7 @@ def estimate_book_cost(book: dict, side: str, target_notional: float,
     }
 
 
-def fetch_swap_klines(symbol: str, bar: str = "4H", limit: int = 300,
-                        adjust: str | None = None, after_ms: int | None = None) -> pd.DataFrame:
-    """Fetch recent confirmed OKX perpetual-swap candles, ascending by open time.
-
-    Equity-style perpetuals can use `adjust="forward"` so split/rebase-adjusted
-    prices and contract quantities remain economically comparable across the
-    event. Quote volume is left in transacted dollars by the exchange.
-    """
-    params = {"instId": swap_inst_id(symbol), "bar": bar, "limit": str(limit)}
-    if adjust is not None:
-        params["adjust"] = str(adjust)
-    if after_ms is not None:
-        params["after"] = str(int(after_ms))
-    rows = _get_json("/api/v5/market/history-candles", params)
+def _parse_confirmed_klines(rows: list[list]) -> pd.DataFrame:
     parsed = []
     for row in rows:
         # ts, open, high, low, close, volume, volume_ccy, volume_quote, confirm
@@ -241,6 +228,38 @@ def fetch_swap_klines(symbol: str, bar: str = "4H", limit: int = 300,
     if not len(df):
         return df.set_index(pd.DatetimeIndex([], name="date"))
     return df.drop_duplicates("date").sort_values("date").set_index("date")
+
+
+def fetch_okx_klines_inst(inst_id: str, bar: str = "4H", limit: int = 300,
+                          adjust: str | None = None, after_ms: int | None = None) -> pd.DataFrame:
+    """Fetch confirmed OKX candles for any public instrument id, ascending by open time."""
+    params = {"instId": inst_id, "bar": bar, "limit": str(limit)}
+    if adjust is not None:
+        params["adjust"] = str(adjust)
+    if after_ms is not None:
+        params["after"] = str(int(after_ms))
+    return _parse_confirmed_klines(_get_json("/api/v5/market/history-candles", params))
+
+
+def fetch_swap_klines(symbol: str, bar: str = "4H", limit: int = 300,
+                        adjust: str | None = None, after_ms: int | None = None) -> pd.DataFrame:
+    """Fetch recent confirmed OKX perpetual-swap candles, ascending by open time.
+
+    Equity-style perpetuals can use `adjust="forward"` so split/rebase-adjusted
+    prices and contract quantities remain economically comparable across the
+    event. Quote volume is left in transacted dollars by the exchange.
+    """
+    return fetch_okx_klines_inst(
+        swap_inst_id(symbol), bar=bar, limit=limit, adjust=adjust, after_ms=after_ms
+    )
+
+
+def fetch_xstock_klines(symbol: str, bar: str = "4H", limit: int = 300,
+                        adjust: str | None = None, after_ms: int | None = None) -> pd.DataFrame:
+    """Fetch confirmed tokenized-stock spot candles for a Binance-style symbol."""
+    return fetch_okx_klines_inst(
+        xstock_inst_id(symbol), bar=bar, limit=limit, adjust=adjust, after_ms=after_ms
+    )
 
 
 def fetch_swap_klines_before(symbol: str, before_ms: int, start: str | pd.Timestamp,
@@ -388,6 +407,31 @@ def update_okx_klines_cache(symbol: str, cache_dir: Path | str, bar: str = "4H",
     path.parent.mkdir(parents=True, exist_ok=True)
     fresh.to_csv(path)
     return fresh
+
+
+def xstock_klines_cache_path(symbol: str, cache_dir: Path | str, bar: str = "4H",
+                              adjust: str | None = None) -> Path:
+    suffix = f"_{str(adjust).lower()}" if adjust is not None else ""
+    return Path(cache_dir) / f"x{symbol.lower()}_{bar.lower()}{suffix}.csv"
+
+
+def update_xstock_klines_cache(symbol: str, cache_dir: Path | str, bar: str = "4H",
+                               limit: int = 300, pause_secs: float = 0.06,
+                               adjust: str | None = None) -> pd.DataFrame:
+    """Merge recent confirmed xstock spot candles into a persistent CSV cache."""
+    path = xstock_klines_cache_path(symbol, cache_dir, bar=bar, adjust=adjust)
+    fresh = fetch_xstock_klines(symbol, bar=bar, limit=limit, adjust=adjust)
+    time.sleep(max(0.0, float(pause_secs)))
+    if path.exists():
+        old = pd.read_csv(path, index_col=0, parse_dates=True)
+        fresh = pd.concat([old, fresh])
+        fresh = fresh[~fresh.index.duplicated(keep="last")].sort_index()
+    if not len(fresh):
+        raise ValueError(f"no confirmed OKX xstock klines for {symbol}")
+    path.parent.mkdir(parents=True, exist_ok=True)
+    fresh.to_csv(path)
+    return fresh
+
 
 
 def update_okx_funding_cache(symbol: str, cache_dir: Path | str,

@@ -79,6 +79,7 @@ def replay_fixed_quantity_basis_carry(
     desired: pd.Series,
     *,
     cost_bps_per_leg: float = 5.0,
+    return_series: bool = False,
 ) -> dict:
     """Replay fixed-entry-quantity, dollar-initially-neutral xstock/perp pair episodes.
 
@@ -120,9 +121,9 @@ def replay_fixed_quantity_basis_carry(
         target = float(want[i])
         if target != pos:
             if pos != 0.0:
-                cost_pnl[i] -= 2.0 * cost_rate
+                cost_pnl[i] -= 2.0 * cost_rate * abs(pos)
             if target != 0.0:
-                cost_pnl[i] -= 2.0 * cost_rate
+                cost_pnl[i] -= 2.0 * cost_rate * abs(target)
                 entry_spot = boundary_spot
                 entry_perp = boundary_perp
                 spot_qty = target / entry_spot
@@ -145,7 +146,7 @@ def replay_fixed_quantity_basis_carry(
     sharpe = mean / std * np.sqrt(2190.0) if std > 1e-12 else 0.0
     equity = np.cumsum(pnl)
     maxdd = float(np.max(np.maximum.accumulate(equity) - equity)) if len(equity) else 0.0
-    return {
+    result = {
         "total_return_on_pair_notional": total,
         "price_pnl": float(np.sum(price_pnl)),
         "funding_pnl": float(np.sum(funding_pnl)),
@@ -155,6 +156,9 @@ def replay_fixed_quantity_basis_carry(
         "active_fraction": float(np.mean(active[1:])),
         "n_bars": int(len(pair)),
     }
+    if return_series:
+        result["step_pnl"] = pd.Series(pnl, index=pair.index)
+    return result
 
 
 def discover_pairs(root: Path) -> list[str]:
