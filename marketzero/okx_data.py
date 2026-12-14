@@ -173,7 +173,7 @@ def reconstruct_weighted_funding_rates(premium: pd.DataFrame, *, interval_hours:
 
     OKX uses a linearly weighted moving average over the trailing settlement
     interval, then applies the interest-rate clamp. Rows are first normalized to
-    a one-minute grid and small sampling gaps are forward-filled; `coverage`
+    a one-minute grid and small sampling gaps are forward-filled. Output times are conservative right edges so a forecast is never timestamped before its newest input minute can be public; `coverage`
     reports the fraction of real observations in each trailing window.
     """
     if not len(premium):
@@ -198,7 +198,7 @@ def reconstruct_weighted_funding_rates(premium: pd.DataFrame, *, interval_hours:
     adj = np.clip(float(interest_rate) - weighted, -float(clamp_rate), float(clamp_rate))
     funding = weighted + adj
     return pd.DataFrame({
-        "calc_time": full_index,
+        "calc_time": full_index + pd.Timedelta(minutes=1),
         "weighted_premium": weighted,
         "funding_rate": funding,
         "coverage": coverage,
