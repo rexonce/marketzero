@@ -120,7 +120,7 @@ def _weights_from_record(rec: dict, universe) -> np.ndarray:
     return out
 
 
-def replay(cfg: Config, universe, decisions: list[dict]) -> tuple[list[dict], np.ndarray]:
+def replay(cfg: Config, universe, decisions: list[dict], return_state: bool = False):
     """Deterministically replay the decision log through PortfolioEnv with exact
     cost/band semantics. Returns per-bar curve rows and final weights."""
     feats = np.zeros((universe.n_bars, universe.n_assets, 1), dtype=np.float32)
@@ -144,11 +144,14 @@ def replay(cfg: Config, universe, decisions: list[dict]) -> tuple[list[dict], np
         if bar is not None:
             indexed.append((bar, rec))
     if not indexed:
-        return [], np.zeros(universe.n_assets)
+        out = ([], np.zeros(universe.n_assets))
+        return out + (np.zeros(universe.n_assets),) if return_state else out
     first = indexed[0][0]
     end_bar = universe.n_bars
     if end_bar - first < 3:
-        return [], _weights_from_record(indexed[-1][1], universe)
+        cur = _weights_from_record(indexed[-1][1], universe)
+        out = ([], cur)
+        return out + (cur.copy(),) if return_state else out
 
     # close execution at decision bar t earns c2c[t+1]. With n bars, the last
     # executable decision is n-2, so exactly n-first-1 decisions have outcomes.
@@ -173,6 +176,8 @@ def replay(cfg: Config, universe, decisions: list[dict]) -> tuple[list[dict], np
         })
         if done:
             break
+    if return_state:
+        return curve, cur_w, env.w.copy()
     return curve, cur_w
 
 

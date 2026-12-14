@@ -54,6 +54,9 @@ def test_crypto_paper_replay_includes_final_executable_bar():
         {"bar_index": 2, "symbols": ["A", "B"], "weights": [0.5, -0.5]},
     ]
     curve, _ = replay(cfg, u, decisions)
+    curve3, _, state_w = replay(cfg, u, decisions, return_state=True)
+    assert curve3 == curve
+    assert state_w.shape == (u.n_assets,)
     # n=7, first decision=1: close execution at t earns t+1, so decisions
     # at bars 1..5 all have realized outcomes through the final close row.
     assert len(curve) == 5
