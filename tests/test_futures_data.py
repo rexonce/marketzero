@@ -126,3 +126,25 @@ def test_point_in_time_builder_marks_zero_volume_placeholders_inactive():
     assert u.active[:2, 0].all()
     assert not u.active[2:, 0].any()
     assert u.active[:, 1].all()
+
+
+def test_funding_panel_reports_per_symbol_coverage(monkeypatch, tmp_path):
+    from marketzero import futures_data
+
+    def fake_load(*args, **kwargs):
+        symbol = args[0]
+        end = pd.Timestamp("2024-01-03") if symbol == "AAA" else pd.Timestamp("2024-01-02")
+        return pd.DataFrame({
+            "calc_time": [pd.Timestamp("2024-01-01"), end],
+            "last_funding_rate": [0.001, 0.001],
+        })
+
+    monkeypatch.setattr(futures_data, "load_funding_rates", fake_load)
+    dates = pd.date_range("2024-01-01", periods=3, freq="4h")
+    panel, coverage = futures_data.load_funding_panel(
+        ["AAA", "BBB"], dates, "4h", start="2024-01-01",
+        cache_dir=tmp_path, cache_only=True, return_coverage=True,
+    )
+    assert panel.shape == (3, 2)
+    assert coverage[0] > coverage[1]
+    assert coverage[1] == int(pd.Timestamp("2024-01-02").value // 1_000_000)

@@ -98,19 +98,24 @@ def main() -> int:
             cache_only=args.cache_only,
             return_coverage=True,
         )
-        if coverage_ms:
+        if np.any(coverage_ms):
             close_times = universe.dates + pd.Timedelta(minutes=TF_MINUTES[cfg.data_crypto_interval])
             close_ms = (close_times.astype("int64") // 1_000_000).to_numpy()
-            covered = np.flatnonzero(close_ms <= coverage_ms)
-            if len(covered):
-                funding_coverage_end = int(covered[-1]) + 1
-                if funding_coverage_end < universe.n_bars:
-                    print(
-                        "truncating validation at funding coverage close "
-                        f"{universe.dates[funding_coverage_end - 1]}"
-                    )
-                    universe = slice_equity_universe(universe, 0, funding_coverage_end)
-                    funding_rates = funding_rates[:funding_coverage_end]
+            active_mask = universe.active.astype(bool)
+            first_uncovered = None
+            for t in range(universe.n_bars):
+                act = active_mask[t]
+                if np.any(act) and np.any(coverage_ms[act] < close_ms[t]):
+                    first_uncovered = t
+                    break
+            if first_uncovered is not None:
+                funding_coverage_end = first_uncovered
+                print(
+                    "truncating validation at first uncovered active funding close "
+                    f"{universe.dates[max(0, first_uncovered - 1)]}"
+                )
+                universe = slice_equity_universe(universe, 0, funding_coverage_end)
+                funding_rates = funding_rates[:funding_coverage_end]
     active = universe.active.astype(bool)
     features, ages = build_ml_alpha_features(universe)
     labels, label_valid = forward_residual_returns(universe, horizon=args.label_horizon)
