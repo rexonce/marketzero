@@ -156,3 +156,46 @@ def test_metrics_snapshot_marks_failed_liquidations_as_missing(monkeypatch):
     assert row["liquidation_count"] is None
     assert row["liquidation_notional_usdt"] is None
     assert row["metric_errors"]["liquidations"] == "unavailable"
+
+
+def test_okx_klines_keep_quote_volume(monkeypatch):
+    import marketzero.okx_data as od
+
+    monkeypatch.setattr(od, "_get_json", lambda path, params=None: [[
+        "1704067200000", "100", "101", "99", "100.5", "12", "120", "1206.0", "1",
+    ]])
+    df = od.fetch_swap_klines("BTCUSDT", bar="4H", limit=1)
+    assert float(df.iloc[0]["volume_quote"]) == 1206.0
+
+
+def test_update_okx_funding_cache_backfills_nonoverlapping_gap(tmp_path, monkeypatch):
+    import pandas as pd
+    import marketzero.okx_data as od
+
+    cache_dir = tmp_path / "funding"
+    cache_dir.mkdir()
+    old = pd.DataFrame({
+        "calc_time": pd.to_datetime(["2026-01-01", "2026-01-02"]),
+        "last_funding_rate": [0.001, 0.001],
+    })
+    old.to_csv(cache_dir / "btcusdt_funding.csv", index=False)
+    fresh = pd.DataFrame({
+        "calc_time": pd.to_datetime(["2026-02-01", "2026-02-02"]),
+        "last_funding_rate": [0.002, 0.002],
+    })
+    backfill = pd.DataFrame({
+        "calc_time": pd.to_datetime(["2026-01-02", "2026-01-15", "2026-02-01", "2026-02-02"]),
+        "last_funding_rate": [0.001, 0.0015, 0.002, 0.002],
+    })
+    calls = []
+    monkeypatch.setattr(od, "fetch_funding_history", lambda *a, **k: fresh.copy())
+
+    def fake_since(symbol, start, **kwargs):
+        calls.append(pd.Timestamp(start))
+        return backfill.copy()
+
+    monkeypatch.setattr(od, "fetch_funding_history_since", fake_since)
+    out = od.update_okx_funding_cache("BTCUSDT", cache_dir, pause_secs=0.0)
+    assert calls == [pd.Timestamp("2026-01-02")]
+    got = pd.to_datetime(out["calc_time"]).dt.strftime("%Y-%m-%d").tolist()
+    assert got == ["2026-01-01", "2026-01-02", "2026-01-15", "2026-02-01", "2026-02-02"]

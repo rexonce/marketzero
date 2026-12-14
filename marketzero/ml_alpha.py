@@ -514,7 +514,8 @@ def evaluate_masked_weights(weights: np.ndarray, universe: EquityUniverse,
                             funding_rates: np.ndarray | None = None,
                             include_price: bool = True,
                             return_rewards: bool = False,
-                            return_state: bool = False):
+                            return_state: bool = False,
+                            cost_rate_overrides: dict[int, float] | None = None):
     """Drift-aware one-bar close-execution evaluation of causal masked weights."""
     from . import metrics as M
 
@@ -559,7 +560,9 @@ def evaluate_masked_weights(weights: np.ndarray, universe: EquityUniverse,
         state_wealth = max(1.0 + float(np.dot(w, sr)) + funding_cash, 1e-8)
         short_notional = float(np.maximum(0.0, -w).sum())
         borrow = (short_borrow_rate / bars_per_year) * short_notional
-        rets.append(float(np.log(wealth)) - cost * to - borrow)
+        rate = float(cost_rate_overrides.get(t, cost)) if cost_rate_overrides is not None else cost
+        cost_amount = rate * to
+        rets.append(float(np.log(wealth)) - cost_amount - borrow)
         turnovers.append(to)
         w_prev = (w * (1.0 + sr)) / state_wealth
     arr = np.asarray(rets, dtype=np.float64)

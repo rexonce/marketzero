@@ -232,7 +232,6 @@ def test_evaluate_return_state_tracks_price_drift():
     assert abs(state_w[1]) < 1e-12
 
 
-
 def test_evaluate_missing_weight_rows_do_not_liquidate():
     from marketzero.ml_alpha import evaluate_masked_weights
     u = synthetic_equity_universe(["A", "B", "C", "D"], n_days=80, seed=10)
@@ -305,3 +304,23 @@ def test_torch_mlp_alpha_adapts_validation_cutoff_for_long_horizons():
     )
     assert model.validation_start_time > 85
     assert model.train_end_time + 78 <= model.validation_start_time
+
+
+def test_evaluate_cost_override_replaces_fixed_turnover_cost():
+    from marketzero.ml_alpha import evaluate_masked_weights
+    u = synthetic_equity_universe(["A", "B", "C", "D"], n_days=30, seed=11)
+    u.active = np.ones_like(u.close, dtype=bool)
+    u.close_to_close_ret[:] = 0.0
+    weights = np.zeros_like(u.close)
+    weights[10, 0] = 0.5
+    kw = dict(
+        fee_rate=0.001, slippage_rate=0.0, short_borrow_rate=0.0,
+        bars_per_year=365, rebalance_every=1, return_rewards=True,
+    )
+    _, fixed = evaluate_masked_weights(weights, u, 10, 15, **kw)
+    _, overridden = evaluate_masked_weights(
+        weights, u, 10, 15, cost_rate_overrides={10: 0.006}, **kw
+    )
+    assert fixed[0] == pytest.approx(-0.0005)
+    assert overridden[0] == pytest.approx(-0.003)
+    assert overridden[1:] == pytest.approx(fixed[1:])
