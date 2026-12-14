@@ -62,6 +62,7 @@ class SearchConfig:
     validation_prune: bool = True
     train_min_ic: float = 0.005
     train_min_net_sharpe: float = 0.0
+    train_min_stability: float = 0.0
     validation_min_ic: float = 0.005
     validation_min_net_sharpe: float = 0.25
     validation_min_ic_t: float = 0.0
@@ -345,7 +346,7 @@ class AlphaSearchEngine:
                 fee_rate=cfg.fee_rate, slippage_rate=cfg.slippage_rate,
                 long_only=cfg.long_only, bars_per_year=cfg.bars_per_year,
                 short_borrow_rate=cfg.short_borrow_rate,
-            rebalance_band=cfg.rebalance_band,
+                rebalance_band=cfg.rebalance_band,
             )
         else:
             sign = 1
@@ -508,7 +509,9 @@ class AlphaSearchEngine:
             # Validation may confirm training evidence, never rescue a factor
             # that could not survive costs in-sample. Allowing validation to
             # rescue train-negative expressions selects regime-reversal noise.
-            if train_m.ic_mean < cfg.train_min_ic or train_m.net_sharpe < cfg.train_min_net_sharpe:
+            if (train_m.ic_mean < cfg.train_min_ic
+                    or train_m.net_sharpe < cfg.train_min_net_sharpe
+                    or train_m.stability < cfg.train_min_stability):
                 continue
             if cross_sectional_dispersion_fraction(sig, train_start, train_end) < 0.50:
                 continue
@@ -523,7 +526,7 @@ class AlphaSearchEngine:
                 fee_rate=cfg.fee_rate, slippage_rate=cfg.slippage_rate,
                 long_only=cfg.long_only, bars_per_year=cfg.bars_per_year,
                 short_borrow_rate=cfg.short_borrow_rate,
-            rebalance_band=cfg.rebalance_band,
+                rebalance_band=cfg.rebalance_band,
             )
             n_validation_screened += 1
             if cfg.validation_prune and not validation_metrics_pass(val_m, cfg):
@@ -564,6 +567,7 @@ class AlphaSearchEngine:
                 "validation_prune": bool(cfg.validation_prune),
                 "train_min_ic": float(cfg.train_min_ic),
                 "train_min_net_sharpe": float(cfg.train_min_net_sharpe),
+                "train_min_stability": float(cfg.train_min_stability),
                 "validation_min_ic": float(cfg.validation_min_ic),
                 "validation_min_net_sharpe": float(cfg.validation_min_net_sharpe),
                 "validation_min_ic_t": float(cfg.validation_min_ic_t),
