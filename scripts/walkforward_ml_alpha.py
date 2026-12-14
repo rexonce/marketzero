@@ -18,6 +18,7 @@ from marketzero.ml_alpha import (
     active_age,
     build_ml_alpha_features,
     collect_ml_rows,
+    build_funding_features,
     evaluate_masked_weights,
     fit_ml_alpha,
     forward_residual_returns,
@@ -58,6 +59,8 @@ def main() -> int:
     ap.add_argument("--futures-cache-dir", default="data/futures_um")
     ap.add_argument("--use-funding", action="store_true",
                     help="include archived USD-M futures funding payments in net returns")
+    ap.add_argument("--use-funding-features", action="store_true",
+                    help="add lagged realized funding history as causal ML features")
     ap.add_argument("--funding-cache-dir", default="data/futures_funding")
     args = ap.parse_args()
     if args.step_bars < args.test_bars:
@@ -119,6 +122,10 @@ def main() -> int:
             funding_rates = funding_rates[:funding_coverage_end]
     active = universe.active.astype(bool)
     features, ages = build_ml_alpha_features(universe)
+    if args.use_funding_features:
+        if funding_rates is None:
+            raise ValueError("--use-funding-features requires --use-funding")
+        features = np.concatenate([features, build_funding_features(funding_rates, active)], axis=2)
     labels, label_valid = forward_residual_returns(universe, horizon=args.label_horizon)
     print(f"ML alpha universe {universe.n_assets}x{universe.n_bars}, features={features.shape[2]}")
 
@@ -267,6 +274,7 @@ def main() -> int:
         "symbols": args.symbols.split(",") if args.symbols else None,
         "futures": bool(args.futures),
         "use_funding": bool(args.use_funding),
+        "use_funding_features": bool(args.use_funding_features),
         "funding_coverage_end": None if funding_coverage_end is None else str(universe.dates[funding_coverage_end - 1]),
         "quantile": args.quantile,
         "hysteresis_exit": args.hysteresis_exit,

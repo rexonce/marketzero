@@ -143,3 +143,17 @@ def test_funding_uses_settlement_time_notional_inside_wealth():
         bars_per_year=252, funding_rates=funding, return_rewards=True,
     )
     assert float(rets[0]) == pytest.approx(np.log(1.98))
+
+
+def test_funding_features_are_lagged_and_cross_sectional():
+    from marketzero.ml_alpha import build_funding_features
+
+    active = np.ones((4, 2), dtype=bool)
+    funding = np.zeros((4, 2))
+    funding[1, 0] = 0.10
+    out = build_funding_features(funding, active)
+    assert out.shape == (4, 2, 3)
+    assert out[1, 0, 0] == 0.0
+    assert np.isfinite(out[2, :, 0]).all()
+    # With one positive funded asset and one zero asset, z signs oppose after lag.
+    assert out[2, 0, 0] > 0 > out[2, 1, 0]

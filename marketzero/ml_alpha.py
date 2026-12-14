@@ -67,6 +67,29 @@ def build_ml_alpha_features(universe: EquityUniverse) -> tuple[np.ndarray, np.nd
     return feats, active_age(active)
 
 
+def build_funding_features(funding_rates: np.ndarray, active: np.ndarray) -> np.ndarray:
+    """Lagged causal funding-context features `(T,N,3)`.
+
+    Realized settlement rates are shifted by one bar before use: the archive only
+    proves a rate was public at settlement time, so the current bar's settlement is
+    not assumed to be available for a same-close decision. Rolling sums use 4h-bar
+    units (6=one day, 18=three days) and naturally handle sparse 8h settlements.
+    """
+    fr = np.asarray(funding_rates, dtype=np.float64)
+    active = active.astype(bool)
+    if fr.shape != active.shape:
+        raise ValueError("funding rates and active mask shape mismatch")
+    lagged = np.vstack([np.zeros((1, fr.shape[1])), fr[:-1]])
+    cols = []
+    for window in (1, 6, 18):
+        if window == 1:
+            x = lagged.copy()
+        else:
+            x = pd.DataFrame(lagged).rolling(window, min_periods=1).sum().to_numpy(dtype=np.float64)
+        cols.append(_masked_z(x, active))
+    return np.stack(cols, axis=2).astype(np.float32)
+
+
 def forward_residual_returns(universe: EquityUniverse, horizon: int = 1) -> tuple[np.ndarray, np.ndarray]:
     """Forward active-universe residual log returns as training labels.
 
