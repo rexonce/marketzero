@@ -66,3 +66,34 @@ def test_funding_loader_rescans_widened_historical_range(monkeypatch, tmp_path):
     )
     assert pd.Period("2024-01", freq="M") in seen
     assert df["calc_time"].min() == pd.Timestamp("2024-01-01")
+
+
+def test_futures_klines_loader_uses_um_archive_and_caches(monkeypatch, tmp_path):
+    import marketzero.intraday as intraday
+
+    base_ms = int(pd.Timestamp("2024-01-01").timestamp() * 1000)
+    step = 4 * 60 * 60 * 1000
+    rows = []
+    for i in range(12):
+        ot = base_ms + i * step
+        rows.append([ot, "100", "101", "99", "100.5", "10", ot + step - 1,
+                     "0", "0", "0", "0", "0"])
+    seen = {}
+
+    def fake_archive(symbol, interval, start_ms, end_ms, proxy=None, max_fill=2, market="spot"):
+        seen["market"] = market
+        seen["max_fill"] = max_fill
+        return rows
+
+    monkeypatch.setattr(intraday, "_get_archive_klines", fake_archive)
+    df, src = futures_data.load_futures_klines(
+        "BTCUSDT", "4h", "2024-01-01", tmp_path / "btcusdt_4h.csv"
+    )
+    assert src == "archive"
+    assert len(df) == 12
+    assert seen == {"market": "futures_um", "max_fill": None}
+    cached, src2 = futures_data.load_futures_klines(
+        "BTCUSDT", "4h", "2024-01-01", tmp_path / "btcusdt_4h.csv", cache_only=True
+    )
+    assert src2 == "cache"
+    assert len(cached) == 12

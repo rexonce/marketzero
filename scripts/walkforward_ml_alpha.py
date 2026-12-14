@@ -52,6 +52,9 @@ def main() -> int:
                     help="optional directory for compressed per-fold weight diagnostics")
     ap.add_argument("--symbols", default=None,
                     help="optional comma-separated point-in-time symbol sensitivity universe")
+    ap.add_argument("--futures", action="store_true",
+                    help="use sparse USD-M futures klines rather than spot klines")
+    ap.add_argument("--futures-cache-dir", default="data/futures_um")
     ap.add_argument("--use-funding", action="store_true",
                     help="include archived USD-M futures funding payments in net returns")
     ap.add_argument("--funding-cache-dir", default="data/futures_funding")
@@ -60,14 +63,26 @@ def main() -> int:
         raise ValueError("step_bars must be >= test_bars so concatenated out-of-sample folds never overlap")
 
     cfg = Config.from_yaml(args.config)
-    universe = load_point_in_time_crypto_universe(
-        symbols=args.symbols.split(",") if args.symbols else None,
-        interval=cfg.data_crypto_interval,
-        start=cfg.data_start,
-        cache_dir=cfg.resolved_path(cfg.data_crypto_cache_dir),
-        use_proxy=cfg.data_crypto_use_proxy,
-        cache_only=args.cache_only,
-    )
+    symbols = args.symbols.split(",") if args.symbols else None
+    if args.futures:
+        from marketzero.futures_data import load_point_in_time_futures_universe
+        universe = load_point_in_time_futures_universe(
+            symbols=symbols,
+            interval=cfg.data_crypto_interval,
+            start=cfg.data_start,
+            cache_dir=cfg.resolved_path(args.futures_cache_dir),
+            use_proxy=cfg.data_crypto_use_proxy,
+            cache_only=args.cache_only,
+        )
+    else:
+        universe = load_point_in_time_crypto_universe(
+            symbols=symbols,
+            interval=cfg.data_crypto_interval,
+            start=cfg.data_start,
+            cache_dir=cfg.resolved_path(cfg.data_crypto_cache_dir),
+            use_proxy=cfg.data_crypto_use_proxy,
+            cache_only=args.cache_only,
+        )
     active = universe.active.astype(bool)
     funding_rates = None
     if args.use_funding:
@@ -226,6 +241,7 @@ def main() -> int:
         "rebalance_every": args.rebalance_every,
         "oos_trials": max(1, int(args.oos_trials)),
         "symbols": args.symbols.split(",") if args.symbols else None,
+        "futures": bool(args.futures),
         "use_funding": bool(args.use_funding),
         "quantile": args.quantile,
         "hysteresis_exit": args.hysteresis_exit,

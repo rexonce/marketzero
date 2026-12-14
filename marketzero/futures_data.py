@@ -154,3 +154,118 @@ def load_funding_panel(
             if idx < len(out):
                 out[idx, j] += rate
     return out
+
+
+def futures_klines_cache_path(symbol: str, interval: str, cache_dir: Path | str) -> Path:
+    return Path(cache_dir) / f"{symbol.lower()}_{interval}.csv"
+
+
+def load_futures_klines(
+    symbol: str,
+    interval: str,
+    start: str | pd.Timestamp,
+    cache_path: Path | str,
+    *,
+    use_proxy: bool = False,
+    cache_only: bool = False,
+) -> tuple[pd.DataFrame, str]:
+    """Incrementally load public USD-M futures archive klines.
+
+    Unlike spot, there is no reachable live API mirror in this environment. The
+    loader is therefore deliberately archive-only: completed monthly files plus
+    completed daily files for the current month, never a still-forming bar.
+    Sparse holes are preserved for the point-in-time active mask.
+    """
+    from .intraday import _get_archive_klines, _rows_to_df, validate_sparse_klines
+
+    cache_path = Path(cache_path)
+    cache_path.parent.mkdir(parents=True, exist_ok=True)
+    cached = None
+    if cache_path.exists():
+        cached = pd.read_csv(cache_path, index_col=0, parse_dates=True)
+        if len(cached) == 0:
+            cached = None
+    start_naive = pd.Timestamp(start).tz_localize(None) if pd.Timestamp(start).tzinfo else pd.Timestamp(start)
+    if cache_only:
+        if cached is None:
+            raise FileNotFoundError(f"cache-only requested but missing futures cache: {cache_path}")
+        validate_sparse_klines(cached)
+        return cached[cached.index >= start_naive], "cache"
+
+    step = pd.Timedelta(minutes=TF_MINUTES[interval])
+    if cached is not None:
+        cursor_ts = max(pd.Timestamp(start_naive), cached.index[-1] - step)
+    else:
+        cursor_ts = pd.Timestamp(start_naive)
+    cursor_ms = int(cursor_ts.timestamp() * 1000)
+    end_ms = int(pd.Timestamp.utcnow().tz_localize(None).timestamp() * 1000)
+    proxy = "socks5h://127.0.0.1:10808" if use_proxy else None
+    rows = _get_archive_klines(
+        symbol, interval, cursor_ms, end_ms, proxy,
+        max_fill=None, market="futures_um",
+    )
+    frames = [cached] if cached is not None else []
+    if rows:
+        part = _rows_to_df(rows)
+        frames.append(part[["open", "high", "low", "close", "volume"]])
+    if not frames:
+        raise ValueError(f"no futures archive rows for {symbol}")
+    out = pd.concat(frames).sort_index()
+    out = out[~out.index.duplicated(keep="last")]
+    validate_sparse_klines(out)
+    out.to_csv(cache_path)
+    return out[out.index >= start_naive], "archive"
+
+
+def load_point_in_time_futures_universe(
+    symbols: list[str] | None = None,
+    interval: str = "4h",
+    start: str = "2020-01-01",
+    cache_dir: Path | str = "data/futures_um",
+    *,
+    use_proxy: bool = False,
+    cache_only: bool = False,
+    workers: int = 6,
+) -> EquityUniverse:
+    """Load sparse USD-M futures klines into the shared point-in-time panel.
+
+    This is the correct future basis for short-capable crypto alpha validation:
+    active masks describe futures archive availability rather than spot-market
+    survivorship. Funding remains separate because it is event data, not a bar.
+    """
+    from concurrent.futures import ThreadPoolExecutor
+
+    from .pit_crypto import DEFAULT_PIT_CRYPTO_UNIVERSE, build_point_in_time_universe_from_frames
+
+    symbols = list(symbols or DEFAULT_PIT_CRYPTO_UNIVERSE)
+    cache_dir = Path(cache_dir)
+
+    def one(sym: str):
+        try:
+            df, _ = load_futures_klines(
+                sym, interval, start,
+                futures_klines_cache_path(sym, interval, cache_dir),
+                use_proxy=use_proxy, cache_only=cache_only,
+            )
+            return sym, df[["open", "high", "low", "close", "volume"]].sort_index(), None
+        except Exception as exc:  # noqa: BLE001 - dead/missing contracts may be absent
+            return sym, None, exc
+
+    frames: dict[str, pd.DataFrame] = {}
+    failures: list[str] = []
+    if workers > 1 and len(symbols) > 1:
+        with ThreadPoolExecutor(max_workers=int(workers)) as ex:
+            results = ex.map(one, symbols)
+        iterator = list(results)
+    else:
+        iterator = [one(sym) for sym in symbols]
+    for sym, df, exc in iterator:
+        if exc is not None:
+            failures.append(f"{sym} ({exc})")
+        elif df is not None and len(df) >= 2:
+            frames[sym] = df
+    if len(frames) < 2:
+        raise ValueError(f"fewer than 2 futures symbols loaded; failures: {failures}")
+    return build_point_in_time_universe_from_frames(
+        frames, interval, source=f"binance-futures-um-pit-{interval}"
+    )
