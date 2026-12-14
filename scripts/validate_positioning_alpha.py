@@ -65,6 +65,8 @@ def main() -> int:
     ap.add_argument("--oos-trials", type=int, default=20)
     ap.add_argument("--out")
     args = ap.parse_args()
+    if args.step_bars < args.test_bars:
+        raise ValueError("step_bars must be >= test_bars so concatenated out-of-sample folds never overlap")
 
     cfg = Config.from_yaml(args.config)
     symbols = args.symbols.split(",") if args.symbols else None
