@@ -150,6 +150,7 @@ def test_stochastic_muzero_trains_end_to_end_on_meta_portfolio_env():
     cfg.train_consistency_w = 0.5
     cfg.train_action_augment = 0.5
     cfg.train_chance_commitment_w = 0.25
+    cfg.train_scalar_transform = True
     cfg.data_bars_per_year = 252
 
     net = MuZeroNet(
@@ -159,6 +160,7 @@ def test_stochastic_muzero_trains_end_to_end_on_meta_portfolio_env():
         n_feat=env.n_bar_feat, tx_layers=1,
         reward_scale=cfg.train_reward_scale,
         chance_codes=cfg.model_chance_codes,
+        scalar_transform_enabled=True,
     )
     rng = np.random.default_rng(0)
     buf = ReplayBuffer(capacity=8, seed=0)
