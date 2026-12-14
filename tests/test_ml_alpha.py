@@ -273,3 +273,20 @@ def test_torch_mlp_alpha_smoke_predicts_finite_rows():
     pred = model.predict(X[:11])
     assert pred.shape == (11,)
     assert np.all(np.isfinite(pred))
+
+
+def test_torch_mlp_alpha_purges_validation_and_excludes_it_from_scalers():
+    from marketzero.ml_alpha import fit_torch_mlp_alpha
+
+    rng = np.random.default_rng(1)
+    times = np.repeat(np.arange(100), 12)
+    X = rng.normal(size=(len(times), 4)).astype(np.float32)
+    y = rng.normal(scale=0.01, size=len(times)).astype(np.float32)
+    model = fit_torch_mlp_alpha(
+        X, y, seed=0, max_epochs=1, device="cpu",
+        row_times=times, label_horizon=5,
+    )
+    assert model.train_end_time + 5 <= model.validation_start_time
+    train = times + 5 <= model.validation_start_time
+    np.testing.assert_allclose(model.x_mean, X[train].mean(axis=0), rtol=1e-6, atol=1e-7)
+    assert not np.allclose(model.x_mean, X.mean(axis=0))

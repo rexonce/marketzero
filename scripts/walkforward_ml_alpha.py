@@ -185,15 +185,17 @@ def main() -> int:
         train_start = max(0, train_end - args.train_bars)
         test_start = train_end + purge
         test_end = test_start + args.test_bars
-        X, y = collect_ml_rows(
+        X, y, row_times = collect_ml_rows(
             features, labels, label_valid, ages, train_start, train_end,
             warmup_bars=args.warmup_bars,
             label_horizon=args.label_horizon,
+            return_times=True,
         )
         if args.model == "torch_mlp":
             model = fit_torch_mlp_alpha(
                 X, y, seed=cfg.train_seed + fold,
                 max_epochs=args.max_iter, device=args.torch_device,
+                row_times=row_times, label_horizon=args.label_horizon,
             )
         else:
             model = fit_ml_alpha(X, y, seed=cfg.train_seed + fold, max_iter=args.max_iter)

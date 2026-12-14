@@ -142,11 +142,13 @@ def collect_ml_rows(
     *,
     warmup_bars: int = MIN_FEATURE_WARMUP_BARS,
     label_horizon: int = 1,
-) -> tuple[np.ndarray, np.ndarray]:
+    return_times: bool = False,
+):
     warmup_bars = max(int(warmup_bars), MIN_FEATURE_WARMUP_BARS)
     label_horizon = max(1, int(label_horizon))
     x_rows: list[np.ndarray] = []
     y_rows: list[float] = []
+    t_rows: list[int] = []
     end = min(end, features.shape[0])
     for t in range(max(0, start), end):
         # Never train on a label whose outcome extends beyond the caller's
@@ -158,9 +160,18 @@ def collect_ml_rows(
             continue
         x_rows.append(features[t, ok])
         y_rows.extend(labels[t, ok].tolist())
+        t_rows.extend([t] * int(ok.sum()))
     if not x_rows:
-        return np.zeros((0, features.shape[2])), np.zeros(0)
-    return np.concatenate(x_rows, axis=0), np.asarray(y_rows, dtype=np.float64)
+        empty_x = np.zeros((0, features.shape[2]))
+        empty_y = np.zeros(0)
+        if return_times:
+            return empty_x, empty_y, np.zeros(0, dtype=np.int64)
+        return empty_x, empty_y
+    X = np.concatenate(x_rows, axis=0)
+    y = np.asarray(y_rows, dtype=np.float64)
+    if return_times:
+        return X, y, np.asarray(t_rows, dtype=np.int64)
+    return X, y
 
 
 def fit_ml_alpha(X: np.ndarray, y: np.ndarray, *, seed: int = 42, max_iter: int = 100):
@@ -180,13 +191,17 @@ class TorchMLPRegressor:
     """Small torch regressor with train-only feature/target standardization."""
 
     def __init__(self, net, x_mean: np.ndarray, x_std: np.ndarray,
-                 y_mean: float, y_std: float, device: str):
+                 y_mean: float, y_std: float, device: str,
+                 train_end_time: int | None = None,
+                 validation_start_time: int | None = None):
         self.net = net
         self.x_mean = np.asarray(x_mean, dtype=np.float32)
         self.x_std = np.asarray(x_std, dtype=np.float32)
         self.y_mean = float(y_mean)
         self.y_std = float(y_std)
         self.device = device
+        self.train_end_time = train_end_time
+        self.validation_start_time = validation_start_time
 
     def predict(self, X: np.ndarray) -> np.ndarray:
         import torch
@@ -199,12 +214,14 @@ class TorchMLPRegressor:
 
 def fit_torch_mlp_alpha(X: np.ndarray, y: np.ndarray, *, seed: int = 42,
                         max_epochs: int = 100, device: str | None = None,
-                        hidden_sizes: tuple[int, int] = (64, 32)) -> TorchMLPRegressor:
+                        hidden_sizes: tuple[int, int] = (64, 32),
+                        row_times: np.ndarray | None = None,
+                        label_horizon: int = 1) -> TorchMLPRegressor:
     """Fit a small nonlinear cross-sectional model without future information.
 
-    Standardization uses only the caller-supplied training rows. The final 15% of
-    rows are a chronological early-stopping split because `collect_ml_rows`
-    appends rows in ascending bar order.
+    Standardization uses only rows used for gradient descent. Early stopping uses
+    a later time segment, with a label-horizon purge so no realized return bar is
+    shared between training and validation rows.
     """
     import torch
 
@@ -215,20 +232,35 @@ def fit_torch_mlp_alpha(X: np.ndarray, y: np.ndarray, *, seed: int = 42,
     torch.manual_seed(int(seed))
     if device is None:
         device = "cuda" if torch.cuda.is_available() else "cpu"
-    x_mean = X.mean(axis=0)
-    x_std = X.std(axis=0)
+    if row_times is None:
+        row_times = np.arange(len(X), dtype=np.int64)
+    row_times = np.asarray(row_times, dtype=np.int64)
+    if len(row_times) != len(X):
+        raise ValueError("row_times length must match X")
+    unique_times = np.unique(row_times)
+    if len(unique_times) < 4:
+        raise ValueError("too few distinct training times for torch alpha validation")
+    val_time = int(unique_times[min(len(unique_times) - 2, max(1, int(len(unique_times) * 0.85)))])
+    horizon = max(1, int(label_horizon))
+    train_mask = row_times + horizon <= val_time
+    val_mask = row_times >= val_time
+    if train_mask.sum() < 100 or val_mask.sum() < 10:
+        raise ValueError("too few non-overlapping torch train/validation rows")
+
+    # Fit scalers only on rows used for gradient descent. In particular, the
+    # early-stopping rows must not influence target clipping or normalization.
+    x_mean = X[train_mask].mean(axis=0)
+    x_std = X[train_mask].std(axis=0)
     x_std = np.where(x_std > 1e-8, x_std, 1.0).astype(np.float32)
-    y_mean = float(y.mean())
-    y_std = float(max(y.std(), 1e-8))
+    y_mean = float(y[train_mask].mean())
+    y_std = float(max(y[train_mask].std(), 1e-8))
     xz = (X - x_mean) / x_std
     yz = np.clip((y - y_mean) / y_std, -5.0, 5.0).astype(np.float32)
 
-    split = max(1, int(len(X) * 0.85))
-    split = min(split, len(X) - 1)
-    x_train = torch.as_tensor(xz[:split], dtype=torch.float32, device=device)
-    y_train = torch.as_tensor(yz[:split], dtype=torch.float32, device=device)
-    x_val = torch.as_tensor(xz[split:], dtype=torch.float32, device=device)
-    y_val = torch.as_tensor(yz[split:], dtype=torch.float32, device=device)
+    x_train = torch.as_tensor(xz[train_mask], dtype=torch.float32, device=device)
+    y_train = torch.as_tensor(yz[train_mask], dtype=torch.float32, device=device)
+    x_val = torch.as_tensor(xz[val_mask], dtype=torch.float32, device=device)
+    y_val = torch.as_tensor(yz[val_mask], dtype=torch.float32, device=device)
 
     widths = [X.shape[1], int(hidden_sizes[0]), int(hidden_sizes[1]), 1]
     layers = []
@@ -270,7 +302,11 @@ def fit_torch_mlp_alpha(X: np.ndarray, y: np.ndarray, *, seed: int = 42,
     net.eval()
     if device.startswith("cuda"):
         torch.cuda.empty_cache()
-    return TorchMLPRegressor(net, x_mean, x_std, y_mean, y_std, device)
+    return TorchMLPRegressor(
+        net, x_mean, x_std, y_mean, y_std, device,
+        train_end_time=int(row_times[train_mask].max()),
+        validation_start_time=val_time,
+    )
 
 
 def predict_masked_signal(model, features: np.ndarray, ages: np.ndarray, active: np.ndarray,
