@@ -47,7 +47,7 @@ FROZEN_XSTOCK_BASIS_CONFIG = {
     "funding_events": 18,
     "min_funding_events": 12,
     "selection_funding_events": 270,
-    "min_selection_funding_events": 180,
+    "min_selection_funding_events": 270,
     "freeze_after_initial_selection": True,
     "max_active_pairs": 8,
     "exit_trailing_funding": -0.0002,
@@ -265,11 +265,13 @@ def paper_cycle(cfg: Config, out_dir: Path, verbose: bool = True) -> dict:
     selection_trailing = {}
     forecasts = {}
     if fresh and not have:
+        corporate_actions_error = None
         try:
             all_corporate_actions = fetch_all_corporate_actions()
         except Exception as exc:
             all_corporate_actions = []
-            errors["corporate_actions"] = str(exc)[:200]
+            corporate_actions_error = str(exc)[:200]
+            errors["corporate_actions"] = corporate_actions_error
         for base in complete:
             try:
                 funding = update_okx_funding_cache(
@@ -305,12 +307,14 @@ def paper_cycle(cfg: Config, out_dir: Path, verbose: bool = True) -> dict:
         corporate_actions = {
             base: corporate_actions_for_symbol(base, all_corporate_actions)
             for base in complete
-        }
+        } if corporate_actions_error is None else {}
         previous_weights = decisions[-1].get("weights", {}) if decisions else {}
         freeze_ok = frozen_selection_model_compatible(
             decisions[-1].get("model", {}) if decisions else {},
             FROZEN_XSTOCK_BASIS_CONFIG,
         )
+        if not freeze_ok:
+            previous_weights = {}
         targets = select_basis_targets(
             selection_trailing, int(FROZEN_XSTOCK_BASIS_CONFIG["max_active_pairs"]),
             previous_weights=previous_weights,
@@ -339,6 +343,7 @@ def paper_cycle(cfg: Config, out_dir: Path, verbose: bool = True) -> dict:
             "selection_trailing_funding": {k: None if not np.isfinite(v) else float(v) for k, v in selection_trailing.items()},
             "funding_forecasts": forecasts,
             "corporate_actions": corporate_actions,
+            "corporate_actions_error": corporate_actions_error,
             "liquidity": liquidity,
             "model": dict(FROZEN_XSTOCK_BASIS_CONFIG),
             "validation_passed": False,

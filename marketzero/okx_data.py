@@ -95,6 +95,7 @@ def fetch_all_corporate_actions(limit: int = 100, max_pages: int = 20) -> list[d
     """Fetch currently queryable corporate-action events across stock-backed instruments."""
     after = None
     events: list[dict] = []
+    pages = 0
     for _ in range(max(1, int(max_pages))):
         params = {"limit": str(int(limit))}
         if after is not None:
@@ -102,11 +103,14 @@ def fetch_all_corporate_actions(limit: int = 100, max_pages: int = 20) -> list[d
         rows = _get_json("/api/v5/public/corporate-actions", params)
         if not rows:
             break
+        pages += 1
         page = rows[0]
         events.extend(page.get("events", []))
         after = page.get("nextAfter")
         if not after:
             break
+    if after and pages >= int(max_pages):
+        raise ValueError("corporate-action response truncated at max_pages")
     return events
 
 
