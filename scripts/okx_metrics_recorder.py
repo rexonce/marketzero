@@ -78,15 +78,18 @@ def collect_metrics_snapshot(symbols: list[str], instruments: dict | None = None
                 metric_errors, "long_short_ratio", lambda: fetch_long_short_account_ratio(sym), {}
             )
             liquidations = _optional_metric(
-                metric_errors, "liquidations", lambda: fetch_liquidation_orders(sym, limit=20), []
+                metric_errors, "liquidations", lambda: fetch_liquidation_orders(sym, limit=20), None
             )
-            liq_count = 0
-            liq_notional = 0.0
-            for group in liquidations:
-                for detail in group.get("details", []):
-                    liq_count += 1
-                    px = float(detail.get("bkPx") or mid)
-                    liq_notional += float(detail.get("sz") or 0.0) * ctval * px
+            liq_count = None
+            liq_notional = None
+            if liquidations is not None:
+                liq_count = 0
+                liq_notional = 0.0
+                for group in liquidations:
+                    for detail in group.get("details", []):
+                        liq_count += 1
+                        px = float(detail.get("bkPx") or mid)
+                        liq_notional += float(detail.get("sz") or 0.0) * ctval * px
             row = {
                 "symbol": sym,
                 "mid": mid,
@@ -103,7 +106,9 @@ def collect_metrics_snapshot(symbols: list[str], instruments: dict | None = None
                 "oi_usd": _float_or_none(oi.get("oiUsd")),
                 "long_short_ratio": _float_or_none(ls.get("long_short_ratio")),
                 "liquidation_count": liq_count,
-                "liquidation_notional_usdt": round(liq_notional, 2),
+                "liquidation_notional_usdt": (
+                    round(liq_notional, 2) if liq_notional is not None else None
+                ),
                 "book_ts": int(book.get("ts", 0)),
             }
             if metric_errors:

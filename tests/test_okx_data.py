@@ -135,3 +135,24 @@ def test_metrics_snapshot_hides_pending_settlement_rate(monkeypatch):
     row = rec.collect_metrics_snapshot(["BTCUSDT"], {}, pause_secs=0.0)["assets"][0]
     assert row["settled_funding_rate"] is None
     assert row["settlement_state"] == "processing"
+
+
+def test_metrics_snapshot_marks_failed_liquidations_as_missing(monkeypatch):
+    from scripts import okx_metrics_recorder as rec
+
+    monkeypatch.setattr(rec, "fetch_swap_instrument", lambda sym: {"ctVal": "1"})
+    monkeypatch.setattr(rec, "fetch_order_book", lambda sym, depth=20: {
+        "bids": [["99.9", "10"]], "asks": [["100.1", "10"]], "ts": 1,
+    })
+    monkeypatch.setattr(rec, "fetch_funding_rate_snapshot", lambda sym: {})
+    monkeypatch.setattr(rec, "fetch_open_interest", lambda sym: {})
+    monkeypatch.setattr(rec, "fetch_long_short_account_ratio", lambda sym: {})
+
+    def failed(sym, limit=20):
+        raise ValueError("unavailable")
+
+    monkeypatch.setattr(rec, "fetch_liquidation_orders", failed)
+    row = rec.collect_metrics_snapshot(["BTCUSDT"], {}, pause_secs=0.0)["assets"][0]
+    assert row["liquidation_count"] is None
+    assert row["liquidation_notional_usdt"] is None
+    assert row["metric_errors"]["liquidations"] == "unavailable"
