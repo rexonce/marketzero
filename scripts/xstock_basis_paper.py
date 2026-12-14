@@ -50,6 +50,7 @@ FROZEN_XSTOCK_BASIS_CONFIG = {
     "spot_cost_bps": 35.0,
     "perp_cost_bps": 5.0,
     "freshness_seconds": 5400,
+    "execution_lag_bars": 1,
     "validation_note": "small-capacity research-only hedge pilot; capital, borrow, dividends, counterparty risk, and forecast accuracy remain unresolved",
 }
 
@@ -145,8 +146,11 @@ def desired_panel_from_decisions(decisions: list[dict], index: pd.DatetimeIndex,
     rows.sort()
     for boundary, weight in rows:
         loc = index.searchsorted(boundary, side="left")
-        if loc < len(out):
-            out.iloc[loc:] = weight
+        # Bar-close decisions are only knowable after that close. At candle
+        # granularity the first non-backdated fill is the next boundary.
+        fill_loc = loc + 1
+        if fill_loc < len(out):
+            out.iloc[fill_loc:] = weight
     return out
 
 

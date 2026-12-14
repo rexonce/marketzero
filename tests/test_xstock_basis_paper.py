@@ -41,5 +41,5 @@ def test_decision_panel_is_causal_at_boundary():
         "weights": {"A": 0.125},
     }]
     got = desired_panel_from_decisions(decisions, idx, "A")
-    assert got.iloc[:2].sum() == 0.0
-    assert got.iloc[2:].eq(0.125).all()
+    assert got.iloc[:3].sum() == 0.0
+    assert got.iloc[3:].eq(0.125).all()
