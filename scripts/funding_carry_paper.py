@@ -78,6 +78,59 @@ def load_okx_funding_panel(universe, data_dir: Path):
     )
 
 
+def _book_depth_notional(levels, mid: float, contract_value: float, limit_bps: float = 10.0) -> float:
+    total = 0.0
+    for row in levels:
+        price, contracts = float(row[0]), float(row[1])
+        if abs(price / mid - 1.0) * 10_000.0 <= limit_bps:
+            total += price * contracts * float(contract_value)
+    return float(total)
+
+
+def capture_liquidity_snapshot(universe, out_dir: Path) -> dict:
+    """Capture public spread/depth at a fresh close for execution research."""
+    path = out_dir / "liquidity_snapshots.jsonl"
+    decision_date = str(universe.dates[universe.n_bars - 1])
+    if path.exists():
+        for line in reversed(path.read_text(encoding="utf-8").splitlines()[-20:]):
+            try:
+                if json.loads(line).get("date") == decision_date:
+                    return {"date": decision_date, "already_captured": True, "assets": []}
+            except json.JSONDecodeError:
+                continue
+    assets = []
+    for sym in universe.symbols:
+        try:
+            inst = fetch_swap_instrument(sym)
+            book = fetch_order_book(sym, depth=20)
+            bid = float(book["bids"][0][0])
+            ask = float(book["asks"][0][0])
+            mid = (bid + ask) / 2.0
+            ctval = float(inst["ctVal"])
+            assets.append({
+                "symbol": sym,
+                "mid": mid,
+                "spread_bps": round((ask / bid - 1.0) * 10_000.0, 5),
+                "bid_depth_10bps_usdt": round(_book_depth_notional(book["bids"], mid, ctval), 2),
+                "ask_depth_10bps_usdt": round(_book_depth_notional(book["asks"], mid, ctval), 2),
+                "book_ts": int(book.get("ts", 0)),
+            })
+        except Exception as exc:  # noqa: BLE001 - supplemental diagnostic must not block decisions
+            assets.append({"symbol": sym, "error": str(exc)})
+        time.sleep(0.03)
+    rec = {
+        "date": decision_date,
+        "ts": datetime.now(timezone.utc).isoformat(),
+        "caveat": "20-level public snapshot; depth within +/-10bps excludes hidden liquidity, latency, queue position, and adverse selection",
+        "assets": assets,
+    }
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with path.open("a", encoding="utf-8") as fh:
+        fh.write(json.dumps(rec) + "
+")
+    return rec
+
+
 def estimate_execution_costs(universe, old_w: np.ndarray, new_w: np.ndarray,
                              paper_equity: float) -> dict:
     """Supplemental public-depth taker-impact estimate for a target rebalance."""
@@ -206,6 +259,10 @@ def paper_cycle(cfg: Config, out_dir: Path, verbose: bool = True) -> dict:
         for d in decisions
     )
 
+    liquidity_snapshot = None
+    if fresh:
+        liquidity_snapshot = capture_liquidity_snapshot(universe, out_dir)
+
     if not have and fresh:
         if decisions:
             first_date = decisions[0].get("date")
@@ -265,6 +322,7 @@ def paper_cycle(cfg: Config, out_dir: Path, verbose: bool = True) -> dict:
         "validation_passed": False,
         "research_only": True,
         "cross_exchange": True,
+        "liquidity_snapshot_captured": bool(liquidity_snapshot),
         "frozen_config": dict(FROZEN_CARRY_CONFIG),
         "updated": datetime.now(timezone.utc).isoformat(),
     }
