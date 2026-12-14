@@ -309,3 +309,29 @@ def test_update_xstock_cache_can_backfill_start(monkeypatch, tmp_path):
     )
     assert df.index.min() <= pd.Timestamp("2026-12-14 00:00")
     assert (tmp_path / "xnvdausdt_4h_forward.csv").exists()
+
+
+def test_reconstruct_weighted_funding_uses_recent_linear_weights():
+    import pandas as pd
+    from marketzero.okx_data import reconstruct_weighted_funding_rates
+    n = 8 * 60
+    premium = pd.DataFrame({
+        "calc_time": pd.date_range("2026-01-01", periods=n, freq="min"),
+        "premium": [0.0] * (n - 1) + [1.0],
+    })
+    out = reconstruct_weighted_funding_rates(premium, clamp_rate=0.0)
+    expected = n / (n * (n + 1) / 2)
+    assert out.iloc[-1]["weighted_premium"] == expected
+    assert out.iloc[-1]["funding_rate"] == expected
+
+
+def test_reconstruct_weighted_funding_applies_interest_clamp():
+    import pandas as pd
+    from marketzero.okx_data import reconstruct_weighted_funding_rates
+    n = 8 * 60
+    premium = pd.DataFrame({
+        "calc_time": pd.date_range("2026-01-01", periods=n, freq="min"),
+        "premium": [0.001] * n,
+    })
+    out = reconstruct_weighted_funding_rates(premium, interest_rate=0.0)
+    assert out.iloc[-1]["funding_rate"] == 0.0005

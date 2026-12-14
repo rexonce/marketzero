@@ -12,6 +12,7 @@ import zipfile
 from pathlib import Path
 
 import pandas as pd
+import numpy as np
 import requests
 
 OKX_BASE = "https://www.okx.com"
@@ -118,6 +119,79 @@ def fetch_funding_archive_month(symbol: str, year: int, month: int, timeout: int
         "calc_time": pd.to_datetime(df["funding_time"].astype("int64"), unit="ms", utc=True).dt.tz_localize(None),
         "funding_rate": pd.to_numeric(df["funding_rate"], errors="coerce"),
     }).dropna().drop_duplicates("calc_time").sort_values("calc_time").reset_index(drop=True)
+
+
+def fetch_premium_history(symbol: str, limit: int = 100,
+                          after_ms: int | None = None, before_ms: int | None = None) -> pd.DataFrame:
+    """Fetch one newest-first page of OKX premium-index history, ascending by time."""
+    params = {"instId": swap_inst_id(symbol), "limit": str(int(limit))}
+    if after_ms is not None:
+        params["after"] = str(int(after_ms))
+    if before_ms is not None:
+        params["before"] = str(int(before_ms))
+    rows = _get_json("/api/v5/public/premium-history", params)
+    parsed = [{
+        "calc_time": pd.to_datetime(int(row["ts"]), unit="ms"),
+        "premium": float(row["premium"]),
+    } for row in rows]
+    df = pd.DataFrame(parsed)
+    if not len(df):
+        return pd.DataFrame(columns=["calc_time", "premium"])
+    return df.drop_duplicates("calc_time").sort_values("calc_time").reset_index(drop=True)
+
+
+def fetch_premium_history_since(symbol: str, start: str | pd.Timestamp,
+                                limit: int = 100, pause_secs: float = 0.12,
+                                max_pages: int = 5000) -> pd.DataFrame:
+    """Backward-paginate minute-scale premium history to `start`."""
+    start_ts = pd.Timestamp(start)
+    if start_ts.tzinfo is not None:
+        start_ts = start_ts.tz_convert("UTC").tz_localize(None)
+    cursor = None
+    pages = []
+    for _ in range(max(1, int(max_pages))):
+        page = fetch_premium_history(symbol, limit=limit, after_ms=cursor)
+        if not len(page):
+            break
+        pages.append(page)
+        oldest = pd.Timestamp(page["calc_time"].iloc[0])
+        if oldest <= start_ts or len(page) < limit:
+            break
+        cursor = int(oldest.value // 1_000_000)
+        time.sleep(max(0.0, float(pause_secs)))
+    if not pages:
+        return pd.DataFrame(columns=["calc_time", "premium"])
+    df = pd.concat(pages, ignore_index=True)
+    df = df[df["calc_time"] >= start_ts]
+    return df.drop_duplicates("calc_time", keep="last").sort_values("calc_time").reset_index(drop=True)
+
+
+def reconstruct_weighted_funding_rates(premium: pd.DataFrame, *, interval_hours: int = 8,
+                                       interest_rate: float = 0.0,
+                                       clamp_rate: float = 0.0005) -> pd.DataFrame:
+    """Reconstruct OKX current-period funding forecasts from minute premiums.
+
+    OKX uses a linearly weighted moving average over the trailing settlement
+    interval, then applies the interest-rate clamp. At zero interest and high
+    positive premium this subtracts the 5bp clamp, matching the live endpoint.
+    """
+    if not len(premium):
+        return pd.DataFrame(columns=["calc_time", "weighted_premium", "funding_rate"])
+    x = pd.to_numeric(premium["premium"], errors="coerce").to_numpy(dtype=np.float64)
+    times = pd.to_datetime(premium["calc_time"])
+    n = max(1, int(round(float(interval_hours) * 60.0)))
+    weights = np.arange(1, n + 1, dtype=np.float64)
+    denom = weights.sum()
+    weighted = np.full(len(x), np.nan, dtype=np.float64)
+    if len(x) >= n:
+        weighted[n - 1:] = np.correlate(x, weights, mode="valid") / denom
+    adj = np.clip(float(interest_rate) - weighted, -float(clamp_rate), float(clamp_rate))
+    funding = weighted + adj
+    return pd.DataFrame({
+        "calc_time": times,
+        "weighted_premium": weighted,
+        "funding_rate": funding,
+    }).dropna().reset_index(drop=True)
 
 
 def fetch_funding_rate_snapshot(symbol: str) -> dict:
