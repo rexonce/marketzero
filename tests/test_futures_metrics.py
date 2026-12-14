@@ -99,3 +99,16 @@ def test_metrics_frame_gap_detection_rejects_missing_interior_day():
         **{c: [1.0] * 4 for c in METRIC_COLUMNS},
     })
     assert not _has_interior_day_gaps(complete)
+
+
+def test_open_interest_change_uses_base_quantity_not_quote_value():
+    from marketzero.futures_metrics import build_positioning_features
+
+    T, N, C = 30, 4, 6
+    active = np.ones((T, N), dtype=bool)
+    a = np.ones((T, N, C), dtype=np.float32)
+    b = a.copy()
+    b[:, :, 1] *= np.linspace(1.0, 3.0, T)[:, None]
+    fa = build_positioning_features(a, active, bars_per_day=6, smooth_bars=3)
+    fb = build_positioning_features(b, active, bars_per_day=6, smooth_bars=3)
+    np.testing.assert_allclose(fa[:, :, 4:6], fb[:, :, 4:6], equal_nan=True)

@@ -281,7 +281,9 @@ def build_positioning_features(
     all_count = smooth_z(_log_positive(panel[:, :, 4]))
     taker = smooth_z(_log_positive(panel[:, :, 5]))
 
-    logoi = _log_positive(panel[:, :, 1])
+    # Use base-asset open interest, not quote-currency OI value: the latter
+    # changes mechanically with price even when no position opened or closed.
+    logoi = _log_positive(panel[:, :, 0])
     oi_changes = []
     for window in (bars_per_day, 3 * bars_per_day):
         ch = np.full_like(logoi, np.nan, dtype=np.float64)
