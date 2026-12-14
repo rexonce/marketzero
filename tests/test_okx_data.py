@@ -10,8 +10,8 @@ def test_estimate_book_cost_walks_linear_swap_depth():
     # consumes the first level and part of the second.
     out = estimate_book_cost(book, "buy", 200.0, 1.0)
     assert out["complete"]
-    assert out["avg_price"] > 100.1
-    assert out["cost_bps"] > 0.0
+    assert abs(out["avg_price"] - (200.0 / ((100.1 / 100.1) + (99.9 / 100.2)))) < 1e-9
+    assert 14.0 < out["cost_bps"] < 16.0
     sell = estimate_book_cost(book, "sell", 100.0, 1.0)
     assert sell["cost_bps"] > 0.0
     assert sell["filled_notional"] == 100.0

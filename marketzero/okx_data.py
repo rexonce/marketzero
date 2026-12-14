@@ -76,13 +76,15 @@ def estimate_book_cost(book: dict, side: str, target_notional: float,
     mid = (best_bid + best_ask) / 2.0
     levels = asks if side == "buy" else bids
     remaining = target_notional
-    cost_value = 0.0
+    quote_filled = 0.0
+    base_quantity = 0.0
     filled = 0.0
     for price, contracts in levels:
         level_notional = price * contracts * float(contract_value)
         take = min(remaining, level_notional)
         if take > 0.0:
-            cost_value += take * price
+            quote_filled += take
+            base_quantity += take / price
             filled += take
             remaining -= take
         if remaining <= 1e-9:
@@ -90,7 +92,7 @@ def estimate_book_cost(book: dict, side: str, target_notional: float,
     complete = remaining <= max(1e-9, target_notional * 1e-9)
     if filled <= 0.0:
         raise ValueError("no displayed depth available")
-    avg_price = cost_value / filled
+    avg_price = quote_filled / base_quantity
     if side == "buy":
         cost_bps = (avg_price / mid - 1.0) * 10_000.0
     elif side == "sell":
