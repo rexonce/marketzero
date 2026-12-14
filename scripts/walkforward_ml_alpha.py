@@ -161,7 +161,7 @@ def main() -> int:
             weights, universe, test_start, test_end,
             fee_rate=cfg.env_fee_rate,
             slippage_rate=cfg.env_slippage_rate,
-            short_borrow_rate=cfg.env_short_borrow_rate,
+            short_borrow_rate=0.0 if funding_rates is not None else cfg.env_short_borrow_rate,
             bars_per_year=cfg.data_bars_per_year,
             rebalance_band=cfg.env_rebalance_band,
             rebalance_every=args.rebalance_every,
