@@ -393,3 +393,22 @@ def test_archive_get_retries_http_block_through_proxy(monkeypatch):
     resp = intraday._archive_get("https://example.test/file.zip", "socks5h://proxy", 1)
     assert resp.status_code == 200
     assert calls == [None, {"http": "socks5h://proxy", "https": "socks5h://proxy"}]
+
+def test_archive_get_preserves_direct_response_when_proxy_transport_fails(monkeypatch):
+    import marketzero.intraday as intraday
+
+    class Resp:
+        status_code = 403
+        content = b""
+
+    calls = []
+    def fake_get(url, proxies=None, timeout=0):
+        calls.append(proxies)
+        if proxies is None:
+            return Resp()
+        raise OSError("proxy offline")
+
+    monkeypatch.setattr(intraday.requests, "get", fake_get)
+    resp = intraday._archive_get("https://example.test/file.zip", "socks5h://proxy", 1)
+    assert resp.status_code == 403
+    assert len(calls) == 2

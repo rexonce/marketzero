@@ -94,6 +94,7 @@ def _archive_get(url: str, proxy: str | None, timeout: int) -> requests.Response
     """
     err: Exception | None = None
     attempts = [None, proxy] if proxy else [None]
+    direct_resp = None
     for pxy in attempts:
         try:
             resp = requests.get(url, proxies=_proxies(pxy), timeout=timeout)
@@ -101,10 +102,13 @@ def _archive_get(url: str, proxy: str | None, timeout: int) -> requests.Response
             # the object exists. Retry those HTTP blocks through the configured
             # proxy; a real 404 is authoritative and must not be retried forever.
             if pxy is None and proxy is not None and resp.status_code in (401, 403, 407, 418, 429, 451):
+                direct_resp = resp
                 continue
             return resp
         except Exception as exc:  # noqa: BLE001 - try the other network path
             err = exc
+    if direct_resp is not None:
+        return direct_resp
     raise ConnectionError(f"archive fetch failed: {err}")
 
 
