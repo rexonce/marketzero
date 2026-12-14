@@ -126,6 +126,7 @@ def main() -> int:
     ap.add_argument("--config", default="configs/super_crypto_4h.yaml")
     ap.add_argument("--cache-only", action="store_true")
     ap.add_argument("--symbols")
+    ap.add_argument("--start", default=None)
     ap.add_argument("--train-bars", type=int, default=4000)
     ap.add_argument("--test-bars", type=int, default=1000)
     ap.add_argument("--step-bars", type=int, default=1000)
@@ -153,14 +154,14 @@ def main() -> int:
     universe = load_point_in_time_futures_universe(
         symbols=symbols,
         interval=interval,
-        start=cfg.data_start,
+        start=args.start or cfg.data_start,
         cache_dir=cfg.resolved_path("data/futures_um"),
         use_proxy=cfg.data_crypto_use_proxy,
         cache_only=args.cache_only,
     )
     funding_rates, coverage_ms = load_funding_panel(
         list(universe.symbols), universe.dates, interval,
-        start=cfg.data_start,
+        start=args.start or cfg.data_start,
         cache_dir=cfg.resolved_path("data/futures_funding"),
         use_proxy=cfg.data_crypto_use_proxy,
         cache_only=args.cache_only,

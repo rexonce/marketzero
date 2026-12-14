@@ -28,6 +28,7 @@ from marketzero.ml_alpha import (
     predict_masked_signal,
 )
 from marketzero.pit_crypto import load_point_in_time_crypto_universe
+from marketzero.intraday import TF_MINUTES
 
 
 def main() -> int:
@@ -49,6 +50,12 @@ def main() -> int:
     ap.add_argument("--hysteresis-exit", type=float, default=None,
                     help="optional wider exit fractile for quantile rank hysteresis")
     ap.add_argument("--cache-only", action="store_true")
+    ap.add_argument("--start", default=None)
+    ap.add_argument("--use-positioning-features", action="store_true",
+                    help="add causal Binance futures positioning/open-interest metrics")
+    ap.add_argument("--positioning-cache-dir", default="data/futures_metrics")
+    ap.add_argument("--min-trailing-dollar-volume", type=float, default=0.0)
+    ap.add_argument("--liquidity-lookback-days", type=int, default=30)
     ap.add_argument("--out", default="results/walkforward_ml_alpha.json")
     ap.add_argument("--save-weights-dir", default=None,
                     help="optional directory for compressed per-fold weight diagnostics")
@@ -61,19 +68,22 @@ def main() -> int:
                     help="include archived USD-M futures funding payments in net returns")
     ap.add_argument("--use-funding-features", action="store_true",
                     help="add lagged realized funding history as causal ML features")
+    ap.add_argument("--label-funding", action="store_true",
+                    help="subtract forward long-side funding payments from training labels")
     ap.add_argument("--funding-cache-dir", default="data/futures_funding")
     args = ap.parse_args()
     if args.step_bars < args.test_bars:
         raise ValueError("step_bars must be >= test_bars so concatenated out-of-sample folds never overlap")
 
     cfg = Config.from_yaml(args.config)
+    start = args.start or cfg.data_start
     symbols = args.symbols.split(",") if args.symbols else None
     if args.futures:
         from marketzero.futures_data import load_point_in_time_futures_universe
         universe = load_point_in_time_futures_universe(
             symbols=symbols,
             interval=cfg.data_crypto_interval,
-            start=cfg.data_start,
+            start=start,
             cache_dir=cfg.resolved_path(args.futures_cache_dir),
             use_proxy=cfg.data_crypto_use_proxy,
             cache_only=args.cache_only,
@@ -82,7 +92,7 @@ def main() -> int:
         universe = load_point_in_time_crypto_universe(
             symbols=symbols,
             interval=cfg.data_crypto_interval,
-            start=cfg.data_start,
+            start=start,
             cache_dir=cfg.resolved_path(cfg.data_crypto_cache_dir),
             use_proxy=cfg.data_crypto_use_proxy,
             cache_only=args.cache_only,
@@ -92,10 +102,9 @@ def main() -> int:
     if args.use_funding:
         from marketzero.equities import slice_equity_universe
         from marketzero.futures_data import load_funding_panel
-        from marketzero.intraday import TF_MINUTES
         funding_rates, coverage_ms = load_funding_panel(
             list(universe.symbols), universe.dates, cfg.data_crypto_interval,
-            start=cfg.data_start,
+            start=start,
             cache_dir=cfg.resolved_path(args.funding_cache_dir),
             use_proxy=cfg.data_crypto_use_proxy,
             cache_only=args.cache_only,
@@ -121,15 +130,42 @@ def main() -> int:
             universe = slice_equity_universe(universe, 0, funding_coverage_end)
             funding_rates = funding_rates[:funding_coverage_end]
     active = universe.active.astype(bool)
+    bars_per_day = max(1, int(round(24 * 60 / TF_MINUTES[cfg.data_crypto_interval])))
+    if args.min_trailing_dollar_volume > 0.0:
+        from scripts.validate_funding_carry import causal_trailing_dollar_volume_mask
+        active = causal_trailing_dollar_volume_mask(
+            universe,
+            active,
+            bars_per_day=bars_per_day,
+            lookback_days=args.liquidity_lookback_days,
+            min_dollar_volume=args.min_trailing_dollar_volume,
+        )
     features, ages = build_ml_alpha_features(universe)
     if args.use_funding_features:
         if funding_rates is None:
             raise ValueError("--use-funding-features requires --use-funding")
-        bars_per_day = max(1, int(round(24 * 60 / TF_MINUTES[cfg.data_crypto_interval])))
         features = np.concatenate([
             features, build_funding_features(funding_rates, active, bars_per_day=bars_per_day)
         ], axis=2)
-    labels, label_valid = forward_residual_returns(universe, horizon=args.label_horizon)
+    if args.use_positioning_features:
+        from marketzero.futures_metrics import build_positioning_features, load_futures_metrics_panel
+        metrics_panel = load_futures_metrics_panel(
+            list(universe.symbols), universe.dates, cfg.data_crypto_interval,
+            start, str(universe.dates[-1].date()),
+            cache_dir=args.positioning_cache_dir,
+            use_proxy=cfg.data_crypto_use_proxy,
+            cache_only=args.cache_only,
+        )
+        features = np.concatenate([
+            features,
+            build_positioning_features(metrics_panel, active, bars_per_day=bars_per_day),
+        ], axis=2)
+    if args.label_funding and funding_rates is None:
+        raise ValueError("--label-funding requires --use-funding")
+    labels, label_valid = forward_residual_returns(
+        universe, horizon=args.label_horizon,
+        funding_rates=funding_rates if args.label_funding else None,
+    )
     print(f"ML alpha universe {universe.n_assets}x{universe.n_bars}, features={features.shape[2]}")
 
     purge = max(args.purge_bars, args.label_horizon)
