@@ -39,3 +39,14 @@ def test_forecast_settlement_errors_empty_result_has_schema():
     out = forecast_settlement_errors(recon, funding)
     assert list(out.columns) == ["settle_time", "offset_hours", "forecast", "actual", "coverage"]
     assert out.empty
+
+
+
+def test_summarize_forecast_errors_constant_series_corr_is_null():
+    errors = pd.DataFrame({
+        "offset_hours": [1.0, 1.0, 1.0],
+        "forecast": [0.001, 0.001, 0.001],
+        "actual": [0.001, 0.002, 0.003],
+        "coverage": [1.0, 1.0, 1.0],
+    })
+    assert summarize_forecast_errors(errors)[0]["corr"] is None

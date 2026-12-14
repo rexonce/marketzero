@@ -52,13 +52,14 @@ def summarize_forecast_errors(errors: pd.DataFrame, *, min_coverage: float = 0.9
         if not len(part):
             continue
         err = part["forecast"] - part["actual"]
+        corr = part["forecast"].corr(part["actual"]) if len(part) > 2 else np.nan
         out.append({
             "offset_hours": float(offset),
             "n": int(len(part)),
             "mae_bps": float(err.abs().mean() * 1e4),
             "rmse_bps": float(np.sqrt((err ** 2).mean()) * 1e4),
             "bias_bps": float(err.mean() * 1e4),
-            "corr": float(part["forecast"].corr(part["actual"])) if len(part) > 2 else None,
+            "corr": float(corr) if np.isfinite(corr) else None,
             "sign_accuracy": float((np.sign(part["forecast"]) == np.sign(part["actual"])).mean()),
             "mean_abs_actual_bps": float(part["actual"].abs().mean() * 1e4),
         })
