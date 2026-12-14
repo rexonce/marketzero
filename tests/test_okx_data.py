@@ -156,3 +156,13 @@ def test_metrics_snapshot_marks_failed_liquidations_as_missing(monkeypatch):
     assert row["liquidation_count"] is None
     assert row["liquidation_notional_usdt"] is None
     assert row["metric_errors"]["liquidations"] == "unavailable"
+
+
+def test_okx_klines_keep_quote_volume(monkeypatch):
+    import marketzero.okx_data as od
+
+    monkeypatch.setattr(od, "_get_json", lambda path, params=None: [[
+        "1704067200000", "100", "101", "99", "100.5", "12", "120", "1206.0", "1",
+    ]])
+    df = od.fetch_swap_klines("BTCUSDT", bar="4H", limit=1)
+    assert float(df.iloc[0]["volume_quote"]) == 1206.0

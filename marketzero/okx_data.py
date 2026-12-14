@@ -162,6 +162,7 @@ def fetch_swap_klines(symbol: str, bar: str = "4H", limit: int = 300) -> pd.Data
             "low": float(row[3]),
             "close": float(row[4]),
             "volume": float(row[5]),
+            "volume_quote": float(row[7]),
         })
     df = pd.DataFrame(parsed)
     if not len(df):

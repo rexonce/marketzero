@@ -202,7 +202,7 @@ def current_carry_weights(universe, funding_rates, cfg: Config, initial_bar: int
     )
 
 
-def replay_carry(cfg: Config, universe, funding_rates, decisions):
+def replay_carry(cfg: Config, universe, funding_rates, decisions, rebalance_every: int | None = None):
     """Replay sparse immutable decisions with futures funding and zero borrow."""
     if not decisions:
         return [], {}, np.zeros(universe.n_assets)
@@ -223,7 +223,7 @@ def replay_carry(cfg: Config, universe, funding_rates, decisions):
         short_borrow_rate=0.0,
         bars_per_year=cfg.data_bars_per_year,
         rebalance_band=cfg.env_rebalance_band,
-        rebalance_every=int(FROZEN_CARRY_CONFIG["rebalance_every"]),
+        rebalance_every=int(rebalance_every or FROZEN_CARRY_CONFIG["rebalance_every"]),
         return_rewards=True,
     )
     stats, rewards, state_w = evaluate_masked_weights(
