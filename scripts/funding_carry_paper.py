@@ -24,7 +24,13 @@ from marketzero.ml_alpha import (
     evaluate_masked_weights,
     hysteresis_quantile_weights,
 )
-from marketzero.okx_data import update_okx_funding_cache, update_okx_klines_cache
+from marketzero.okx_data import (
+    estimate_book_cost,
+    fetch_order_book,
+    fetch_swap_instrument,
+    update_okx_funding_cache,
+    update_okx_klines_cache,
+)
 from marketzero.pit_crypto import build_point_in_time_universe_from_frames
 from scripts.crypto_paper import _data_is_fresh, _decision_bar, _load_decisions
 
@@ -39,6 +45,7 @@ FROZEN_CARRY_CONFIG = {
     "exit_quantile": 0.45,
     "rebalance_every": 48,
     "lookback_days": 3,
+    "paper_equity_usdt": 100000.0,
     "validation_dsr_liquid18": 0.1125,
     "validation_note": "weak, parameter-sensitive, research-only",
 }
@@ -69,6 +76,48 @@ def load_okx_funding_panel(universe, data_dir: Path):
     return align_funding_events_panel(
         frames, list(universe.symbols), universe.dates, "4h"
     )
+
+
+def estimate_execution_costs(universe, old_w: np.ndarray, new_w: np.ndarray,
+                             paper_equity: float) -> dict:
+    """Supplemental public-depth taker-impact estimate for a target rebalance."""
+    delta = np.asarray(new_w, dtype=np.float64) - np.asarray(old_w, dtype=np.float64)
+    turnover = float(np.abs(delta).sum())
+    out = {
+        "paper_equity_usdt": float(paper_equity),
+        "turnover": round(turnover, 6),
+        "impact_bps_ex_fees": None,
+        "complete": True,
+        "assets": [],
+        "caveat": "displayed-depth crossing estimate only; excludes fees, latency, queue position, and adverse selection",
+    }
+    if turnover <= 1e-12:
+        out["impact_bps_ex_fees"] = 0.0
+        return out
+    weighted = 0.0
+    total_notional = 0.0
+    for j, sym in enumerate(universe.symbols):
+        change = float(delta[j])
+        if abs(change) <= 1e-12:
+            continue
+        notional = abs(change) * float(paper_equity)
+        side = "buy" if change > 0.0 else "sell"
+        try:
+            inst = fetch_swap_instrument(sym)
+            book = fetch_order_book(sym, depth=20)
+            est = estimate_book_cost(book, side, notional, float(inst["ctVal"]))
+            est.update({"symbol": sym, "side": side, "target_notional": notional})
+            weighted += float(est["cost_bps"]) * notional
+            total_notional += notional
+            out["complete"] = bool(out["complete"] and est.get("complete", False))
+        except Exception as exc:  # noqa: BLE001 - supplemental diagnostic must not block decisions
+            est = {"symbol": sym, "side": side, "target_notional": notional, "error": str(exc)}
+            out["complete"] = False
+        out["assets"].append(est)
+        time.sleep(0.03)
+    if total_notional > 0.0:
+        out["impact_bps_ex_fees"] = round(weighted / total_notional, 5)
+    return out
 
 
 def current_carry_weights(universe, funding_rates, cfg: Config, initial_bar: int):
@@ -168,6 +217,10 @@ def paper_cycle(cfg: Config, out_dir: Path, verbose: bool = True) -> dict:
         if scheduled:
             all_weights = current_carry_weights(universe, funding_rates, cfg, first_bar)
             w = all_weights[decision_bar]
+            old_w = np.asarray(decisions[-1]["weights"], dtype=np.float64) if decisions else np.zeros_like(w)
+            execution_estimate = estimate_execution_costs(
+                universe, old_w, w, float(FROZEN_CARRY_CONFIG["paper_equity_usdt"])
+            )
             rec = {
                 "bar_index": int(decision_bar),
                 "date": decision_date,
@@ -177,6 +230,7 @@ def paper_cycle(cfg: Config, out_dir: Path, verbose: bool = True) -> dict:
                 "weights": [round(float(x), 6) for x in w],
                 "rebalance": True,
                 "rebalance_every": int(FROZEN_CARRY_CONFIG["rebalance_every"]),
+                "execution_estimate": execution_estimate,
                 "model": dict(FROZEN_CARRY_CONFIG),
                 "validation_passed": False,
                 "research_only": True,

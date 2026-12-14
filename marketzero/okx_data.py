@@ -36,6 +36,78 @@ def _get_json(path: str, params: dict, timeout: int = 15) -> list:
     return payload.get("data", [])
 
 
+def fetch_swap_instrument(symbol: str) -> dict:
+    """Fetch public OKX linear-swap instrument metadata."""
+    rows = _get_json("/api/v5/public/instruments", {
+        "instType": "SWAP", "instId": swap_inst_id(symbol),
+    })
+    if not rows:
+        raise ValueError(f"no OKX swap instrument for {symbol}")
+    return rows[0]
+
+
+def fetch_order_book(symbol: str, depth: int = 20) -> dict:
+    """Fetch one public OKX order-book snapshot."""
+    rows = _get_json("/api/v5/market/books", {
+        "instId": swap_inst_id(symbol), "sz": str(int(depth)),
+    })
+    if not rows:
+        raise ValueError(f"no OKX order book for {symbol}")
+    return rows[0]
+
+
+def estimate_book_cost(book: dict, side: str, target_notional: float,
+                       contract_value: float) -> dict:
+    """Estimate immediate crossing cost relative to mid from displayed depth.
+
+    `sz` in OKX derivative books is contracts. For linear swaps, contract value
+    is denominated in the base asset, so level notional is price * contracts *
+    contract_value. The estimate excludes exchange fees, queue/adverse-selection
+    effects, latency, and depth beyond the returned snapshot.
+    """
+    target_notional = float(target_notional)
+    if target_notional <= 0.0:
+        return {"cost_bps": 0.0, "filled_notional": 0.0, "complete": True}
+    bids = [(float(x[0]), float(x[1])) for x in book.get("bids", [])]
+    asks = [(float(x[0]), float(x[1])) for x in book.get("asks", [])]
+    if not bids or not asks:
+        raise ValueError("empty order-book side")
+    best_bid, best_ask = bids[0][0], asks[0][0]
+    mid = (best_bid + best_ask) / 2.0
+    levels = asks if side == "buy" else bids
+    remaining = target_notional
+    cost_value = 0.0
+    filled = 0.0
+    for price, contracts in levels:
+        level_notional = price * contracts * float(contract_value)
+        take = min(remaining, level_notional)
+        if take > 0.0:
+            cost_value += take * price
+            filled += take
+            remaining -= take
+        if remaining <= 1e-9:
+            break
+    complete = remaining <= max(1e-9, target_notional * 1e-9)
+    if filled <= 0.0:
+        raise ValueError("no displayed depth available")
+    avg_price = cost_value / filled
+    if side == "buy":
+        cost_bps = (avg_price / mid - 1.0) * 10_000.0
+    elif side == "sell":
+        cost_bps = (1.0 - avg_price / mid) * 10_000.0
+    else:
+        raise ValueError("side must be buy or sell")
+    return {
+        "cost_bps": float(max(cost_bps, 0.0)),
+        "avg_price": float(avg_price),
+        "mid": float(mid),
+        "spread_bps": float((best_ask / best_bid - 1.0) * 10_000.0),
+        "filled_notional": float(filled),
+        "complete": bool(complete),
+        "unfilled_notional": float(max(remaining, 0.0)),
+    }
+
+
 def fetch_swap_klines(symbol: str, bar: str = "4H", limit: int = 300) -> pd.DataFrame:
     """Fetch recent confirmed OKX perpetual-swap candles, ascending by open time."""
     rows = _get_json("/api/v5/market/history-candles", {
