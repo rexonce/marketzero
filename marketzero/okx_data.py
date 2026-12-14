@@ -60,11 +60,7 @@ def fetch_swap_klines(symbol: str, bar: str = "4H", limit: int = 300) -> pd.Data
     return df.drop_duplicates("date").sort_values("date").set_index("date")
 
 
-def fetch_funding_history(symbol: str, limit: int = 100) -> pd.DataFrame:
-    """Fetch recent realized OKX funding events, ascending by settlement time."""
-    rows = _get_json("/api/v5/public/funding-rate-history", {
-        "instId": swap_inst_id(symbol), "limit": str(limit),
-    })
+def _parse_funding_rows(rows: list[dict]) -> pd.DataFrame:
     parsed = []
     for row in rows:
         rate = row.get("realizedRate") or row.get("fundingRate")
@@ -78,6 +74,43 @@ def fetch_funding_history(symbol: str, limit: int = 100) -> pd.DataFrame:
     if not len(df):
         return pd.DataFrame(columns=["calc_time", "last_funding_rate"])
     return df.drop_duplicates("calc_time").sort_values("calc_time").reset_index(drop=True)
+
+
+def fetch_funding_history(symbol: str, limit: int = 100,
+                          after_ms: int | None = None) -> pd.DataFrame:
+    """Fetch one page of realized OKX funding events, ascending by time.
+
+    OKX orders this endpoint newest-first. Passing `after_ms` asks for events
+    older than that millisecond timestamp, which enables backward pagination.
+    """
+    params = {"instId": swap_inst_id(symbol), "limit": str(limit)}
+    if after_ms is not None:
+        params["after"] = str(int(after_ms))
+    rows = _get_json("/api/v5/public/funding-rate-history", params)
+    return _parse_funding_rows(rows)
+
+
+def fetch_funding_history_since(symbol: str, start: str | pd.Timestamp,
+                                limit: int = 100, pause_secs: float = 0.06) -> pd.DataFrame:
+    """Backward-paginate realized OKX funding events to `start`."""
+    start_ts = pd.Timestamp(start)
+    cursor = None
+    pages = []
+    while True:
+        page = fetch_funding_history(symbol, limit=limit, after_ms=cursor)
+        if not len(page):
+            break
+        pages.append(page)
+        oldest = page.iloc[0]["calc_time"]
+        if oldest <= start_ts or len(page) < limit:
+            break
+        cursor = int(oldest.value // 1_000_000)
+        time.sleep(max(0.0, float(pause_secs)))
+    if not pages:
+        return pd.DataFrame(columns=["calc_time", "last_funding_rate"])
+    df = pd.concat(pages, ignore_index=True)
+    df = df[df["calc_time"] >= start_ts]
+    return df.drop_duplicates("calc_time", keep="last").sort_values("calc_time").reset_index(drop=True)
 
 
 def update_okx_klines_cache(symbol: str, cache_dir: Path | str, bar: str = "4H",

@@ -23,12 +23,44 @@ from marketzero.equities import slice_equity_universe
 from marketzero.futures_data import load_funding_panel, load_point_in_time_futures_universe
 from marketzero.intraday import TF_MINUTES
 from marketzero.ml_alpha import (
+    _masked_z,
+    active_age,
     build_funding_features,
     causal_smooth_masked_signal,
     evaluate_masked_weights,
     hysteresis_quantile_weights,
     masked_signal_weights,
 )
+
+
+def _trailing_return_z(universe, active: np.ndarray, window: int) -> np.ndarray:
+    """Cross-sectional z of trailing close-to-close returns with warmup masking."""
+    window = max(1, int(window))
+    age = active_age(active)
+    valid = active.astype(bool) & (age >= window)
+    trailing = pd.DataFrame(universe.close_to_close_ret).rolling(
+        window, min_periods=window
+    ).sum().to_numpy(dtype=np.float64)
+    return _masked_z(np.where(valid, trailing, 0.0), valid)
+
+
+def _cross_sectional_residual_z(y: np.ndarray, x: np.ndarray, active: np.ndarray) -> np.ndarray:
+    """Causal per-bar cross-sectional residual of `y` on `x`, then z-scored."""
+    out = np.full_like(y, np.nan, dtype=np.float64)
+    for t in range(y.shape[0]):
+        ok = active[t] & np.isfinite(y[t]) & np.isfinite(x[t])
+        if ok.sum() < 4:
+            continue
+        xv = x[t, ok].astype(np.float64)
+        yv = y[t, ok].astype(np.float64)
+        xc = xv - xv.mean()
+        den = float(np.dot(xc, xc))
+        beta = 0.0 if den <= 1e-12 else float(np.dot(xc, yv - yv.mean()) / den)
+        resid = yv - yv.mean() - beta * xc
+        tmp = np.zeros(y.shape[1], dtype=np.float64)
+        tmp[ok] = resid
+        out[t] = _masked_z(tmp[None, :], ok[None, :])[0]
+    return out
 
 
 def _truncate_to_funding_coverage(universe, funding_rates, coverage_ms, interval):
@@ -61,6 +93,8 @@ def main() -> int:
     ap.add_argument("--max-folds", type=int, default=8)
     ap.add_argument("--purge-bars", type=int, default=24)
     ap.add_argument("--smooth-span", type=float, default=1.0)
+    ap.add_argument("--signal", default="funding",
+                    choices=["funding", "reversal3d", "momentum3d", "funding_residual_reversal3d"])
     ap.add_argument("--rebalance-every", type=int, default=48)
     ap.add_argument("--entry-quantile", type=float, default=0.25)
     ap.add_argument("--exit-quantile", type=float, default=0.45)
@@ -101,7 +135,17 @@ def main() -> int:
     funding_features = build_funding_features(
         funding_rates, active, bars_per_day=bars_per_day
     )
-    signal = -funding_features[:, :, 2]
+    reversal_z = _trailing_return_z(universe, active, 3 * bars_per_day)
+    if args.signal == "funding":
+        signal = -funding_features[:, :, 2]
+    elif args.signal == "reversal3d":
+        signal = -reversal_z
+    elif args.signal == "momentum3d":
+        signal = reversal_z
+    else:
+        funding_level = funding_features[:, :, 2]
+        resid_active = active & np.isfinite(funding_level) & np.isfinite(reversal_z)
+        signal = -_cross_sectional_residual_z(funding_level, reversal_z, resid_active)
     if args.smooth_span > 1.0:
         signal = causal_smooth_masked_signal(signal, active, args.smooth_span)
     if args.proportional:
@@ -194,7 +238,8 @@ def main() -> int:
         np.c_[np.ones(len(beta_cat)), beta_cat], cat, rcond=None
     )[0][1])
     payload = {
-        "strategy": "lagged three-day funding carry, dollar-neutral hysteresis portfolio",
+        "strategy": f"{args.signal} cross-sectional signal, dollar-neutral hysteresis portfolio",
+        "signal_kind": args.signal,
         "research_only": True,
         "validation_passed": False,
         "n_assets": universe.n_assets,
