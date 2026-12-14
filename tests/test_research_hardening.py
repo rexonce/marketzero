@@ -487,3 +487,35 @@ def test_walkforward_meta_alpha_pool_requires_time_cutoff_metadata():
         assert "cannot be certified out-of-sample" in str(exc)
     else:
         raise AssertionError("missing metadata accepted")
+
+
+def test_binance_klines_falls_back_to_public_market_data_mirror(monkeypatch):
+    from marketzero import intraday
+
+    urls = []
+
+    class Resp:
+        def __init__(self, code, payload=None):
+            self.status_code = code
+            self._payload = payload or []
+
+        def raise_for_status(self):
+            if self.status_code >= 400:
+                raise ConnectionError(f"http {self.status_code}")
+
+        def json(self):
+            return self._payload
+
+    def fake_get(url, **kwargs):
+        urls.append(url)
+        if "api.binance.com" in url:
+            return Resp(451)
+        return Resp(200, [[1, "1", "1", "1", "1", "1", 2, "1", 1, "1", "1", 1]])
+
+    monkeypatch.setattr(intraday.requests, "get", fake_get)
+    rows = intraday._get_klines_chunk("BTCUSDT", "4h", 0, 10, None, retries=1)
+    assert len(rows) == 1
+    assert urls == [
+        "https://api.binance.com/api/v3/klines",
+        "https://data-api.binance.vision/api/v3/klines",
+    ]

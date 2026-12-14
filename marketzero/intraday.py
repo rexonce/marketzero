@@ -50,21 +50,31 @@ def _get_klines_chunk(symbol: str, interval: str, start_ms: int, end_ms: int,
                       proxy: str | None, retries: int = 6) -> list:
     """One paginated request with exponential-backoff retries."""
     err: Exception | None = None
+    endpoints = (
+        "https://api.binance.com/api/v3/klines",
+        # Public market-data mirror. It uses the same response schema and remains
+        # reachable in some regions where the trading API returns HTTP 451.
+        "https://data-api.binance.vision/api/v3/klines",
+    )
     for attempt in range(retries):
-        try:
-            r = requests.get(
-                "https://api.binance.com/api/v3/klines",
-                params={"symbol": symbol, "interval": interval, "limit": 1000,
-                        "startTime": int(start_ms), "endTime": int(end_ms)},
-                proxies=_proxies(proxy), timeout=25)
-            if r.status_code in (418, 429):          # rate-limited: back off hard
-                time.sleep(5 * (attempt + 1))
-                continue
-            r.raise_for_status()
-            return r.json()
-        except Exception as exc:  # noqa: BLE001 - network hiccups are expected
-            err = exc
-            time.sleep(min(2.0 * (attempt + 1), 12.0))
+        for endpoint in endpoints:
+            try:
+                r = requests.get(
+                    endpoint,
+                    params={"symbol": symbol, "interval": interval, "limit": 1000,
+                            "startTime": int(start_ms), "endTime": int(end_ms)},
+                    proxies=_proxies(proxy), timeout=25)
+                if r.status_code in (418, 429):      # rate-limited: back off hard
+                    time.sleep(5 * (attempt + 1))
+                    continue
+                if r.status_code == 451 and endpoint != endpoints[-1]:
+                    err = ConnectionError(f"region blocked: {endpoint}")
+                    continue
+                r.raise_for_status()
+                return r.json()
+            except Exception as exc:  # noqa: BLE001 - try the mirror/next retry
+                err = exc
+        time.sleep(min(2.0 * (attempt + 1), 12.0))
     raise ConnectionError(f"klines chunk failed after retries: {err}")
 
 
