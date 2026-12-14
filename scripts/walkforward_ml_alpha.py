@@ -58,7 +58,7 @@ def main() -> int:
 
     cfg = Config.from_yaml(args.config)
     universe = load_point_in_time_crypto_universe(
-        symbols=None,
+        symbols=args.symbols.split(",") if args.symbols else None,
         interval=cfg.data_crypto_interval,
         start=cfg.data_start,
         cache_dir=cfg.resolved_path(cfg.data_crypto_cache_dir),
