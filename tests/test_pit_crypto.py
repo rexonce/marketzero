@@ -79,3 +79,23 @@ def test_point_in_time_baseline_book_masks_inactive_weights_and_features(tmp_pat
     feats, names = compute_meta_features(u, book, execution="close")
     assert np.isfinite(feats).all()
     assert len(names) == feats.shape[1]
+
+
+def test_point_in_time_mask_does_not_future_bridge_short_gaps(tmp_path):
+    idx = pd.date_range("2024-01-01", periods=14, freq="4h")
+    keep = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 12, 13]
+    close = np.linspace(100.0, 104.0, len(keep))
+    df = pd.DataFrame({
+        "open": close, "high": close + 1, "low": close - 1,
+        "close": close, "volume": 10.0,
+    }, index=idx[keep])
+    df.to_csv(tmp_path / "gap_4h.csv")
+    _write_series(tmp_path / "aaa_4h.csv", "2024-01-01", 14)
+    u = load_point_in_time_crypto_universe(
+        ["AAA", "GAP"], "4h", "2024-01-01", tmp_path,
+        use_proxy=False, cache_only=True,
+    )
+    gj = u.symbols.index("GAP")
+    assert u.active[10, gj]
+    assert not u.active[11, gj]
+    assert u.active[12, gj]

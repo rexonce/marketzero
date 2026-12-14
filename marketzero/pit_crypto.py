@@ -99,11 +99,9 @@ def load_point_in_time_crypto_universe(
         observed = df["close"].notna().to_numpy()
         obs_idx = np.flatnonzero(observed)
         active[observed, j] = True
-        # Bridge only isolated one/two-bar exchange gaps. Longer holes are real
-        # untradable suspension/unavailability intervals, not merely missing rows.
-        for left, right in zip(obs_idx[:-1], obs_idx[1:]):
-            if 1 < right - left <= 3:
-                active[left + 1:right, j] = True
+        # Do not bridge even isolated missing bars: at bar t a live policy cannot
+        # yet know whether a future observation will make the hole look short.
+        # Missing bars are therefore conservatively untradable in the causal mask.
 
         # Interior missing bars are exchange/data outages: fill prices but leave
         # volume at zero. Outside life, use nearest boundary price as a numerical
