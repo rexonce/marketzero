@@ -130,6 +130,16 @@ def capture_liquidity_snapshot(universe, out_dir: Path) -> dict:
     return rec
 
 
+def apply_rebalance_band(target: np.ndarray, state: np.ndarray, band: float) -> np.ndarray:
+    """Match evaluator no-trade-band semantics for nonzero target weights."""
+    target = np.asarray(target, dtype=np.float64)
+    state = np.asarray(state, dtype=np.float64)
+    if band <= 0.0:
+        return target.copy()
+    skip = (np.abs(target - state) <= float(band)) & (target != 0.0)
+    return np.where(skip, state, target)
+
+
 def estimate_execution_costs(universe, old_w: np.ndarray, new_w: np.ndarray,
                              paper_equity: float) -> dict:
     """Supplemental public-depth taker-impact estimate for a target rebalance."""
@@ -280,8 +290,9 @@ def paper_cycle(cfg: Config, out_dir: Path, verbose: bool = True) -> dict:
                 old_w = state_w.copy()
             else:
                 old_w = np.zeros_like(w)
+            executable_w = apply_rebalance_band(w, old_w, cfg.env_rebalance_band)
             execution_estimate = estimate_execution_costs(
-                universe, old_w, w, float(FROZEN_CARRY_CONFIG["paper_equity_usdt"])
+                universe, old_w, executable_w, float(FROZEN_CARRY_CONFIG["paper_equity_usdt"])
             )
             rec = {
                 "bar_index": int(decision_bar),

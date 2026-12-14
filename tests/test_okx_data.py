@@ -27,3 +27,14 @@ def test_fetch_funding_history_since_accepts_timezone_start(monkeypatch):
     monkeypatch.setattr(od, "fetch_funding_history", lambda *a, **k: page)
     out = od.fetch_funding_history_since("BTCUSDT", "2025-12-31T00:00:00Z")
     assert len(out) == 2
+
+
+def test_apply_rebalance_band_preserves_small_nonzero_deviations():
+    import numpy as np
+    from scripts.funding_carry_paper import apply_rebalance_band
+    state = np.array([0.100, -0.100, 0.100])
+    target = np.array([0.105, -0.105, 0.0])
+    out = apply_rebalance_band(target, state, 0.01)
+    assert out[0] == state[0]
+    assert out[1] == state[1]
+    assert out[2] == 0.0
