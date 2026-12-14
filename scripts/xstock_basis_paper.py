@@ -21,6 +21,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from marketzero.config import Config
 from marketzero.okx_data import (
     estimate_book_cost,
+    fetch_all_corporate_actions,
+    corporate_actions_for_symbol,
     fetch_funding_rate_snapshot,
     fetch_order_book_inst,
     fetch_swap_instrument,
@@ -263,6 +265,11 @@ def paper_cycle(cfg: Config, out_dir: Path, verbose: bool = True) -> dict:
     selection_trailing = {}
     forecasts = {}
     if fresh and not have:
+        try:
+            all_corporate_actions = fetch_all_corporate_actions()
+        except Exception as exc:
+            all_corporate_actions = []
+            errors["corporate_actions"] = str(exc)[:200]
         for base in complete:
             try:
                 funding = update_okx_funding_cache(
@@ -295,6 +302,10 @@ def paper_cycle(cfg: Config, out_dir: Path, verbose: bool = True) -> dict:
             except Exception as exc:
                 errors[f"{base}:forecast"] = str(exc)[:200]
                 forecasts[base] = {"error": str(exc)[:200]}
+        corporate_actions = {
+            base: corporate_actions_for_symbol(base, all_corporate_actions)
+            for base in complete
+        }
         previous_weights = decisions[-1].get("weights", {}) if decisions else {}
         freeze_ok = frozen_selection_model_compatible(
             decisions[-1].get("model", {}) if decisions else {},
@@ -327,6 +338,7 @@ def paper_cycle(cfg: Config, out_dir: Path, verbose: bool = True) -> dict:
             "trailing_funding": {k: None if not np.isfinite(v) else float(v) for k, v in trailing.items()},
             "selection_trailing_funding": {k: None if not np.isfinite(v) else float(v) for k, v in selection_trailing.items()},
             "funding_forecasts": forecasts,
+            "corporate_actions": corporate_actions,
             "liquidity": liquidity,
             "model": dict(FROZEN_XSTOCK_BASIS_CONFIG),
             "validation_passed": False,

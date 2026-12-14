@@ -91,6 +91,37 @@ def fetch_corporate_actions(symbol: str, limit: int = 100, max_pages: int = 20) 
     return events
 
 
+def fetch_all_corporate_actions(limit: int = 100, max_pages: int = 20) -> list[dict]:
+    """Fetch currently queryable corporate-action events across stock-backed instruments."""
+    after = None
+    events: list[dict] = []
+    for _ in range(max(1, int(max_pages))):
+        params = {"limit": str(int(limit))}
+        if after is not None:
+            params["after"] = str(after)
+        rows = _get_json("/api/v5/public/corporate-actions", params)
+        if not rows:
+            break
+        page = rows[0]
+        events.extend(page.get("events", []))
+        after = page.get("nextAfter")
+        if not after:
+            break
+    return events
+
+
+def corporate_actions_for_symbol(symbol: str, events: list[dict]) -> list[dict]:
+    """Filter corporate-action events to a base symbol's spot/perp instruments."""
+    base = symbol.upper().removesuffix("USDT")
+    wanted = {swap_inst_id(symbol), xstock_inst_id(symbol)}
+    out = []
+    for event in events:
+        instruments = {str(x.get("instId", "")) for x in event.get("instruments", [])}
+        if event.get("underlying") == base or instruments.intersection(wanted):
+            out.append(event)
+    return out
+
+
 def fetch_funding_archive_month(symbol: str, year: int, month: int, timeout: int = 30) -> pd.DataFrame:
     """Fetch one completed-month OKX funding-rate archive, or empty when absent.
 

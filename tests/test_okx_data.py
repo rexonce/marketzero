@@ -360,3 +360,17 @@ def test_update_okx_funding_cache_backfills_short_fresh_history(tmp_path, monkey
     )
     assert calls == [pd.Timestamp("2026-01-01")]
     assert len(out) == 3
+
+
+def test_corporate_actions_for_symbol_matches_spot_and_perp():
+    from marketzero.okx_data import corporate_actions_for_symbol
+    events = [{
+        "underlying": "NVDA",
+        "instruments": [{"instId": "NVDA-USDT-SWAP"}, {"instId": "XNVDA-USDT"}],
+    }, {
+        "underlying": "TSLA",
+        "instruments": [{"instId": "TSLA-USDT-SWAP"}, {"instId": "XTSLA-USDT"}],
+    }]
+    got = corporate_actions_for_symbol("NVDAUSDT", events)
+    assert len(got) == 1
+    assert got[0]["underlying"] == "NVDA"
