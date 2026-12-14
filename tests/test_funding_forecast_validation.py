@@ -30,3 +30,12 @@ def test_summarize_forecast_errors_filters_low_coverage():
     assert len(out) == 1
     assert out[0]["n"] == 2
     assert out[0]["mae_bps"] == 2.5
+
+
+
+def test_forecast_settlement_errors_empty_result_has_schema():
+    recon = pd.DataFrame({"calc_time": [], "funding_rate": [], "coverage": []})
+    funding = pd.DataFrame({"calc_time": [pd.Timestamp("2026-01-01")], "funding_rate": [0.0]})
+    out = forecast_settlement_errors(recon, funding)
+    assert list(out.columns) == ["settle_time", "offset_hours", "forecast", "actual", "coverage"]
+    assert out.empty

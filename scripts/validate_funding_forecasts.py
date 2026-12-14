@@ -41,7 +41,8 @@ def forecast_settlement_errors(
                 "actual": actual,
                 "coverage": float(obs.get("coverage", 1.0)),
             })
-    return pd.DataFrame(rows)
+    columns = ["settle_time", "offset_hours", "forecast", "actual", "coverage"]
+    return pd.DataFrame(rows, columns=columns)
 
 
 def summarize_forecast_errors(errors: pd.DataFrame, *, min_coverage: float = 0.95) -> list[dict]:
