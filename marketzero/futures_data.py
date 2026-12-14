@@ -69,20 +69,20 @@ def load_funding_rates(
     cache_path = funding_cache_path(symbol, cache_dir)
     cache_path.parent.mkdir(parents=True, exist_ok=True)
     frames: list[pd.DataFrame] = []
-    last_cached_month: pd.Period | None = None
     if cache_path.exists():
         old = pd.read_csv(cache_path, parse_dates=["calc_time"])
         if len(old):
             frames.append(old)
-            last_cached_month = pd.Period(old["calc_time"].max(), freq="M")
 
     if not cache_only:
         start_ts = pd.Timestamp(start)
         first_month = pd.Period(start_ts, freq="M")
         now = pd.Timestamp.utcnow().tz_localize(None)
         last_completed = pd.Period(now, freq="M") - 1
-        if last_cached_month is not None:
-            first_month = max(first_month, last_cached_month + 1)
+        # Always rescan the requested historical range when network access is
+        # allowed. A 404/transport failure from a prior run is not durable
+        # contract metadata, and scanning only after the latest cached row would
+        # permanently cement both widened-start gaps and transient failures.
         if first_month <= last_completed:
             months = list(pd.period_range(first_month, last_completed, freq="M"))
             proxy = "socks5h://127.0.0.1:10808" if use_proxy else None

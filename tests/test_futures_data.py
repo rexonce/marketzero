@@ -43,3 +43,26 @@ def test_funding_loader_reads_archived_schema():
         )
     rows = futures_data._read_funding_zip(buf.getvalue())
     assert rows == [[1704067200000, 8, 0.0001]]
+
+
+def test_funding_loader_rescans_widened_historical_range(monkeypatch, tmp_path):
+    cache = tmp_path / "btcusdt_funding.csv"
+    cache.write_text(
+        "calc_time,funding_interval_hours,last_funding_rate\n"
+        "2024-06-01 00:00:00,8,0.0001\n"
+    )
+    seen = []
+
+    def fake_fetch(symbol, month, proxy):
+        seen.append(month)
+        if str(month) == "2024-01":
+            return [[1704067200000, 8, 0.0002]]
+        return []
+
+    monkeypatch.setattr(futures_data, "_fetch_funding_month", fake_fetch)
+    monkeypatch.setattr(futures_data.pd, "Timestamp", pd.Timestamp)
+    df = futures_data.load_funding_rates(
+        "BTCUSDT", "2024-01-01", tmp_path, cache_only=False, workers=2
+    )
+    assert pd.Period("2024-01", freq="M") in seen
+    assert df["calc_time"].min() == pd.Timestamp("2024-01-01")
