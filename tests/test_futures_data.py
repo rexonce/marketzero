@@ -110,3 +110,19 @@ def test_slice_equity_universe_preserves_active_mask():
     assert out.active.shape == (7, 2)
     assert not out.active[-1, 1]
     assert out.dates[0] == u.dates[5]
+
+
+def test_point_in_time_builder_marks_zero_volume_placeholders_inactive():
+    from marketzero.pit_crypto import build_point_in_time_universe_from_frames
+
+    idx = pd.date_range("2024-01-01", periods=4, freq="4h")
+    frames = {}
+    for sym, vols in {"A": [1.0, 1.0, 0.0, 0.0], "B": [1.0, 1.0, 1.0, 1.0]}.items():
+        frames[sym] = pd.DataFrame({
+            "open": 100.0, "high": 101.0, "low": 99.0, "close": 100.0,
+            "volume": vols,
+        }, index=idx)
+    u = build_point_in_time_universe_from_frames(frames, "4h", source="test")
+    assert u.active[:2, 0].all()
+    assert not u.active[2:, 0].any()
+    assert u.active[:, 1].all()

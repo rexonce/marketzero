@@ -66,8 +66,11 @@ def build_point_in_time_universe_from_frames(
 
     for j, sym in enumerate(kept):
         df = frames[sym].reindex(calendar)
-        observed = df["close"].notna().to_numpy()
-        obs_idx = np.flatnonzero(observed)
+        # Archive files can contain flat zero-volume placeholder bars after a
+        # contract is effectively dead (notably FTT futures). A zero-volume bar
+        # is not executable even if a row exists, so it is conservatively
+        # inactive rather than evidence of continued tradability.
+        observed = (df["close"].notna() & df["volume"].notna() & (df["volume"] > 0.0)).to_numpy()
         active[observed, j] = True
         # Do not bridge even isolated missing bars: at bar t a live policy cannot
         # yet know whether a future observation will make the hole look short.
