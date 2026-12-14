@@ -58,7 +58,7 @@ FROZEN_EQUITY_CARRY_CONFIG = {
     "min_trailing_quote_volume": 10_000_000.0,
     "liquidity_lookback_days": 30,
     "paper_equity_usdt": 100000.0,
-    "validation_note": "roughly three months of public funding history only; positive artifact-screened pilot remains far below promotion evidence",
+    "validation_note": "forward-adjusted prices correct split/rebase returns, but funding history is short and the pilot remains far below promotion evidence",
 }
 
 
@@ -131,7 +131,8 @@ def current_equity_carry_weights(universe, active: np.ndarray, funding_rates: np
     return weights, signal
 
 
-def latest_close_complete(universe, data_dir: Path, interval: str) -> bool:
+def latest_close_complete(universe, data_dir: Path, interval: str,
+                          kline_adjust: str | None = None) -> bool:
     """True when every pinned symbol has a candle row at the latest close."""
     if universe.n_bars == 0:
         return False
@@ -139,7 +140,8 @@ def latest_close_complete(universe, data_dir: Path, interval: str) -> bool:
     kline_dir = Path(data_dir) / "klines"
     suffix = str(interval).lower()
     for sym in universe.symbols:
-        path = kline_dir / f"{sym.lower()}_{suffix}.csv"
+        from marketzero.okx_data import okx_klines_cache_path
+        path = okx_klines_cache_path(sym, kline_dir, bar=suffix, adjust=kline_adjust)
         if not path.exists():
             return False
         try:
@@ -165,7 +167,9 @@ def paper_cycle(cfg: Config, out_dir: Path, verbose: bool = True) -> dict:
     data_dir = out_dir / "okx_cache"
     decisions = _load_decisions(_decisions_path(out_dir))
     symbols = _pinned_universe_symbols(decisions) or list(EQUITY_CARRY_UNIVERSE)
-    universe, quote_volume = load_okx_universe_with_quote_volume(cfg, data_dir, symbols)
+    universe, quote_volume = load_okx_universe_with_quote_volume(
+        cfg, data_dir, symbols, kline_adjust="forward"
+    )
     funding_rates, funding_frames = load_equity_funding_panel(universe, data_dir)
     active0 = universe.active.astype(bool)
     active = causal_trailing_quote_volume_mask(
@@ -178,7 +182,9 @@ def paper_cycle(cfg: Config, out_dir: Path, verbose: bool = True) -> dict:
 
     decision_bar = universe.n_bars - 1
     decision_date = str(universe.dates[decision_bar])
-    complete_close = latest_close_complete(universe, data_dir, cfg.data_crypto_interval)
+    complete_close = latest_close_complete(
+        universe, data_dir, cfg.data_crypto_interval, kline_adjust="forward"
+    )
     fresh = _data_is_fresh(universe, cfg.data_crypto_interval) and complete_close
     have = any(
         (d.get("date") == decision_date) if d.get("date") else d.get("bar_index") == decision_bar

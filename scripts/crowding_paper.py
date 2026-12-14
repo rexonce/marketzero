@@ -74,8 +74,14 @@ def _status_path(out_dir: Path) -> Path:
     return out_dir / "crowding_status.json"
 
 
-def load_okx_universe_with_quote_volume(cfg: Config, data_dir: Path, symbols: list[str]):
-    frames = {sym: update_okx_klines_cache(sym, data_dir / "klines", bar="4H") for sym in symbols}
+def load_okx_universe_with_quote_volume(cfg: Config, data_dir: Path, symbols: list[str],
+                                        kline_adjust: str | None = None):
+    frames = {
+        sym: update_okx_klines_cache(
+            sym, data_dir / "klines", bar="4H", adjust=kline_adjust
+        )
+        for sym in symbols
+    }
     universe = build_point_in_time_universe_from_frames(
         frames, cfg.data_crypto_interval, source="okx-usdt-swap-crowding-paper"
     )
