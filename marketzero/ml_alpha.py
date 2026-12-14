@@ -346,13 +346,17 @@ def evaluate_masked_weights(weights: np.ndarray, universe: EquityUniverse,
             w = np.where(skip, w_prev, w)
         to = float(np.abs(w - w_prev).sum())
         sr = np.expm1(universe.close_to_close_ret[t + 1])
-        wealth = max(1.0 + float(np.dot(w, sr)), 1e-8)
+        price_wealth = 1.0 + float(np.dot(w, sr))
+        funding_cash = 0.0
+        if funding_rates is not None:
+            # Funding is charged on settlement-time notional, after the bar's
+            # price move, and is a cash transfer rather than a return add-on.
+            end_notional = w * (1.0 + sr)
+            funding_cash = -float(np.dot(end_notional, funding_rates[t + 1]))
+        wealth = max(price_wealth + funding_cash, 1e-8)
         short_notional = float(np.maximum(0.0, -w).sum())
         borrow = (short_borrow_rate / bars_per_year) * short_notional
-        funding = 0.0
-        if funding_rates is not None:
-            funding = -float(np.dot(w, funding_rates[t + 1]))
-        rets.append(float(np.log(wealth)) - cost * to - borrow + funding)
+        rets.append(float(np.log(wealth)) - cost * to - borrow)
         turnovers.append(to)
         w_prev = (w * (1.0 + sr)) / wealth
     arr = np.asarray(rets, dtype=np.float64)

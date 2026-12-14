@@ -1,4 +1,5 @@
 import numpy as np
+import pytest
 
 from marketzero.alpha_search import TERMINALS
 from marketzero.equities import synthetic_equity_universe
@@ -112,13 +113,13 @@ def test_funding_rates_have_correct_long_short_sign():
     _, long_rets = evaluate_masked_weights(
         long_w, u, 5, 35, funding_rates=funding, return_rewards=True, **kw
     )
-    assert np.allclose(long_rets[5:24], -0.0005)
+    assert np.allclose(long_rets[5:24], np.log(1.0 - 0.0005))
 
     short_w = np.zeros((u.n_bars, u.n_assets)); short_w[:, 0] = -0.5
     _, short_rets = evaluate_masked_weights(
         short_w, u, 5, 35, funding_rates=funding, return_rewards=True, **kw
     )
-    assert np.allclose(short_rets[5:24], 0.0005)
+    assert np.allclose(short_rets[5:24], np.log(1.0 + 0.0005))
 
     balanced_w = np.zeros((u.n_bars, u.n_assets))
     balanced_w[:, 0] = 0.5; balanced_w[:, 1] = -0.5
@@ -126,3 +127,19 @@ def test_funding_rates_have_correct_long_short_sign():
         balanced_w, u, 5, 35, funding_rates=funding, return_rewards=True, **kw
     )
     assert np.allclose(balanced_rets, 0.0)
+
+
+def test_funding_uses_settlement_time_notional_inside_wealth():
+    from marketzero.ml_alpha import evaluate_masked_weights
+
+    u = synthetic_equity_universe(["A", "B", "C", "D"], n_days=20, seed=10)
+    u.close_to_close_ret[:] = 0.0
+    u.close_to_close_ret[11, 0] = np.log(2.0)
+    weights = np.zeros((u.n_bars, u.n_assets)); weights[:, 0] = 1.0
+    funding = np.zeros((u.n_bars, u.n_assets)); funding[11, 0] = 0.01
+    _, rets = evaluate_masked_weights(
+        weights, u, 10, 14,
+        fee_rate=0.0, slippage_rate=0.0, short_borrow_rate=0.0,
+        bars_per_year=252, funding_rates=funding, return_rewards=True,
+    )
+    assert float(rets[0]) == pytest.approx(np.log(1.98))
