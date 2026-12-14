@@ -43,20 +43,25 @@ def _hl_book_cost(book: dict, side: str, target_notional: float) -> dict:
         return {"cost_bps": None, "complete": False}
     best_bid = float(levels[0][0]["px"])
     best_ask = float(levels[1][0]["px"])
-    reference = best_ask if side == "buy" else best_bid
+    mid = (best_bid + best_ask) / 2.0
     remaining = float(target_notional)
-    cost = 0.0
+    quote_filled = 0.0
+    base_quantity = 0.0
     filled = 0.0
     for row in rows:
         px, sz = float(row["px"]), float(row["sz"])
         take_notional = min(remaining, px * sz)
-        cost += abs(px / reference - 1.0) * take_notional
-        filled += take_notional
-        remaining -= take_notional
+        if take_notional > 0.0:
+            quote_filled += take_notional
+            base_quantity += take_notional / px
+            filled += take_notional
+            remaining -= take_notional
         if remaining <= 1e-9:
             break
+    vwap = quote_filled / base_quantity if base_quantity > 0.0 else mid
+    adverse = (vwap / mid - 1.0) if side == "buy" else (1.0 - vwap / mid)
     return {
-        "cost_bps": 10_000.0 * cost / max(filled, 1e-12),
+        "cost_bps": max(0.0, adverse) * 10_000.0,
         "complete": remaining <= 1e-9,
         "spread_bps": (best_ask / best_bid - 1.0) * 10_000.0,
     }
