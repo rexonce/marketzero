@@ -43,43 +43,13 @@ def _cache_name(symbol: str, interval: str) -> str:
     return f"{symbol.lower()}_{interval}.csv"
 
 
-def load_point_in_time_crypto_universe(
-    symbols: list[str] | None = None,
-    interval: str = "4h",
-    start: str = "2020-01-01",
-    cache_dir: Path | str = "data/crypto",
-    use_proxy: bool = True,
-    progress: bool = False,
-    cache_only: bool = False,
+def build_point_in_time_universe_from_frames(
+    frames: dict[str, pd.DataFrame],
+    interval: str,
+    *,
+    source: str,
 ) -> EquityUniverse:
-    """Load all requested symbols onto one regular calendar with an active mask.
-
-    `active[t, j]` means symbol `j` was within its observed listed/trading life at
-    bar `t`. Prices are finite everywhere solely to keep downstream numerical
-    operators well-defined; values outside the active mask are placeholders and
-    must never be treated as tradable prices or signals.
-    """
-    if interval not in TF_MINUTES:
-        raise ValueError(f"unsupported interval: {interval}")
-    symbols = list(symbols or DEFAULT_PIT_CRYPTO_UNIVERSE)
-    cache_dir = Path(cache_dir)
-    frames: dict[str, pd.DataFrame] = {}
-    failures: list[str] = []
-    for sym in symbols:
-        try:
-            df, src = load_intraday(
-                sym, interval, start, cache_dir / _cache_name(sym, interval),
-                use_proxy=use_proxy, progress=progress, cache_only=cache_only, allow_sparse=True,
-            )
-            if len(df) >= 2:
-                frames[sym] = df[["open", "high", "low", "close", "volume"]].sort_index()
-                if progress:
-                    print(f"  {sym}: {len(df)} bars [{df.index[0].date()} .. {df.index[-1].date()}] ({src})")
-        except Exception as exc:  # noqa: BLE001 - missing/dead symbols are represented if cached
-            failures.append(f"{sym} ({exc})")
-    if len(frames) < 2:
-        raise ValueError(f"fewer than 2 point-in-time crypto symbols loaded; failures: {failures}")
-
+    """Build a regular point-in-time `(T,N)` panel from sparse symbol frames."""
     freq = pd.Timedelta(minutes=TF_MINUTES[interval])
     first = min(df.index[0] for df in frames.values())
     last = max(df.index[-1] for df in frames.values())
@@ -96,8 +66,11 @@ def load_point_in_time_crypto_universe(
 
     for j, sym in enumerate(kept):
         df = frames[sym].reindex(calendar)
-        observed = df["close"].notna().to_numpy()
-        obs_idx = np.flatnonzero(observed)
+        # Archive files can contain flat zero-volume placeholder bars after a
+        # contract is effectively dead (notably FTT futures). A zero-volume bar
+        # is not executable even if a row exists, so it is conservatively
+        # inactive rather than evidence of continued tradability.
+        observed = (df["close"].notna() & df["volume"].notna() & (df["volume"] > 0.0)).to_numpy()
         active[observed, j] = True
         # Do not bridge even isolated missing bars: at bar t a live policy cannot
         # yet know whether a future observation will make the hole look short.
@@ -145,11 +118,51 @@ def load_point_in_time_crypto_universe(
         open_to_open_ret=o2o,
         close_to_open_ret=c2o,
         open_to_close_ret=o2c,
-        source=f"binance-pit-{interval}",
+        source=source,
         survivorship_warning=PIT_CRYPTO_WARNING,
         active=active,
     )
 
+def load_point_in_time_crypto_universe(
+    symbols: list[str] | None = None,
+    interval: str = "4h",
+    start: str = "2020-01-01",
+    cache_dir: Path | str = "data/crypto",
+    use_proxy: bool = True,
+    progress: bool = False,
+    cache_only: bool = False,
+) -> EquityUniverse:
+    """Load all requested symbols onto one regular calendar with an active mask.
+
+    `active[t, j]` means symbol `j` was within its observed listed/trading life at
+    bar `t`. Prices are finite everywhere solely to keep downstream numerical
+    operators well-defined; values outside the active mask are placeholders and
+    must never be treated as tradable prices or signals.
+    """
+    if interval not in TF_MINUTES:
+        raise ValueError(f"unsupported interval: {interval}")
+    symbols = list(symbols or DEFAULT_PIT_CRYPTO_UNIVERSE)
+    cache_dir = Path(cache_dir)
+    frames: dict[str, pd.DataFrame] = {}
+    failures: list[str] = []
+    for sym in symbols:
+        try:
+            df, src = load_intraday(
+                sym, interval, start, cache_dir / _cache_name(sym, interval),
+                use_proxy=use_proxy, progress=progress, cache_only=cache_only, allow_sparse=True,
+            )
+            if len(df) >= 2:
+                frames[sym] = df[["open", "high", "low", "close", "volume"]].sort_index()
+                if progress:
+                    print(f"  {sym}: {len(df)} bars [{df.index[0].date()} .. {df.index[-1].date()}] ({src})")
+        except Exception as exc:  # noqa: BLE001 - missing/dead symbols are represented if cached
+            failures.append(f"{sym} ({exc})")
+    if len(frames) < 2:
+        raise ValueError(f"fewer than 2 point-in-time crypto symbols loaded; failures: {failures}")
+
+    return build_point_in_time_universe_from_frames(
+        frames, interval, source=f"binance-pit-{interval}"
+    )
 
 def build_point_in_time_baseline_book(
     universe: EquityUniverse,

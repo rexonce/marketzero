@@ -67,6 +67,30 @@ def build_ml_alpha_features(universe: EquityUniverse) -> tuple[np.ndarray, np.nd
     return feats, active_age(active)
 
 
+def build_funding_features(funding_rates: np.ndarray, active: np.ndarray, *, bars_per_day: int = 6) -> np.ndarray:
+    """Lagged causal funding-context features `(T,N,3)`.
+
+    Realized settlement rates are shifted by one bar before use: the archive only
+    proves a rate was public at settlement time, so the current bar's settlement is
+    not assumed to be available for a same-close decision. Rolling sums use 4h-bar
+    units and naturally handle sparse funding settlements.
+    """
+    fr = np.asarray(funding_rates, dtype=np.float64)
+    active = active.astype(bool)
+    if fr.shape != active.shape:
+        raise ValueError("funding rates and active mask shape mismatch")
+    lagged = np.vstack([np.zeros((1, fr.shape[1])), fr[:-1]])
+    cols = []
+    bars_per_day = max(1, int(bars_per_day))
+    for window in (1, bars_per_day, 3 * bars_per_day):
+        if window == 1:
+            x = lagged.copy()
+        else:
+            x = pd.DataFrame(lagged).rolling(window, min_periods=1).sum().to_numpy(dtype=np.float64)
+        cols.append(_masked_z(x, active))
+    return np.stack(cols, axis=2).astype(np.float32)
+
+
 def forward_residual_returns(universe: EquityUniverse, horizon: int = 1) -> tuple[np.ndarray, np.ndarray]:
     """Forward active-universe residual log returns as training labels.
 
@@ -260,7 +284,8 @@ def hysteresis_quantile_weights(signal: np.ndarray, active: np.ndarray,
                                 *, entry_quantile: float = 0.25,
                                 exit_quantile: float = 0.40,
                                 max_weight: float = 0.20,
-                                max_gross: float = 1.0) -> np.ndarray:
+                                max_gross: float = 1.0,
+                                initial_bar: int = 0) -> np.ndarray:
     """Causal top/bottom fractile weights with rank hysteresis.
 
     Holdings are kept until they leave the wider exit fractile, then vacancies
@@ -274,8 +299,11 @@ def hysteresis_quantile_weights(signal: np.ndarray, active: np.ndarray,
     shorts: set[int] = set()
     entry_q = min(max(float(entry_quantile), 0.0), 0.5)
     exit_q = min(max(float(exit_quantile), entry_q), 0.5)
+    initial_bar = max(0, int(initial_bar))
 
     for t in range(T):
+        if t < initial_bar:
+            continue
         ok = active[t] & np.isfinite(signal[t])
         n_ok = int(ok.sum())
         if n_ok >= 4:
@@ -319,6 +347,8 @@ def evaluate_masked_weights(weights: np.ndarray, universe: EquityUniverse,
                             short_borrow_rate: float, bars_per_year: int,
                             rebalance_band: float = 0.0,
                             rebalance_every: int = 1,
+                            funding_rates: np.ndarray | None = None,
+                            include_price: bool = True,
                             return_rewards: bool = False):
     """Drift-aware one-bar close-execution evaluation of causal masked weights."""
     from . import metrics as M
@@ -345,7 +375,16 @@ def evaluate_masked_weights(weights: np.ndarray, universe: EquityUniverse,
             w = np.where(skip, w_prev, w)
         to = float(np.abs(w - w_prev).sum())
         sr = np.expm1(universe.close_to_close_ret[t + 1])
-        wealth = max(1.0 + float(np.dot(w, sr)), 1e-8)
+        if not include_price:
+            sr = np.zeros_like(sr)
+        price_wealth = 1.0 + float(np.dot(w, sr))
+        funding_cash = 0.0
+        if funding_rates is not None:
+            # Funding is charged on settlement-time notional, after the bar's
+            # price move, and is a cash transfer rather than a return add-on.
+            end_notional = w * (1.0 + sr)
+            funding_cash = -float(np.dot(end_notional, funding_rates[t + 1]))
+        wealth = max(price_wealth + funding_cash, 1e-8)
         short_notional = float(np.maximum(0.0, -w).sum())
         borrow = (short_borrow_rate / bars_per_year) * short_notional
         rets.append(float(np.log(wealth)) - cost * to - borrow)

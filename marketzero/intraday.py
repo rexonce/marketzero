@@ -162,7 +162,8 @@ def _fill_archive_gaps(rows: list, interval: str, max_fill: int | None = 2) -> l
 
 
 def _get_archive_klines(symbol: str, interval: str, start_ms: int, end_ms: int,
-                        proxy: str | None = None, max_fill: int | None = 2) -> list:
+                        proxy: str | None = None, max_fill: int | None = 2,
+                        market: str = "spot") -> list:
     """Download public Binance Vision monthly/daily klines for `[start_ms, end_ms)`.
 
     The static archive remains reachable in regions where the trading API returns
@@ -177,7 +178,12 @@ def _get_archive_klines(symbol: str, interval: str, start_ms: int, end_ms: int,
     transport_failed = False
     now = pd.Timestamp.utcnow().tz_localize(None)
     current_month = pd.Period(now, freq="M")
-    base = "https://data.binance.vision/data/spot"
+    if market == "spot":
+        base = "https://data.binance.vision/data/spot"
+    elif market == "futures_um":
+        base = "https://data.binance.vision/data/futures/um"
+    else:
+        raise ValueError(f"unsupported archive market: {market}")
 
     for month in pd.period_range(start, end, freq="M"):
         month_rows: list | None = None

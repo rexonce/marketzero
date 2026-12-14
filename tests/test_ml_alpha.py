@@ -1,4 +1,5 @@
 import numpy as np
+import pytest
 
 from marketzero.alpha_search import TERMINALS
 from marketzero.equities import synthetic_equity_universe
@@ -97,3 +98,103 @@ def test_hysteresis_weights_reduce_noise_churn():
     smooth_turnover = np.abs(np.diff(smooth, axis=0)).sum(axis=1).mean()
     assert smooth_turnover < static_turnover
     assert np.allclose(np.abs(smooth).sum(axis=1), 1.0, atol=1e-8)
+
+
+def test_funding_rates_have_correct_long_short_sign():
+    from marketzero.ml_alpha import evaluate_masked_weights
+
+    u = synthetic_equity_universe(["A", "B", "C", "D"], n_days=40, seed=9)
+    u.close_to_close_ret[:] = 0.0
+    funding = np.zeros((u.n_bars, u.n_assets))
+    funding[10:30, :] = 0.001
+    kw = dict(fee_rate=0.0, slippage_rate=0.0, short_borrow_rate=0.0, bars_per_year=252)
+
+    long_w = np.zeros((u.n_bars, u.n_assets)); long_w[:, 0] = 0.5
+    _, long_rets = evaluate_masked_weights(
+        long_w, u, 5, 35, funding_rates=funding, return_rewards=True, **kw
+    )
+    assert np.allclose(long_rets[5:24], np.log(1.0 - 0.0005))
+
+    short_w = np.zeros((u.n_bars, u.n_assets)); short_w[:, 0] = -0.5
+    _, short_rets = evaluate_masked_weights(
+        short_w, u, 5, 35, funding_rates=funding, return_rewards=True, **kw
+    )
+    assert np.allclose(short_rets[5:24], np.log(1.0 + 0.0005))
+
+    balanced_w = np.zeros((u.n_bars, u.n_assets))
+    balanced_w[:, 0] = 0.5; balanced_w[:, 1] = -0.5
+    _, balanced_rets = evaluate_masked_weights(
+        balanced_w, u, 5, 35, funding_rates=funding, return_rewards=True, **kw
+    )
+    assert np.allclose(balanced_rets, 0.0)
+
+
+def test_funding_uses_settlement_time_notional_inside_wealth():
+    from marketzero.ml_alpha import evaluate_masked_weights
+
+    u = synthetic_equity_universe(["A", "B", "C", "D"], n_days=20, seed=10)
+    u.close_to_close_ret[:] = 0.0
+    u.close_to_close_ret[11, 0] = np.log(2.0)
+    weights = np.zeros((u.n_bars, u.n_assets)); weights[:, 0] = 1.0
+    funding = np.zeros((u.n_bars, u.n_assets)); funding[11, 0] = 0.01
+    _, rets = evaluate_masked_weights(
+        weights, u, 10, 14,
+        fee_rate=0.0, slippage_rate=0.0, short_borrow_rate=0.0,
+        bars_per_year=252, funding_rates=funding, return_rewards=True,
+    )
+    assert float(rets[0]) == pytest.approx(np.log(1.98))
+
+
+def test_funding_features_are_lagged_and_cross_sectional():
+    from marketzero.ml_alpha import build_funding_features
+
+    active = np.ones((4, 2), dtype=bool)
+    funding = np.zeros((4, 2))
+    funding[1, 0] = 0.10
+    out = build_funding_features(funding, active)
+    assert out.shape == (4, 2, 3)
+    assert out[1, 0, 0] == 0.0
+    assert np.isfinite(out[2, :, 0]).all()
+    # With one positive funded asset and one zero asset, z signs oppose after lag.
+    assert out[2, 0, 0] > 0 > out[2, 1, 0]
+
+
+def test_funding_feature_windows_scale_with_bar_frequency():
+    from marketzero.ml_alpha import build_funding_features
+
+    active = np.ones((30, 2), dtype=bool)
+    funding = np.zeros((30, 2))
+    funding[1, 0] = 0.10
+    hourly = build_funding_features(funding, active, bars_per_day=24)
+    four_hour = build_funding_features(funding, active, bars_per_day=6)
+    # The event drops out of a six-bar 4h "one day" window by t=8 but remains
+    # inside the 24-bar hourly one-day window.
+    assert hourly[8, 0, 1] > 0.0
+    assert four_hour[8, 0, 1] == 0.0
+
+
+def test_hysteresis_initial_bar_starts_flat():
+    rng = np.random.default_rng(4)
+    signal = rng.normal(size=(8, 5))
+    active = np.ones_like(signal, dtype=bool)
+    from marketzero.ml_alpha import hysteresis_quantile_weights
+    out = hysteresis_quantile_weights(signal, active, initial_bar=5)
+    assert np.all(out[:5] == 0.0)
+    assert np.abs(out[5]).sum() > 0.0
+
+
+def test_evaluate_include_price_false_isolates_funding_cash():
+    from marketzero.ml_alpha import evaluate_masked_weights
+    u = synthetic_equity_universe(["A", "B", "C", "D"], n_days=80, seed=8)
+    u.active = np.ones_like(u.close, dtype=bool)
+    weights = np.zeros_like(u.close)
+    weights[:, 0] = 0.5
+    weights[:, 1] = -0.5
+    funding = np.zeros_like(u.close)
+    funding[:, 0] = 0.001
+    stats = evaluate_masked_weights(
+        weights, u, 10, 50, fee_rate=0.0, slippage_rate=0.0,
+        short_borrow_rate=0.0, bars_per_year=365,
+        funding_rates=funding, include_price=False,
+    )
+    assert stats["total_return"] < 0.0

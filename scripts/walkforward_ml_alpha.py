@@ -7,6 +7,7 @@ import sys
 from pathlib import Path
 
 import numpy as np
+import pandas as pd
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
@@ -17,6 +18,7 @@ from marketzero.ml_alpha import (
     active_age,
     build_ml_alpha_features,
     collect_ml_rows,
+    build_funding_features,
     evaluate_masked_weights,
     fit_ml_alpha,
     forward_residual_returns,
@@ -52,36 +54,97 @@ def main() -> int:
                     help="optional directory for compressed per-fold weight diagnostics")
     ap.add_argument("--symbols", default=None,
                     help="optional comma-separated point-in-time symbol sensitivity universe")
+    ap.add_argument("--futures", action="store_true",
+                    help="use sparse USD-M futures klines rather than spot klines")
+    ap.add_argument("--futures-cache-dir", default="data/futures_um")
+    ap.add_argument("--use-funding", action="store_true",
+                    help="include archived USD-M futures funding payments in net returns")
+    ap.add_argument("--use-funding-features", action="store_true",
+                    help="add lagged realized funding history as causal ML features")
+    ap.add_argument("--funding-cache-dir", default="data/futures_funding")
     args = ap.parse_args()
     if args.step_bars < args.test_bars:
         raise ValueError("step_bars must be >= test_bars so concatenated out-of-sample folds never overlap")
 
     cfg = Config.from_yaml(args.config)
-    universe = load_point_in_time_crypto_universe(
-        symbols=args.symbols.split(",") if args.symbols else None,
-        interval=cfg.data_crypto_interval,
-        start=cfg.data_start,
-        cache_dir=cfg.resolved_path(cfg.data_crypto_cache_dir),
-        use_proxy=cfg.data_crypto_use_proxy,
-        cache_only=args.cache_only,
-    )
+    symbols = args.symbols.split(",") if args.symbols else None
+    if args.futures:
+        from marketzero.futures_data import load_point_in_time_futures_universe
+        universe = load_point_in_time_futures_universe(
+            symbols=symbols,
+            interval=cfg.data_crypto_interval,
+            start=cfg.data_start,
+            cache_dir=cfg.resolved_path(args.futures_cache_dir),
+            use_proxy=cfg.data_crypto_use_proxy,
+            cache_only=args.cache_only,
+        )
+    else:
+        universe = load_point_in_time_crypto_universe(
+            symbols=symbols,
+            interval=cfg.data_crypto_interval,
+            start=cfg.data_start,
+            cache_dir=cfg.resolved_path(cfg.data_crypto_cache_dir),
+            use_proxy=cfg.data_crypto_use_proxy,
+            cache_only=args.cache_only,
+        )
+    funding_rates = None
+    funding_coverage_end = None
+    if args.use_funding:
+        from marketzero.equities import slice_equity_universe
+        from marketzero.futures_data import load_funding_panel
+        from marketzero.intraday import TF_MINUTES
+        funding_rates, coverage_ms = load_funding_panel(
+            list(universe.symbols), universe.dates, cfg.data_crypto_interval,
+            start=cfg.data_start,
+            cache_dir=cfg.resolved_path(args.funding_cache_dir),
+            use_proxy=cfg.data_crypto_use_proxy,
+            cache_only=args.cache_only,
+            return_coverage=True,
+        )
+        if not np.any(coverage_ms):
+            raise ValueError("--use-funding requested but no archived funding coverage is available")
+        close_times = universe.dates + pd.Timedelta(minutes=TF_MINUTES[cfg.data_crypto_interval])
+        close_ms = (close_times.astype("int64") // 1_000_000).to_numpy()
+        active_mask = universe.active.astype(bool)
+        first_uncovered = None
+        for t in range(universe.n_bars):
+            act = active_mask[t]
+            if np.any(act) and np.any(coverage_ms[act] < close_ms[t]):
+                first_uncovered = t
+                break
+        if first_uncovered is not None:
+            funding_coverage_end = first_uncovered
+            print(
+                "truncating validation at first uncovered active funding close "
+                f"{universe.dates[max(0, first_uncovered - 1)]}"
+            )
+            universe = slice_equity_universe(universe, 0, funding_coverage_end)
+            funding_rates = funding_rates[:funding_coverage_end]
     active = universe.active.astype(bool)
     features, ages = build_ml_alpha_features(universe)
+    if args.use_funding_features:
+        if funding_rates is None:
+            raise ValueError("--use-funding-features requires --use-funding")
+        bars_per_day = max(1, int(round(24 * 60 / TF_MINUTES[cfg.data_crypto_interval])))
+        features = np.concatenate([
+            features, build_funding_features(funding_rates, active, bars_per_day=bars_per_day)
+        ], axis=2)
     labels, label_valid = forward_residual_returns(universe, horizon=args.label_horizon)
     print(f"ML alpha universe {universe.n_assets}x{universe.n_bars}, features={features.shape[2]}")
 
+    purge = max(args.purge_bars, args.label_horizon)
     folds: list[dict] = []
     all_oos: list[np.ndarray] = []
     all_beta: list[np.ndarray] = []
     for fold, train_end in enumerate(range(
         args.train_bars,
-        universe.n_bars - args.purge_bars - args.test_bars + 1,
+        universe.n_bars - purge - args.test_bars + 1,
         args.step_bars,
     )):
         if fold >= args.max_folds:
             break
         train_start = max(0, train_end - args.train_bars)
-        test_start = train_end + args.purge_bars
+        test_start = train_end + purge
         test_end = test_start + args.test_bars
         X, y = collect_ml_rows(
             features, labels, label_valid, ages, train_start, train_end,
@@ -115,10 +178,11 @@ def main() -> int:
             weights, universe, test_start, test_end,
             fee_rate=cfg.env_fee_rate,
             slippage_rate=cfg.env_slippage_rate,
-            short_borrow_rate=cfg.env_short_borrow_rate,
+            short_borrow_rate=0.0 if funding_rates is not None else cfg.env_short_borrow_rate,
             bars_per_year=cfg.data_bars_per_year,
             rebalance_band=cfg.env_rebalance_band,
             rebalance_every=args.rebalance_every,
+            funding_rates=funding_rates,
             return_rewards=True,
         )
         gross_stats, _ = evaluate_masked_weights(
@@ -212,6 +276,10 @@ def main() -> int:
         "rebalance_every": args.rebalance_every,
         "oos_trials": max(1, int(args.oos_trials)),
         "symbols": args.symbols.split(",") if args.symbols else None,
+        "futures": bool(args.futures),
+        "use_funding": bool(args.use_funding),
+        "use_funding_features": bool(args.use_funding_features),
+        "funding_coverage_end": None if funding_coverage_end is None else str(universe.dates[funding_coverage_end - 1]),
         "quantile": args.quantile,
         "hysteresis_exit": args.hysteresis_exit,
         "oos_stats": oos_stats,
