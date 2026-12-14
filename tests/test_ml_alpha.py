@@ -7,6 +7,7 @@ from marketzero.ml_alpha import (
     build_ml_alpha_features,
     collect_ml_rows,
     forward_residual_returns,
+    hysteresis_quantile_weights,
     masked_signal_weights,
 )
 
@@ -80,3 +81,19 @@ def test_quantile_weights_hold_balanced_top_bottom_fractiles():
     assert np.count_nonzero(w) == 4
     assert np.isclose(w[w > 0].sum(), 0.5)
     assert np.isclose(w[w < 0].sum(), -0.5)
+
+
+def test_hysteresis_weights_reduce_noise_churn():
+    active = np.ones((30, 10), dtype=bool)
+    rng = np.random.default_rng(12)
+    base = np.linspace(-1.0, 1.0, 10)
+    signal = np.tile(base, (30, 1)) + rng.normal(scale=0.25, size=(30, 10))
+    static = masked_signal_weights(signal, active, max_weight=1.0, max_gross=1.0, quantile=0.2)
+    smooth = hysteresis_quantile_weights(
+        signal, active, entry_quantile=0.2, exit_quantile=0.45,
+        max_weight=1.0, max_gross=1.0,
+    )
+    static_turnover = np.abs(np.diff(static, axis=0)).sum(axis=1).mean()
+    smooth_turnover = np.abs(np.diff(smooth, axis=0)).sum(axis=1).mean()
+    assert smooth_turnover < static_turnover
+    assert np.allclose(np.abs(smooth).sum(axis=1), 1.0, atol=1e-8)

@@ -43,6 +43,8 @@ def main() -> int:
     ap.add_argument("--oos-trials", type=int, default=1)
     ap.add_argument("--quantile", type=float, default=None,
                     help="optional top/bottom fractile portfolio, e.g. 0.25")
+    ap.add_argument("--hysteresis-exit", type=float, default=None,
+                    help="optional wider exit fractile for quantile rank hysteresis")
     ap.add_argument("--cache-only", action="store_true")
     ap.add_argument("--out", default="results/walkforward_ml_alpha.json")
     args = ap.parse_args()
@@ -89,12 +91,21 @@ def main() -> int:
             end=test_end,
         )
         signal = causal_smooth_masked_signal(signal, active, args.signal_smooth_span)
-        weights = masked_signal_weights(
-            signal, active,
-            max_weight=cfg.env_max_weight,
-            max_gross=cfg.env_max_gross_leverage,
-            quantile=args.quantile,
-        )
+        if args.quantile is not None and args.hysteresis_exit is not None:
+            weights = hysteresis_quantile_weights(
+                signal, active,
+                entry_quantile=args.quantile,
+                exit_quantile=args.hysteresis_exit,
+                max_weight=cfg.env_max_weight,
+                max_gross=cfg.env_max_gross_leverage,
+            )
+        else:
+            weights = masked_signal_weights(
+                signal, active,
+                max_weight=cfg.env_max_weight,
+                max_gross=cfg.env_max_gross_leverage,
+                quantile=args.quantile,
+            )
         stats, oos_rets = evaluate_masked_weights(
             weights, universe, test_start, test_end,
             fee_rate=cfg.env_fee_rate,
@@ -129,6 +140,9 @@ def main() -> int:
                 beta_bar.append(0.0)
         beta_arr = np.asarray(beta_bar, dtype=np.float64)
         beta_stats = M.summary(beta_arr, periods=cfg.data_bars_per_year)
+        valid = np.isfinite(oos_rets) & np.isfinite(beta_arr)
+        var_beta = float(np.var(beta_arr[valid])) if valid.any() else 0.0
+        alpha_beta = float(np.cov(oos_rets[valid], beta_arr[valid])[0, 1] / var_beta) if var_beta > 1e-12 else 0.0
         folds.append({
             "fold": fold,
             "train_rows": int(len(X)),
@@ -138,6 +152,7 @@ def main() -> int:
             "stats": stats,
             "gross_stats": gross_stats,
             "beta_stats": beta_stats,
+            "alpha_beta": alpha_beta,
         })
         all_oos.append(oos_rets)
         all_beta.append(beta_arr)
@@ -170,7 +185,8 @@ def main() -> int:
         "train_bars": args.train_bars,
         "test_bars": args.test_bars,
         "step_bars": args.step_bars,
-        "purge_bars": args.purge_bars,
+        "purge_bars": max(args.purge_bars, args.label_horizon),
+        "requested_purge_bars": args.purge_bars,
         "max_iter": args.max_iter,
         "warmup_bars": args.warmup_bars,
         "signal_smooth_span": args.signal_smooth_span,
@@ -178,6 +194,7 @@ def main() -> int:
         "rebalance_every": args.rebalance_every,
         "oos_trials": max(1, int(args.oos_trials)),
         "quantile": args.quantile,
+        "hysteresis_exit": args.hysteresis_exit,
         "oos_stats": oos_stats,
         "dsr": dsr,
         "positive_fold_fraction": positive_frac,

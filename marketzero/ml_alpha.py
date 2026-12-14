@@ -256,6 +256,63 @@ def masked_signal_weights(signal: np.ndarray, active: np.ndarray,
     return out
 
 
+def hysteresis_quantile_weights(signal: np.ndarray, active: np.ndarray,
+                                *, entry_quantile: float = 0.25,
+                                exit_quantile: float = 0.40,
+                                max_weight: float = 0.20,
+                                max_gross: float = 1.0) -> np.ndarray:
+    """Causal top/bottom fractile weights with rank hysteresis.
+
+    Holdings are kept until they leave the wider exit fractile, then vacancies
+    are filled with the strongest current entry-fractile names. This uses only
+    the current signal and previous holdings, but avoids paying turnover for
+    small rank reshuffles inside the portfolio.
+    """
+    T, N = signal.shape
+    weights = np.zeros((T, N), dtype=np.float64)
+    longs: set[int] = set()
+    shorts: set[int] = set()
+    entry_q = min(max(float(entry_quantile), 0.0), 0.5)
+    exit_q = min(max(float(exit_quantile), entry_q), 0.5)
+
+    for t in range(T):
+        ok = active[t] & np.isfinite(signal[t])
+        n_ok = int(ok.sum())
+        if n_ok >= 4:
+            k = max(1, int(np.floor(n_ok * entry_q)))
+            exit_k = max(k, int(np.floor(n_ok * exit_q)))
+            idx_ok = np.flatnonzero(ok)
+            order = idx_ok[np.argsort(signal[t, ok])]
+            top_entry = set(int(i) for i in order[-k:])
+            bottom_entry = set(int(i) for i in order[:k])
+            top_exit = set(int(i) for i in order[-exit_k:])
+            bottom_exit = set(int(i) for i in order[:exit_k])
+
+            longs = {i for i in longs if i in top_exit and i not in bottom_entry}
+            shorts = {i for i in shorts if i in bottom_exit and i not in top_entry}
+            for i in sorted(top_entry, key=lambda j: float(signal[t, j]), reverse=True):
+                if len(longs) >= k:
+                    break
+                if i not in shorts:
+                    longs.add(i)
+            for i in sorted(bottom_entry, key=lambda j: float(signal[t, j])):
+                if len(shorts) >= k:
+                    break
+                if i not in longs:
+                    shorts.add(i)
+
+            w = np.zeros(N, dtype=np.float64)
+            if longs:
+                w[list(longs)] = 0.5 / len(longs)
+            if shorts:
+                w[list(shorts)] = -0.5 / len(shorts)
+            gross = np.abs(w).sum()
+            if gross > max_gross > 0.0:
+                w *= max_gross / gross
+            weights[t] = _cap_side_balanced(w, max_weight=max_weight)
+    return weights
+
+
 def evaluate_masked_weights(weights: np.ndarray, universe: EquityUniverse,
                             start: int, end: int,
                             *, fee_rate: float, slippage_rate: float,
