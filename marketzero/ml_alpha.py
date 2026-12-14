@@ -176,6 +176,103 @@ def fit_ml_alpha(X: np.ndarray, y: np.ndarray, *, seed: int = 42, max_iter: int 
     return model
 
 
+class TorchMLPRegressor:
+    """Small torch regressor with train-only feature/target standardization."""
+
+    def __init__(self, net, x_mean: np.ndarray, x_std: np.ndarray,
+                 y_mean: float, y_std: float, device: str):
+        self.net = net
+        self.x_mean = np.asarray(x_mean, dtype=np.float32)
+        self.x_std = np.asarray(x_std, dtype=np.float32)
+        self.y_mean = float(y_mean)
+        self.y_std = float(y_std)
+        self.device = device
+
+    def predict(self, X: np.ndarray) -> np.ndarray:
+        import torch
+        x = (np.asarray(X, dtype=np.float32) - self.x_mean) / self.x_std
+        with torch.no_grad():
+            z = torch.as_tensor(x, dtype=torch.float32, device=self.device)
+            y = self.net(z).detach().cpu().numpy().reshape(-1)
+        return y * self.y_std + self.y_mean
+
+
+def fit_torch_mlp_alpha(X: np.ndarray, y: np.ndarray, *, seed: int = 42,
+                        max_epochs: int = 100, device: str | None = None,
+                        hidden_sizes: tuple[int, int] = (64, 32)) -> TorchMLPRegressor:
+    """Fit a small nonlinear cross-sectional model without future information.
+
+    Standardization uses only the caller-supplied training rows. The final 15% of
+    rows are a chronological early-stopping split because `collect_ml_rows`
+    appends rows in ascending bar order.
+    """
+    import torch
+
+    X = np.asarray(X, dtype=np.float32)
+    y = np.asarray(y, dtype=np.float32)
+    if len(X) < 1000:
+        raise ValueError("too few point-in-time rows for ML alpha baseline")
+    torch.manual_seed(int(seed))
+    if device is None:
+        device = "cuda" if torch.cuda.is_available() else "cpu"
+    x_mean = X.mean(axis=0)
+    x_std = X.std(axis=0)
+    x_std = np.where(x_std > 1e-8, x_std, 1.0).astype(np.float32)
+    y_mean = float(y.mean())
+    y_std = float(max(y.std(), 1e-8))
+    xz = (X - x_mean) / x_std
+    yz = np.clip((y - y_mean) / y_std, -5.0, 5.0).astype(np.float32)
+
+    split = max(1, int(len(X) * 0.85))
+    split = min(split, len(X) - 1)
+    x_train = torch.as_tensor(xz[:split], dtype=torch.float32, device=device)
+    y_train = torch.as_tensor(yz[:split], dtype=torch.float32, device=device)
+    x_val = torch.as_tensor(xz[split:], dtype=torch.float32, device=device)
+    y_val = torch.as_tensor(yz[split:], dtype=torch.float32, device=device)
+
+    widths = [X.shape[1], int(hidden_sizes[0]), int(hidden_sizes[1]), 1]
+    layers = []
+    for i in range(len(widths) - 1):
+        layers.append(torch.nn.Linear(widths[i], widths[i + 1]))
+        if i < len(widths) - 2:
+            layers.append(torch.nn.GELU())
+    net = torch.nn.Sequential(*layers).to(device)
+    opt = torch.optim.AdamW(net.parameters(), lr=3e-3, weight_decay=1e-4)
+    loss_fn = torch.nn.HuberLoss(delta=1.0)
+    batch = min(4096, len(x_train))
+    best_val = float("inf")
+    best_state = None
+    stale = 0
+    epochs = max(1, int(max_epochs))
+    for _ in range(epochs):
+        net.train()
+        perm = torch.randperm(len(x_train), device=device)
+        for start in range(0, len(x_train), batch):
+            idx = perm[start:start + batch]
+            opt.zero_grad(set_to_none=True)
+            loss = loss_fn(net(x_train[idx]).squeeze(-1), y_train[idx])
+            loss.backward()
+            torch.nn.utils.clip_grad_norm_(net.parameters(), 5.0)
+            opt.step()
+        net.eval()
+        with torch.no_grad():
+            val = float(loss_fn(net(x_val).squeeze(-1), y_val).item())
+        if val < best_val - 1e-6:
+            best_val = val
+            best_state = {k: v.detach().cpu().clone() for k, v in net.state_dict().items()}
+            stale = 0
+        else:
+            stale += 1
+            if stale >= 15:
+                break
+    if best_state is not None:
+        net.load_state_dict(best_state)
+    net.eval()
+    if device.startswith("cuda"):
+        torch.cuda.empty_cache()
+    return TorchMLPRegressor(net, x_mean, x_std, y_mean, y_std, device)
+
+
 def predict_masked_signal(model, features: np.ndarray, ages: np.ndarray, active: np.ndarray,
                           *, warmup_bars: int = MIN_FEATURE_WARMUP_BARS,
                           start: int = 0, end: int | None = None) -> np.ndarray:

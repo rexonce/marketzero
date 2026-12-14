@@ -261,3 +261,15 @@ def test_forward_residual_labels_can_include_long_side_funding_cost():
     assert np.isclose(plain[0, 0] - adjusted[0, 0], 0.0016)
     zero_decision, _ = forward_residual_returns(u, horizon=2, funding_rates=np.zeros_like(funding))
     assert np.allclose(zero_decision[0], plain[0], equal_nan=True)
+
+
+def test_torch_mlp_alpha_smoke_predicts_finite_rows():
+    from marketzero.ml_alpha import fit_torch_mlp_alpha
+
+    rng = np.random.default_rng(0)
+    X = rng.normal(size=(1200, 5)).astype(np.float32)
+    y = (0.1 * X[:, 0] - 0.05 * X[:, 1] ** 2).astype(np.float32)
+    model = fit_torch_mlp_alpha(X, y, seed=0, max_epochs=2, device="cpu")
+    pred = model.predict(X[:11])
+    assert pred.shape == (11,)
+    assert np.all(np.isfinite(pred))

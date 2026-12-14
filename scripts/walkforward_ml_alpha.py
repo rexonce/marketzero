@@ -21,6 +21,7 @@ from marketzero.ml_alpha import (
     build_funding_features,
     evaluate_masked_weights,
     fit_ml_alpha,
+    fit_torch_mlp_alpha,
     forward_residual_returns,
     hysteresis_quantile_weights,
     causal_smooth_masked_signal,
@@ -40,6 +41,8 @@ def main() -> int:
     ap.add_argument("--purge-bars", type=int, default=10)
     ap.add_argument("--max-folds", type=int, default=8)
     ap.add_argument("--max-iter", type=int, default=80)
+    ap.add_argument("--model", choices=["hgb", "torch_mlp"], default="hgb")
+    ap.add_argument("--torch-device", default=None)
     ap.add_argument("--warmup-bars", type=int, default=21)
     ap.add_argument("--signal-smooth-span", type=float, default=6.0)
     ap.add_argument("--label-horizon", type=int, default=1)
@@ -187,7 +190,13 @@ def main() -> int:
             warmup_bars=args.warmup_bars,
             label_horizon=args.label_horizon,
         )
-        model = fit_ml_alpha(X, y, seed=cfg.train_seed + fold, max_iter=args.max_iter)
+        if args.model == "torch_mlp":
+            model = fit_torch_mlp_alpha(
+                X, y, seed=cfg.train_seed + fold,
+                max_epochs=args.max_iter, device=args.torch_device,
+            )
+        else:
+            model = fit_ml_alpha(X, y, seed=cfg.train_seed + fold, max_iter=args.max_iter)
         signal = predict_masked_signal(
             model, features, ages, active,
             warmup_bars=args.warmup_bars,
@@ -306,6 +315,8 @@ def main() -> int:
         "purge_bars": max(args.purge_bars, args.label_horizon),
         "requested_purge_bars": args.purge_bars,
         "max_iter": args.max_iter,
+        "model": args.model,
+        "torch_device": args.torch_device,
         "warmup_bars": args.warmup_bars,
         "signal_smooth_span": args.signal_smooth_span,
         "label_horizon": args.label_horizon,
