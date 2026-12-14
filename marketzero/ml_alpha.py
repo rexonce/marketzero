@@ -15,6 +15,10 @@ from .alpha_search import TERMINALS, extract_base_panels
 from .equities import EquityUniverse
 from .portfolio_env import project_weights
 
+# ret20/dvol20-style terminals need the current bar plus 20 prior active bars.
+# A 20-bar age still includes the inactive placeholder immediately before relisting.
+MIN_FEATURE_WARMUP_BARS = 21
+
 MARKET_FEATURE_NAMES: tuple[str, ...] = (
     "mkt_ret1", "mkt_ret5", "mkt_ret20", "mkt_vol20", "cs_disp", "cs_breadth20",
 )
@@ -90,8 +94,9 @@ def collect_ml_rows(
     start: int,
     end: int,
     *,
-    warmup_bars: int = 20,
+    warmup_bars: int = MIN_FEATURE_WARMUP_BARS,
 ) -> tuple[np.ndarray, np.ndarray]:
+    warmup_bars = max(int(warmup_bars), MIN_FEATURE_WARMUP_BARS)
     x_rows: list[np.ndarray] = []
     y_rows: list[float] = []
     end = min(end, features.shape[0])
@@ -120,7 +125,8 @@ def fit_ml_alpha(X: np.ndarray, y: np.ndarray, *, seed: int = 42, max_iter: int 
 
 
 def predict_masked_signal(model, features: np.ndarray, ages: np.ndarray, active: np.ndarray,
-                          *, warmup_bars: int = 20) -> np.ndarray:
+                          *, warmup_bars: int = MIN_FEATURE_WARMUP_BARS) -> np.ndarray:
+    warmup_bars = max(int(warmup_bars), MIN_FEATURE_WARMUP_BARS)
     T, N, _ = features.shape
     out = np.full((T, N), np.nan, dtype=np.float64)
     for t in range(T):

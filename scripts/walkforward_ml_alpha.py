@@ -36,7 +36,7 @@ def main() -> int:
     ap.add_argument("--purge-bars", type=int, default=10)
     ap.add_argument("--max-folds", type=int, default=8)
     ap.add_argument("--max-iter", type=int, default=80)
-    ap.add_argument("--warmup-bars", type=int, default=20)
+    ap.add_argument("--warmup-bars", type=int, default=21)
     ap.add_argument("--signal-smooth-span", type=float, default=6.0)
     ap.add_argument("--cache-only", action="store_true")
     ap.add_argument("--out", default="results/walkforward_ml_alpha.json")
