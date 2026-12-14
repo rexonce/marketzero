@@ -211,9 +211,14 @@ def compute_meta_features(
     T, N = universe.n_bars, universe.n_assets
     c2c = _clean(universe.close_to_close_ret)
     panels = extract_base_panels(universe)
+    active = universe.active.astype(bool) if universe.active is not None else np.ones_like(c2c, dtype=bool)
+    active_count = np.maximum(active.sum(axis=1), 1)
 
-    # 1) Market regime features (equal-weight universe index, strictly causal)
-    mkt_r = c2c.mean(axis=1)
+    def _masked_row_mean(x: np.ndarray) -> np.ndarray:
+        return (np.where(active, x, 0.0).sum(axis=1) / active_count).astype(np.float64)
+
+    # 1) Market regime features (point-in-time equal-weight universe index)
+    mkt_r = _masked_row_mean(c2c)
     mkt_ret_5 = _rolling_sum_1d(mkt_r, 5)
     mkt_ret_20 = _rolling_sum_1d(mkt_r, 20)
     mkt_ret_60 = _rolling_sum_1d(mkt_r, 60)
@@ -227,21 +232,24 @@ def compute_meta_features(
     mkt_skew_20 = _rolling_skew_1d(mkt_r, 20)
 
     # 2) Cross-sectional market structure (dispersion, breadth, correlation stress)
-    cs_disp_1 = c2c.std(axis=1)
+    xc = np.where(active, c2c - mkt_r[:, None], 0.0)
+    cs_disp_1 = np.sqrt((xc ** 2).sum(axis=1) / active_count)
     cs_disp_20 = _rolling_mean_1d(cs_disp_1, 20)
-    cs_breadth_20 = (panels["ret20"] > 0.0).mean(axis=1) - 0.5
+    cs_breadth_20 = ((panels["ret20"] > 0.0) & active).sum(axis=1) / active_count - 0.5
     ret60 = np.zeros((T, N), dtype=np.float64)
     if T > 60:
         ret60[60:] = np.log(np.maximum(universe.close[60:], 1e-12) / np.maximum(universe.close[:-60], 1e-12))
-    cs_breadth_60 = (ret60 > 0.0).mean(axis=1) - 0.5
+    cs_breadth_60 = ((ret60 > 0.0) & active).sum(axis=1) / active_count - 0.5
 
     # Average rolling 20d stock-to-market correlation (spikes toward 1 in crashes)
     mkt_s = pd.Series(mkt_r)
-    corr_df = pd.DataFrame(c2c).rolling(20, min_periods=5).corr(mkt_s)
-    cs_avg_corr_20 = _clean(corr_df.mean(axis=1).to_numpy(dtype=np.float64))
-    cs_parkinson = panels["parkinson_vol"].mean(axis=1)
-    cs_overnight = panels["gap"].mean(axis=1)
-    cs_amihud = panels["amihud"].mean(axis=1)
+    c2c_for_corr = pd.DataFrame(np.where(active, c2c, np.nan))
+    corr_df = c2c_for_corr.rolling(20, min_periods=5).corr(mkt_s)
+    corr_masked = np.where(active, corr_df.to_numpy(dtype=np.float64), np.nan)
+    cs_avg_corr_20 = _clean(pd.DataFrame(corr_masked).mean(axis=1, skipna=True).to_numpy(dtype=np.float64))
+    cs_parkinson = _masked_row_mean(panels["parkinson_vol"])
+    cs_overnight = _masked_row_mean(panels["gap"])
+    cs_amihud = _masked_row_mean(panels["amihud"])
 
     # 3) Strictly causal realized sleeve health (lagged by execution offset!)
     name_to_idx = {name: i for i, name in enumerate(book.action_names)}

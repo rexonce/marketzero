@@ -50,6 +50,10 @@ class EquityUniverse:
     open_to_close_ret: np.ndarray    # (T, N) log(close[t] / open[t])
     source: str
     survivorship_warning: str = SURVIVORSHIP_WARNING
+    # Optional point-in-time tradability mask. Rectangular price arrays remain
+    # finite for numerical operators, but inactive assets must be excluded from
+    # universe construction, ranking, and target weights. `None` means always active.
+    active: np.ndarray | None = None
 
     @property
     def n_bars(self) -> int:

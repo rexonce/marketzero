@@ -54,6 +54,9 @@ def test_crypto_paper_replay_includes_final_executable_bar():
         {"bar_index": 2, "symbols": ["A", "B"], "weights": [0.5, -0.5]},
     ]
     curve, _ = replay(cfg, u, decisions)
+    curve3, _, state_w = replay(cfg, u, decisions, return_state=True)
+    assert curve3 == curve
+    assert state_w.shape == (u.n_assets,)
     # n=7, first decision=1: close execution at t earns t+1, so decisions
     # at bars 1..5 all have realized outcomes through the final close row.
     assert len(curve) == 5
@@ -159,8 +162,10 @@ def test_crypto_paper_staleness_uses_bar_close_not_open_time():
     from scripts.crypto_paper import _data_is_fresh
 
     u = _tiny_universe()
-    # Last tiny-universe bar opens at 2024-01-02 04:00 and closes at 08:00.
-    assert _data_is_fresh(u, "4h", datetime(2024, 1, 2, 8, 30, tzinfo=timezone.utc))
+    # Last tiny-universe bar opens at 2024-01-02 00:00 and closes at 04:00.
+    assert _data_is_fresh(u, "4h", datetime(2024, 1, 2, 4, 30, tzinfo=timezone.utc))
+    assert not _data_is_fresh(u, "4h", datetime(2024, 1, 2, 4, 31, tzinfo=timezone.utc))
+    assert not _data_is_fresh(u, "4h", datetime(2024, 1, 2, 8, 5, tzinfo=timezone.utc))
     assert not _data_is_fresh(u, "4h", datetime(2024, 1, 2, 14, 0, tzinfo=timezone.utc))
 
 
@@ -177,6 +182,22 @@ def test_crypto_paper_replay_maps_decisions_by_date_not_unstable_index():
     ]
     curve, _ = replay(cfg, u, decisions)
     assert [c["bar"] for c in curve] == [1, 2, 3, 4, 5]
+
+
+def test_crypto_paper_replay_drifts_holdings_after_first_completed_bar():
+    u = _tiny_universe()
+    cfg = Config(
+        env_fee_rate=0.0, env_slippage_rate=0.0, env_short_borrow_rate=0.0,
+        env_max_weight=1.0, env_max_gross_leverage=1.0, env_rebalance_band=0.0,
+        data_bars_per_year=2190,
+    )
+    decisions = [
+        {"bar_index": 5, "date": str(u.dates[5]), "symbols": ["A", "B"], "weights": [0.5, 0.0]},
+    ]
+    curve, target_w, state_w = replay(cfg, u, decisions, return_state=True)
+    assert len(curve) == 1
+    np.testing.assert_allclose(target_w, [0.5, 0.0])
+    assert state_w[0] > 0.5
 
 
 def test_crypto_paper_ignores_decisions_missing_from_current_calendar():
@@ -449,3 +470,75 @@ def test_archive_scan_stops_at_transport_failure_without_leapfrogging(monkeypatc
     rows = intraday._get_archive_klines("X", "4h", start, end, proxy=None)
     assert len(rows) == 6
     assert len(urls) == 2
+
+
+def test_walkforward_meta_alpha_pool_requires_time_cutoff_metadata():
+    from pathlib import Path
+    import sys
+    from marketzero.alpha_search import AlphaPool
+    sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "scripts"))
+    from walkforward_meta_policy import _alpha_pool_contamination_cutoff
+
+    pool = AlphaPool(metadata={"train_range": [10, 100], "val_range": [105, 200], "execution": "close"})
+    assert _alpha_pool_contamination_cutoff(pool) == 200
+    try:
+        _alpha_pool_contamination_cutoff(AlphaPool())
+    except ValueError as exc:
+        assert "cannot be certified out-of-sample" in str(exc)
+    else:
+        raise AssertionError("missing metadata accepted")
+
+
+def test_binance_klines_falls_back_to_public_market_data_mirror(monkeypatch):
+    from marketzero import intraday
+
+    urls = []
+
+    class Resp:
+        def __init__(self, code, payload=None):
+            self.status_code = code
+            self._payload = payload or []
+
+        def raise_for_status(self):
+            if self.status_code >= 400:
+                raise ConnectionError(f"http {self.status_code}")
+
+        def json(self):
+            return self._payload
+
+    def fake_get(url, **kwargs):
+        urls.append(url)
+        if "api.binance.com" in url:
+            return Resp(451)
+        return Resp(200, [[1, "1", "1", "1", "1", "1", 2, "1", 1, "1", "1", 1]])
+
+    monkeypatch.setattr(intraday.requests, "get", fake_get)
+    rows = intraday._get_klines_chunk("BTCUSDT", "4h", 0, 10, None, retries=1)
+    assert len(rows) == 1
+    assert urls == [
+        "https://api.binance.com/api/v3/klines",
+        "https://data-api.binance.vision/api/v3/klines",
+    ]
+
+
+def test_crypto_paper_replay_holds_positions_between_scheduled_rebalances():
+    u = _tiny_universe()
+    u.close_to_close_ret[:, 0] = 0.001
+    u.close_to_close_ret[:, 1] = -0.001
+    cfg = Config(
+        env_fee_rate=0.0, env_slippage_rate=0.0, env_short_borrow_rate=0.0,
+        env_max_weight=1.0, env_max_gross_leverage=1.0, env_rebalance_band=0.0,
+        data_bars_per_year=2190,
+    )
+    base = {"bar_index": 1, "symbols": ["A", "B"], "weights": [0.5, -0.5]}
+    every_curve, _ = replay(cfg, u, [dict(base)])
+    held = dict(base, rebalance_every=3)
+    held_curve, _ = replay(cfg, u, [held])
+    assert sum(c["turnover"] for c in held_curve) < sum(c["turnover"] for c in every_curve)
+
+
+def test_ml_paper_imports_and_freezes_research_config():
+    import scripts.ml_paper as ml_paper
+
+    assert ml_paper.FROZEN_ML_CONFIG["label_horizon"] == 24
+    assert ml_paper.FROZEN_ML_CONFIG["validation_dsr"] < 0.95

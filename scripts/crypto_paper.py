@@ -56,13 +56,18 @@ def _data_is_fresh(universe, interval: str, now: datetime | None = None) -> bool
     Binance kline indices are bar OPEN times. A decision may only be written after
     that bar's close; allowing arbitrarily old cache tails would backdate a new
     decision and credit already-known returns to it. Permit one interval plus a
-    small operational grace period, but no more.
+    small operational grace period, but never into the next completed bar.
     """
     mins = TF_MINUTES[interval]
     close_ts = pd.Timestamp(universe.dates[-1]) + pd.Timedelta(minutes=mins)
     now_naive = (now or datetime.now(timezone.utc)).astimezone(timezone.utc).replace(tzinfo=None)
     age_min = (now_naive - close_ts).total_seconds() / 60.0
-    return age_min <= mins * 1.25
+    # A closed-bar decision is operationally valid only in a short grace window
+    # after that close. Waiting a substantial fraction of the next bar would make
+    # the close-execution assumption untenable; waiting into/after the next close
+    # would credit an already-known return.
+    grace_min = min(30.0, mins * 0.25)
+    return -1e-9 <= age_min <= grace_min + 1e-9
 
 
 
@@ -120,7 +125,7 @@ def _weights_from_record(rec: dict, universe) -> np.ndarray:
     return out
 
 
-def replay(cfg: Config, universe, decisions: list[dict]) -> tuple[list[dict], np.ndarray]:
+def replay(cfg: Config, universe, decisions: list[dict], return_state: bool = False):
     """Deterministically replay the decision log through PortfolioEnv with exact
     cost/band semantics. Returns per-bar curve rows and final weights."""
     feats = np.zeros((universe.n_bars, universe.n_assets, 1), dtype=np.float32)
@@ -144,11 +149,14 @@ def replay(cfg: Config, universe, decisions: list[dict]) -> tuple[list[dict], np
         if bar is not None:
             indexed.append((bar, rec))
     if not indexed:
-        return [], np.zeros(universe.n_assets)
+        out = ([], np.zeros(universe.n_assets))
+        return out + (np.zeros(universe.n_assets),) if return_state else out
     first = indexed[0][0]
     end_bar = universe.n_bars
-    if end_bar - first < 3:
-        return [], _weights_from_record(indexed[-1][1], universe)
+    if end_bar - first < 2:
+        cur = _weights_from_record(indexed[-1][1], universe)
+        out = ([], cur)
+        return out + (cur.copy(),) if return_state else out
 
     # close execution at decision bar t earns c2c[t+1]. With n bars, the last
     # executable decision is n-2, so exactly n-first-1 decisions have outcomes.
@@ -156,10 +164,16 @@ def replay(cfg: Config, universe, decisions: list[dict]) -> tuple[list[dict], np
     curve: list[dict] = []
     di = 0
     cur_w = np.zeros(universe.n_assets)
+    rebalance_every = max(1, int(indexed[-1][1].get("rebalance_every", 1) or 1))
     for step_bar in range(first, end_bar - 1):
         while di < len(indexed) and indexed[di][0] == step_bar:
-            cur_w = _weights_from_record(indexed[di][1], universe)
+            if (step_bar - first) % rebalance_every == 0:
+                cur_w = _weights_from_record(indexed[di][1], universe)
             di += 1
+        if rebalance_every > 1 and (step_bar - first) % rebalance_every != 0:
+            # A scheduled-rebalance experiment holds drifted positions between
+            # decision bars rather than silently rebalancing back every bar.
+            cur_w = env.w.copy()
         try:
             _, reward, done, info = env.step(cur_w)
         except IndexError:
@@ -173,6 +187,8 @@ def replay(cfg: Config, universe, decisions: list[dict]) -> tuple[list[dict], np
         })
         if done:
             break
+    if return_state:
+        return curve, cur_w, env.w.copy()
     return curve, cur_w
 
 
@@ -294,6 +310,8 @@ def main() -> int:
     ap.add_argument("--loop", action="store_true")
     ap.add_argument("--cache-only", action="store_true",
                     help="use committed/local CSV caches without contacting Binance")
+    ap.add_argument("--sleep-secs", type=int, default=300,
+                    help="loop poll interval; must fit inside the post-close freshness window")
     args = ap.parse_args()
 
     cfg = Config.from_yaml(args.config)
@@ -307,7 +325,7 @@ def main() -> int:
                 paper_cycle(cfg, pool_path, out_dir, cache_only=args.cache_only)
             except Exception as exc:
                 print(f"cycle error: {exc}")
-            time.sleep(3600)      # check hourly; decisions are per-4h-bar
+            time.sleep(max(5, args.sleep_secs))
     else:
         paper_cycle(cfg, pool_path, out_dir, cache_only=args.cache_only)
     return 0

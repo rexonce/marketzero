@@ -1,0 +1,99 @@
+import numpy as np
+
+from marketzero.alpha_search import TERMINALS
+from marketzero.equities import synthetic_equity_universe
+from marketzero.ml_alpha import (
+    active_age,
+    build_ml_alpha_features,
+    collect_ml_rows,
+    forward_residual_returns,
+    hysteresis_quantile_weights,
+    masked_signal_weights,
+)
+
+
+def test_ml_alpha_features_and_labels_respect_active_mask():
+    u = synthetic_equity_universe(["A", "B", "C", "D", "E"], n_days=80, seed=5)
+    active = np.ones_like(u.close, dtype=bool)
+    active[:20, 0] = False
+    active[50:, 1] = False
+    u.active = active
+    feats, ages = build_ml_alpha_features(u)
+    labels, valid = forward_residual_returns(u)
+    assert feats.shape[:2] == u.close.shape
+    assert feats.shape[2] > 10
+    assert np.isnan(feats[10, 0, :len(TERMINALS)]).all()
+    assert ages[19, 0] == 0
+    assert ages[20, 0] == 1
+    assert not valid[10, 0]
+    assert not valid[49, 1] or not valid[50, 1]
+
+
+def test_ml_row_collection_requires_warmup_and_masked_weights_exclude_inactive():
+    u = synthetic_equity_universe(["A", "B", "C", "D", "E"], n_days=60, seed=6)
+    active = np.ones_like(u.close, dtype=bool)
+    active[:15, 0] = False
+    active[30, 0] = False
+    u.active = active
+    feats, ages = build_ml_alpha_features(u)
+    labels, valid = forward_residual_returns(u)
+    X, y = collect_ml_rows(feats, labels, valid, ages, 0, 55, warmup_bars=20)
+    assert len(X) == len(y)
+    assert len(X) > 0
+    signal = np.full_like(u.close, np.nan, dtype=np.float64)
+    signal[30] = np.array([10.0, 1.0, 0.0, -1.0, -2.0])
+    w = masked_signal_weights(signal, active, max_weight=1.0, max_gross=1.0)
+    assert w[30, 0] == 0.0
+    assert np.isclose(np.abs(w[30]).sum(), 1.0)
+    assert np.isfinite(w[30]).all()
+
+
+def test_masked_signal_caps_preserve_long_short_balance():
+    active = np.ones((1, 5), dtype=bool)
+    signal = np.array([[np.nan, -2.0, -1.0, 1.0, 2.0]])
+    active[0, 0] = False
+    w = masked_signal_weights(signal, active, max_weight=0.2, max_gross=1.0)[0]
+    long_gross = w[w > 0].sum()
+    short_gross = -w[w < 0].sum()
+    assert np.isclose(long_gross, short_gross)
+    assert abs(w.sum()) < 1e-10
+    assert np.max(np.abs(w)) <= 0.2 + 1e-12
+    assert w[0] == 0.0
+
+
+def test_rebalance_every_holds_positions_between_scheduled_rebalances():
+    from marketzero.ml_alpha import evaluate_masked_weights
+
+    u = synthetic_equity_universe(["A", "B", "C", "D"], n_days=40, seed=8)
+    weights = np.zeros((u.n_bars, u.n_assets))
+    for t in range(u.n_bars):
+        weights[t, t % u.n_assets] = 1.0
+    kw = dict(fee_rate=0.0, slippage_rate=0.0, short_borrow_rate=0.0, bars_per_year=252)
+    every1 = evaluate_masked_weights(weights, u, 5, 35, rebalance_every=1, **kw)
+    every6 = evaluate_masked_weights(weights, u, 5, 35, rebalance_every=6, **kw)
+    assert every6["mean_turnover"] < every1["mean_turnover"] * 0.4
+
+
+def test_quantile_weights_hold_balanced_top_bottom_fractiles():
+    active = np.ones((1, 8), dtype=bool)
+    signal = np.array([[4.0, 3.0, 2.0, 1.0, -1.0, -2.0, -3.0, -4.0]])
+    w = masked_signal_weights(signal, active, max_weight=1.0, max_gross=1.0, quantile=0.25)[0]
+    assert np.count_nonzero(w) == 4
+    assert np.isclose(w[w > 0].sum(), 0.5)
+    assert np.isclose(w[w < 0].sum(), -0.5)
+
+
+def test_hysteresis_weights_reduce_noise_churn():
+    active = np.ones((30, 10), dtype=bool)
+    rng = np.random.default_rng(12)
+    base = np.linspace(-1.0, 1.0, 10)
+    signal = np.tile(base, (30, 1)) + rng.normal(scale=0.25, size=(30, 10))
+    static = masked_signal_weights(signal, active, max_weight=1.0, max_gross=1.0, quantile=0.2)
+    smooth = hysteresis_quantile_weights(
+        signal, active, entry_quantile=0.2, exit_quantile=0.45,
+        max_weight=1.0, max_gross=1.0,
+    )
+    static_turnover = np.abs(np.diff(static, axis=0)).sum(axis=1).mean()
+    smooth_turnover = np.abs(np.diff(smooth, axis=0)).sum(axis=1).mean()
+    assert smooth_turnover < static_turnover
+    assert np.allclose(np.abs(smooth).sum(axis=1), 1.0, atol=1e-8)
