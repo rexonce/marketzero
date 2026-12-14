@@ -24,16 +24,18 @@ def normalize_funding_frame(df: pd.DataFrame) -> pd.DataFrame:
 
 def align_funding_events_to_candle_grid(
     funding: pd.Series, index: pd.DatetimeIndex
-) -> tuple[pd.Series, pd.Series]:
-    """Assign settlements to candle boundaries and preserve event locations."""
+) -> tuple[pd.Series, pd.Series, pd.Series]:
+    """Assign settlements to candle boundaries and preserve event counts."""
     aligned = pd.Series(0.0, index=index)
     events = pd.Series(False, index=index)
+    counts = pd.Series(0, index=index, dtype=int)
     for ts, rate in funding.items():
         loc = index.searchsorted(pd.Timestamp(ts), side="left")
         if loc < len(index):
             aligned.iloc[loc] += float(rate)
             events.iloc[loc] = True
-    return aligned, events
+            counts.iloc[loc] += 1
+    return aligned, events, counts
 
 
 def align_funding_to_candle_grid(funding: pd.Series, index: pd.DatetimeIndex) -> pd.Series:
@@ -57,29 +59,53 @@ def load_pair(root: Path, base: str) -> pd.DataFrame:
         spot[["close", "volume_quote"]], rsuffix="_spot", how="inner"
     ).dropna()
     pair["basis"] = np.log(pair["close"] / pair["close_spot"])
-    pair["funding"], pair["funding_event"] = align_funding_events_to_candle_grid(
-        funding["funding_rate"], pair.index
+    pair["funding"], pair["funding_event"], pair["funding_event_count"] = (
+        align_funding_events_to_candle_grid(funding["funding_rate"], pair.index)
     )
     return pair
 
 
 def causal_trailing_event_mean(
-    funding: pd.Series, events: int, event_mask: pd.Series | None = None
+    funding: pd.Series,
+    events: int,
+    event_mask: pd.Series | None = None,
+    event_counts: pd.Series | None = None,
 ) -> pd.Series:
-    """Mean of the last `events` settlements, not merely the last `events` bars."""
+    """Mean of the last `events` settlements, not merely the last `events` bars.
+
+    Multiple settlements merged into one candle boundary are replayed as
+    separate observations at their mean rate; the summed cash-flow column alone
+    would otherwise count them as one larger settlement.
+    """
     if event_mask is None:
         event_mask = funding != 0.0
-    event_values = funding[pd.Series(event_mask, index=funding.index).astype(bool)]
-    trailing_events = event_values.rolling(
+    mask = pd.Series(event_mask, index=funding.index).astype(bool)
+    counts = pd.Series(1, index=funding.index) if event_counts is None else pd.Series(event_counts, index=funding.index)
+    flat_values: list[float] = []
+    flat_locations: list[pd.Timestamp] = []
+    for ts, value, active, count in zip(funding.index, funding, mask, counts):
+        if not active:
+            continue
+        reps = max(1, int(count))
+        flat_values.extend([float(value) / reps] * reps)
+        flat_locations.extend([ts] * reps)
+    if not flat_values:
+        return pd.Series(0.0, index=funding.index)
+    event_values = pd.Series(flat_values, dtype=float)
+    rolling = event_values.rolling(
         int(events), min_periods=min(int(events), max(3, int(events) // 3))
     ).mean()
-    return trailing_events.reindex(funding.index).ffill().fillna(0.0)
+    at_boundaries = pd.Series(np.nan, index=funding.index, dtype=float)
+    for i, ts in enumerate(flat_locations):
+        if np.isfinite(rolling.iloc[i]):
+            at_boundaries.loc[ts] = float(rolling.iloc[i])
+    return at_boundaries.ffill().fillna(0.0)
 
 
 def desired_positions(pair: pd.DataFrame, mode: str, *, funding_events: int = 18) -> pd.Series:
     """Desired position at each candle-open boundary, using only information then public."""
     trailing = causal_trailing_event_mean(
-        pair["funding"], funding_events, pair.get("funding_event")
+        pair["funding"], funding_events, pair.get("funding_event"), pair.get("funding_event_count")
     )
     basis_at_prior_close = pair["basis"].shift(1).fillna(0.0)
     if mode == "carry":

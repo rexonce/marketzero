@@ -75,3 +75,13 @@ def test_trailing_event_mean_counts_settlements_not_candle_bars():
     out = causal_trailing_event_mean(funding, 2, event)
     assert out.iloc[4] == 0.002
     assert out.iloc[5] == 0.002
+
+
+def test_trailing_event_mean_counts_merged_settlements_individually():
+    from scripts.validate_xstock_basis_carry import causal_trailing_event_mean
+    idx = pd.date_range("2026-01-01", periods=4, freq="4h")
+    funding = pd.Series([0.0, 0.004, 0.001, 0.0], index=idx)
+    event = pd.Series([False, True, True, False], index=idx)
+    counts = pd.Series([0, 2, 1, 0], index=idx)
+    out = causal_trailing_event_mean(funding, 3, event, counts)
+    assert abs(out.iloc[2] - (0.002 + 0.002 + 0.001) / 3) < 1e-12
