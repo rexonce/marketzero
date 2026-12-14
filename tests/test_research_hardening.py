@@ -217,3 +217,28 @@ def test_deployment_alpha_signal_zscores_before_temporal_smoothing():
     wrong_order = _cs_zscore_panel(causal_ema_panel(x, 2.0))
     assert not np.allclose(correct, wrong_order)
     np.testing.assert_allclose(deployment_alpha_signal(x, 2.0), correct)
+
+def test_intraday_cache_only_missing_cache_fails_closed(tmp_path):
+    from marketzero.intraday import load_intraday
+
+    with pytest.raises(FileNotFoundError):
+        load_intraday("NOPEUSDT", "4h", "2020-01-01", tmp_path / "missing.csv", cache_only=True)
+
+
+def test_intraday_cache_respects_requested_start(tmp_path):
+    from marketzero.intraday import load_intraday
+
+    idx = pd.date_range("2019-01-01", periods=20, freq="4h")
+    df = pd.DataFrame({
+        "open": np.linspace(100.0, 119.0, len(idx)),
+        "high": np.linspace(101.0, 120.0, len(idx)),
+        "low": np.linspace(99.0, 118.0, len(idx)),
+        "close": np.linspace(100.5, 119.5, len(idx)),
+        "volume": np.full(len(idx), 10.0),
+    }, index=idx)
+    path = tmp_path / "x_4h.csv"
+    df.to_csv(path)
+    out, src = load_intraday("X", "4h", "2019-01-02 08:00:00", path, cache_only=True)
+    assert src == "cache"
+    assert out.index[0] >= pd.Timestamp("2019-01-02 08:00:00")
+    assert len(out) == 12

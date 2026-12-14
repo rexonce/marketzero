@@ -109,9 +109,14 @@ def load_intraday(symbol: str, interval: str, start: str, cache_path: Path,
 
     start_ms = int(pd.Timestamp(start).timestamp() * 1000)
     end_ms = int(time.time() * 1000)
-    if cache_only and cached is not None:
+    if cache_only:
+        if cached is None:
+            raise FileNotFoundError(f"cache-only requested but missing cache: {cache_path}")
         validate_klines(cached, interval)
-        return cached, "cache"
+        out = cached[cached.index >= pd.Timestamp(start)]
+        if len(out) < 10:
+            raise ValueError(f"cache has fewer than 10 bars at/after start={start}: {cache_path}")
+        return out, "cache"
 
     if cached is not None:
         cursor = int((cached.index[-1] - pd.Timedelta(minutes=TF_MINUTES[interval])).timestamp() * 1000)
@@ -168,5 +173,8 @@ def load_intraday(symbol: str, interval: str, start: str, cache_path: Path,
     df = pd.concat(frames)
     df = df[~df.index.duplicated(keep="last")].sort_index()
     validate_klines(df, interval)
+    df = df[df.index >= pd.Timestamp(start)]
+    if len(df) < 10:
+        raise ValueError(f"fewer than 10 bars at/after start={start} for {symbol} {interval}")
     source = ("cache+tail" if cached is not None else "binance") if fetched_any else "cache"
     return df, source
