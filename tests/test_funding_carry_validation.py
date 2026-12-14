@@ -1,6 +1,9 @@
 import numpy as np
 
-from scripts.validate_funding_carry import causal_trailing_dollar_volume_mask
+from scripts.validate_funding_carry import (
+    _trailing_return_z,
+    causal_trailing_dollar_volume_mask,
+)
 
 
 class _DummyUniverse:
@@ -35,3 +38,15 @@ def test_liquidity_mask_preserves_inactive_assets():
     )
     assert not out[:, 1].any()
     assert out[-1, 0]
+
+
+def test_liquidity_mask_does_not_reset_trailing_return_warmup():
+    rng = np.random.default_rng(3)
+    u = _DummyUniverse(np.ones((30, 4)), np.ones((30, 4)))
+    u.close_to_close_ret = rng.normal(scale=0.01, size=(30, 4))
+    tradable = np.ones((30, 4), dtype=bool)
+    liquid = tradable.copy()
+    liquid[10:26, 0] = False
+    out = _trailing_return_z(u, tradable, 3, z_mask=liquid)
+    assert np.isfinite(out[26, 0])
+    assert np.isnan(out[25, 0])

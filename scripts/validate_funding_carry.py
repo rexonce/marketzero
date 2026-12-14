@@ -33,15 +33,27 @@ from marketzero.ml_alpha import (
 )
 
 
-def _trailing_return_z(universe, active: np.ndarray, window: int) -> np.ndarray:
-    """Cross-sectional z of trailing close-to-close returns with warmup masking."""
+def _trailing_return_z(
+    universe,
+    active: np.ndarray,
+    window: int,
+    z_mask: np.ndarray | None = None,
+) -> np.ndarray:
+    """Cross-sectional z of trailing returns, optionally ranked only in `z_mask`.
+
+    `active` proves continuous tradability across the return window. `z_mask`
+    can be stricter (for example a current liquidity screen) without resetting
+    that return-history warmup every time the screen flickers off and on.
+    """
     window = max(1, int(window))
+    active = active.astype(bool)
     age = active_age(active)
-    valid = active.astype(bool) & (age > window)
+    valid = active & (age > window)
     trailing = pd.DataFrame(universe.close_to_close_ret).rolling(
         window, min_periods=window
     ).sum().to_numpy(dtype=np.float64)
-    return _masked_z(np.where(valid, trailing, 0.0), valid)
+    ranked = valid if z_mask is None else valid & z_mask.astype(bool)
+    return _masked_z(np.where(valid, trailing, 0.0), ranked)
 
 
 def _cross_sectional_residual_z(y: np.ndarray, x: np.ndarray, active: np.ndarray) -> np.ndarray:
@@ -171,7 +183,9 @@ def main() -> int:
     funding_features = build_funding_features(
         funding_rates, active, bars_per_day=bars_per_day
     )
-    reversal_z = _trailing_return_z(universe, active, 3 * bars_per_day)
+    reversal_z = _trailing_return_z(
+        universe, universe.active.astype(bool), 3 * bars_per_day, z_mask=active
+    )
     if args.signal == "funding":
         signal = -funding_features[:, :, 2]
     elif args.signal == "reversal3d":
