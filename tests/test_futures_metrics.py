@@ -83,3 +83,32 @@ def test_positioning_features_are_causal_and_preserve_missing():
     bad[:, 0, 3] = 0.0
     out = build_positioning_features(bad, active, bars_per_day=6, smooth_bars=3)
     assert np.isnan(out[10, 0, 1])
+
+
+def test_metrics_frame_gap_detection_rejects_missing_interior_day():
+    from marketzero.futures_metrics import _has_interior_day_gaps
+
+    frame = pd.DataFrame({
+        "create_time": list(pd.date_range("2024-01-01", periods=2, freq="D")) +
+                       [pd.Timestamp("2024-01-04")],
+        **{c: [1.0, 1.0, 1.0] for c in METRIC_COLUMNS},
+    })
+    assert _has_interior_day_gaps(frame)
+    complete = pd.DataFrame({
+        "create_time": pd.date_range("2024-01-01", periods=4, freq="D"),
+        **{c: [1.0] * 4 for c in METRIC_COLUMNS},
+    })
+    assert not _has_interior_day_gaps(complete)
+
+
+def test_open_interest_change_uses_base_quantity_not_quote_value():
+    from marketzero.futures_metrics import build_positioning_features
+
+    T, N, C = 30, 4, 6
+    active = np.ones((T, N), dtype=bool)
+    a = np.ones((T, N, C), dtype=np.float32)
+    b = a.copy()
+    b[:, :, 1] *= np.linspace(1.0, 3.0, T)[:, None]
+    fa = build_positioning_features(a, active, bars_per_day=6, smooth_bars=3)
+    fb = build_positioning_features(b, active, bars_per_day=6, smooth_bars=3)
+    np.testing.assert_allclose(fa[:, :, 4:6], fb[:, :, 4:6], equal_nan=True)

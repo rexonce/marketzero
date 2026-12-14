@@ -63,8 +63,12 @@ def main() -> int:
     ap.add_argument("--min-trailing-dollar-volume", type=float, default=0.0)
     ap.add_argument("--liquidity-lookback-days", type=int, default=30)
     ap.add_argument("--oos-trials", type=int, default=20)
+    ap.add_argument("--min-signal-bar-coverage", type=float, default=0.8,
+                    help="required fraction of scheduled rebalance bars with at least four finite positioning signals")
     ap.add_argument("--out")
     args = ap.parse_args()
+    if args.step_bars < args.test_bars:
+        raise ValueError("step_bars must be >= test_bars so concatenated out-of-sample folds never overlap")
 
     cfg = Config.from_yaml(args.config)
     symbols = args.symbols.split(",") if args.symbols else None
@@ -153,6 +157,7 @@ def main() -> int:
     folds = []
     all_oos = []
     all_beta = []
+    signal_bar_coverage = []
     for fold, train_end in enumerate(range(
         args.train_bars,
         universe.n_bars - args.purge_bars - args.test_bars + 1,
@@ -162,6 +167,17 @@ def main() -> int:
             break
         test_start = train_end + args.purge_bars
         test_end = test_start + args.test_bars
+        eval_end_i = min(test_end - 1, weights.shape[0] - 1, universe.n_bars - 1)
+        decision_idx = np.arange(test_start, eval_end_i, max(1, int(args.rebalance_every)))
+        finite_signal = active[decision_idx] & np.isfinite(signal[decision_idx])
+        bar_coverage = float(np.mean(finite_signal.sum(axis=1) >= 4))
+        signal_bar_coverage.append(bar_coverage)
+        if bar_coverage < float(args.min_signal_bar_coverage):
+            raise ValueError(
+                f"insufficient positioning signal coverage in fold {fold}: "
+                f"{bar_coverage:.3f} < {float(args.min_signal_bar_coverage):.3f}; "
+                "refusing to report cash/zero-weight returns as strategy performance"
+            )
         common = dict(
             short_borrow_rate=0.0,
             bars_per_year=cfg.data_bars_per_year,
@@ -230,6 +246,8 @@ def main() -> int:
         "n_bars": universe.n_bars,
         "funding_coverage_end": None if coverage_end is None else str(universe.dates[coverage_end - 1]),
         "metrics_coverage_fraction_active": float((finite_metrics.sum() / max(1, active.sum()))),
+        "mean_signal_bar_coverage": float(np.mean(signal_bar_coverage)),
+        "min_signal_bar_coverage": float(args.min_signal_bar_coverage),
         "smooth_span": args.smooth_span,
         "rebalance_every": args.rebalance_every,
         "entry_quantile": args.entry_quantile,
@@ -241,6 +259,7 @@ def main() -> int:
         "oos_stats": M.summary(cat, periods=cfg.data_bars_per_year),
         "positive_fold_fraction": float(np.mean([x["stats"]["total_return"] > 0.0 for x in folds])),
         "alpha_beta": total_beta,
+        "beta_adjusted_oos_stats": M.summary(cat - total_beta * beta_cat, periods=cfg.data_bars_per_year),
         "dsr": deflated_sharpe(cat, n_trials=args.oos_trials, periods=cfg.data_bars_per_year),
         "folds": folds,
     }
