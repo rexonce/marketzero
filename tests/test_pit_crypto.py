@@ -59,6 +59,9 @@ def test_point_in_time_mask_marks_long_internal_gaps_inactive(tmp_path):
     assert u.active[4, gj]
     assert not u.active[5:9, gj].any()
     assert u.active[9, gj]
+    assert u.close_to_close_ret[9, gj] == 0.0
+    assert u.open_to_open_ret[9, gj] == 0.0
+    assert u.close_to_open_ret[9, gj] == 0.0
 
 def test_point_in_time_baseline_book_masks_inactive_weights_and_features(tmp_path):
     _write_series(tmp_path / "aaa_4h.csv", "2024-01-01", 30)

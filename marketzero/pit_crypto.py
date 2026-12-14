@@ -125,8 +125,16 @@ def load_point_in_time_crypto_universe(
     # No return is economically realized outside the active mask. Zeroing these
     # placeholders prevents artificial flat-price momentum/volatility signals.
     inactive = ~active
-    for arr in (c2c, o2o, c2o, o2c):
-        arr[inactive] = 0.0
+    prev_inactive = np.zeros_like(inactive)
+    prev_inactive[1:] = inactive[:-1]
+    boundary_inactive = inactive | prev_inactive
+    # Cross-bar returns spanning inactivity are not tradable continuous returns.
+    # In migration/relisting cases they can also compare economically different
+    # instruments (notably old/new LUNA), so the first active bar after a hole
+    # starts with zero cross-bar return rather than a fictitious jump.
+    for arr in (c2c, o2o, c2o):
+        arr[boundary_inactive] = 0.0
+    o2c[inactive] = 0.0
 
     warnings.warn(PIT_CRYPTO_WARNING, UserWarning, stacklevel=2)
     return EquityUniverse(
