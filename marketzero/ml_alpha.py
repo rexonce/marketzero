@@ -13,7 +13,6 @@ import pandas as pd
 
 from .alpha_search import TERMINALS, extract_base_panels
 from .equities import EquityUniverse
-from .portfolio_env import project_weights
 
 # ret20/dvol20-style terminals need the current bar plus 20 prior active bars.
 # A 20-bar age still includes the inactive placeholder immediately before relisting.
@@ -155,6 +154,46 @@ def causal_smooth_masked_signal(signal: np.ndarray, active: np.ndarray, span: fl
     return out
 
 
+def _cap_side_balanced(w: np.ndarray, max_weight: float) -> np.ndarray:
+    """Clip positions while preserving long-side and short-side gross exposure.
+
+    Plain per-position clipping can remove more gross from one side than the
+    other, accidentally turning a dollar-neutral alpha portfolio into a market
+    beta bet. This water-fills clipped excess within the same side whenever
+    enough active slots exist; if the cap makes the original side gross
+    impossible, both sides are reduced only to their feasible exposure.
+    """
+    w = np.asarray(w, dtype=np.float64)
+    out = np.zeros_like(w)
+    if max_weight <= 0.0:
+        return out
+    for sign in (1.0, -1.0):
+        idx = np.flatnonzero(w * sign > 0.0)
+        if len(idx) == 0:
+            continue
+        x = np.abs(w[idx]).astype(np.float64)
+        target = float(x.sum())
+        feasible = min(target, float(max_weight) * len(idx))
+        for _ in range(100):
+            over = x > max_weight + 1e-14
+            if not np.any(over):
+                break
+            excess = float((x[over] - max_weight).sum())
+            x[over] = max_weight
+            under = ~over
+            room = np.maximum(max_weight - x[under], 0.0)
+            room_sum = float(room.sum())
+            if excess <= 1e-14 or room_sum <= 1e-14:
+                break
+            x[under] += excess * room / room_sum
+        x = np.minimum(x, max_weight)
+        xsum = float(x.sum())
+        if xsum > 1e-14:
+            x *= feasible / xsum
+        out[idx] = sign * x
+    return out
+
+
 def masked_signal_weights(signal: np.ndarray, active: np.ndarray,
                           *, max_weight: float = 0.20, max_gross: float = 1.0) -> np.ndarray:
     """Unit-gross demeaned weights using only finite active predictions."""
@@ -171,8 +210,10 @@ def masked_signal_weights(signal: np.ndarray, active: np.ndarray,
             continue
         w = np.zeros(N, dtype=np.float64)
         w[ok] = z / den
-        w = project_weights(w, long_only=False, market_neutral=False,
-                            max_weight=max_weight, max_gross_leverage=max_gross)
+        w = _cap_side_balanced(w, max_weight=max_weight)
+        gross = float(np.abs(w).sum())
+        if gross > max_gross > 0.0:
+            w *= max_gross / gross
         w[~ok] = 0.0
         out[t] = w
     return out

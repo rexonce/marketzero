@@ -45,3 +45,16 @@ def test_ml_row_collection_requires_warmup_and_masked_weights_exclude_inactive()
     assert w[30, 0] == 0.0
     assert np.isclose(np.abs(w[30]).sum(), 1.0)
     assert np.isfinite(w[30]).all()
+
+
+def test_masked_signal_caps_preserve_long_short_balance():
+    active = np.ones((1, 5), dtype=bool)
+    signal = np.array([[np.nan, -2.0, -1.0, 1.0, 2.0]])
+    active[0, 0] = False
+    w = masked_signal_weights(signal, active, max_weight=0.2, max_gross=1.0)[0]
+    long_gross = w[w > 0].sum()
+    short_gross = -w[w < 0].sum()
+    assert np.isclose(long_gross, short_gross)
+    assert abs(w.sum()) < 1e-10
+    assert np.max(np.abs(w)) <= 0.2 + 1e-12
+    assert w[0] == 0.0
