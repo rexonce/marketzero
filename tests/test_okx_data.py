@@ -15,3 +15,15 @@ def test_estimate_book_cost_walks_linear_swap_depth():
     sell = estimate_book_cost(book, "sell", 100.0, 1.0)
     assert sell["cost_bps"] > 0.0
     assert sell["filled_notional"] == 100.0
+
+
+def test_fetch_funding_history_since_accepts_timezone_start(monkeypatch):
+    import pandas as pd
+    import marketzero.okx_data as od
+    page = pd.DataFrame({
+        "calc_time": pd.to_datetime(["2026-01-01", "2026-01-02"]),
+        "last_funding_rate": [0.0, 0.0],
+    })
+    monkeypatch.setattr(od, "fetch_funding_history", lambda *a, **k: page)
+    out = od.fetch_funding_history_since("BTCUSDT", "2025-12-31T00:00:00Z")
+    assert len(out) == 2

@@ -166,6 +166,8 @@ def fetch_funding_history_since(symbol: str, start: str | pd.Timestamp,
                                 limit: int = 100, pause_secs: float = 0.06) -> pd.DataFrame:
     """Backward-paginate realized OKX funding events to `start`."""
     start_ts = pd.Timestamp(start)
+    if start_ts.tzinfo is not None:
+        start_ts = start_ts.tz_convert("UTC").tz_localize(None)
     cursor = None
     pages = []
     while True:
