@@ -385,6 +385,7 @@ def main() -> int:
             long_only=cfg.env_long_only,
             bars_per_year=cfg.data_bars_per_year,
             short_borrow_rate=cfg.env_short_borrow_rate,
+            signal_smooth_span=cfg.env_book_smooth_span,
         )
         pool = AlphaSearchEngine(scfg).run(u_stage1)
         pool.save_json(pool_path)

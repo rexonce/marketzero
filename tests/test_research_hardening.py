@@ -188,3 +188,16 @@ def test_crypto_paper_ignores_decisions_missing_from_current_calendar():
     ]
     curve, _ = replay(cfg, u, decisions)
     assert curve and curve[0]["bar"] == 1
+
+
+def test_alpha_search_smooths_signal_like_production_book():
+    from marketzero.alpha_search.search import causal_ema_panel
+
+    x = np.zeros((6, 2))
+    x[3:, 0] = 1.0
+    x[3:, 1] = -1.0
+    y = causal_ema_panel(x, 3.0)
+    assert np.all(y[:3] == 0.0)
+    assert 0.0 < y[3, 0] < 1.0
+    assert y[-1, 0] > y[3, 0]
+    np.testing.assert_allclose(y[:, 1], -y[:, 0], atol=1e-12)

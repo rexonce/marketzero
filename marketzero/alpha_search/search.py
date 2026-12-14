@@ -13,6 +13,7 @@ from pathlib import Path
 from typing import Any
 
 import numpy as np
+import pandas as pd
 
 from ..equities import EquityUniverse, compute_equity_features
 from .grammar import (
@@ -53,6 +54,7 @@ class SearchConfig:
     long_only: bool = False
     bars_per_year: int = 252
     short_borrow_rate: float = 0.0
+    signal_smooth_span: float = 1.0      # causal EMA span matching deployment book
 
     # Multi-objective fitness weights (train split only)
     w_ic_ir: float = 2.0
@@ -64,6 +66,14 @@ class SearchConfig:
     ridge_alpha: float = 5.0
     fitness_folds: int = 3              # purged folds inside train for fitness
     w_fold_consistency: float = 0.5     # penalty on cross-fold dispersion
+
+
+def causal_ema_panel(x: np.ndarray, span: float) -> np.ndarray:
+    """Causal exponential moving average of a `(T, N)` signal panel."""
+    x = np.asarray(x, dtype=np.float64)
+    if span <= 1.0:
+        return x
+    return pd.DataFrame(x).ewm(span=span, adjust=False, min_periods=1).mean().to_numpy(dtype=np.float64)
 
 
 @dataclass
@@ -275,8 +285,9 @@ class AlphaSearchEngine:
         pool_signals: list[tuple[str, np.ndarray]],
     ) -> tuple[float, float, int, AlphaMetrics, np.ndarray]:
         cfg = self.cfg
-        raw = expr.evaluate(panels)
-        # Orient sign strictly on the training slice
+        raw = causal_ema_panel(expr.evaluate(panels), cfg.signal_smooth_span)
+        # Orient sign strictly on the training slice, using the same causal
+        # smoothing the production action book applies before weight construction.
         m_pos = evaluate_alpha(
             raw, fwd_ret, train_start, train_end,
             fee_rate=cfg.fee_rate, slippage_rate=cfg.slippage_rate,
@@ -487,9 +498,10 @@ class AlphaSearchEngine:
                 "purge_bars": int(cfg.purge_bars),
                 "seed": int(cfg.seed),
                 "n_evaluated": len(archive),
+                "signal_smooth_span": float(cfg.signal_smooth_span),
             },
         )
-        comp = pool.composite_signal(panels)
+        comp = causal_ema_panel(pool.composite_signal(panels), cfg.signal_smooth_span)
         pool.train_metrics = evaluate_alpha(
             comp, fwd_ret, train_start, train_end,
             fee_rate=cfg.fee_rate, slippage_rate=cfg.slippage_rate,
