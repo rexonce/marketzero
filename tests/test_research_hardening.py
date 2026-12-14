@@ -182,6 +182,22 @@ def test_crypto_paper_replay_maps_decisions_by_date_not_unstable_index():
     assert [c["bar"] for c in curve] == [1, 2, 3, 4, 5]
 
 
+def test_crypto_paper_replay_drifts_holdings_after_first_completed_bar():
+    u = _tiny_universe()
+    cfg = Config(
+        env_fee_rate=0.0, env_slippage_rate=0.0, env_short_borrow_rate=0.0,
+        env_max_weight=1.0, env_max_gross_leverage=1.0, env_rebalance_band=0.0,
+        data_bars_per_year=2190,
+    )
+    decisions = [
+        {"bar_index": 5, "date": str(u.dates[5]), "symbols": ["A", "B"], "weights": [0.5, 0.0]},
+    ]
+    curve, target_w, state_w = replay(cfg, u, decisions, return_state=True)
+    assert len(curve) == 1
+    np.testing.assert_allclose(target_w, [0.5, 0.0])
+    assert state_w[0] > 0.5
+
+
 def test_crypto_paper_ignores_decisions_missing_from_current_calendar():
     u = _tiny_universe()
     cfg = Config(env_fee_rate=0.0, env_slippage_rate=0.0, data_bars_per_year=2190)

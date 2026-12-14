@@ -148,7 +148,7 @@ def replay(cfg: Config, universe, decisions: list[dict], return_state: bool = Fa
         return out + (np.zeros(universe.n_assets),) if return_state else out
     first = indexed[0][0]
     end_bar = universe.n_bars
-    if end_bar - first < 3:
+    if end_bar - first < 2:
         cur = _weights_from_record(indexed[-1][1], universe)
         out = ([], cur)
         return out + (cur.copy(),) if return_state else out
