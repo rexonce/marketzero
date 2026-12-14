@@ -242,3 +242,14 @@ def test_intraday_cache_respects_requested_start(tmp_path):
     assert src == "cache"
     assert out.index[0] >= pd.Timestamp("2019-01-02 08:00:00")
     assert len(out) == 12
+
+def test_walkforward_rejects_overlapping_concatenation():
+    import subprocess
+    import sys
+
+    proc = subprocess.run(
+        [sys.executable, "scripts/walkforward_alpha.py", "--test-bars", "100", "--step-bars", "50"],
+        cwd="/home/ubuntu/repos/marketzero", capture_output=True, text=True, timeout=20,
+    )
+    assert proc.returncode != 0
+    assert "never overlap" in (proc.stderr + proc.stdout)

@@ -134,7 +134,8 @@ def _eval_spy_buy_hold(universe: EquityUniverse, start: int, end: int, execution
         r = ret_mat[start + offset:start + offset + n_steps, col]
         label = "SPY Buy&Hold"
     else:
-        r = ret_mat[start + offset:start + offset + n_steps].mean(axis=1)
+        simple_mean = np.expm1(ret_mat[start + offset:start + offset + n_steps]).mean(axis=1)
+        r = np.log1p(simple_mean)
         label = "Equal-Weight B&H"
     return {"label": label, "rewards": r.astype(np.float64), "stats": M.summary(r, periods=periods)}
 

@@ -60,6 +60,8 @@ def main() -> int:
     ap.add_argument("--out", default="results/walkforward_alpha.json")
     args = ap.parse_args()
 
+    if args.step_bars < args.test_bars:
+        raise ValueError("step_bars must be >= test_bars so concatenated out-of-sample folds never overlap")
     cfg = Config.from_yaml(args.config)
     universe = _load_universe(cfg, cache_only=args.cache_only)
     print(f"universe {universe.n_assets} assets x {universe.n_bars} bars")
@@ -114,7 +116,8 @@ def main() -> int:
 
         ret_src = universe.close_to_close_ret if cfg.env_execution == "close" else universe.open_to_open_ret
         offset = 1 if cfg.env_execution == "close" else 2
-        mkt = ret_src[test_start + offset:test_start + offset + len(res["rewards"])].mean(axis=1)
+        mkt_simple = np.expm1(ret_src[test_start + offset:test_start + offset + len(res["rewards"])]).mean(axis=1)
+        mkt = np.log1p(mkt_simple)
         fold_rec = {
             "fold": fold,
             "train_end": int(train_end),
