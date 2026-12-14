@@ -1,0 +1,182 @@
+"""Causal xstock-spot/equity-perp funding-basis validation harness.
+
+The unit of return is initial pair notional. Position +1 means long xstock spot
+and short the matching USDT perpetual; funding signs use the OKX convention that
+positive funding is paid by longs and received by shorts.
+"""
+from __future__ import annotations
+
+import argparse
+import json
+from pathlib import Path
+
+import numpy as np
+import pandas as pd
+
+
+def normalize_funding_frame(df: pd.DataFrame) -> pd.DataFrame:
+    col = "funding_rate" if "funding_rate" in df else "last_funding_rate"
+    out = df[["calc_time", col]].rename(columns={col: "funding_rate"}).copy()
+    out["calc_time"] = pd.to_datetime(out["calc_time"])
+    out["funding_rate"] = pd.to_numeric(out["funding_rate"], errors="coerce")
+    return out.dropna().drop_duplicates("calc_time").sort_values("calc_time")
+
+
+def load_pair(root: Path, base: str) -> pd.DataFrame:
+    perp_path = root / "okx_equity_commodity_candles_forward" / f"{base.lower()}usdt_4h.csv"
+    spot_path = root / "okx_xstock_candles_forward" / f"x{base.lower()}usdt.csv"
+    funding_path = root / "okx_equity_commodity_funding_archive" / f"{base.lower()}usdt_funding.csv"
+    perp = pd.read_csv(perp_path, parse_dates=["date"]).set_index("date")
+    spot = pd.read_csv(spot_path, parse_dates=["date"]).set_index("date")
+    funding = normalize_funding_frame(pd.read_csv(funding_path)).set_index("calc_time")
+    pair = perp[["close", "volume_quote"]].join(
+        spot[["close", "volume_quote"]], rsuffix="_spot", how="inner"
+    ).dropna()
+    pair["basis"] = np.log(pair["close"] / pair["close_spot"])
+    pair["funding"] = funding["funding_rate"].reindex(pair.index).fillna(0.0)
+    return pair
+
+
+def causal_trailing_event_mean(funding: pd.Series, events: int) -> pd.Series:
+    observed = funding.where(funding != 0.0)
+    return observed.rolling(int(events), min_periods=max(3, int(events) // 3)).mean().ffill().fillna(0.0)
+
+
+def desired_positions(pair: pd.DataFrame, mode: str, *, funding_events: int = 18) -> pd.Series:
+    """Desired position at each candle-open boundary, using only information then public."""
+    trailing = causal_trailing_event_mean(pair["funding"], funding_events)
+    basis_at_prior_close = pair["basis"].shift(1).fillna(0.0)
+    if mode == "carry":
+        raw = (trailing > 0.0).astype(float)
+    elif mode == "basis_carry":
+        raw = ((trailing > 0.0) & (basis_at_prior_close > 0.0)).astype(float)
+    elif mode == "two_sided_research_only":
+        raw = np.sign(trailing)
+    elif mode == "always_short_perp":
+        raw = pd.Series(1.0, index=pair.index)
+    else:
+        raise ValueError(f"unknown mode: {mode}")
+    return pd.Series(raw, index=pair.index).fillna(0.0)
+
+
+def replay_fixed_quantity_basis_carry(
+    pair: pd.DataFrame,
+    desired: pd.Series,
+    *,
+    cost_bps_per_leg: float = 5.0,
+) -> dict:
+    """Replay fixed-entry-quantity, dollar-initially-neutral xstock/perp pair episodes.
+
+    Candle timestamps are OKX bar-open times. At boundary `t_i`, candle `i-1` is
+    complete and funding exactly at `t_i` is paid before any rebalance. Returns are
+    per unit of initial pair notional and are deliberately not compounded.
+    """
+    pnl = np.zeros(len(pair), dtype=np.float64)
+    price_pnl = np.zeros_like(pnl)
+    funding_pnl = np.zeros_like(pnl)
+    cost_pnl = np.zeros_like(pnl)
+    active = np.zeros_like(pnl)
+    pos = 0.0
+    entry_spot = entry_perp = np.nan
+    spot_qty = perp_qty = 0.0
+    cost_rate = float(cost_bps_per_leg) / 10_000.0
+    closes = pair["close"].to_numpy(dtype=np.float64)
+    spots = pair["close_spot"].to_numpy(dtype=np.float64)
+    funding = pair["funding"].to_numpy(dtype=np.float64)
+    want = desired.to_numpy(dtype=np.float64)
+
+    for i in range(1, len(pair)):
+        boundary_spot = spots[i - 1]
+        boundary_perp = closes[i - 1]
+        if pos != 0.0 and funding[i] != 0.0:
+            # +1 is short perp, so positive funding is received. Notional moves with
+            # the event-time mark price, while quantity remains fixed from entry.
+            payment = pos * float(funding[i]) * (boundary_perp / entry_perp)
+            funding_pnl[i] += payment
+        target = float(want[i])
+        if target != pos:
+            if pos != 0.0:
+                cost_pnl[i] -= 2.0 * cost_rate
+            if target != 0.0:
+                cost_pnl[i] -= 2.0 * cost_rate
+                entry_spot = boundary_spot
+                entry_perp = boundary_perp
+                spot_qty = target / entry_spot
+                perp_qty = target / entry_perp
+            pos = target
+        active[i] = abs(pos)
+        if pos != 0.0:
+            # Fixed-quantity episode PnL measured from entry; delta can drift after
+            # entry, which is intentional rather than assuming free continuous rebalancing.
+            spot_move = (spots[i] / entry_spot) - 1.0
+            perp_move = (closes[i] / entry_perp) - 1.0
+            # Mark-to-market increment, not cumulative level.
+            prev_spot_move = (spots[i - 1] / entry_spot) - 1.0
+            prev_perp_move = (closes[i - 1] / entry_perp) - 1.0
+            price_pnl[i] += pos * ((spot_move - prev_spot_move) - (perp_move - prev_perp_move))
+    pnl[:] = price_pnl + funding_pnl + cost_pnl
+    total = float(np.sum(pnl))
+    mean = float(np.mean(pnl[1:])) if len(pnl) > 1 else 0.0
+    std = float(np.std(pnl[1:])) if len(pnl) > 1 else 0.0
+    sharpe = mean / std * np.sqrt(2190.0) if std > 1e-12 else 0.0
+    equity = np.cumsum(pnl)
+    maxdd = float(np.max(np.maximum.accumulate(equity) - equity)) if len(equity) else 0.0
+    return {
+        "total_return_on_pair_notional": total,
+        "price_pnl": float(np.sum(price_pnl)),
+        "funding_pnl": float(np.sum(funding_pnl)),
+        "cost_pnl": float(np.sum(cost_pnl)),
+        "sharpe": float(sharpe),
+        "max_drawdown_on_pair_notional": maxdd,
+        "active_fraction": float(np.mean(active[1:])),
+        "n_bars": int(len(pair)),
+    }
+
+
+def discover_pairs(root: Path) -> list[str]:
+    out = []
+    for spot_path in sorted((root / "okx_xstock_candles_forward").glob("x*usdt.csv")):
+        base = spot_path.name[1:-len("usdt.csv")].upper()
+        if (root / "okx_equity_commodity_candles_forward" / f"{base.lower()}usdt_4h.csv").exists() and (
+            root / "okx_equity_commodity_funding_archive" / f"{base.lower()}usdt_funding.csv"
+        ).exists():
+            out.append(base)
+    return out
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--artifact-root", default="artifacts")
+    ap.add_argument("--out", default="artifacts/research_loop/xstock_basis_carry_validation.json")
+    ap.add_argument("--min-mean-spot-quote-volume", type=float, default=100_000.0)
+    ap.add_argument("--cost-bps-per-leg", type=float, default=5.0)
+    args = ap.parse_args()
+    root = Path(args.artifact_root)
+    rows = {}
+    for base in discover_pairs(root):
+        try:
+            pair = load_pair(root, base)
+        except Exception:
+            continue
+        if len(pair) < 100 or float(pair["volume_quote_spot"].mean()) < args.min_mean_spot_quote_volume:
+            continue
+        modes = {}
+        for mode in ["carry", "basis_carry", "two_sided_research_only", "always_short_perp"]:
+            modes[mode] = replay_fixed_quantity_basis_carry(
+                pair, desired_positions(pair, mode), cost_bps_per_leg=args.cost_bps_per_leg
+            )
+        rows[base] = {
+            "start": str(pair.index[0]),
+            "end": str(pair.index[-1]),
+            "mean_spot_quote_volume": float(pair["volume_quote_spot"].mean()),
+            "mean_perp_quote_volume": float(pair["volume_quote"].mean()),
+            "modes": modes,
+        }
+    out = Path(args.out)
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(json.dumps({"cost_bps_per_leg": args.cost_bps_per_leg, "pairs": rows}, indent=2))
+    print(json.dumps({"pairs": len(rows), "out": str(out)}))
+
+
+if __name__ == "__main__":
+    main()
