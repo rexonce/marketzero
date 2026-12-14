@@ -97,3 +97,16 @@ def test_futures_klines_loader_uses_um_archive_and_caches(monkeypatch, tmp_path)
     )
     assert src2 == "cache"
     assert len(cached) == 12
+
+
+def test_slice_equity_universe_preserves_active_mask():
+    from marketzero.equities import slice_equity_universe, synthetic_equity_universe
+
+    u = synthetic_equity_universe(["A", "B"], n_days=20, seed=3)
+    u.active = np.ones((u.n_bars, u.n_assets), dtype=bool)
+    u.active[10:, 1] = False
+    out = slice_equity_universe(u, 5, 12)
+    assert out.n_bars == 7
+    assert out.active.shape == (7, 2)
+    assert not out.active[-1, 1]
+    assert out.dates[0] == u.dates[5]

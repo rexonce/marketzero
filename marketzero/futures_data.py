@@ -119,7 +119,8 @@ def load_funding_panel(
     use_proxy: bool = False,
     cache_only: bool = False,
     workers: int = 8,
-) -> np.ndarray:
+    return_coverage: bool = False,
+):
     """Align funding rates to `(T,N)` close timestamps.
 
     Element `[t,j]` is the funding rate paid/received at or before the close of
@@ -132,6 +133,7 @@ def load_funding_panel(
     close_times = dates + pd.Timedelta(minutes=mins)
     close_ms_index = (close_times.astype("int64") // 1_000_000).to_numpy()
     out = np.zeros((len(dates), len(symbols)), dtype=np.float64)
+    coverage_ms = 0
     for j, sym in enumerate(symbols):
         df = load_funding_rates(
             sym, start=start, cache_dir=cache_dir, use_proxy=use_proxy,
@@ -145,6 +147,8 @@ def load_funding_panel(
         ms = (df["calc_time"].astype("int64") // 1_000_000).to_numpy()
         ms = np.rint(ms / 60_000.0).astype(np.int64) * 60_000
         rates = df["last_funding_rate"].astype(float).to_numpy()
+        if len(ms):
+            coverage_ms = max(coverage_ms, int(ms.max()))
         for t_ms, rate in zip(ms, rates):
             # Most settlements occur exactly on 4h closes, but some symbols have
             # temporary 2h funding intervals. An intrabar settlement still hits
@@ -153,6 +157,8 @@ def load_funding_panel(
             idx = int(np.searchsorted(close_ms_index, int(t_ms), side="left"))
             if idx < len(out):
                 out[idx, j] += rate
+    if return_coverage:
+        return out, coverage_ms
     return out
 
 

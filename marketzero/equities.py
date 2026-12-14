@@ -64,6 +64,31 @@ class EquityUniverse:
         return int(self.close.shape[1])
 
 
+def slice_equity_universe(universe: EquityUniverse, start: int = 0, end: int | None = None) -> EquityUniverse:
+    """Return a causally truncated contiguous slice of an aligned panel."""
+    end = universe.n_bars if end is None else min(int(end), universe.n_bars)
+    start = max(0, int(start))
+    if end <= start:
+        raise ValueError("empty equity universe slice")
+    active = universe.active[start:end].copy() if universe.active is not None else None
+    return EquityUniverse(
+        symbols=list(universe.symbols),
+        dates=universe.dates[start:end],
+        open=universe.open[start:end].copy(),
+        high=universe.high[start:end].copy(),
+        low=universe.low[start:end].copy(),
+        close=universe.close[start:end].copy(),
+        volume=universe.volume[start:end].copy(),
+        close_to_close_ret=universe.close_to_close_ret[start:end].copy(),
+        open_to_open_ret=universe.open_to_open_ret[start:end].copy(),
+        close_to_open_ret=universe.close_to_open_ret[start:end].copy(),
+        open_to_close_ret=universe.open_to_close_ret[start:end].copy(),
+        source=universe.source,
+        survivorship_warning=universe.survivorship_warning,
+        active=active,
+    )
+
+
 def _adjust_ohlc(df: pd.DataFrame, adjclose: pd.Series | None) -> pd.DataFrame:
     """Apply split & dividend adjustment ratio (adjclose / close) to OHLC."""
     out = df.copy()

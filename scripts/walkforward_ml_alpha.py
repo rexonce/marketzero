@@ -7,6 +7,7 @@ import sys
 from pathlib import Path
 
 import numpy as np
+import pandas as pd
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
@@ -83,17 +84,34 @@ def main() -> int:
             use_proxy=cfg.data_crypto_use_proxy,
             cache_only=args.cache_only,
         )
-    active = universe.active.astype(bool)
     funding_rates = None
+    funding_coverage_end = None
     if args.use_funding:
+        from marketzero.equities import slice_equity_universe
         from marketzero.futures_data import load_funding_panel
-        funding_rates = load_funding_panel(
+        from marketzero.intraday import TF_MINUTES
+        funding_rates, coverage_ms = load_funding_panel(
             list(universe.symbols), universe.dates, cfg.data_crypto_interval,
             start=cfg.data_start,
             cache_dir=cfg.resolved_path(args.funding_cache_dir),
             use_proxy=cfg.data_crypto_use_proxy,
             cache_only=args.cache_only,
+            return_coverage=True,
         )
+        if coverage_ms:
+            close_times = universe.dates + pd.Timedelta(minutes=TF_MINUTES[cfg.data_crypto_interval])
+            close_ms = (close_times.astype("int64") // 1_000_000).to_numpy()
+            covered = np.flatnonzero(close_ms <= coverage_ms)
+            if len(covered):
+                funding_coverage_end = int(covered[-1]) + 1
+                if funding_coverage_end < universe.n_bars:
+                    print(
+                        "truncating validation at funding coverage close "
+                        f"{universe.dates[funding_coverage_end - 1]}"
+                    )
+                    universe = slice_equity_universe(universe, 0, funding_coverage_end)
+                    funding_rates = funding_rates[:funding_coverage_end]
+    active = universe.active.astype(bool)
     features, ages = build_ml_alpha_features(universe)
     labels, label_valid = forward_residual_returns(universe, horizon=args.label_horizon)
     print(f"ML alpha universe {universe.n_assets}x{universe.n_bars}, features={features.shape[2]}")
@@ -243,6 +261,7 @@ def main() -> int:
         "symbols": args.symbols.split(",") if args.symbols else None,
         "futures": bool(args.futures),
         "use_funding": bool(args.use_funding),
+        "funding_coverage_end": None if funding_coverage_end is None else str(universe.dates[funding_coverage_end - 1]),
         "quantile": args.quantile,
         "hysteresis_exit": args.hysteresis_exit,
         "oos_stats": oos_stats,
