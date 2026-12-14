@@ -187,14 +187,17 @@ def test_evaluate_include_price_false_isolates_funding_cash():
     from marketzero.ml_alpha import evaluate_masked_weights
     u = synthetic_equity_universe(["A", "B", "C", "D"], n_days=80, seed=8)
     u.active = np.ones_like(u.close, dtype=bool)
+    u.close_to_close_ret[:] = 0.0
+    u.close_to_close_ret[11, 0] = np.log(2.0)
     weights = np.zeros_like(u.close)
-    weights[:, 0] = 0.5
-    weights[:, 1] = -0.5
+    weights[:, 0] = 1.0
     funding = np.zeros_like(u.close)
-    funding[:, 0] = 0.001
+    funding[11, 0] = 0.01
     stats = evaluate_masked_weights(
         weights, u, 10, 50, fee_rate=0.0, slippage_rate=0.0,
         short_borrow_rate=0.0, bars_per_year=365,
         funding_rates=funding, include_price=False,
     )
-    assert stats["total_return"] < 0.0
+    # Positive funding is paid by longs on settlement-time notional. A doubled
+    # long therefore loses about 2%, not the 1% opening-notional amount.
+    assert stats["total_return"] < -0.015

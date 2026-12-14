@@ -375,21 +375,22 @@ def evaluate_masked_weights(weights: np.ndarray, universe: EquityUniverse,
             w = np.where(skip, w_prev, w)
         to = float(np.abs(w - w_prev).sum())
         sr = np.expm1(universe.close_to_close_ret[t + 1])
-        if not include_price:
-            sr = np.zeros_like(sr)
-        price_wealth = 1.0 + float(np.dot(w, sr))
         funding_cash = 0.0
         if funding_rates is not None:
             # Funding is charged on settlement-time notional, after the bar's
             # price move, and is a cash transfer rather than a return add-on.
+            # Even when price PnL is excluded for attribution, the position path
+            # still experiences real price drift and settlement notionals.
             end_notional = w * (1.0 + sr)
             funding_cash = -float(np.dot(end_notional, funding_rates[t + 1]))
-        wealth = max(price_wealth + funding_cash, 1e-8)
+        price_component = float(np.dot(w, sr)) if include_price else 0.0
+        wealth = max(1.0 + price_component + funding_cash, 1e-8)
+        state_wealth = max(1.0 + float(np.dot(w, sr)) + funding_cash, 1e-8)
         short_notional = float(np.maximum(0.0, -w).sum())
         borrow = (short_borrow_rate / bars_per_year) * short_notional
         rets.append(float(np.log(wealth)) - cost * to - borrow)
         turnovers.append(to)
-        w_prev = (w * (1.0 + sr)) / wealth
+        w_prev = (w * (1.0 + sr)) / state_wealth
     arr = np.asarray(rets, dtype=np.float64)
     stats = M.summary(arr, periods=bars_per_year)
     stats["mean_turnover"] = float(np.mean(turnovers))
