@@ -85,6 +85,54 @@ def _read_klines_zip(content: bytes) -> list:
     return rows
 
 
+def _archive_get(url: str, proxy: str | None, timeout: int) -> requests.Response:
+    """Fetch a public archive object, trying direct access before SOCKS.
+
+    The trading-API proxy is not required for Binance Vision and may not even be
+    running on a standard install; proxy-only networks are still supported by the
+    fallback attempt.
+    """
+    err: Exception | None = None
+    attempts = [None, proxy] if proxy else [None]
+    for pxy in attempts:
+        try:
+            return requests.get(url, proxies=_proxies(pxy), timeout=timeout)
+        except Exception as exc:  # noqa: BLE001 - try the other network path
+            err = exc
+    raise ConnectionError(f"archive fetch failed: {err}")
+
+
+def _fill_archive_gaps(rows: list, interval: str, max_fill: int = 2) -> list:
+    """Fill isolated missing archive bars as flat-price/zero-volume bars.
+
+    Binance occasionally omits an individual no-trade bar. Filling at most two
+    consecutive missing bars matches the cache's existing short-outage policy;
+    larger gaps mean missing archive files or delisting and are rejected.
+    """
+    if len(rows) <= 1:
+        return list(rows)
+    step_ms = int(TF_MINUTES[interval]) * 60_000
+    rows = sorted(rows, key=lambda r: int(r[0]))
+    out = [rows[0]]
+    for row in rows[1:]:
+        prev = out[-1]
+        gap = int(row[0]) - int(prev[0])
+        missing = int(round(gap / step_ms)) - 1
+        if missing < 0 or gap % step_ms != 0:
+            raise ValueError("archive klines have irregular timestamps")
+        if missing > max_fill:
+            raise ValueError(
+                f"archive klines contain an internal gap of {missing} bars; refusing sparse backfill"
+            )
+        for k in range(1, missing + 1):
+            ot = int(prev[0]) + k * step_ms
+            close = str(prev[4])
+            out.append([ot, close, close, close, close, "0", ot + step_ms - 1,
+                        "0", "0", "0", "0", "0"])
+        out.append(row)
+    return out
+
+
 def _get_archive_klines(symbol: str, interval: str, start_ms: int, end_ms: int,
                         proxy: str | None = None) -> list:
     """Download public Binance Vision monthly/daily klines for `[start_ms, end_ms)`.
@@ -106,7 +154,7 @@ def _get_archive_klines(symbol: str, interval: str, start_ms: int, end_ms: int,
         month_rows: list | None = None
         if month < current_month:
             url = f"{base}/monthly/klines/{symbol}/{interval}/{symbol}-{interval}-{month}.zip"
-            r = requests.get(url, proxies=_proxies(proxy), timeout=30)
+            r = _archive_get(url, proxy, timeout=30)
             if r.status_code == 200:
                 month_rows = _read_klines_zip(r.content)
 
@@ -124,7 +172,7 @@ def _get_archive_klines(symbol: str, interval: str, start_ms: int, end_ms: int,
                     continue
                 d = day.strftime("%Y-%m-%d")
                 url = f"{base}/daily/klines/{symbol}/{interval}/{symbol}-{interval}-{d}.zip"
-                r = requests.get(url, proxies=_proxies(proxy), timeout=20)
+                r = _archive_get(url, proxy, timeout=20)
                 if r.status_code == 200:
                     month_rows.extend(_read_klines_zip(r.content))
 
@@ -140,17 +188,7 @@ def _get_archive_klines(symbol: str, interval: str, start_ms: int, end_ms: int,
             seen.add(ot)
             out.append(row)
     out.sort(key=lambda r: int(r[0]))
-    if len(out) > 1:
-        step_ms = int(TF_MINUTES[interval]) * 60_000
-        times = [int(r[0]) for r in out]
-        gaps = [b - a for a, b in zip(times, times[1:])]
-        if any(g != step_ms for g in gaps):
-            worst = max(gaps)
-            raise ValueError(
-                f"archive klines for {symbol} {interval} contain an internal gap "
-                f"({worst / step_ms:.1f} bars); refusing sparse backfill"
-            )
-    return out
+    return _fill_archive_gaps(out, interval)
 
 
 def _rows_to_df(rows: list) -> pd.DataFrame:

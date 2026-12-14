@@ -59,6 +59,8 @@ def main() -> int:
     ap.add_argument("--alpha-gens", type=int, default=16)
     ap.add_argument("--cache-only", action="store_true")
     ap.add_argument("--out", default="results/walkforward_alpha.json")
+    ap.add_argument("--oos-trials", type=int, default=1,
+                    help="number of pre-registered process variants selected among using this OOS result")
     args = ap.parse_args()
 
     if args.step_bars < args.test_bars:
@@ -149,7 +151,8 @@ def main() -> int:
         raise ValueError("no walk-forward folds fit inside the universe")
     oos = np.concatenate(all_oos)
     mkt = np.concatenate(all_mkt)
-    n_trials = int(sum(f["n_evaluated"] for f in folds))
+    n_trials = max(1, int(args.oos_trials))
+    n_search_evaluated = int(sum(f["n_evaluated"] for f in folds))
     dsr = deflated_sharpe(oos, n_trials=n_trials, periods=cfg.data_bars_per_year)
     positive_frac = float(np.mean([f["stats"]["total_return"] > 0.0 for f in folds]))
     process_passed = bool(
@@ -166,6 +169,7 @@ def main() -> int:
         "purge_bars": args.purge_bars,
         "n_folds": len(folds),
         "n_trials": n_trials,
+        "n_search_evaluated": n_search_evaluated,
         "oos_stats": M.summary(oos, periods=cfg.data_bars_per_year),
         "market_stats": M.summary(mkt, periods=cfg.data_bars_per_year),
         "positive_fold_fraction": positive_frac,

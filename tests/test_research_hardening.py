@@ -356,3 +356,21 @@ def test_intraday_archive_bootstrap_writes_full_history(tmp_path, monkeypatch):
     cached = pd.read_csv(path, index_col=0, parse_dates=True)
     assert len(cached) == len(out)
     assert src == "binance"
+
+def test_archive_gap_fill_only_bridges_short_outages():
+    from marketzero.intraday import _fill_archive_gaps
+
+    step = 4 * 60 * 60 * 1000
+    rows = []
+    for i in [0, 2, 3]:
+        ot = i * step
+        rows.append([ot, "1", "2", "0.5", "1.5", "10", ot + step - 1, "20", "3", "4", "5", "0"])
+    filled = _fill_archive_gaps(rows, "4h")
+    assert len(filled) == 4
+    assert filled[1][0] == step
+    assert float(filled[1][4]) == 1.5
+    assert float(filled[1][5]) == 0.0
+
+    sparse = [rows[0], [8 * step, "1", "2", "0.5", "1.5", "10", 9 * step - 1, "20", "3", "4", "5", "0"]]
+    with pytest.raises(ValueError, match="internal gap"):
+        _fill_archive_gaps(sparse, "4h")
