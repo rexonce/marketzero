@@ -147,7 +147,7 @@ def main() -> int:
             fee_rate=total_cost, slippage_rate=0.0,
             funding_rates=funding_rates, **common,
         )
-        funding_only, _ = evaluate_masked_weights(
+        costless_total, _ = evaluate_masked_weights(
             weights, universe, test_start, test_end,
             fee_rate=0.0, slippage_rate=0.0,
             funding_rates=funding_rates, **common,
@@ -156,6 +156,11 @@ def main() -> int:
             weights, universe, test_start, test_end,
             fee_rate=0.0, slippage_rate=0.0,
             funding_rates=None, **common,
+        )
+        funding_cash_only, _ = evaluate_masked_weights(
+            weights, universe, test_start, test_end,
+            fee_rate=0.0, slippage_rate=0.0,
+            funding_rates=funding_rates, include_price=False, **common,
         )
         beta_rets = universe.close_to_close_ret[test_start + 1:test_end]
         beta_act = universe.active[test_start:test_end - 1].astype(bool)
@@ -173,8 +178,9 @@ def main() -> int:
             "test_start": str(universe.dates[test_start]),
             "test_end": str(universe.dates[test_end - 1]),
             "stats": stats,
-            "funding_only": funding_only,
-            "price_only": price_only,
+            "costless_total": costless_total,
+            "price_only_costless": price_only,
+            "funding_cash_only": funding_cash_only,
             "alpha_beta": alpha_beta,
         })
         all_oos.append(rewards)

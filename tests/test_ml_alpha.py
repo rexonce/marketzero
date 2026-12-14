@@ -181,3 +181,20 @@ def test_hysteresis_initial_bar_starts_flat():
     out = hysteresis_quantile_weights(signal, active, initial_bar=5)
     assert np.all(out[:5] == 0.0)
     assert np.abs(out[5]).sum() > 0.0
+
+
+def test_evaluate_include_price_false_isolates_funding_cash():
+    from marketzero.ml_alpha import evaluate_masked_weights
+    u = synthetic_equity_universe(["A", "B", "C", "D"], n_days=80, seed=8)
+    u.active = np.ones_like(u.close, dtype=bool)
+    weights = np.zeros_like(u.close)
+    weights[:, 0] = 0.5
+    weights[:, 1] = -0.5
+    funding = np.zeros_like(u.close)
+    funding[:, 0] = 0.001
+    stats = evaluate_masked_weights(
+        weights, u, 10, 50, fee_rate=0.0, slippage_rate=0.0,
+        short_borrow_rate=0.0, bars_per_year=365,
+        funding_rates=funding, include_price=False,
+    )
+    assert stats["total_return"] < 0.0

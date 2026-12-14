@@ -348,6 +348,7 @@ def evaluate_masked_weights(weights: np.ndarray, universe: EquityUniverse,
                             rebalance_band: float = 0.0,
                             rebalance_every: int = 1,
                             funding_rates: np.ndarray | None = None,
+                            include_price: bool = True,
                             return_rewards: bool = False):
     """Drift-aware one-bar close-execution evaluation of causal masked weights."""
     from . import metrics as M
@@ -374,6 +375,8 @@ def evaluate_masked_weights(weights: np.ndarray, universe: EquityUniverse,
             w = np.where(skip, w_prev, w)
         to = float(np.abs(w - w_prev).sum())
         sr = np.expm1(universe.close_to_close_ret[t + 1])
+        if not include_price:
+            sr = np.zeros_like(sr)
         price_wealth = 1.0 + float(np.dot(w, sr))
         funding_cash = 0.0
         if funding_rates is not None:
