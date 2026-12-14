@@ -49,3 +49,46 @@ def test_stored_weight_quantization_matches_band_boundary():
     stored = stored_weight_vector(raw_target)
     assert stored[0] == 0.01
     assert apply_rebalance_band(stored, state, 0.01)[0] == 0.0
+
+
+def test_okx_positioning_wrappers_parse_public_rows(monkeypatch):
+    import marketzero.okx_data as od
+
+    def fake_get(path, params, timeout=15):
+        if path == "/api/v5/public/funding-rate":
+            return [{"fundingRate": "0.0001", "fundingTime": "123"}]
+        if path == "/api/v5/public/open-interest":
+            return [{"oiUsd": "1000.5"}]
+        if path == "/api/v5/rubik/stat/contracts/long-short-account-ratio":
+            return [["456", "2.5"]]
+        return []
+
+    monkeypatch.setattr(od, "_get_json", fake_get)
+    assert od.fetch_funding_rate_snapshot("BTCUSDT")["fundingRate"] == "0.0001"
+    assert od.fetch_open_interest("BTCUSDT")["oiUsd"] == "1000.5"
+    assert od.fetch_long_short_account_ratio("BTCUSDT") == {
+        "ts": 456, "long_short_ratio": 2.5,
+    }
+
+
+def test_metrics_snapshot_combines_liquidity_and_positioning(monkeypatch):
+    from scripts import okx_metrics_recorder as rec
+
+    monkeypatch.setattr(rec, "fetch_swap_instrument", lambda sym: {"ctVal": "1"})
+    monkeypatch.setattr(rec, "fetch_order_book", lambda sym, depth=20: {
+        "bids": [["99.9", "10"]], "asks": [["100.1", "10"]], "ts": 1,
+    })
+    monkeypatch.setattr(rec, "fetch_funding_rate_snapshot", lambda sym: {
+        "fundingRate": "0.0001", "settFundingRate": "0.0002", "fundingTime": "123",
+    })
+    monkeypatch.setattr(rec, "fetch_open_interest", lambda sym: {"oiUsd": "1000"})
+    monkeypatch.setattr(rec, "fetch_long_short_account_ratio", lambda sym: {"long_short_ratio": 2.0})
+    monkeypatch.setattr(rec, "fetch_liquidation_orders", lambda sym, limit=20: [{
+        "details": [{"sz": "2", "bkPx": "100"}],
+    }])
+    out = rec.collect_metrics_snapshot(["BTCUSDT"], {}, pause_secs=0.0)
+    row = out["assets"][0]
+    assert row["next_funding_rate"] == 0.0001
+    assert row["oi_usd"] == 1000.0
+    assert row["liquidation_notional_usdt"] == 200.0
+    assert row["bid_depth_10bps_usdt"] == 999.0

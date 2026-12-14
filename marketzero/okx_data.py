@@ -56,6 +56,41 @@ def fetch_order_book(symbol: str, depth: int = 20) -> dict:
     return rows[0]
 
 
+def fetch_funding_rate_snapshot(symbol: str) -> dict:
+    """Fetch current/upcoming public funding-rate fields for one swap."""
+    rows = _get_json("/api/v5/public/funding-rate", {"instId": swap_inst_id(symbol)})
+    return rows[0] if rows else {}
+
+
+def fetch_open_interest(symbol: str) -> dict:
+    """Fetch current public open interest for one USDT-margined swap."""
+    rows = _get_json("/api/v5/public/open-interest", {
+        "instType": "SWAP", "instId": swap_inst_id(symbol),
+    })
+    return rows[0] if rows else {}
+
+
+def fetch_long_short_account_ratio(symbol: str, period: str = "5m") -> dict:
+    """Fetch the newest public long/short account ratio for the base coin."""
+    base = symbol.upper().removesuffix("USDT")
+    rows = _get_json("/api/v5/rubik/stat/contracts/long-short-account-ratio", {
+        "ccy": base, "period": period,
+    })
+    if not rows:
+        return {}
+    ts, ratio = rows[0][:2]
+    return {"ts": int(ts), "long_short_ratio": float(ratio)}
+
+
+def fetch_liquidation_orders(symbol: str, limit: int = 20) -> list[dict]:
+    """Fetch recent filled public liquidation-order groups for one swap family."""
+    base = symbol.upper().removesuffix("USDT")
+    return _get_json("/api/v5/public/liquidation-orders", {
+        "instType": "SWAP", "instFamily": f"{base}-USDT",
+        "state": "filled", "limit": str(int(limit)),
+    })
+
+
 def estimate_book_cost(book: dict, side: str, target_notional: float,
                        contract_value: float) -> dict:
     """Estimate immediate crossing cost relative to mid from displayed depth.
