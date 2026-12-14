@@ -44,6 +44,9 @@ XSTOCK_BASIS_UNIVERSE = [
 FROZEN_XSTOCK_BASIS_CONFIG = {
     "funding_events": 18,
     "min_funding_events": 12,
+    "selection_funding_events": 270,
+    "min_selection_funding_events": 180,
+    "freeze_after_initial_selection": True,
     "max_active_pairs": 8,
     "exit_trailing_funding": -0.0002,
     "paper_equity_usdt": 100000.0,
@@ -95,7 +98,8 @@ def load_pair_caches(base: str, data_dir: Path, start: str | None = None) -> tup
 
 def select_basis_targets(trailing: dict[str, float], max_active: int,
                          previous_weights: dict[str, float] | None = None,
-                         exit_threshold: float = -0.0002) -> dict[str, float]:
+                         exit_threshold: float = -0.0002,
+                         freeze_existing: bool = False) -> dict[str, float]:
     """Equal-risk carry targets with wide negative-exit hysteresis.
 
     Positive trailing funding enters. Once active, a pair remains active unless
@@ -103,6 +107,8 @@ def select_basis_targets(trailing: dict[str, float], max_active: int,
     costs; this avoids burning the small structural carry through churn.
     """
     previous_weights = previous_weights or {}
+    if freeze_existing and any(float(v) != 0.0 for v in previous_weights.values()):
+        return {k: float(v) for k, v in previous_weights.items() if float(v) != 0.0}
     eligible = {}
     for base, value in trailing.items():
         if not np.isfinite(value):
@@ -241,6 +247,7 @@ def paper_cycle(cfg: Config, out_dir: Path, verbose: bool = True) -> dict:
     have = any(x.get("decision_boundary") == decision_key for x in decisions)
 
     trailing = {}
+    selection_trailing = {}
     forecasts = {}
     if fresh and not have:
         for base in complete:
@@ -250,6 +257,11 @@ def paper_cycle(cfg: Config, out_dir: Path, verbose: bool = True) -> dict:
                     funding, boundary,
                     events=int(FROZEN_XSTOCK_BASIS_CONFIG["funding_events"]),
                     min_events=int(FROZEN_XSTOCK_BASIS_CONFIG["min_funding_events"]),
+                )
+                selection_trailing[base] = trailing_settled_funding_mean(
+                    funding, boundary,
+                    events=int(FROZEN_XSTOCK_BASIS_CONFIG["selection_funding_events"]),
+                    min_events=int(FROZEN_XSTOCK_BASIS_CONFIG["min_selection_funding_events"]),
                 )
             except Exception as exc:
                 errors[base] = str(exc)[:200]
@@ -268,9 +280,10 @@ def paper_cycle(cfg: Config, out_dir: Path, verbose: bool = True) -> dict:
                 forecasts[base] = {"error": str(exc)[:200]}
         previous_weights = decisions[-1].get("weights", {}) if decisions else {}
         targets = select_basis_targets(
-            trailing, int(FROZEN_XSTOCK_BASIS_CONFIG["max_active_pairs"]),
+            selection_trailing, int(FROZEN_XSTOCK_BASIS_CONFIG["max_active_pairs"]),
             previous_weights=previous_weights,
             exit_threshold=float(FROZEN_XSTOCK_BASIS_CONFIG["exit_trailing_funding"]),
+            freeze_existing=bool(FROZEN_XSTOCK_BASIS_CONFIG["freeze_after_initial_selection"]),
         )
         weights = {base: float(targets.get(base, 0.0)) for base in XSTOCK_BASIS_UNIVERSE}
         liquidity = {}
@@ -286,11 +299,12 @@ def paper_cycle(cfg: Config, out_dir: Path, verbose: bool = True) -> dict:
             "latest_candle_open": str(latest_open),
             "exchange": "OKX",
             "instrument_type": "long tokenized-stock spot / short equity perpetual hedge",
-            "signal_source": "trailing realized OKX funding plus ex ante live funding forecasts",
+            "signal_source": "static long-window realized OKX funding selection plus ex ante live funding forecasts",
             "universe": list(XSTOCK_BASIS_UNIVERSE),
             "complete_pairs": complete,
             "weights": weights,
             "trailing_funding": {k: None if not np.isfinite(v) else float(v) for k, v in trailing.items()},
+            "selection_trailing_funding": {k: None if not np.isfinite(v) else float(v) for k, v in selection_trailing.items()},
             "funding_forecasts": forecasts,
             "liquidity": liquidity,
             "model": dict(FROZEN_XSTOCK_BASIS_CONFIG),
