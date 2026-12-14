@@ -39,6 +39,7 @@ def main() -> int:
     ap.add_argument("--warmup-bars", type=int, default=21)
     ap.add_argument("--signal-smooth-span", type=float, default=6.0)
     ap.add_argument("--label-horizon", type=int, default=1)
+    ap.add_argument("--rebalance-every", type=int, default=1)
     ap.add_argument("--cache-only", action="store_true")
     ap.add_argument("--out", default="results/walkforward_ml_alpha.json")
     args = ap.parse_args()
@@ -97,6 +98,7 @@ def main() -> int:
             short_borrow_rate=cfg.env_short_borrow_rate,
             bars_per_year=cfg.data_bars_per_year,
             rebalance_band=cfg.env_rebalance_band,
+            rebalance_every=args.rebalance_every,
             return_rewards=True,
         )
         gross_stats, _ = evaluate_masked_weights(
@@ -106,6 +108,7 @@ def main() -> int:
             short_borrow_rate=0.0,
             bars_per_year=cfg.data_bars_per_year,
             rebalance_band=cfg.env_rebalance_band,
+            rebalance_every=args.rebalance_every,
             return_rewards=True,
         )
         beta_rets = universe.close_to_close_ret[test_start + 1:test_end]
@@ -168,6 +171,7 @@ def main() -> int:
         "warmup_bars": args.warmup_bars,
         "signal_smooth_span": args.signal_smooth_span,
         "label_horizon": args.label_horizon,
+        "rebalance_every": args.rebalance_every,
         "oos_stats": oos_stats,
         "dsr": dsr,
         "positive_fold_fraction": positive_frac,

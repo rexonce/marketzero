@@ -58,3 +58,16 @@ def test_masked_signal_caps_preserve_long_short_balance():
     assert abs(w.sum()) < 1e-10
     assert np.max(np.abs(w)) <= 0.2 + 1e-12
     assert w[0] == 0.0
+
+
+def test_rebalance_every_holds_positions_between_scheduled_rebalances():
+    from marketzero.ml_alpha import evaluate_masked_weights
+
+    u = synthetic_equity_universe(["A", "B", "C", "D"], n_days=40, seed=8)
+    weights = np.zeros((u.n_bars, u.n_assets))
+    for t in range(u.n_bars):
+        weights[t, t % u.n_assets] = 1.0
+    kw = dict(fee_rate=0.0, slippage_rate=0.0, short_borrow_rate=0.0, bars_per_year=252)
+    every1 = evaluate_masked_weights(weights, u, 5, 35, rebalance_every=1, **kw)
+    every6 = evaluate_masked_weights(weights, u, 5, 35, rebalance_every=6, **kw)
+    assert every6["mean_turnover"] < every1["mean_turnover"] * 0.4

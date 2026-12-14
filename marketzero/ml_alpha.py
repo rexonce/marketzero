@@ -244,6 +244,7 @@ def evaluate_masked_weights(weights: np.ndarray, universe: EquityUniverse,
                             *, fee_rate: float, slippage_rate: float,
                             short_borrow_rate: float, bars_per_year: int,
                             rebalance_band: float = 0.0,
+                            rebalance_every: int = 1,
                             return_rewards: bool = False):
     """Drift-aware one-bar close-execution evaluation of causal masked weights."""
     from . import metrics as M
@@ -259,8 +260,11 @@ def evaluate_masked_weights(weights: np.ndarray, universe: EquityUniverse,
     rets: list[float] = []
     turnovers: list[float] = []
     cost = fee_rate + slippage_rate
+    rebalance_every = max(1, int(rebalance_every))
     for t in range(start, end_i):
         w = weights[t].copy()
+        if rebalance_every > 1 and (t - start) % rebalance_every != 0:
+            w = w_prev.copy()
         if rebalance_band > 0.0:
             dev = np.abs(w - w_prev)
             skip = (dev <= rebalance_band) & (w != 0.0)
