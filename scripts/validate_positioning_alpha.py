@@ -76,6 +76,8 @@ def main() -> int:
     args = ap.parse_args()
     if args.step_bars < args.test_bars:
         raise ValueError("step_bars must be >= test_bars so concatenated out-of-sample folds never overlap")
+    if args.observation_lag_minutes < 1:
+        raise ValueError("observation_lag_minutes must be positive so close-time metrics are never used")
 
     cfg = Config.from_yaml(args.config)
     symbols = args.symbols.split(",") if args.symbols else None
