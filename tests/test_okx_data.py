@@ -199,3 +199,24 @@ def test_update_okx_funding_cache_backfills_nonoverlapping_gap(tmp_path, monkeyp
     assert calls == [pd.Timestamp("2026-01-02")]
     got = pd.to_datetime(out["calc_time"]).dt.strftime("%Y-%m-%d").tolist()
     assert got == ["2026-01-01", "2026-01-02", "2026-01-15", "2026-02-01", "2026-02-02"]
+
+
+def test_fetch_swap_klines_can_request_forward_adjustment(monkeypatch):
+    import marketzero.okx_data as od
+    seen = {}
+
+    def fake_get(path, params, timeout=15):
+        seen.update(params)
+        return [["1797004800000", "1", "1", "1", "1", "1", "1", "1", "1"]]
+
+    monkeypatch.setattr(od, "_get_json", fake_get)
+    od.fetch_swap_klines("NVDAUSDT", adjust="forward")
+    assert seen["adjust"] == "forward"
+
+
+def test_adjusted_klines_use_separate_cache_path():
+    from marketzero.okx_data import okx_klines_cache_path
+    plain = okx_klines_cache_path("NVDAUSDT", "cache", bar="4H")
+    adjusted = okx_klines_cache_path("NVDAUSDT", "cache", bar="4H", adjust="forward")
+    assert plain.name == "nvdausdt_4h.csv"
+    assert adjusted.name == "nvdausdt_4h_forward.csv"

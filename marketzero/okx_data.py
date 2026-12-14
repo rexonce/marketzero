@@ -145,11 +145,18 @@ def estimate_book_cost(book: dict, side: str, target_notional: float,
     }
 
 
-def fetch_swap_klines(symbol: str, bar: str = "4H", limit: int = 300) -> pd.DataFrame:
-    """Fetch recent confirmed OKX perpetual-swap candles, ascending by open time."""
-    rows = _get_json("/api/v5/market/history-candles", {
-        "instId": swap_inst_id(symbol), "bar": bar, "limit": str(limit),
-    })
+def fetch_swap_klines(symbol: str, bar: str = "4H", limit: int = 300,
+                        adjust: str | None = None) -> pd.DataFrame:
+    """Fetch recent confirmed OKX perpetual-swap candles, ascending by open time.
+
+    Equity-style perpetuals can use `adjust="forward"` so split/rebase-adjusted
+    prices and contract quantities remain economically comparable across the
+    event. Quote volume is left in transacted dollars by the exchange.
+    """
+    params = {"instId": swap_inst_id(symbol), "bar": bar, "limit": str(limit)}
+    if adjust is not None:
+        params["adjust"] = str(adjust)
+    rows = _get_json("/api/v5/market/history-candles", params)
     parsed = []
     for row in rows:
         # ts, open, high, low, close, volume, volume_ccy, volume_quote, confirm
@@ -225,11 +232,18 @@ def fetch_funding_history_since(symbol: str, start: str | pd.Timestamp,
     return df.drop_duplicates("calc_time", keep="last").sort_values("calc_time").reset_index(drop=True)
 
 
+def okx_klines_cache_path(symbol: str, cache_dir: Path | str, bar: str = "4H",
+                         adjust: str | None = None) -> Path:
+    suffix = f"_{str(adjust).lower()}" if adjust is not None else ""
+    return Path(cache_dir) / f"{symbol.lower()}_{bar.lower()}{suffix}.csv"
+
+
 def update_okx_klines_cache(symbol: str, cache_dir: Path | str, bar: str = "4H",
-                            limit: int = 300, pause_secs: float = 0.06) -> pd.DataFrame:
+                            limit: int = 300, pause_secs: float = 0.06,
+                            adjust: str | None = None) -> pd.DataFrame:
     """Merge recent confirmed candles into a persistent local CSV cache."""
-    path = Path(cache_dir) / f"{symbol.lower()}_{bar.lower()}.csv"
-    fresh = fetch_swap_klines(symbol, bar=bar, limit=limit)
+    path = okx_klines_cache_path(symbol, cache_dir, bar=bar, adjust=adjust)
+    fresh = fetch_swap_klines(symbol, bar=bar, limit=limit, adjust=adjust)
     time.sleep(max(0.0, float(pause_secs)))
     if path.exists():
         old = pd.read_csv(path, index_col=0, parse_dates=True)
