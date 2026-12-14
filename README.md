@@ -4,7 +4,7 @@
 AlphaZero for markets (no known rules, no simulator, non-stationary, fat-tailed,
 costly) — but you can build **MuZero**: AlphaZero's successor, which *learns*
 the rules (a world model) and plans inside it with PUCT Monte-Carlo tree
-search. Start with **[docs/DEEP_DIVE.md](docs/DEEP_DIVE.md)** — it explains
+search. **[RESEARCH_FINDINGS.md](RESEARCH_FINDINGS.md)** — the latest experiment results and the five big lessons. Start with **[docs/DEEP_DIVE.md](docs/DEEP_DIVE.md)** — it explains
 every concept from first principles, with sources.
 
 > ⚠️ **Research code for personal trading study. Not investment advice. No

@@ -1,0 +1,349 @@
+{
+  "factors": [
+    {
+      "formula": "ts_mean(ts_max(ts_min(ret1, 5), 60), 5)",
+      "expr": {
+        "op": "ts_mean",
+        "args": [
+          {
+            "op": "ts_max",
+            "args": [
+              {
+                "op": "ts_min",
+                "args": [
+                  {
+                    "op": "ret1",
+                    "args": [],
+                    "window": null
+                  }
+                ],
+                "window": 5
+              }
+            ],
+            "window": 60
+          }
+        ],
+        "window": 5
+      },
+      "sign": 1,
+      "weight": 0.062278251883729596,
+      "train_score": 0.6531790039488309,
+      "train_metrics": {
+        "ic_mean": 0.00791,
+        "ic_ir": 0.0293,
+        "net_sharpe": 1.4499,
+        "turnover": 0.0671,
+        "stability": 1.1294,
+        "total_return": 4.0435,
+        "n_days": 4800
+      },
+      "val_metrics": {
+        "ic_mean": -0.00674,
+        "ic_ir": -0.0266,
+        "net_sharpe": -2.4209,
+        "turnover": 0.0637,
+        "stability": -3.3336,
+        "total_return": -0.2139,
+        "n_days": 1615
+      }
+    },
+    {
+      "formula": "ts_max(sign(ts_min(ret5, 20)), 60)",
+      "expr": {
+        "op": "ts_max",
+        "args": [
+          {
+            "op": "sign",
+            "args": [
+              {
+                "op": "ts_min",
+                "args": [
+                  {
+                    "op": "ret5",
+                    "args": [],
+                    "window": null
+                  }
+                ],
+                "window": 20
+              }
+            ],
+            "window": null
+          }
+        ],
+        "window": 60
+      },
+      "sign": 1,
+      "weight": 0.05067502340623765,
+      "train_score": 0.3653116569534987,
+      "train_metrics": {
+        "ic_mean": 0.00193,
+        "ic_ir": 0.011,
+        "net_sharpe": 1.0909,
+        "turnover": 0.0236,
+        "stability": 1.0161,
+        "total_return": 1.1141,
+        "n_days": 4800
+      },
+      "val_metrics": {
+        "ic_mean": -0.00206,
+        "ic_ir": -0.0123,
+        "net_sharpe": -1.2176,
+        "turnover": 0.0208,
+        "stability": -2.5357,
+        "total_return": -0.0864,
+        "n_days": 1615
+      }
+    },
+    {
+      "formula": "ts_max(ts_corr(ts_zscore(vol_ratio, 10), div(hl_range, parkinson_vol), 20), 60)",
+      "expr": {
+        "op": "ts_max",
+        "args": [
+          {
+            "op": "ts_corr",
+            "args": [
+              {
+                "op": "ts_zscore",
+                "args": [
+                  {
+                    "op": "vol_ratio",
+                    "args": [],
+                    "window": null
+                  }
+                ],
+                "window": 10
+              },
+              {
+                "op": "div",
+                "args": [
+                  {
+                    "op": "hl_range",
+                    "args": [],
+                    "window": null
+                  },
+                  {
+                    "op": "parkinson_vol",
+                    "args": [],
+                    "window": null
+                  }
+                ],
+                "window": null
+              }
+            ],
+            "window": 20
+          }
+        ],
+        "window": 60
+      },
+      "sign": 1,
+      "weight": 0.05314444183633081,
+      "train_score": 0.22077195400689212,
+      "train_metrics": {
+        "ic_mean": 0.01881,
+        "ic_ir": 0.0718,
+        "net_sharpe": 1.2354,
+        "turnover": 0.0715,
+        "stability": -0.0734,
+        "total_return": 1.0583,
+        "n_days": 4800
+      },
+      "val_metrics": {
+        "ic_mean": 0.02039,
+        "ic_ir": 0.0778,
+        "net_sharpe": 0.4165,
+        "turnover": 0.0678,
+        "stability": -1.118,
+        "total_return": 0.0423,
+        "n_days": 1615
+      }
+    },
+    {
+      "formula": "-ts_max(sign(ret20), 60)",
+      "expr": {
+        "op": "ts_max",
+        "args": [
+          {
+            "op": "sign",
+            "args": [
+              {
+                "op": "ret20",
+                "args": [],
+                "window": null
+              }
+            ],
+            "window": null
+          }
+        ],
+        "window": 60
+      },
+      "sign": -1,
+      "weight": 0.2344481826043129,
+      "train_score": -0.05157832303749081,
+      "train_metrics": {
+        "ic_mean": 0.00077,
+        "ic_ir": 0.0179,
+        "net_sharpe": 0.7145,
+        "turnover": 0.0063,
+        "stability": 0.3067,
+        "total_return": 0.1637,
+        "n_days": 4800
+      },
+      "val_metrics": {
+        "ic_mean": 0.00098,
+        "ic_ir": 0.0226,
+        "net_sharpe": 0.2434,
+        "turnover": 0.0062,
+        "stability": -0.0557,
+        "total_return": 0.0041,
+        "n_days": 1615
+      }
+    },
+    {
+      "formula": "-ts_max(sign(ts_min(intraday, 20)), 60)",
+      "expr": {
+        "op": "ts_max",
+        "args": [
+          {
+            "op": "sign",
+            "args": [
+              {
+                "op": "ts_min",
+                "args": [
+                  {
+                    "op": "intraday",
+                    "args": [],
+                    "window": null
+                  }
+                ],
+                "window": 20
+              }
+            ],
+            "window": null
+          }
+        ],
+        "window": 60
+      },
+      "sign": -1,
+      "weight": 0.3686809051053471,
+      "train_score": -0.08918061312522929,
+      "train_metrics": {
+        "ic_mean": 7e-05,
+        "ic_ir": 0.0144,
+        "net_sharpe": 0.2593,
+        "turnover": 0.0004,
+        "stability": 0.0,
+        "total_return": 0.0012,
+        "n_days": 4800
+      },
+      "val_metrics": {
+        "ic_mean": 0.0,
+        "ic_ir": 0.0,
+        "net_sharpe": 0.0,
+        "turnover": 0.0,
+        "stability": 0.0,
+        "total_return": 0.0,
+        "n_days": 1615
+      }
+    },
+    {
+      "formula": "ts_max(sign(ts_min(overnight_spread, 20)), 60)",
+      "expr": {
+        "op": "ts_max",
+        "args": [
+          {
+            "op": "sign",
+            "args": [
+              {
+                "op": "ts_min",
+                "args": [
+                  {
+                    "op": "overnight_spread",
+                    "args": [],
+                    "window": null
+                  }
+                ],
+                "window": 20
+              }
+            ],
+            "window": null
+          }
+        ],
+        "window": 60
+      },
+      "sign": 1,
+      "weight": 0.23077319516404182,
+      "train_score": -0.09193380988113695,
+      "train_metrics": {
+        "ic_mean": 8e-05,
+        "ic_ir": 0.0154,
+        "net_sharpe": 0.2291,
+        "turnover": 0.0004,
+        "stability": 0.0,
+        "total_return": 0.0017,
+        "n_days": 4800
+      },
+      "val_metrics": {
+        "ic_mean": 0.0,
+        "ic_ir": 0.0,
+        "net_sharpe": 0.0,
+        "turnover": 0.0,
+        "stability": 0.0,
+        "total_return": 0.0,
+        "n_days": 1615
+      }
+    }
+  ],
+  "train_metrics": {
+    "ic_mean": 0.01579,
+    "ic_ir": 0.0594,
+    "net_sharpe": 2.4293,
+    "turnover": 0.0855,
+    "stability": 1.6336,
+    "total_return": 6.2673,
+    "n_days": 4800
+  },
+  "val_metrics": {
+    "ic_mean": 0.00853,
+    "ic_ir": 0.0331,
+    "net_sharpe": -0.9294,
+    "turnover": 0.0846,
+    "stability": -1.7609,
+    "total_return": -0.0849,
+    "n_days": 1615
+  },
+  "metadata": {
+    "symbols": [
+      "BTCUSDT",
+      "ETHUSDT",
+      "BNBUSDT",
+      "XRPUSDT",
+      "ADAUSDT",
+      "SOLUSDT",
+      "DOGEUSDT",
+      "TRXUSDT",
+      "LINKUSDT",
+      "LTCUSDT",
+      "ATOMUSDT",
+      "ETCUSDT",
+      "XLMUSDT",
+      "NEOUSDT",
+      "AVAXUSDT",
+      "DOTUSDT",
+      "UNIUSDT",
+      "AAVEUSDT"
+    ],
+    "source": "binance-4h",
+    "execution": "close",
+    "train_range": [
+      60,
+      4860
+    ],
+    "val_range": [
+      4865,
+      6480
+    ],
+    "purge_bars": 5,
+    "seed": 42,
+    "n_evaluated": 537
+  }
+}
