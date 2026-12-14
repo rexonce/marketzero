@@ -44,3 +44,21 @@ def test_candle_gap_does_not_backfill_new_entry_pnl():
     desired = pd.Series(1.0, index=idx)
     out = replay_fixed_quantity_basis_carry(pair, desired, cost_bps_per_leg=0.0)
     assert out["price_pnl"] == 0.0
+
+
+def test_intrabar_funding_is_aggregated_at_next_boundary():
+    from scripts.validate_xstock_basis_carry import align_funding_to_candle_grid
+    idx = pd.date_range("2026-01-01 00:00", periods=3, freq="4h")
+    funding = pd.Series([0.001], index=pd.to_datetime(["2026-01-01 06:00"]))
+    aligned = align_funding_to_candle_grid(funding, idx)
+    assert aligned.iloc[1] == 0.0
+    assert aligned.iloc[2] == 0.001
+
+    pair = pd.DataFrame({
+        "close": [100.0] * 3,
+        "close_spot": [100.0] * 3,
+        "funding": aligned,
+    }, index=idx)
+    desired = pd.Series([0.0, 1.0, 1.0], index=idx)
+    out = replay_fixed_quantity_basis_carry(pair, desired, cost_bps_per_leg=0.0)
+    assert out["funding_pnl"] == 0.001

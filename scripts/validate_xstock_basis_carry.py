@@ -22,6 +22,21 @@ def normalize_funding_frame(df: pd.DataFrame) -> pd.DataFrame:
     return out.dropna().drop_duplicates("calc_time").sort_values("calc_time")
 
 
+def align_funding_to_candle_grid(funding: pd.Series, index: pd.DatetimeIndex) -> pd.Series:
+    """Assign each settlement to the first candle-open boundary at/after it.
+
+    Exact grid settlements keep their boundary. Intrabar settlements are only
+    knowable after the containing candle closes, so they are aggregated at the
+    next boundary instead of being dropped.
+    """
+    aligned = pd.Series(0.0, index=index)
+    for ts, rate in funding.items():
+        loc = index.searchsorted(pd.Timestamp(ts), side="left")
+        if loc < len(index):
+            aligned.iloc[loc] += float(rate)
+    return aligned
+
+
 def load_pair(root: Path, base: str) -> pd.DataFrame:
     perp_path = root / "okx_equity_commodity_candles_forward" / f"{base.lower()}usdt_4h.csv"
     spot_path = root / "okx_xstock_candles_forward" / f"x{base.lower()}usdt.csv"
@@ -33,7 +48,7 @@ def load_pair(root: Path, base: str) -> pd.DataFrame:
         spot[["close", "volume_quote"]], rsuffix="_spot", how="inner"
     ).dropna()
     pair["basis"] = np.log(pair["close"] / pair["close_spot"])
-    pair["funding"] = funding["funding_rate"].reindex(pair.index).fillna(0.0)
+    pair["funding"] = align_funding_to_candle_grid(funding["funding_rate"], pair.index)
     return pair
 
 
