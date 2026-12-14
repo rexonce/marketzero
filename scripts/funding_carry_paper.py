@@ -202,7 +202,72 @@ def current_carry_weights(universe, funding_rates, cfg: Config, initial_bar: int
     )
 
 
-def replay_carry(cfg: Config, universe, funding_rates, decisions):
+def target_weighted_impact_bps(est: dict, fallback_bps: float) -> float | None:
+    """Weight measured asset impact by target notional, flooring unfilled depth.
+
+    Partial fills still contribute their measured cost; the unfilled remainder
+    is charged at least the fixed-slippage floor rather than treated as free.
+    """
+    assets = est.get("assets") or []
+    weighted = 0.0
+    target_total = 0.0
+    for asset in assets:
+        try:
+            target = float(asset.get("target_notional"))
+        except (TypeError, ValueError):
+            continue
+        if not np.isfinite(target) or target <= 0.0:
+            continue
+        try:
+            filled = float(asset.get("filled_notional", 0.0))
+        except (TypeError, ValueError):
+            filled = 0.0
+        try:
+            cost_bps = float(asset.get("cost_bps"))
+        except (TypeError, ValueError):
+            cost_bps = float(fallback_bps)
+        if not np.isfinite(filled):
+            filled = 0.0
+        if not np.isfinite(cost_bps):
+            cost_bps = float(fallback_bps)
+        filled = min(max(filled, 0.0), target)
+        weighted += max(cost_bps, 0.0) * filled + float(fallback_bps) * (target - filled)
+        target_total += target
+    if target_total > 0.0:
+        return weighted / target_total
+    try:
+        impact = float(est.get("impact_bps_ex_fees"))
+    except (TypeError, ValueError):
+        return None
+    return impact if np.isfinite(impact) else None
+
+
+def decision_cost_rate_overrides(cfg: Config, decisions: list[dict], universe) -> dict[int, float]:
+    """Conservative per-decision taker cost fractions from captured public depth.
+
+    Displayed impact replaces only the fixed slippage assumption and is floored
+    at that assumption; fees are always charged. Partial fills retain their
+    measured cost, while unfilled target notional is charged at least the fixed floor.
+    """
+    overrides: dict[int, float] = {}
+    for rec in decisions:
+        bar = _decision_bar(rec, universe)
+        est = rec.get("execution_estimate") or {}
+        try:
+            turnover = float(est.get("turnover"))
+        except (TypeError, ValueError):
+            continue
+        fallback_bps = float(cfg.env_slippage_rate) * 10_000.0
+        impact_bps = target_weighted_impact_bps(est, fallback_bps)
+        if (bar is None or not np.isfinite(turnover) or turnover < 0.0
+                or impact_bps is None or not np.isfinite(impact_bps)):
+            continue
+        impact_rate = max(float(cfg.env_slippage_rate), float(impact_bps) / 10_000.0)
+        overrides[int(bar)] = float(cfg.env_fee_rate) + impact_rate
+    return overrides
+
+
+def replay_carry(cfg: Config, universe, funding_rates, decisions, rebalance_every: int | None = None):
     """Replay sparse immutable decisions with futures funding and zero borrow."""
     if not decisions:
         return [], {}, np.zeros(universe.n_assets)
@@ -223,7 +288,7 @@ def replay_carry(cfg: Config, universe, funding_rates, decisions):
         short_borrow_rate=0.0,
         bars_per_year=cfg.data_bars_per_year,
         rebalance_band=cfg.env_rebalance_band,
-        rebalance_every=int(FROZEN_CARRY_CONFIG["rebalance_every"]),
+        rebalance_every=int(rebalance_every or FROZEN_CARRY_CONFIG["rebalance_every"]),
         return_rewards=True,
     )
     stats, rewards, state_w = evaluate_masked_weights(
@@ -232,6 +297,7 @@ def replay_carry(cfg: Config, universe, funding_rates, decisions):
         slippage_rate=cfg.env_slippage_rate,
         funding_rates=funding_rates,
         return_state=True,
+        cost_rate_overrides=decision_cost_rate_overrides(cfg, decisions, universe),
         **common,
     )
     funding_cash, _ = evaluate_masked_weights(
@@ -316,15 +382,19 @@ def paper_cycle(cfg: Config, out_dir: Path, verbose: bool = True) -> dict:
                 "caveat": "weak parameter-sensitive historical validation; cross-exchange forward falsification only",
                 "ts": datetime.now(timezone.utc).isoformat(),
             }
-            decisions.append(rec)
-            _decisions_path(out_dir).parent.mkdir(parents=True, exist_ok=True)
-            with _decisions_path(out_dir).open("a", encoding="utf-8") as fh:
-                fh.write(json.dumps(rec) + "\n")
-            if verbose:
-                print(
-                    f"new funding-carry paper decision @ {decision_date}: "
-                    f"gross={float(np.abs(w).sum()):.3f}"
-                )
+            if not _data_is_fresh(universe, cfg.data_crypto_interval):
+                if verbose:
+                    print(f"funding-carry decision skipped @ {decision_date}: freshness expired during execution estimation")
+            else:
+                decisions.append(rec)
+                _decisions_path(out_dir).parent.mkdir(parents=True, exist_ok=True)
+                with _decisions_path(out_dir).open("a", encoding="utf-8") as fh:
+                    fh.write(json.dumps(rec) + "\n")
+                if verbose:
+                    print(
+                        f"new funding-carry paper decision @ {decision_date}: "
+                        f"gross={float(np.abs(w).sum()):.3f}"
+                    )
 
     curve, stats, last_w = replay_carry(cfg, universe, funding_rates, decisions)
     status = {

@@ -54,7 +54,14 @@ def main() -> int:
     ap.add_argument("--purge-bars", type=int, default=24)
     ap.add_argument("--smooth-span", type=float, default=1.0)
     ap.add_argument("--signal", default="crowd_fade",
-                    choices=["crowd_fade", "taker_fade", "oi_change3d", "crowd_carry"])
+                    choices=[
+                        "crowd_fade", "crowd_top_count_fade", "crowd_top_size_fade",
+                        "crowd_all_fade", "crowd_topcount_size_fade",
+                        "crowd_topcount_all_fade", "crowd_topsize_all_fade",
+                        "taker_fade", "oi_change3d", "crowd_carry",
+                    ])
+    ap.add_argument("--observation-lag-minutes", type=int, default=5,
+                    help="required positioning-metric publication/execution buffer before close")
     ap.add_argument("--rebalance-every", type=int, default=48)
     ap.add_argument("--entry-quantile", type=float, default=0.25)
     ap.add_argument("--exit-quantile", type=float, default=0.45)
@@ -69,6 +76,8 @@ def main() -> int:
     args = ap.parse_args()
     if args.step_bars < args.test_bars:
         raise ValueError("step_bars must be >= test_bars so concatenated out-of-sample folds never overlap")
+    if args.observation_lag_minutes < 1:
+        raise ValueError("observation_lag_minutes must be positive so close-time metrics are never used")
 
     cfg = Config.from_yaml(args.config)
     symbols = args.symbols.split(",") if args.symbols else None
@@ -103,7 +112,7 @@ def main() -> int:
         cache_dir=args.metrics_cache_dir,
         use_proxy=cfg.data_crypto_use_proxy,
         cache_only=args.cache_only,
-        observation_lag_minutes=5,
+        observation_lag_minutes=args.observation_lag_minutes,
     )
 
     bars_per_day = max(1, int(round(24 * 60 / TF_MINUTES[interval])))
@@ -118,8 +127,30 @@ def main() -> int:
         metrics_panel, active, bars_per_day=bars_per_day,
     )
     feature_idx = {name: i for i, name in enumerate(POSITIONING_FEATURE_NAMES)}
+    def pair_signal(a: str, b: str) -> np.ndarray:
+        parts = np.stack([
+            feats[:, :, feature_idx[a]].astype(np.float64),
+            feats[:, :, feature_idx[b]].astype(np.float64),
+        ], axis=2)
+        count = np.isfinite(parts).sum(axis=2)
+        mean = np.where(count > 0, np.where(np.isfinite(parts), parts, 0.0).sum(axis=2) / np.maximum(count, 1), np.nan)
+        valid = active & np.isfinite(mean)
+        return _masked_z(np.where(valid, mean, 0.0), valid)
+
     if args.signal == "crowd_fade":
         signal = -feats[:, :, feature_idx["crowd_composite_z"]].astype(np.float64)
+    elif args.signal == "crowd_topcount_size_fade":
+        signal = -pair_signal("crowd_toptrader_count_z", "crowd_toptrader_size_z")
+    elif args.signal == "crowd_topcount_all_fade":
+        signal = -pair_signal("crowd_toptrader_count_z", "crowd_all_count_z")
+    elif args.signal == "crowd_topsize_all_fade":
+        signal = -pair_signal("crowd_toptrader_size_z", "crowd_all_count_z")
+    elif args.signal == "crowd_top_count_fade":
+        signal = -feats[:, :, feature_idx["crowd_toptrader_count_z"]].astype(np.float64)
+    elif args.signal == "crowd_top_size_fade":
+        signal = -feats[:, :, feature_idx["crowd_toptrader_size_z"]].astype(np.float64)
+    elif args.signal == "crowd_all_fade":
+        signal = -feats[:, :, feature_idx["crowd_all_count_z"]].astype(np.float64)
     elif args.signal == "taker_fade":
         signal = -feats[:, :, feature_idx["taker_flow_z"]].astype(np.float64)
     elif args.signal == "oi_change3d":
@@ -250,6 +281,7 @@ def main() -> int:
         "min_signal_bar_coverage": float(args.min_signal_bar_coverage),
         "smooth_span": args.smooth_span,
         "rebalance_every": args.rebalance_every,
+        "observation_lag_minutes": args.observation_lag_minutes,
         "entry_quantile": args.entry_quantile,
         "exit_quantile": args.exit_quantile,
         "cost_bps": total_cost * 10_000.0,

@@ -261,3 +261,23 @@ def test_forward_residual_labels_can_include_long_side_funding_cost():
     assert np.isclose(plain[0, 0] - adjusted[0, 0], 0.0016)
     zero_decision, _ = forward_residual_returns(u, horizon=2, funding_rates=np.zeros_like(funding))
     assert np.allclose(zero_decision[0], plain[0], equal_nan=True)
+
+
+def test_evaluate_cost_override_replaces_fixed_turnover_cost():
+    from marketzero.ml_alpha import evaluate_masked_weights
+    u = synthetic_equity_universe(["A", "B", "C", "D"], n_days=30, seed=11)
+    u.active = np.ones_like(u.close, dtype=bool)
+    u.close_to_close_ret[:] = 0.0
+    weights = np.zeros_like(u.close)
+    weights[10, 0] = 0.5
+    kw = dict(
+        fee_rate=0.001, slippage_rate=0.0, short_borrow_rate=0.0,
+        bars_per_year=365, rebalance_every=1, return_rewards=True,
+    )
+    _, fixed = evaluate_masked_weights(weights, u, 10, 15, **kw)
+    _, overridden = evaluate_masked_weights(
+        weights, u, 10, 15, cost_rate_overrides={10: 0.006}, **kw
+    )
+    assert fixed[0] == pytest.approx(-0.0005)
+    assert overridden[0] == pytest.approx(-0.003)
+    assert overridden[1:] == pytest.approx(fixed[1:])

@@ -112,3 +112,51 @@ def test_open_interest_change_uses_base_quantity_not_quote_value():
     fa = build_positioning_features(a, active, bars_per_day=6, smooth_bars=3)
     fb = build_positioning_features(b, active, bars_per_day=6, smooth_bars=3)
     np.testing.assert_allclose(fa[:, :, 4:6], fb[:, :, 4:6], equal_nan=True)
+
+
+def test_metrics_partial_day_detection():
+    from marketzero.futures_metrics import _partial_metric_days
+
+    times = list(pd.date_range("2024-01-01", periods=100, freq="5min"))
+    times += list(pd.date_range("2024-01-02", periods=287, freq="5min"))
+    frame = pd.DataFrame({
+        "create_time": times,
+        **{c: [1.0] * len(times) for c in METRIC_COLUMNS},
+    })
+    assert _partial_metric_days(frame) == {pd.Timestamp("2024-01-01"), pd.Timestamp("2024-01-02")}
+    complete = pd.DataFrame({
+        "create_time": pd.date_range("2024-01-02", periods=288, freq="5min"),
+        **{c: [1.0] * 288 for c in METRIC_COLUMNS},
+    })
+    assert _partial_metric_days(complete) == set()
+
+
+def test_narrow_metrics_refetch_preserves_broader_cache(tmp_path, monkeypatch):
+    from marketzero import futures_metrics as fm
+
+    def frame_for(day, rows=288):
+        return pd.DataFrame({
+            "create_time": pd.date_range(day, periods=rows, freq="5min"),
+            **{c: [1.0] * rows for c in METRIC_COLUMNS},
+        })
+
+    cached = pd.concat([
+        frame_for("2024-01-01"), frame_for("2024-01-02"), frame_for("2024-01-03", 100),
+    ], ignore_index=True)
+    cache_path = fm.metrics_frame_cache_path("BTCUSDT", tmp_path)
+    cache_path.parent.mkdir(parents=True, exist_ok=True)
+    cached.to_pickle(cache_path, compression="gzip")
+
+    monkeypatch.setattr(
+        fm, "_fetch_or_read_metrics_day",
+        lambda symbol, day, cache_dir, proxy=None, cache_only=False: frame_for(day),
+    )
+    out = fm.load_futures_metrics(
+        "BTCUSDT", "2024-01-03", "2024-01-03", tmp_path,
+        cache_only=False, workers=1,
+    )
+    assert len(out) == 288
+    stored = pd.read_pickle(cache_path)
+    assert stored["create_time"].min() == pd.Timestamp("2024-01-01")
+    assert stored["create_time"].max() == pd.Timestamp("2024-01-03 23:55")
+    assert len(stored) == 288 * 3

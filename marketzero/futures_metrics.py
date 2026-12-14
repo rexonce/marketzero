@@ -105,6 +105,13 @@ def _has_interior_day_gaps(frame: pd.DataFrame) -> bool:
     return len(expected) != len(days)
 
 
+def _partial_metric_days(frame: pd.DataFrame, expected_rows: int = 288) -> set[pd.Timestamp]:
+    if not len(frame):
+        return set()
+    counts = frame.groupby(frame["create_time"].dt.normalize()).size().sort_index()
+    return {pd.Timestamp(day) for day, n in counts.items() if int(n) != int(expected_rows)}
+
+
 def load_futures_metrics(
     symbol: str,
     start: str | pd.Timestamp,
@@ -126,20 +133,39 @@ def load_futures_metrics(
     if end_ts < start_ts:
         raise ValueError("metrics end precedes start")
     frame_path = metrics_frame_cache_path(symbol, cache_dir)
+    cached_base = None
     if frame_path.exists():
         try:
             cached = pd.read_pickle(frame_path)
-            cache_covers_range = (
-                len(cached)
-                and cached["create_time"].min() <= start_ts
-                and cached["create_time"].max() >= end_ts + pd.Timedelta(days=1) - pd.Timedelta(minutes=5)
-            )
-            if cache_covers_range and not _has_interior_day_gaps(cached):
-                out = cached[(cached["create_time"] >= start_ts) & (cached["create_time"] < end_ts + pd.Timedelta(days=1))]
-                return out.reset_index(drop=True)
+            if len(cached) and not _has_interior_day_gaps(cached):
+                cached_base = cached
+                partial_boundary_days = {
+                    d for d in _partial_metric_days(cached)
+                    if start_ts <= d <= end_ts
+                }
+                cache_covers_range = (
+                    cached["create_time"].min() <= start_ts
+                    and cached["create_time"].max() >= end_ts + pd.Timedelta(days=1) - pd.Timedelta(minutes=5)
+                )
+                if cache_covers_range and not partial_boundary_days:
+                    out = cached[(cached["create_time"] >= start_ts) & (cached["create_time"] < end_ts + pd.Timedelta(days=1))]
+                    return out.reset_index(drop=True)
         except Exception:
-            pass
-    days = list(pd.date_range(start_ts, end_ts, freq="D"))
+            cached_base = None
+    all_days = list(pd.date_range(start_ts, end_ts, freq="D"))
+    if cached_base is not None and len(cached_base):
+        first_cached_day = cached_base["create_time"].min().normalize()
+        last_cached_day = cached_base["create_time"].max().normalize()
+        partial_boundary_days = {
+            d for d in _partial_metric_days(cached_base)
+            if start_ts <= d <= end_ts
+        }
+        days = [
+            d for d in all_days
+            if d < first_cached_day or d > last_cached_day or pd.Timestamp(d) in partial_boundary_days
+        ]
+    else:
+        days = all_days
     proxy = "socks5h://127.0.0.1:10808" if use_proxy else None
 
     def one(day):
@@ -151,13 +177,17 @@ def load_futures_metrics(
     else:
         frames = [one(day) for day in days]
     frames = [x for x in frames if x is not None and len(x)]
+    if cached_base is not None and len(cached_base):
+        frames.append(cached_base)
     if not frames:
         return pd.DataFrame(columns=["create_time", *METRIC_COLUMNS])
-    out = pd.concat(frames, ignore_index=True)
-    out = out.drop_duplicates("create_time").sort_values("create_time").reset_index(drop=True)
-    if not cache_only and len(out) and not _has_interior_day_gaps(out):
+    combined = pd.concat(frames, ignore_index=True)
+    combined = combined.drop_duplicates("create_time").sort_values("create_time").reset_index(drop=True)
+    out = combined[(combined["create_time"] >= start_ts) & (combined["create_time"] < end_ts + pd.Timedelta(days=1))].reset_index(drop=True)
+    cache_frame = combined if cached_base is not None else out
+    if not cache_only and len(cache_frame) and not _has_interior_day_gaps(cache_frame):
         frame_path.parent.mkdir(parents=True, exist_ok=True)
-        out.to_pickle(frame_path, compression="gzip")
+        cache_frame.to_pickle(frame_path, compression="gzip")
     return out
 
 
