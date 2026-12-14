@@ -280,3 +280,79 @@ def test_binance_archive_zip_normalizes_microsecond_timestamps():
     rows = _read_klines_zip(buf.getvalue())
     assert rows[0][0] == 1797120000000
     assert int(rows[0][6]) == 1797134399999
+
+def test_intraday_archive_refresh_preserves_newer_cached_tail(tmp_path, monkeypatch):
+    import marketzero.intraday as intraday
+
+    idx = pd.date_range("2026-12-01", periods=20, freq="4h")
+    df = pd.DataFrame({
+        "open": np.linspace(100.0, 119.0, len(idx)),
+        "high": np.linspace(101.0, 120.0, len(idx)),
+        "low": np.linspace(99.0, 118.0, len(idx)),
+        "close": np.linspace(100.5, 119.5, len(idx)),
+        "volume": np.full(len(idx), 10.0),
+    }, index=idx)
+    path = tmp_path / "x_4h.csv"
+    df.to_csv(path)
+
+    def api_fail(*args, **kwargs):
+        raise ConnectionError("api blocked")
+
+    def archive_tail(symbol, interval, start_ms, end_ms, proxy=None):
+        ot = int((idx[-2]).timestamp() * 1000)
+        ct = ot + 4 * 60 * 60 * 1000 - 1
+        return [[ot, "1", "2", "0.5", "1.5", "10", ct, "20", "3", "4", "5", "0"]]
+
+    monkeypatch.setattr(intraday, "_get_klines_chunk", api_fail)
+    monkeypatch.setattr(intraday, "_get_archive_klines", archive_tail)
+    out, src = intraday.load_intraday("X", "4h", "2026-12-01", path, cache_only=False)
+    assert len(out) == 20
+    assert out.index[-1] == idx[-1]
+    assert src == "cache+tail"
+
+
+def test_intraday_cache_only_accepts_timezone_aware_start(tmp_path):
+    from marketzero.intraday import load_intraday
+
+    idx = pd.date_range("2020-01-01", periods=20, freq="4h")
+    df = pd.DataFrame({
+        "open": np.linspace(100.0, 119.0, len(idx)),
+        "high": np.linspace(101.0, 120.0, len(idx)),
+        "low": np.linspace(99.0, 118.0, len(idx)),
+        "close": np.linspace(100.5, 119.5, len(idx)),
+        "volume": np.full(len(idx), 10.0),
+    }, index=idx)
+    path = tmp_path / "x_4h.csv"
+    df.to_csv(path)
+    out, _ = load_intraday("X", "4h", "2020-01-01T00:00:00Z", path, cache_only=True)
+    assert len(out) == 20
+
+def test_intraday_archive_bootstrap_writes_full_history(tmp_path, monkeypatch):
+    import marketzero.intraday as intraday
+
+    idx = pd.date_range("2026-01-01", periods=1500, freq="4h")
+
+    def api_fail(*args, **kwargs):
+        raise ConnectionError("api blocked")
+
+    def archive_rows(symbol, interval, start_ms, end_ms, proxy=None):
+        rows = []
+        for ts in idx:
+            ot = int(ts.timestamp() * 1000)
+            if ot < start_ms:
+                continue
+            ct = ot + 4 * 60 * 60 * 1000 - 1
+            if ct >= end_ms:
+                continue
+            rows.append([ot, "1", "2", "0.5", "1.5", "10", ct, "20", "3", "4", "5", "0"])
+        return rows
+
+    monkeypatch.setattr(intraday, "_get_klines_chunk", api_fail)
+    monkeypatch.setattr(intraday, "_get_archive_klines", archive_rows)
+    path = tmp_path / "x_4h.csv"
+    out, src = intraday.load_intraday("X", "4h", "2026-01-01", path, cache_only=False)
+    assert len(out) >= 1400
+    assert path.exists()
+    cached = pd.read_csv(path, index_col=0, parse_dates=True)
+    assert len(cached) == len(out)
+    assert src == "binance"

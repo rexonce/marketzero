@@ -39,6 +39,13 @@ def _proxies(proxy: str | None) -> dict | None:
     return {"http": proxy, "https": proxy}
 
 
+def _utc_naive_timestamp(x: str | pd.Timestamp) -> pd.Timestamp:
+    ts = pd.Timestamp(x)
+    if ts.tzinfo is not None:
+        ts = ts.tz_convert("UTC").tz_localize(None)
+    return ts
+
+
 def _get_klines_chunk(symbol: str, interval: str, start_ms: int, end_ms: int,
                       proxy: str | None, retries: int = 6) -> list:
     """One paginated request with exponential-backoff retries."""
@@ -78,7 +85,8 @@ def _read_klines_zip(content: bytes) -> list:
     return rows
 
 
-def _get_archive_klines(symbol: str, interval: str, start_ms: int, end_ms: int) -> list:
+def _get_archive_klines(symbol: str, interval: str, start_ms: int, end_ms: int,
+                        proxy: str | None = None) -> list:
     """Download public Binance Vision monthly/daily klines for `[start_ms, end_ms)`.
 
     The static archive remains reachable in regions where the trading API returns
@@ -98,7 +106,7 @@ def _get_archive_klines(symbol: str, interval: str, start_ms: int, end_ms: int) 
         month_rows: list | None = None
         if month < current_month:
             url = f"{base}/monthly/klines/{symbol}/{interval}/{symbol}-{interval}-{month}.zip"
-            r = requests.get(url, timeout=30)
+            r = requests.get(url, proxies=_proxies(proxy), timeout=30)
             if r.status_code == 200:
                 month_rows = _read_klines_zip(r.content)
 
@@ -116,7 +124,7 @@ def _get_archive_klines(symbol: str, interval: str, start_ms: int, end_ms: int) 
                     continue
                 d = day.strftime("%Y-%m-%d")
                 url = f"{base}/daily/klines/{symbol}/{interval}/{symbol}-{interval}-{d}.zip"
-                r = requests.get(url, timeout=20)
+                r = requests.get(url, proxies=_proxies(proxy), timeout=20)
                 if r.status_code == 200:
                     month_rows.extend(_read_klines_zip(r.content))
 
@@ -132,6 +140,16 @@ def _get_archive_klines(symbol: str, interval: str, start_ms: int, end_ms: int) 
             seen.add(ot)
             out.append(row)
     out.sort(key=lambda r: int(r[0]))
+    if len(out) > 1:
+        step_ms = int(TF_MINUTES[interval]) * 60_000
+        times = [int(r[0]) for r in out]
+        gaps = [b - a for a, b in zip(times, times[1:])]
+        if any(g != step_ms for g in gaps):
+            worst = max(gaps)
+            raise ValueError(
+                f"archive klines for {symbol} {interval} contain an internal gap "
+                f"({worst / step_ms:.1f} bars); refusing sparse backfill"
+            )
     return out
 
 
@@ -184,13 +202,14 @@ def load_intraday(symbol: str, interval: str, start: str, cache_path: Path,
         if len(cached) == 0:
             cached = None
 
-    start_ms = int(pd.Timestamp(start).timestamp() * 1000)
+    start_naive = _utc_naive_timestamp(start)
+    start_ms = int(start_naive.timestamp() * 1000)
     end_ms = int(time.time() * 1000)
     if cache_only:
         if cached is None:
             raise FileNotFoundError(f"cache-only requested but missing cache: {cache_path}")
         validate_klines(cached, interval)
-        out = cached[cached.index >= pd.Timestamp(start)]
+        out = cached[cached.index >= start_naive]
         if len(out) < 10:
             raise ValueError(f"cache has fewer than 10 bars at/after start={start}: {cache_path}")
         return out, "cache"
@@ -205,6 +224,7 @@ def load_intraday(symbol: str, interval: str, start: str, cache_path: Path,
     fetched_any = False
     n_chunks = 0
     while cursor < end_ms:
+        archive_chunk = False
         try:
             chunk = _get_klines_chunk(
                 symbol, interval, cursor, end_ms, proxy,
@@ -215,9 +235,10 @@ def load_intraday(symbol: str, interval: str, start: str, cache_path: Path,
             # (HTTP 451), while the static public data archive remains reachable.
             # Use that archive as a tail fallback before settling for a stale cache.
             try:
-                chunk = _get_archive_klines(symbol, interval, cursor, end_ms)
+                chunk = _get_archive_klines(symbol, interval, cursor, end_ms, proxy=proxy)
                 if not chunk:
                     raise ConnectionError("no archive rows")
+                archive_chunk = True
             except Exception:
                 # A complete local cache remains useful when the exchange/proxy is
                 # unreachable. The returned panel ends at its cached timestamp; callers
@@ -234,8 +255,7 @@ def load_intraday(symbol: str, interval: str, start: str, cache_path: Path,
         df_all = df_all[~df_all.index.duplicated(keep="last")].sort_index()
         # never cache the still-forming final bar
         last_close_ms = int(part["_close_ms"].iloc[-1])
-        df_all = df_all[df_all.index <= part.index[-1]]
-        if last_close_ms >= end_ms:
+        if not archive_chunk and last_close_ms >= end_ms:
             df_all = df_all.iloc[:-1]
         if n_chunks % 10 == 0 or len(chunk) < 1000:
             df_all.to_csv(cache_path)      # progressive write: resume-safe
@@ -243,7 +263,7 @@ def load_intraday(symbol: str, interval: str, start: str, cache_path: Path,
         fetched_any = True
         if progress:
             print(f"    {interval}: ..{df_all.index[-1]} ({len(df_all)} bars)", flush=True)
-        if len(chunk) < 1000:
+        if archive_chunk or len(chunk) < 1000:
             break
         cursor = int(chunk[-1][0]) + 1
         time.sleep(0.35)                   # gentle pacing against rate limits
@@ -258,7 +278,7 @@ def load_intraday(symbol: str, interval: str, start: str, cache_path: Path,
     df = pd.concat(frames)
     df = df[~df.index.duplicated(keep="last")].sort_index()
     validate_klines(df, interval)
-    df = df[df.index >= pd.Timestamp(start)]
+    df = df[df.index >= start_naive]
     if len(df) < 10:
         raise ValueError(f"fewer than 10 bars at/after start={start} for {symbol} {interval}")
     source = ("cache+tail" if cached is not None else "binance") if fetched_any else "cache"
