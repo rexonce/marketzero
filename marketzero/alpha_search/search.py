@@ -503,6 +503,10 @@ class AlphaSearchEngine:
         ranked = sorted(archive.values(), key=lambda x: x[0], reverse=True)
         survivors: list[tuple[float, AlphaExpr, int, AlphaMetrics, AlphaMetrics, np.ndarray]] = []
         n_validation_screened = 0
+        n_rejected_train_gate = 0
+        n_rejected_dispersion = 0
+        n_rejected_correlation = 0
+        n_rejected_validation = 0
         for score, expr, sign, train_m, sig in ranked:
             if len(survivors) >= cfg.pool_size:
                 break
@@ -512,14 +516,17 @@ class AlphaSearchEngine:
             if (train_m.ic_mean < cfg.train_min_ic
                     or train_m.net_sharpe < cfg.train_min_net_sharpe
                     or train_m.stability < cfg.train_min_stability):
+                n_rejected_train_gate += 1
                 continue
             if cross_sectional_dispersion_fraction(sig, train_start, train_end) < 0.50:
+                n_rejected_dispersion += 1
                 continue
             too_corr = any(
                 abs(panel_correlation(sig, s[5], train_start, train_end)) > cfg.max_corr
                 for s in survivors
             )
             if too_corr:
+                n_rejected_correlation += 1
                 continue
             val_m = evaluate_alpha(
                 sig, fwd_ret, val_start, val_end,
@@ -530,6 +537,7 @@ class AlphaSearchEngine:
             )
             n_validation_screened += 1
             if cfg.validation_prune and not validation_metrics_pass(val_m, cfg):
+                n_rejected_validation += 1
                 continue
             survivors.append((score, expr, sign, train_m, val_m, sig))
 
@@ -564,6 +572,10 @@ class AlphaSearchEngine:
                 "n_evaluated": len(archive),
                 "n_validation_screened": int(n_validation_screened),
                 "n_validation_survivors": len(survivors),
+                "n_rejected_train_gate": int(n_rejected_train_gate),
+                "n_rejected_dispersion": int(n_rejected_dispersion),
+                "n_rejected_correlation": int(n_rejected_correlation),
+                "n_rejected_validation": int(n_rejected_validation),
                 "validation_prune": bool(cfg.validation_prune),
                 "train_min_ic": float(cfg.train_min_ic),
                 "train_min_net_sharpe": float(cfg.train_min_net_sharpe),
