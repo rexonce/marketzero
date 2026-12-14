@@ -95,6 +95,16 @@ def metrics_frame_cache_path(symbol: str, cache_dir: Path | str) -> Path:
     return Path(cache_dir) / f"{symbol.lower()}_metrics.pkl.gz"
 
 
+def _has_interior_day_gaps(frame: pd.DataFrame) -> bool:
+    if len(frame) < 2:
+        return False
+    days = pd.Index(frame["create_time"].dt.normalize().unique()).sort_values()
+    if len(days) < 2:
+        return False
+    expected = pd.date_range(days[0], days[-1], freq="D")
+    return len(expected) != len(days)
+
+
 def load_futures_metrics(
     symbol: str,
     start: str | pd.Timestamp,
@@ -119,7 +129,12 @@ def load_futures_metrics(
     if frame_path.exists():
         try:
             cached = pd.read_pickle(frame_path)
-            if len(cached) and cached["create_time"].min() <= start_ts and cached["create_time"].max() >= end_ts + pd.Timedelta(days=1) - pd.Timedelta(minutes=5):
+            cache_covers_range = (
+                len(cached)
+                and cached["create_time"].min() <= start_ts
+                and cached["create_time"].max() >= end_ts + pd.Timedelta(days=1) - pd.Timedelta(minutes=5)
+            )
+            if cache_covers_range and not _has_interior_day_gaps(cached):
                 out = cached[(cached["create_time"] >= start_ts) & (cached["create_time"] < end_ts + pd.Timedelta(days=1))]
                 return out.reset_index(drop=True)
         except Exception:
@@ -140,7 +155,7 @@ def load_futures_metrics(
         return pd.DataFrame(columns=["create_time", *METRIC_COLUMNS])
     out = pd.concat(frames, ignore_index=True)
     out = out.drop_duplicates("create_time").sort_values("create_time").reset_index(drop=True)
-    if not cache_only and len(out):
+    if not cache_only and len(out) and not _has_interior_day_gaps(out):
         frame_path.parent.mkdir(parents=True, exist_ok=True)
         out.to_pickle(frame_path, compression="gzip")
     return out
