@@ -67,6 +67,8 @@ def main() -> int:
     ap.add_argument("--value-horizon", type=int, default=1,
                     help="bars of fixed-stance reward used for action-value training")
     ap.add_argument("--cache-only", action="store_true")
+    ap.add_argument("--point-in-time", action="store_true",
+                    help="crypto only: use listing/suspension masks and masked baseline stance book")
     ap.add_argument("--oos-trials", type=int, default=1)
     ap.add_argument("--out", default="results/walkforward_meta_policy.json")
     args = ap.parse_args()
@@ -75,19 +77,46 @@ def main() -> int:
         raise ValueError("step_bars must be >= test_bars so concatenated out-of-sample folds never overlap")
 
     cfg = Config.from_yaml(args.config)
-    universe = _load_universe(cfg, cache_only=args.cache_only)
-    if args.alpha_pool:
-        pool = AlphaPool.load_json(args.alpha_pool)
-    else:
+    use_pit = bool(args.point_in_time and cfg.data_asset_class == "crypto")
+    if use_pit:
+        from marketzero.pit_crypto import (
+            build_point_in_time_baseline_book,
+            load_point_in_time_crypto_universe,
+        )
+        # Use the canonical point-in-time list rather than the static config list:
+        # including delisted/suspended symbols is the purpose of this mode.
+        universe = load_point_in_time_crypto_universe(
+            symbols=None,
+            interval=cfg.data_crypto_interval,
+            start=cfg.data_start,
+            cache_dir=cfg.resolved_path(cfg.data_crypto_cache_dir),
+            use_proxy=cfg.data_crypto_use_proxy,
+            cache_only=args.cache_only,
+            progress=True,
+        )
+        if args.alpha_pool:
+            raise ValueError("point-in-time masked alpha pools are not yet implemented; use empty pool")
         pool = AlphaPool()
-    book = build_action_book(
-        universe, pool,
-        long_only=cfg.env_long_only,
-        max_weight=cfg.env_max_weight,
-        max_gross_leverage=cfg.env_max_gross_leverage,
-        smooth_span=cfg.env_book_smooth_span,
-        bars_per_day=max(1, round(cfg.data_bars_per_year / 365)),
-    )
+        book = build_point_in_time_baseline_book(
+            universe,
+            max_weight=cfg.env_max_weight,
+            max_gross_leverage=cfg.env_max_gross_leverage,
+            bars_per_day=max(1, round(cfg.data_bars_per_year / 365)),
+        )
+    else:
+        universe = _load_universe(cfg, cache_only=args.cache_only)
+        if args.alpha_pool:
+            pool = AlphaPool.load_json(args.alpha_pool)
+        else:
+            pool = AlphaPool()
+        book = build_action_book(
+            universe, pool,
+            long_only=cfg.env_long_only,
+            max_weight=cfg.env_max_weight,
+            max_gross_leverage=cfg.env_max_gross_leverage,
+            smooth_span=cfg.env_book_smooth_span,
+            bars_per_day=max(1, round(cfg.data_bars_per_year / 365)),
+        )
     cfg.env_n_actions = book.n_actions
     meta, feature_names = compute_meta_features(universe, book, execution=cfg.env_execution)
     print(f"universe {universe.n_assets}x{universe.n_bars}; actions={list(book.action_names)}")
@@ -186,6 +215,7 @@ def main() -> int:
     )
     payload = {
         "config": args.config,
+        "point_in_time": use_pit,
         "alpha_pool": args.alpha_pool,
         "train_bars": args.train_bars,
         "test_bars": args.test_bars,

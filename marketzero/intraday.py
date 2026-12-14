@@ -112,14 +112,14 @@ def _archive_get(url: str, proxy: str | None, timeout: int) -> requests.Response
     raise ArchiveTransportError(f"archive fetch failed: {err}")
 
 
-def _fill_archive_gaps(rows: list, interval: str, max_fill: int = 2) -> list:
+def _fill_archive_gaps(rows: list, interval: str, max_fill: int | None = 2) -> list:
     """Fill isolated missing archive bars as flat-price/zero-volume bars.
 
     Binance occasionally omits an individual no-trade bar. Filling at most two
     consecutive missing bars matches the cache's existing short-outage policy;
     larger gaps mean missing archive files or delisting and are rejected.
     """
-    if len(rows) <= 1:
+    if len(rows) <= 1 or max_fill is None:
         return list(rows)
     step_ms = int(TF_MINUTES[interval]) * 60_000
     rows = sorted(rows, key=lambda r: int(r[0]))
@@ -144,7 +144,7 @@ def _fill_archive_gaps(rows: list, interval: str, max_fill: int = 2) -> list:
 
 
 def _get_archive_klines(symbol: str, interval: str, start_ms: int, end_ms: int,
-                        proxy: str | None = None) -> list:
+                        proxy: str | None = None, max_fill: int | None = 2) -> list:
     """Download public Binance Vision monthly/daily klines for `[start_ms, end_ms)`.
 
     The static archive remains reachable in regions where the trading API returns
@@ -214,7 +214,7 @@ def _get_archive_klines(symbol: str, interval: str, start_ms: int, end_ms: int,
             seen.add(ot)
             out.append(row)
     out.sort(key=lambda r: int(r[0]))
-    return _fill_archive_gaps(out, interval)
+    return _fill_archive_gaps(out, interval, max_fill=max_fill)
 
 
 def _rows_to_df(rows: list) -> pd.DataFrame:
@@ -248,9 +248,20 @@ def validate_klines(df: pd.DataFrame, interval: str) -> None:
         raise ValueError("high < low rows")
 
 
+def validate_sparse_klines(df: pd.DataFrame) -> None:
+    """Integrity checks for intentionally discontinuous point-in-time series."""
+    if len(df) < 10:
+        raise ValueError("too few bars")
+    if df[COLUMNS_CHECK].isna().any().any():
+        raise ValueError("NaNs in klines frame")
+    if not (df["high"] >= df["low"]).all():
+        raise ValueError("high < low rows")
+
+
 def load_intraday(symbol: str, interval: str, start: str, cache_path: Path,
                   use_proxy: bool = True, progress: bool = False,
                   cache_only: bool = False,
+                  allow_sparse: bool = False,
                   ) -> tuple[pd.DataFrame, str]:
     """Incremental-cache loader with resumable progressive downloads.
 
@@ -272,7 +283,10 @@ def load_intraday(symbol: str, interval: str, start: str, cache_path: Path,
     if cache_only:
         if cached is None:
             raise FileNotFoundError(f"cache-only requested but missing cache: {cache_path}")
-        validate_klines(cached, interval)
+        if allow_sparse:
+            validate_sparse_klines(cached)
+        else:
+            validate_klines(cached, interval)
         out = cached[cached.index >= start_naive]
         if len(out) < 10:
             raise ValueError(f"cache has fewer than 10 bars at/after start={start}: {cache_path}")
@@ -299,7 +313,12 @@ def load_intraday(symbol: str, interval: str, start: str, cache_path: Path,
             # (HTTP 451), while the static public data archive remains reachable.
             # Use that archive as a tail fallback before settling for a stale cache.
             try:
-                chunk = _get_archive_klines(symbol, interval, cursor, end_ms, proxy=proxy)
+                if allow_sparse:
+                    chunk = _get_archive_klines(
+                        symbol, interval, cursor, end_ms, proxy=proxy, max_fill=None,
+                    )
+                else:
+                    chunk = _get_archive_klines(symbol, interval, cursor, end_ms, proxy=proxy)
                 if not chunk:
                     raise ConnectionError("no archive rows")
                 archive_chunk = True
@@ -346,7 +365,10 @@ def load_intraday(symbol: str, interval: str, start: str, cache_path: Path,
         raise ConnectionError(f"no klines for {symbol} {interval}")
     df = pd.concat(frames)
     df = df[~df.index.duplicated(keep="last")].sort_index()
-    validate_klines(df, interval)
+    if allow_sparse:
+        validate_sparse_klines(df)
+    else:
+        validate_klines(df, interval)
     df = df[df.index >= start_naive]
     if len(df) < 10:
         raise ValueError(f"fewer than 10 bars at/after start={start} for {symbol} {interval}")

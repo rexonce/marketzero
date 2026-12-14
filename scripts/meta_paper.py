@@ -87,31 +87,52 @@ def train_current_policy(cfg: Config, universe, book, meta):
 
 
 def paper_cycle(cfg: Config, out_dir: Path, verbose: bool = True,
-                cache_only: bool = False) -> dict:
+                cache_only: bool = False, point_in_time: bool = False) -> dict:
     dpath = _decisions_path(out_dir)
     decisions = _load_decisions(dpath)
     pinned = _pinned_universe_symbols(decisions)
     symbols = pinned or (list(cfg.data_universe) if cfg.data_universe else list(DEFAULT_CRYPTO_UNIVERSE))
-    universe = load_crypto_universe(
-        symbols=symbols,
-        interval=cfg.data_crypto_interval,
-        start=cfg.data_start,
-        cache_dir=cfg.resolved_path(cfg.data_crypto_cache_dir),
-        use_proxy=cfg.data_crypto_use_proxy,
-        warn_survivorship=False,
-        cache_only=cache_only,
-    )
-    # Empty pool: the experiment isolates regime control using CASH/beta/hedge/
-    # low-volatility stances; no unvalidated symbolic alpha is traded.
-    pool = AlphaPool()
-    book = build_action_book(
-        universe, pool,
-        long_only=cfg.env_long_only,
-        max_weight=cfg.env_max_weight,
-        max_gross_leverage=cfg.env_max_gross_leverage,
-        smooth_span=cfg.env_book_smooth_span,
-        bars_per_day=max(1, round(cfg.data_bars_per_year / 365)),
-    )
+    use_pit = bool(point_in_time)
+    if use_pit:
+        from marketzero.pit_crypto import (
+            build_point_in_time_baseline_book,
+            load_point_in_time_crypto_universe,
+        )
+        universe = load_point_in_time_crypto_universe(
+            symbols=pinned or None,
+            interval=cfg.data_crypto_interval,
+            start=cfg.data_start,
+            cache_dir=cfg.resolved_path(cfg.data_crypto_cache_dir),
+            use_proxy=cfg.data_crypto_use_proxy,
+            cache_only=cache_only,
+        )
+        book = build_point_in_time_baseline_book(
+            universe,
+            max_weight=cfg.env_max_weight,
+            max_gross_leverage=cfg.env_max_gross_leverage,
+            bars_per_day=max(1, round(cfg.data_bars_per_year / 365)),
+        )
+    else:
+        universe = load_crypto_universe(
+            symbols=symbols,
+            interval=cfg.data_crypto_interval,
+            start=cfg.data_start,
+            cache_dir=cfg.resolved_path(cfg.data_crypto_cache_dir),
+            use_proxy=cfg.data_crypto_use_proxy,
+            warn_survivorship=False,
+            cache_only=cache_only,
+        )
+        # Empty pool: the experiment isolates regime control using CASH/beta/hedge/
+        # low-volatility stances; no unvalidated symbolic alpha is traded.
+        pool = AlphaPool()
+        book = build_action_book(
+            universe, pool,
+            long_only=cfg.env_long_only,
+            max_weight=cfg.env_max_weight,
+            max_gross_leverage=cfg.env_max_gross_leverage,
+            smooth_span=cfg.env_book_smooth_span,
+            bars_per_day=max(1, round(cfg.data_bars_per_year / 365)),
+        )
     meta, _ = compute_meta_features(universe, book, execution=cfg.env_execution)
     n = universe.n_bars
     decision_bar = n - 1
@@ -169,6 +190,7 @@ def paper_cycle(cfg: Config, out_dir: Path, verbose: bool = True,
         "last_weights": {s: round(float(w), 6) for s, w in zip(universe.symbols, target_w) if abs(w) > 1e-8},
         "validation_passed": False,
         "research_only": True,
+        "point_in_time": bool(use_pit),
         "frozen_config": dict(FROZEN_CONFIG),
         "updated": datetime.now(timezone.utc).isoformat(),
     }
@@ -184,6 +206,7 @@ def main() -> int:
     ap.add_argument("--config", default="configs/super_crypto_4h.yaml")
     ap.add_argument("--out-dir", default="artifacts/meta_paper")
     ap.add_argument("--cache-only", action="store_true")
+    ap.add_argument("--point-in-time", action="store_true")
     ap.add_argument("--once", action="store_true")
     ap.add_argument("--loop", action="store_true")
     ap.add_argument("--sleep-secs", type=int, default=300)
@@ -193,12 +216,14 @@ def main() -> int:
     if args.loop:
         while True:
             try:
-                paper_cycle(cfg, out_dir, verbose=True, cache_only=args.cache_only)
+                paper_cycle(cfg, out_dir, verbose=True, cache_only=args.cache_only,
+                            point_in_time=args.point_in_time)
             except Exception as exc:  # noqa: BLE001 - daemon must survive transient data failures
                 print(f"meta paper cycle error: {exc}", flush=True)
             time.sleep(args.sleep_secs)
     else:
-        paper_cycle(cfg, out_dir, verbose=True, cache_only=args.cache_only)
+        paper_cycle(cfg, out_dir, verbose=True, cache_only=args.cache_only,
+                    point_in_time=args.point_in_time)
     return 0
 
 
