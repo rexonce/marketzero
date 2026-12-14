@@ -143,7 +143,10 @@ def load_futures_metrics(
             cached = pd.read_pickle(frame_path)
             if len(cached) and not _has_interior_day_gaps(cached):
                 cached_base = cached
-                partial_boundary_days = _partial_boundary_days(cached)
+                partial_boundary_days = {
+                    d for d in _partial_boundary_days(cached)
+                    if start_ts <= d <= end_ts
+                }
                 cache_covers_range = (
                     cached["create_time"].min() <= start_ts
                     and cached["create_time"].max() >= end_ts + pd.Timedelta(days=1) - pd.Timedelta(minutes=5)
@@ -157,7 +160,10 @@ def load_futures_metrics(
     if cached_base is not None and len(cached_base):
         first_cached_day = cached_base["create_time"].min().normalize()
         last_cached_day = cached_base["create_time"].max().normalize()
-        partial_boundary_days = _partial_boundary_days(cached_base)
+        partial_boundary_days = {
+            d for d in _partial_boundary_days(cached_base)
+            if start_ts <= d <= end_ts
+        }
         days = [
             d for d in all_days
             if d < first_cached_day or d > last_cached_day or pd.Timestamp(d) in partial_boundary_days
@@ -179,12 +185,13 @@ def load_futures_metrics(
         frames.append(cached_base)
     if not frames:
         return pd.DataFrame(columns=["create_time", *METRIC_COLUMNS])
-    out = pd.concat(frames, ignore_index=True)
-    out = out.drop_duplicates("create_time").sort_values("create_time").reset_index(drop=True)
-    out = out[(out["create_time"] >= start_ts) & (out["create_time"] < end_ts + pd.Timedelta(days=1))].reset_index(drop=True)
-    if not cache_only and len(out) and not _has_interior_day_gaps(out):
+    combined = pd.concat(frames, ignore_index=True)
+    combined = combined.drop_duplicates("create_time").sort_values("create_time").reset_index(drop=True)
+    out = combined[(combined["create_time"] >= start_ts) & (combined["create_time"] < end_ts + pd.Timedelta(days=1))].reset_index(drop=True)
+    cache_frame = combined if cached_base is not None else out
+    if not cache_only and len(cache_frame) and not _has_interior_day_gaps(cache_frame):
         frame_path.parent.mkdir(parents=True, exist_ok=True)
-        out.to_pickle(frame_path, compression="gzip")
+        cache_frame.to_pickle(frame_path, compression="gzip")
     return out
 
 

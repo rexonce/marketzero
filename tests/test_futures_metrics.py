@@ -129,3 +129,34 @@ def test_metrics_partial_boundary_day_detection():
         **{c: [1.0] * 288 for c in METRIC_COLUMNS},
     })
     assert _partial_boundary_days(complete) == set()
+
+
+def test_narrow_metrics_refetch_preserves_broader_cache(tmp_path, monkeypatch):
+    from marketzero import futures_metrics as fm
+
+    def frame_for(day, rows=288):
+        return pd.DataFrame({
+            "create_time": pd.date_range(day, periods=rows, freq="5min"),
+            **{c: [1.0] * rows for c in METRIC_COLUMNS},
+        })
+
+    cached = pd.concat([
+        frame_for("2024-01-01"), frame_for("2024-01-02"), frame_for("2024-01-03", 100),
+    ], ignore_index=True)
+    cache_path = fm.metrics_frame_cache_path("BTCUSDT", tmp_path)
+    cache_path.parent.mkdir(parents=True, exist_ok=True)
+    cached.to_pickle(cache_path, compression="gzip")
+
+    monkeypatch.setattr(
+        fm, "_fetch_or_read_metrics_day",
+        lambda symbol, day, cache_dir, proxy=None, cache_only=False: frame_for(day),
+    )
+    out = fm.load_futures_metrics(
+        "BTCUSDT", "2024-01-03", "2024-01-03", tmp_path,
+        cache_only=False, workers=1,
+    )
+    assert len(out) == 288
+    stored = pd.read_pickle(cache_path)
+    assert stored["create_time"].min() == pd.Timestamp("2024-01-01")
+    assert stored["create_time"].max() == pd.Timestamp("2024-01-03 23:55")
+    assert len(stored) == 288 * 3
