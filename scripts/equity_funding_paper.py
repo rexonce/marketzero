@@ -101,7 +101,11 @@ def trailing_funding_signal(funding_rates: np.ndarray, active: np.ndarray,
     """
     active = active.astype(bool)
     coverage = coverage.astype(bool)
+    # A funding settlement at the close cannot also inform a trade priced at
+    # that same close. Shift the realized cash-flow panel one bar for signal
+    # construction while leaving settlement-time accounting unchanged.
     x = np.where(active & coverage, funding_rates, np.nan)
+    x = pd.DataFrame(x).shift(1).to_numpy(dtype=np.float64)
     trailing = pd.DataFrame(x).rolling(
         max(1, int(lookback_bars)), min_periods=max(1, int(lookback_bars))
     ).mean().to_numpy(dtype=np.float64)

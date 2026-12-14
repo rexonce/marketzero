@@ -27,9 +27,9 @@ def test_trailing_funding_signal_requires_full_causal_coverage_and_sign():
     funding = np.zeros((20, 2), dtype=float)
     funding[:, 0] = 0.001
     signal = trailing_funding_signal(funding, active, coverage, lookback_bars=18)
-    assert not np.isfinite(signal[16]).any()
-    assert np.isfinite(signal[17]).all()
-    assert signal[17, 0] < 0.0 < signal[17, 1]
+    assert not np.isfinite(signal[17]).any()
+    assert np.isfinite(signal[18]).all()
+    assert signal[18, 0] < 0.0 < signal[18, 1]
 
 
 def test_pre_coverage_zeros_do_not_count_toward_lookback():
@@ -40,6 +40,6 @@ def test_pre_coverage_zeros_do_not_count_toward_lookback():
     signal = trailing_funding_signal(funding, active, coverage, lookback_bars=18)
     assert not np.isfinite(signal[:18, 0]).any()
     # Only one asset exists, so a constant one-asset cross-section still has a finite zero z-score.
-    assert not np.isfinite(signal[26, 0])
-    assert np.isfinite(signal[27, 0])
-    assert abs(signal[27, 0]) < 1e-8
+    assert not np.isfinite(signal[27, 0])
+    assert np.isfinite(signal[28, 0])
+    assert abs(signal[28, 0]) < 1e-8
