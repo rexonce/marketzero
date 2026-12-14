@@ -60,6 +60,8 @@ class SearchConfig:
     # Validation-aware pool purification. Validation is for model selection;
     # final evidence must still come from the untouched holdout / forward paper log.
     validation_prune: bool = True
+    train_min_ic: float = 0.005
+    train_min_net_sharpe: float = 0.0
     validation_min_ic: float = 0.005
     validation_min_net_sharpe: float = 0.25
     validation_min_ic_t: float = 2.0
@@ -503,6 +505,11 @@ class AlphaSearchEngine:
         for score, expr, sign, train_m, sig in ranked:
             if len(survivors) >= cfg.pool_size:
                 break
+            # Validation may confirm training evidence, never rescue a factor
+            # that could not survive costs in-sample. Allowing validation to
+            # rescue train-negative expressions selects regime-reversal noise.
+            if train_m.ic_mean < cfg.train_min_ic or train_m.net_sharpe < cfg.train_min_net_sharpe:
+                continue
             if cross_sectional_dispersion_fraction(sig, train_start, train_end) < 0.50:
                 continue
             too_corr = any(
@@ -555,6 +562,8 @@ class AlphaSearchEngine:
                 "n_validation_screened": int(n_validation_screened),
                 "n_validation_survivors": len(survivors),
                 "validation_prune": bool(cfg.validation_prune),
+                "train_min_ic": float(cfg.train_min_ic),
+                "train_min_net_sharpe": float(cfg.train_min_net_sharpe),
                 "validation_min_ic": float(cfg.validation_min_ic),
                 "validation_min_net_sharpe": float(cfg.validation_min_net_sharpe),
                 "validation_min_ic_t": float(cfg.validation_min_ic_t),
