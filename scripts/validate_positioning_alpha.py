@@ -63,6 +63,8 @@ def main() -> int:
     ap.add_argument("--min-trailing-dollar-volume", type=float, default=0.0)
     ap.add_argument("--liquidity-lookback-days", type=int, default=30)
     ap.add_argument("--oos-trials", type=int, default=20)
+    ap.add_argument("--min-signal-bar-coverage", type=float, default=0.8,
+                    help="required fraction of test bars with at least four finite positioning signals")
     ap.add_argument("--out")
     args = ap.parse_args()
     if args.step_bars < args.test_bars:
@@ -155,6 +157,7 @@ def main() -> int:
     folds = []
     all_oos = []
     all_beta = []
+    signal_bar_coverage = []
     for fold, train_end in enumerate(range(
         args.train_bars,
         universe.n_bars - args.purge_bars - args.test_bars + 1,
@@ -164,6 +167,15 @@ def main() -> int:
             break
         test_start = train_end + args.purge_bars
         test_end = test_start + args.test_bars
+        finite_signal = active[test_start:test_end] & np.isfinite(signal[test_start:test_end])
+        bar_coverage = float(np.mean(finite_signal.sum(axis=1) >= 4))
+        signal_bar_coverage.append(bar_coverage)
+        if bar_coverage < float(args.min_signal_bar_coverage):
+            raise ValueError(
+                f"insufficient positioning signal coverage in fold {fold}: "
+                f"{bar_coverage:.3f} < {float(args.min_signal_bar_coverage):.3f}; "
+                "refusing to report cash/zero-weight returns as strategy performance"
+            )
         common = dict(
             short_borrow_rate=0.0,
             bars_per_year=cfg.data_bars_per_year,
@@ -232,6 +244,8 @@ def main() -> int:
         "n_bars": universe.n_bars,
         "funding_coverage_end": None if coverage_end is None else str(universe.dates[coverage_end - 1]),
         "metrics_coverage_fraction_active": float((finite_metrics.sum() / max(1, active.sum()))),
+        "mean_signal_bar_coverage": float(np.mean(signal_bar_coverage)),
+        "min_signal_bar_coverage": float(args.min_signal_bar_coverage),
         "smooth_span": args.smooth_span,
         "rebalance_every": args.rebalance_every,
         "entry_quantile": args.entry_quantile,
