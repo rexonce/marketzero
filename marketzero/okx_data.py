@@ -172,26 +172,37 @@ def reconstruct_weighted_funding_rates(premium: pd.DataFrame, *, interval_hours:
     """Reconstruct OKX current-period funding forecasts from minute premiums.
 
     OKX uses a linearly weighted moving average over the trailing settlement
-    interval, then applies the interest-rate clamp. At zero interest and high
-    positive premium this subtracts the 5bp clamp, matching the live endpoint.
+    interval, then applies the interest-rate clamp. Rows are first normalized to
+    a one-minute grid and small sampling gaps are forward-filled; `coverage`
+    reports the fraction of real observations in each trailing window.
     """
     if not len(premium):
-        return pd.DataFrame(columns=["calc_time", "weighted_premium", "funding_rate"])
-    x = pd.to_numeric(premium["premium"], errors="coerce").to_numpy(dtype=np.float64)
-    times = pd.to_datetime(premium["calc_time"])
+        return pd.DataFrame(columns=["calc_time", "weighted_premium", "funding_rate", "coverage"])
+    minute = pd.to_datetime(premium["calc_time"]).dt.floor("min")
+    raw = pd.Series(
+        pd.to_numeric(premium["premium"], errors="coerce").to_numpy(dtype=np.float64),
+        index=minute,
+    ).groupby(level=0).last().sort_index()
+    full_index = pd.date_range(raw.index.min(), raw.index.max(), freq="min")
+    observed = raw.reindex(full_index)
+    x = observed.ffill().to_numpy(dtype=np.float64)
+    valid = observed.notna().astype(float).to_numpy()
     n = max(1, int(round(float(interval_hours) * 60.0)))
     weights = np.arange(1, n + 1, dtype=np.float64)
     denom = weights.sum()
     weighted = np.full(len(x), np.nan, dtype=np.float64)
+    coverage = np.zeros(len(x), dtype=np.float64)
     if len(x) >= n:
         weighted[n - 1:] = np.correlate(x, weights, mode="valid") / denom
+        coverage[n - 1:] = np.convolve(valid, np.ones(n), mode="valid") / float(n)
     adj = np.clip(float(interest_rate) - weighted, -float(clamp_rate), float(clamp_rate))
     funding = weighted + adj
     return pd.DataFrame({
-        "calc_time": times,
+        "calc_time": full_index,
         "weighted_premium": weighted,
         "funding_rate": funding,
-    }).dropna().reset_index(drop=True)
+        "coverage": coverage,
+    }).dropna(subset=["weighted_premium"]).reset_index(drop=True)
 
 
 def fetch_funding_rate_snapshot(symbol: str) -> dict:
