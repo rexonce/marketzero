@@ -109,6 +109,36 @@ def load_funding_rates(
     return out
 
 
+def align_funding_events_panel(
+    frames: list[pd.DataFrame],
+    symbols: list[str],
+    dates: pd.DatetimeIndex,
+    interval: str,
+) -> np.ndarray:
+    """Align realized funding event frames to a `(T,N)` close-time panel.
+
+    Each frame needs `calc_time` and `last_funding_rate`. Exchange timestamps can
+    carry millisecond processing jitter, so they are rounded to the scheduled
+    minute first. Intrabar settlements are allocated to the first close at/after
+    the event because the cash transfer occurs inside that containing bar.
+    """
+    mins = TF_MINUTES[interval]
+    close_times = dates + pd.Timedelta(minutes=mins)
+    close_ms_index = (close_times.astype("int64") // 1_000_000).to_numpy()
+    out = np.zeros((len(dates), len(symbols)), dtype=np.float64)
+    for j, df in enumerate(frames):
+        if df is None or not len(df):
+            continue
+        ms = (df["calc_time"].astype("int64") // 1_000_000).to_numpy()
+        ms = np.rint(ms / 60_000.0).astype(np.int64) * 60_000
+        rates = df["last_funding_rate"].astype(float).to_numpy()
+        for t_ms, rate in zip(ms, rates):
+            idx = int(np.searchsorted(close_ms_index, int(t_ms), side="left"))
+            if idx < len(out):
+                out[idx, j] += rate
+    return out
+
+
 def load_funding_panel(
     symbols: list[str],
     dates: pd.DatetimeIndex,
@@ -129,34 +159,19 @@ def load_funding_panel(
     contract/archive periods remain zero because this panel alone cannot tell
     whether no futures position existed or data are unavailable.
     """
-    mins = TF_MINUTES[interval]
-    close_times = dates + pd.Timedelta(minutes=mins)
-    close_ms_index = (close_times.astype("int64") // 1_000_000).to_numpy()
-    out = np.zeros((len(dates), len(symbols)), dtype=np.float64)
+    frames = []
     coverage_ms = np.zeros(len(symbols), dtype=np.int64)
     for j, sym in enumerate(symbols):
         df = load_funding_rates(
             sym, start=start, cache_dir=cache_dir, use_proxy=use_proxy,
             cache_only=cache_only, workers=workers,
         )
-        if not len(df):
-            continue
-        # Archive timestamps occasionally carry a few milliseconds of exchange
-        # processing jitter. Funding is economically keyed to the scheduled
-        # minute boundary, so round sub-second jitter before aligning to bars.
-        ms = (df["calc_time"].astype("int64") // 1_000_000).to_numpy()
-        ms = np.rint(ms / 60_000.0).astype(np.int64) * 60_000
-        rates = df["last_funding_rate"].astype(float).to_numpy()
-        if len(ms):
+        frames.append(df)
+        if len(df):
+            ms = (df["calc_time"].astype("int64") // 1_000_000).to_numpy()
+            ms = np.rint(ms / 60_000.0).astype(np.int64) * 60_000
             coverage_ms[j] = max(int(coverage_ms[j]), int(ms.max()))
-        for t_ms, rate in zip(ms, rates):
-            # Most settlements occur exactly on 4h closes, but some symbols have
-            # temporary 2h funding intervals. An intrabar settlement still hits
-            # the portfolio inside that bar, so allocate it to the first close
-            # at/after the event rather than dropping it.
-            idx = int(np.searchsorted(close_ms_index, int(t_ms), side="left"))
-            if idx < len(out):
-                out[idx, j] += rate
+    out = align_funding_events_panel(frames, symbols, dates, interval)
     if return_coverage:
         return out, coverage_ms
     return out
