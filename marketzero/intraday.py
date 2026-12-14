@@ -85,6 +85,10 @@ def _read_klines_zip(content: bytes) -> list:
     return rows
 
 
+class ArchiveTransportError(ConnectionError):
+    """Archive object could not be fetched through either network path."""
+
+
 def _archive_get(url: str, proxy: str | None, timeout: int) -> requests.Response:
     """Fetch a public archive object, trying direct access before SOCKS.
 
@@ -94,7 +98,6 @@ def _archive_get(url: str, proxy: str | None, timeout: int) -> requests.Response
     """
     err: Exception | None = None
     attempts = [None, proxy] if proxy else [None]
-    direct_resp = None
     for pxy in attempts:
         try:
             resp = requests.get(url, proxies=_proxies(pxy), timeout=timeout)
@@ -102,14 +105,11 @@ def _archive_get(url: str, proxy: str | None, timeout: int) -> requests.Response
             # the object exists. Retry those HTTP blocks through the configured
             # proxy; a real 404 is authoritative and must not be retried forever.
             if pxy is None and proxy is not None and resp.status_code in (401, 403, 407, 418, 429, 451):
-                direct_resp = resp
                 continue
             return resp
         except Exception as exc:  # noqa: BLE001 - try the other network path
             err = exc
-    if direct_resp is not None:
-        return direct_resp
-    raise ConnectionError(f"archive fetch failed: {err}")
+    raise ArchiveTransportError(f"archive fetch failed: {err}")
 
 
 def _fill_archive_gaps(rows: list, interval: str, max_fill: int = 2) -> list:
@@ -156,6 +156,7 @@ def _get_archive_klines(symbol: str, interval: str, start_ms: int, end_ms: int,
     if end <= start:
         return []
     rows = []
+    transport_failed = False
     now = pd.Timestamp.utcnow().tz_localize(None)
     current_month = pd.Period(now, freq="M")
     base = "https://data.binance.vision/data/spot"
@@ -164,7 +165,14 @@ def _get_archive_klines(symbol: str, interval: str, start_ms: int, end_ms: int,
         month_rows: list | None = None
         if month < current_month:
             url = f"{base}/monthly/klines/{symbol}/{interval}/{symbol}-{interval}-{month}.zip"
-            r = _archive_get(url, proxy, timeout=30)
+            try:
+                r = _archive_get(url, proxy, timeout=30)
+            except ArchiveTransportError:
+                # Stop at the first inaccessible object rather than leapfrogging
+                # it. Returning only the contiguous prefix lets a later refresh
+                # resume at the hole instead of caching beyond it permanently.
+                transport_failed = True
+                break
             if r.status_code == 200:
                 month_rows = _read_klines_zip(r.content)
 
@@ -182,10 +190,16 @@ def _get_archive_klines(symbol: str, interval: str, start_ms: int, end_ms: int,
                     continue
                 d = day.strftime("%Y-%m-%d")
                 url = f"{base}/daily/klines/{symbol}/{interval}/{symbol}-{interval}-{d}.zip"
-                r = _archive_get(url, proxy, timeout=20)
+                try:
+                    r = _archive_get(url, proxy, timeout=20)
+                except ArchiveTransportError:
+                    transport_failed = True
+                    break
                 if r.status_code == 200:
                     month_rows.extend(_read_klines_zip(r.content))
 
+        if transport_failed:
+            break
         rows.extend(month_rows or [])
 
     # API rows are numeric-like lists; keep only fully closed bars in range.

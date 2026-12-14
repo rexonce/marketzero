@@ -394,7 +394,7 @@ def test_archive_get_retries_http_block_through_proxy(monkeypatch):
     assert resp.status_code == 200
     assert calls == [None, {"http": "socks5h://proxy", "https": "socks5h://proxy"}]
 
-def test_archive_get_preserves_direct_response_when_proxy_transport_fails(monkeypatch):
+def test_archive_get_raises_when_proxy_transport_fails(monkeypatch):
     import marketzero.intraday as intraday
 
     class Resp:
@@ -409,6 +409,43 @@ def test_archive_get_preserves_direct_response_when_proxy_transport_fails(monkey
         raise OSError("proxy offline")
 
     monkeypatch.setattr(intraday.requests, "get", fake_get)
-    resp = intraday._archive_get("https://example.test/file.zip", "socks5h://proxy", 1)
-    assert resp.status_code == 403
+    with pytest.raises(intraday.ArchiveTransportError):
+        intraday._archive_get("https://example.test/file.zip", "socks5h://proxy", 1)
     assert len(calls) == 2
+
+
+def test_archive_scan_stops_at_transport_failure_without_leapfrogging(monkeypatch):
+    import io
+    import zipfile
+    import marketzero.intraday as intraday
+
+    def month_zip(month_start):
+        idx = pd.date_range(month_start, periods=6, freq="4h")
+        lines = []
+        for ts in idx:
+            ot = int(ts.timestamp() * 1000)
+            ct = ot + 4 * 60 * 60 * 1000 - 1
+            lines.append(f"{ot},1,2,0.5,1.5,10,{ct},20,3,4,5,0\n")
+        buf = io.BytesIO()
+        with zipfile.ZipFile(buf, "w") as zf:
+            zf.writestr("x.csv", "".join(lines))
+        return buf.getvalue()
+
+    class Resp:
+        def __init__(self, content):
+            self.status_code = 200
+            self.content = content
+
+    urls = []
+    def fake_get(url, proxy=None, timeout=0):
+        urls.append(url)
+        if "2020-01" in url:
+            return Resp(month_zip(pd.Timestamp("2020-01-01")))
+        raise intraday.ArchiveTransportError("blocked")
+
+    monkeypatch.setattr(intraday, "_archive_get", fake_get)
+    start = int(pd.Timestamp("2020-01-01", tz="UTC").timestamp() * 1000)
+    end = int(pd.Timestamp("2020-03-01", tz="UTC").timestamp() * 1000)
+    rows = intraday._get_archive_klines("X", "4h", start, end, proxy=None)
+    assert len(rows) == 6
+    assert len(urls) == 2
