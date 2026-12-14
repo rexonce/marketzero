@@ -38,6 +38,7 @@ def main() -> int:
     ap.add_argument("--max-iter", type=int, default=80)
     ap.add_argument("--warmup-bars", type=int, default=21)
     ap.add_argument("--signal-smooth-span", type=float, default=6.0)
+    ap.add_argument("--label-horizon", type=int, default=1)
     ap.add_argument("--cache-only", action="store_true")
     ap.add_argument("--out", default="results/walkforward_ml_alpha.json")
     args = ap.parse_args()
@@ -55,7 +56,7 @@ def main() -> int:
     )
     active = universe.active.astype(bool)
     features, ages = build_ml_alpha_features(universe)
-    labels, label_valid = forward_residual_returns(universe)
+    labels, label_valid = forward_residual_returns(universe, horizon=args.label_horizon)
     print(f"ML alpha universe {universe.n_assets}x{universe.n_bars}, features={features.shape[2]}")
 
     folds: list[dict] = []
@@ -74,6 +75,7 @@ def main() -> int:
         X, y = collect_ml_rows(
             features, labels, label_valid, ages, train_start, train_end,
             warmup_bars=args.warmup_bars,
+            label_horizon=args.label_horizon,
         )
         model = fit_ml_alpha(X, y, seed=cfg.train_seed + fold, max_iter=args.max_iter)
         signal = predict_masked_signal(model, features, ages, active, warmup_bars=args.warmup_bars)
@@ -160,6 +162,7 @@ def main() -> int:
         "max_iter": args.max_iter,
         "warmup_bars": args.warmup_bars,
         "signal_smooth_span": args.signal_smooth_span,
+        "label_horizon": args.label_horizon,
         "oos_stats": oos_stats,
         "dsr": dsr,
         "positive_fold_fraction": positive_frac,

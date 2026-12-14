@@ -67,18 +67,30 @@ def build_ml_alpha_features(universe: EquityUniverse) -> tuple[np.ndarray, np.nd
     return feats, active_age(active)
 
 
-def forward_residual_returns(universe: EquityUniverse) -> tuple[np.ndarray, np.ndarray]:
-    """One-bar-ahead active-universe residual returns as training labels."""
+def forward_residual_returns(universe: EquityUniverse, horizon: int = 1) -> tuple[np.ndarray, np.ndarray]:
+    """Forward active-universe residual log returns as training labels.
+
+    The label at decision bar `t` is the cumulative close-to-close return over
+    bars `t+1..t+horizon`, demeaned across assets that remain active throughout
+    that outcome window. Requiring continuous activity is conservative: it keeps
+    delisting/suspension artifacts out of the supervised baseline until the
+    execution model can represent them honestly.
+    """
+    horizon = max(1, int(horizon))
     c2c = universe.close_to_close_ret
     active = universe.active if universe.active is not None else np.ones_like(c2c, dtype=bool)
     T, N = c2c.shape
     y = np.full((T, N), np.nan, dtype=np.float64)
     valid = np.zeros((T, N), dtype=bool)
-    for t in range(T - 1):
-        ok = active[t] & active[t + 1] & np.isfinite(c2c[t + 1])
+    for t in range(T - horizon):
+        ok = active[t].copy()
+        for k in range(1, horizon + 1):
+            ok &= active[t + k]
+        fut = c2c[t + 1:t + horizon + 1]
+        ok &= np.isfinite(fut).all(axis=0)
         if ok.sum() < 4:
             continue
-        r = c2c[t + 1]
+        r = fut.sum(axis=0)
         resid = r - r[ok].mean()
         y[t, ok] = resid[ok]
         valid[t, ok] = True
@@ -94,12 +106,18 @@ def collect_ml_rows(
     end: int,
     *,
     warmup_bars: int = MIN_FEATURE_WARMUP_BARS,
+    label_horizon: int = 1,
 ) -> tuple[np.ndarray, np.ndarray]:
     warmup_bars = max(int(warmup_bars), MIN_FEATURE_WARMUP_BARS)
+    label_horizon = max(1, int(label_horizon))
     x_rows: list[np.ndarray] = []
     y_rows: list[float] = []
     end = min(end, features.shape[0])
     for t in range(max(0, start), end):
+        # Never train on a label whose outcome extends beyond the caller's
+        # causal data boundary, even when that boundary precedes a purge window.
+        if t + label_horizon >= end:
+            break
         ok = label_valid[t] & (ages[t] >= warmup_bars) & np.isfinite(features[t]).all(axis=1) & np.isfinite(labels[t])
         if not np.any(ok):
             continue
