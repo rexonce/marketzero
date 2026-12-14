@@ -122,14 +122,15 @@ def load_funding_panel(
 ) -> np.ndarray:
     """Align funding rates to `(T,N)` close timestamps.
 
-    Element `[t,j]` is the funding rate paid/received at the close of bar `t`.
-    It is zero when no funding event occurs at that close and NaN when a funding
-    event should exist in covered archive history is unavailable is not knowable;
-    missing contract periods remain zero only because no futures position exists.
+    Element `[t,j]` is the funding rate paid/received at or before the close of
+    bar `t`; intrabar settlements are assigned to that bar's first following
+    close. It is zero when no funding event occurs in that interval. Missing
+    contract/archive periods remain zero because this panel alone cannot tell
+    whether no futures position existed or data are unavailable.
     """
     mins = TF_MINUTES[interval]
     close_times = dates + pd.Timedelta(minutes=mins)
-    lookup = {int(ts.value // 1_000_000): i for i, ts in enumerate(close_times)}
+    close_ms_index = (close_times.astype("int64") // 1_000_000).to_numpy()
     out = np.zeros((len(dates), len(symbols)), dtype=np.float64)
     for j, sym in enumerate(symbols):
         df = load_funding_rates(
@@ -145,7 +146,11 @@ def load_funding_panel(
         ms = np.rint(ms / 60_000.0).astype(np.int64) * 60_000
         rates = df["last_funding_rate"].astype(float).to_numpy()
         for t_ms, rate in zip(ms, rates):
-            idx = lookup.get(int(t_ms))
-            if idx is not None:
-                out[idx, j] = rate
+            # Most settlements occur exactly on 4h closes, but some symbols have
+            # temporary 2h funding intervals. An intrabar settlement still hits
+            # the portfolio inside that bar, so allocate it to the first close
+            # at/after the event rather than dropping it.
+            idx = int(np.searchsorted(close_ms_index, int(t_ms), side="left"))
+            if idx < len(out):
+                out[idx, j] += rate
     return out
