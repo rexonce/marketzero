@@ -157,3 +157,17 @@ def test_funding_features_are_lagged_and_cross_sectional():
     assert np.isfinite(out[2, :, 0]).all()
     # With one positive funded asset and one zero asset, z signs oppose after lag.
     assert out[2, 0, 0] > 0 > out[2, 1, 0]
+
+
+def test_funding_feature_windows_scale_with_bar_frequency():
+    from marketzero.ml_alpha import build_funding_features
+
+    active = np.ones((30, 2), dtype=bool)
+    funding = np.zeros((30, 2))
+    funding[1, 0] = 0.10
+    hourly = build_funding_features(funding, active, bars_per_day=24)
+    four_hour = build_funding_features(funding, active, bars_per_day=6)
+    # The event drops out of a six-bar 4h "one day" window by t=8 but remains
+    # inside the 24-bar hourly one-day window.
+    assert hourly[8, 0, 1] > 0.0
+    assert four_hour[8, 0, 1] == 0.0

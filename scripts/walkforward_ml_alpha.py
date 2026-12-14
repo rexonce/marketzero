@@ -125,7 +125,10 @@ def main() -> int:
     if args.use_funding_features:
         if funding_rates is None:
             raise ValueError("--use-funding-features requires --use-funding")
-        features = np.concatenate([features, build_funding_features(funding_rates, active)], axis=2)
+        bars_per_day = max(1, int(round(24 * 60 / TF_MINUTES[cfg.data_crypto_interval])))
+        features = np.concatenate([
+            features, build_funding_features(funding_rates, active, bars_per_day=bars_per_day)
+        ], axis=2)
     labels, label_valid = forward_residual_returns(universe, horizon=args.label_horizon)
     print(f"ML alpha universe {universe.n_assets}x{universe.n_bars}, features={features.shape[2]}")
 

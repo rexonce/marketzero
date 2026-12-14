@@ -67,13 +67,13 @@ def build_ml_alpha_features(universe: EquityUniverse) -> tuple[np.ndarray, np.nd
     return feats, active_age(active)
 
 
-def build_funding_features(funding_rates: np.ndarray, active: np.ndarray) -> np.ndarray:
+def build_funding_features(funding_rates: np.ndarray, active: np.ndarray, *, bars_per_day: int = 6) -> np.ndarray:
     """Lagged causal funding-context features `(T,N,3)`.
 
     Realized settlement rates are shifted by one bar before use: the archive only
     proves a rate was public at settlement time, so the current bar's settlement is
     not assumed to be available for a same-close decision. Rolling sums use 4h-bar
-    units (6=one day, 18=three days) and naturally handle sparse 8h settlements.
+    units and naturally handle sparse funding settlements.
     """
     fr = np.asarray(funding_rates, dtype=np.float64)
     active = active.astype(bool)
@@ -81,7 +81,8 @@ def build_funding_features(funding_rates: np.ndarray, active: np.ndarray) -> np.
         raise ValueError("funding rates and active mask shape mismatch")
     lagged = np.vstack([np.zeros((1, fr.shape[1])), fr[:-1]])
     cols = []
-    for window in (1, 6, 18):
+    bars_per_day = max(1, int(bars_per_day))
+    for window in (1, bars_per_day, 3 * bars_per_day):
         if window == 1:
             x = lagged.copy()
         else:
