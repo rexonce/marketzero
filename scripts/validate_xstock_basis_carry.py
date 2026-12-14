@@ -76,6 +76,17 @@ def replay_fixed_quantity_basis_carry(
     funding_pnl = np.zeros_like(pnl)
     cost_pnl = np.zeros_like(pnl)
     active = np.zeros_like(pnl)
+    contiguous = np.ones(len(pair), dtype=bool)
+    if len(pair) > 1:
+        diffs = pair.index.to_series().diff().dt.total_seconds().to_numpy()[1:]
+        contiguous[1:] = diffs == 4.0 * 3600.0
+    want = desired.to_numpy(dtype=np.float64).copy()
+    # The first row after a candle gap cannot be used as an entry boundary:
+    # its "previous close" in the inner-joined row sequence is stale pre-gap
+    # information. Force flat there and allow re-entry only on the next
+    # contiguous boundary. Gap-interval PnL/funding is excluded rather than
+    # backfilled into the new episode.
+    want[~contiguous] = 0.0
     pos = 0.0
     entry_spot = entry_perp = np.nan
     spot_qty = perp_qty = 0.0
@@ -83,12 +94,10 @@ def replay_fixed_quantity_basis_carry(
     closes = pair["close"].to_numpy(dtype=np.float64)
     spots = pair["close_spot"].to_numpy(dtype=np.float64)
     funding = pair["funding"].to_numpy(dtype=np.float64)
-    want = desired.to_numpy(dtype=np.float64)
-
     for i in range(1, len(pair)):
         boundary_spot = spots[i - 1]
         boundary_perp = closes[i - 1]
-        if pos != 0.0 and funding[i] != 0.0:
+        if contiguous[i] and pos != 0.0 and funding[i] != 0.0:
             # +1 is short perp, so positive funding is received. Notional moves with
             # the event-time mark price, while quantity remains fixed from entry.
             payment = pos * float(funding[i]) * (boundary_perp / entry_perp)
@@ -105,7 +114,7 @@ def replay_fixed_quantity_basis_carry(
                 perp_qty = target / entry_perp
             pos = target
         active[i] = abs(pos)
-        if pos != 0.0:
+        if pos != 0.0 and contiguous[i]:
             # Fixed-quantity episode PnL measured from entry; delta can drift after
             # entry, which is intentional rather than assuming free continuous rebalancing.
             spot_move = (spots[i] / entry_spot) - 1.0
