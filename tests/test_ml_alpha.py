@@ -201,3 +201,20 @@ def test_evaluate_include_price_false_isolates_funding_cash():
     # Positive funding is paid by longs on settlement-time notional. A doubled
     # long therefore loses about 2%, not the 1% opening-notional amount.
     assert stats["total_return"] < -0.015
+
+
+def test_evaluate_return_state_tracks_price_drift():
+    from marketzero.ml_alpha import evaluate_masked_weights
+    u = synthetic_equity_universe(["A", "B", "C", "D"], n_days=80, seed=9)
+    u.active = np.ones_like(u.close, dtype=bool)
+    u.close_to_close_ret[:] = 0.0
+    u.close_to_close_ret[11, 0] = np.log(2.0)
+    weights = np.zeros_like(u.close)
+    weights[:, 0] = 0.5
+    stats, rewards, state_w = evaluate_masked_weights(
+        weights, u, 10, 15, fee_rate=0.0, slippage_rate=0.0,
+        short_borrow_rate=0.0, bars_per_year=365,
+        rebalance_every=10, return_rewards=True, return_state=True,
+    )
+    assert state_w[0] > 0.59
+    assert abs(state_w[1]) < 1e-12

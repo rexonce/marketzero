@@ -349,7 +349,8 @@ def evaluate_masked_weights(weights: np.ndarray, universe: EquityUniverse,
                             rebalance_every: int = 1,
                             funding_rates: np.ndarray | None = None,
                             include_price: bool = True,
-                            return_rewards: bool = False):
+                            return_rewards: bool = False,
+                            return_state: bool = False):
     """Drift-aware one-bar close-execution evaluation of causal masked weights."""
     from . import metrics as M
 
@@ -394,6 +395,10 @@ def evaluate_masked_weights(weights: np.ndarray, universe: EquityUniverse,
     arr = np.asarray(rets, dtype=np.float64)
     stats = M.summary(arr, periods=bars_per_year)
     stats["mean_turnover"] = float(np.mean(turnovers))
+    if return_rewards and return_state:
+        return stats, arr, w_prev
     if return_rewards:
         return stats, arr
+    if return_state:
+        return stats, w_prev
     return stats

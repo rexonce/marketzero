@@ -211,11 +211,12 @@ def replay_carry(cfg: Config, universe, funding_rates, decisions):
         rebalance_every=int(FROZEN_CARRY_CONFIG["rebalance_every"]),
         return_rewards=True,
     )
-    stats, rewards = evaluate_masked_weights(
+    stats, rewards, state_w = evaluate_masked_weights(
         weight_panel, universe, first, end,
         fee_rate=cfg.env_fee_rate,
         slippage_rate=cfg.env_slippage_rate,
         funding_rates=funding_rates,
+        return_state=True,
         **common,
     )
     funding_cash, _ = evaluate_masked_weights(
@@ -243,7 +244,7 @@ def replay_carry(cfg: Config, universe, funding_rates, decisions):
         }
         for k, (r, eq) in enumerate(zip(rewards, equity))
     ]
-    return curve, stats, weight_panel[indexed[-1][0]].copy()
+    return curve, stats, state_w.copy()
 
 
 def paper_cycle(cfg: Config, out_dir: Path, verbose: bool = True) -> dict:
@@ -274,7 +275,11 @@ def paper_cycle(cfg: Config, out_dir: Path, verbose: bool = True) -> dict:
         if scheduled:
             all_weights = current_carry_weights(universe, funding_rates, cfg, first_bar)
             w = all_weights[decision_bar]
-            old_w = np.asarray(decisions[-1]["weights"], dtype=np.float64) if decisions else np.zeros_like(w)
+            if decisions:
+                _, _, state_w = replay_carry(cfg, universe, funding_rates, decisions)
+                old_w = state_w.copy()
+            else:
+                old_w = np.zeros_like(w)
             execution_estimate = estimate_execution_costs(
                 universe, old_w, w, float(FROZEN_CARRY_CONFIG["paper_equity_usdt"])
             )
