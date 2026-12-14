@@ -13,7 +13,10 @@ bar opening at 16:00 (its decision happens at 16:15's close) -- never earlier.
 """
 from __future__ import annotations
 
+import csv
+import io
 import time
+import zipfile
 from pathlib import Path
 
 import numpy as np
@@ -56,6 +59,80 @@ def _get_klines_chunk(symbol: str, interval: str, start_ms: int, end_ms: int,
             err = exc
             time.sleep(min(2.0 * (attempt + 1), 12.0))
     raise ConnectionError(f"klines chunk failed after retries: {err}")
+
+
+def _read_klines_zip(content: bytes) -> list:
+    """Parse a Binance Vision kline zip into API-shaped row lists."""
+    rows = []
+    with zipfile.ZipFile(io.BytesIO(content)) as zf:
+        name = zf.namelist()[0]
+        text = zf.read(name).decode("utf-8")
+    for rec in csv.reader(io.StringIO(text)):
+        if len(rec) >= 12 and rec[0].isdigit():
+            # Binance Vision switched some recent files from millisecond to
+            # microsecond timestamps (16 digits). Normalize both to milliseconds.
+            scale = 1000 if len(rec[0]) >= 16 else 1
+            middle = rec[1:11]
+            middle[5] = str(int(rec[6]) // scale)
+            rows.append([int(rec[0]) // scale] + middle + [int(rec[11]) // scale])
+    return rows
+
+
+def _get_archive_klines(symbol: str, interval: str, start_ms: int, end_ms: int) -> list:
+    """Download public Binance Vision monthly/daily klines for `[start_ms, end_ms)`.
+
+    The static archive remains reachable in regions where the trading API returns
+    HTTP 451. Monthly files cover completed months; the current month is assembled
+    from completed daily files, so no still-forming bar is ever returned.
+    """
+    start = pd.to_datetime(int(start_ms), unit="ms", utc=True).tz_localize(None)
+    end = pd.to_datetime(int(end_ms), unit="ms", utc=True).tz_localize(None)
+    if end <= start:
+        return []
+    rows = []
+    now = pd.Timestamp.utcnow().tz_localize(None)
+    current_month = pd.Period(now, freq="M")
+    base = "https://data.binance.vision/data/spot"
+
+    for month in pd.period_range(start, end, freq="M"):
+        month_rows: list | None = None
+        if month < current_month:
+            url = f"{base}/monthly/klines/{symbol}/{interval}/{symbol}-{interval}-{month}.zip"
+            r = requests.get(url, timeout=30)
+            if r.status_code == 200:
+                month_rows = _read_klines_zip(r.content)
+
+        if month_rows is None:
+            # Current month (or a rare missing monthly file) is available as one
+            # zip per completed UTC day. Do not scan ancient missing months day by
+            # day: absence there normally means the pair did not exist yet.
+            if month < current_month - 1:
+                continue
+            month_rows = []
+            month_start = max(start, month.start_time)
+            month_end = min(end, month.end_time)
+            for day in pd.date_range(month_start.normalize(), month_end.normalize(), freq="D"):
+                if day.normalize() >= now.normalize():
+                    continue
+                d = day.strftime("%Y-%m-%d")
+                url = f"{base}/daily/klines/{symbol}/{interval}/{symbol}-{interval}-{d}.zip"
+                r = requests.get(url, timeout=20)
+                if r.status_code == 200:
+                    month_rows.extend(_read_klines_zip(r.content))
+
+        rows.extend(month_rows or [])
+
+    # API rows are numeric-like lists; keep only fully closed bars in range.
+    out = []
+    seen = set()
+    for row in rows:
+        ot = int(row[0])
+        ct = int(row[6])
+        if ot >= int(start_ms) and ct < int(end_ms) and ot not in seen:
+            seen.add(ot)
+            out.append(row)
+    out.sort(key=lambda r: int(r[0]))
+    return out
 
 
 def _rows_to_df(rows: list) -> pd.DataFrame:
@@ -134,12 +211,20 @@ def load_intraday(symbol: str, interval: str, start: str, cache_path: Path,
                 retries=1 if cached is not None else 6,
             )
         except Exception:
-            # A complete local cache remains useful when the exchange/proxy is
-            # unreachable. The returned panel ends at its cached timestamp; callers
-            # surface that staleness instead of incorrectly discarding the symbol.
-            if cached is not None:
-                break
-            raise
+            # Binance's trading API is region-restricted in some environments
+            # (HTTP 451), while the static public data archive remains reachable.
+            # Use that archive as a tail fallback before settling for a stale cache.
+            try:
+                chunk = _get_archive_klines(symbol, interval, cursor, end_ms)
+                if not chunk:
+                    raise ConnectionError("no archive rows")
+            except Exception:
+                # A complete local cache remains useful when the exchange/proxy is
+                # unreachable. The returned panel ends at its cached timestamp; callers
+                # surface that staleness instead of incorrectly discarding the symbol.
+                if cached is not None:
+                    break
+                raise
         if not chunk:
             break
         n_chunks += 1

@@ -265,3 +265,18 @@ def test_evaluate_alpha_rebalance_band_skips_small_rebalances():
     banded = evaluate_alpha(signal, fwd, 0, T, fee_rate=0.001, slippage_rate=0.0, rebalance_band=0.5)
     assert banded.turnover < unbanded.turnover
     assert banded.total_return > unbanded.total_return
+
+def test_binance_archive_zip_normalizes_microsecond_timestamps():
+    import io
+    import zipfile
+    from marketzero.intraday import _read_klines_zip
+
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as zf:
+        zf.writestr(
+            "BTCUSDT-4h-2026-12-13.csv",
+            "1797120000000000,1,2,0.5,1.5,10,1797134399999999,20,3,4,5,0\n",
+        )
+    rows = _read_klines_zip(buf.getvalue())
+    assert rows[0][0] == 1797120000000
+    assert int(rows[0][6]) == 1797134399999
