@@ -198,9 +198,11 @@ def _get_archive_klines(symbol: str, interval: str, start_ms: int, end_ms: int,
                 if r.status_code == 200:
                     month_rows.extend(_read_klines_zip(r.content))
 
+        # A daily-scan failure still leaves a contiguous prefix for that month.
+        # Keep it; the next refresh resumes at the hole rather than skipping it.
+        rows.extend(month_rows or [])
         if transport_failed:
             break
-        rows.extend(month_rows or [])
 
     # API rows are numeric-like lists; keep only fully closed bars in range.
     out = []
