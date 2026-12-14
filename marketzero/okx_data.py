@@ -6,7 +6,9 @@ making them suitable for explicitly marked cross-exchange paper falsification.
 """
 from __future__ import annotations
 
+import io
 import time
+import zipfile
 from pathlib import Path
 
 import pandas as pd
@@ -20,6 +22,14 @@ def swap_inst_id(symbol: str) -> str:
     sym = symbol.upper()
     if sym.endswith("USDT"):
         return f"{sym[:-4]}-USDT-SWAP"
+    raise ValueError(f"unsupported USDT symbol: {symbol}")
+
+
+def xstock_inst_id(symbol: str) -> str:
+    """Convert Binance-style `NVDAUSDT` to the tokenized-stock spot `XNVDA-USDT`."""
+    sym = symbol.upper()
+    if sym.endswith("USDT"):
+        return f"X{sym[:-4]}-USDT"
     raise ValueError(f"unsupported USDT symbol: {symbol}")
 
 
@@ -46,14 +56,68 @@ def fetch_swap_instrument(symbol: str) -> dict:
     return rows[0]
 
 
-def fetch_order_book(symbol: str, depth: int = 20) -> dict:
-    """Fetch one public OKX order-book snapshot."""
+def fetch_order_book_inst(inst_id: str, depth: int = 20) -> dict:
+    """Fetch one public OKX order-book snapshot for any instrument id."""
     rows = _get_json("/api/v5/market/books", {
-        "instId": swap_inst_id(symbol), "sz": str(int(depth)),
+        "instId": inst_id, "sz": str(int(depth)),
     })
     if not rows:
-        raise ValueError(f"no OKX order book for {symbol}")
+        raise ValueError(f"no OKX order book for {inst_id}")
     return rows[0]
+
+
+def fetch_order_book(symbol: str, depth: int = 20) -> dict:
+    """Fetch one public OKX swap order-book snapshot."""
+    return fetch_order_book_inst(swap_inst_id(symbol), depth=depth)
+
+
+def fetch_corporate_actions(symbol: str, limit: int = 100, max_pages: int = 20) -> list[dict]:
+    """Fetch corporate-action events affecting an equity perpetual or linked xstock."""
+    after = None
+    events: list[dict] = []
+    for _ in range(max(1, int(max_pages))):
+        params = {"instId": swap_inst_id(symbol), "limit": str(int(limit))}
+        if after is not None:
+            params["after"] = str(after)
+        rows = _get_json("/api/v5/public/corporate-actions", params)
+        if not rows:
+            break
+        page = rows[0]
+        events.extend(page.get("events", []))
+        after = page.get("nextAfter")
+        if not after:
+            break
+    return events
+
+
+def fetch_funding_archive_month(symbol: str, year: int, month: int, timeout: int = 30) -> pd.DataFrame:
+    """Fetch one completed-month OKX funding-rate archive, or empty when absent.
+
+    Monthly CDN archives retain history beyond the rolling public REST window.
+    """
+    inst = swap_inst_id(symbol)
+    y = int(year)
+    m = int(month)
+    url = (
+        "https://static.okx.com/cdn/okex/traderecords/swaprates/monthly/"
+        f"{y}{m:02d}/{inst}-fundingrates-{y}-{m:02d}.zip"
+    )
+    resp = requests.get(url, timeout=timeout)
+    if resp.status_code == 404:
+        return pd.DataFrame(columns=["calc_time", "funding_rate"])
+    resp.raise_for_status()
+    with zipfile.ZipFile(io.BytesIO(resp.content)) as zf:
+        names = [n for n in zf.namelist() if n.lower().endswith(".csv")]
+        if not names:
+            return pd.DataFrame(columns=["calc_time", "funding_rate"])
+        raw = zf.read(names[0])
+    df = pd.read_csv(io.BytesIO(raw))
+    if not {"funding_time", "funding_rate"}.issubset(df.columns):
+        return pd.DataFrame(columns=["calc_time", "funding_rate"])
+    return pd.DataFrame({
+        "calc_time": pd.to_datetime(df["funding_time"].astype("int64"), unit="ms", utc=True).dt.tz_localize(None),
+        "funding_rate": pd.to_numeric(df["funding_rate"], errors="coerce"),
+    }).dropna().drop_duplicates("calc_time").sort_values("calc_time").reset_index(drop=True)
 
 
 def fetch_funding_rate_snapshot(symbol: str) -> dict:

@@ -220,3 +220,48 @@ def test_adjusted_klines_use_separate_cache_path():
     adjusted = okx_klines_cache_path("NVDAUSDT", "cache", bar="4H", adjust="forward")
     assert plain.name == "nvdausdt_4h.csv"
     assert adjusted.name == "nvdausdt_4h_forward.csv"
+
+
+def test_fetch_corporate_actions_paginates_and_flattens(monkeypatch):
+    import marketzero.okx_data as od
+    calls = []
+
+    def fake_get(path, params, timeout=15):
+        calls.append(dict(params))
+        if "after" not in params:
+            return [{"nextAfter": "2", "events": [{"caEventId": "a"}]}]
+        return [{"nextAfter": None, "events": [{"caEventId": "b"}]}]
+
+    monkeypatch.setattr(od, "_get_json", fake_get)
+    events = od.fetch_corporate_actions("SNXXUSDT")
+    assert [e["caEventId"] for e in events] == ["a", "b"]
+    assert calls[1]["after"] == "2"
+
+
+def test_xstock_inst_id():
+    from marketzero.okx_data import xstock_inst_id
+    assert xstock_inst_id("NVDAUSDT") == "XNVDA-USDT"
+
+
+def test_fetch_funding_archive_month_parses_zip(monkeypatch):
+    import io
+    import zipfile
+    import marketzero.okx_data as od
+
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as zf:
+        zf.writestr("funding.csv", "instrument_name,funding_rate,funding_time\nNVDA-USDT-SWAP,0.0001,1797004800000\n")
+    payload = buf.getvalue()
+
+    class Resp:
+        status_code = 200
+        content = payload
+
+        def raise_for_status(self):
+            return None
+
+    monkeypatch.setattr(od.requests, "get", lambda *a, **k: Resp())
+    df = od.fetch_funding_archive_month("NVDAUSDT", 2026, 11)
+    assert len(df) == 1
+    assert df.iloc[0]["funding_rate"] == 0.0001
+    assert str(df.iloc[0]["calc_time"]) == "2026-12-11 16:00:00"
