@@ -40,6 +40,7 @@ def main() -> int:
     ap.add_argument("--signal-smooth-span", type=float, default=6.0)
     ap.add_argument("--label-horizon", type=int, default=1)
     ap.add_argument("--rebalance-every", type=int, default=1)
+    ap.add_argument("--oos-trials", type=int, default=1)
     ap.add_argument("--cache-only", action="store_true")
     ap.add_argument("--out", default="results/walkforward_ml_alpha.json")
     args = ap.parse_args()
@@ -150,7 +151,7 @@ def main() -> int:
     mean_fold_ret = float(np.mean([f["stats"]["total_return"] for f in folds]))
     oos = np.concatenate(all_oos)
     oos_stats = M.summary(oos, periods=cfg.data_bars_per_year)
-    dsr = deflated_sharpe(oos, n_trials=1, periods=cfg.data_bars_per_year)
+    dsr = deflated_sharpe(oos, n_trials=max(1, int(args.oos_trials)), periods=cfg.data_bars_per_year)
     beta_concat = np.concatenate(all_beta)
     beta_stats = M.summary(beta_concat, periods=cfg.data_bars_per_year)
     process_passed = bool(
@@ -172,6 +173,7 @@ def main() -> int:
         "signal_smooth_span": args.signal_smooth_span,
         "label_horizon": args.label_horizon,
         "rebalance_every": args.rebalance_every,
+        "oos_trials": max(1, int(args.oos_trials)),
         "oos_stats": oos_stats,
         "dsr": dsr,
         "positive_fold_fraction": positive_frac,
