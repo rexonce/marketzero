@@ -105,15 +105,11 @@ def _has_interior_day_gaps(frame: pd.DataFrame) -> bool:
     return len(expected) != len(days)
 
 
-def _partial_boundary_days(frame: pd.DataFrame, expected_rows: int = 288) -> set[pd.Timestamp]:
+def _partial_metric_days(frame: pd.DataFrame, expected_rows: int = 288) -> set[pd.Timestamp]:
     if not len(frame):
         return set()
     counts = frame.groupby(frame["create_time"].dt.normalize()).size().sort_index()
-    out = set()
-    for day in (counts.index[0], counts.index[-1]):
-        if int(counts.loc[day]) != int(expected_rows):
-            out.add(pd.Timestamp(day))
-    return out
+    return {pd.Timestamp(day) for day, n in counts.items() if int(n) != int(expected_rows)}
 
 
 def load_futures_metrics(
@@ -144,7 +140,7 @@ def load_futures_metrics(
             if len(cached) and not _has_interior_day_gaps(cached):
                 cached_base = cached
                 partial_boundary_days = {
-                    d for d in _partial_boundary_days(cached)
+                    d for d in _partial_metric_days(cached)
                     if start_ts <= d <= end_ts
                 }
                 cache_covers_range = (
@@ -161,7 +157,7 @@ def load_futures_metrics(
         first_cached_day = cached_base["create_time"].min().normalize()
         last_cached_day = cached_base["create_time"].max().normalize()
         partial_boundary_days = {
-            d for d in _partial_boundary_days(cached_base)
+            d for d in _partial_metric_days(cached_base)
             if start_ts <= d <= end_ts
         }
         days = [
