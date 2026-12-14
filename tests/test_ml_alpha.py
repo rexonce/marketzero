@@ -71,3 +71,12 @@ def test_rebalance_every_holds_positions_between_scheduled_rebalances():
     every1 = evaluate_masked_weights(weights, u, 5, 35, rebalance_every=1, **kw)
     every6 = evaluate_masked_weights(weights, u, 5, 35, rebalance_every=6, **kw)
     assert every6["mean_turnover"] < every1["mean_turnover"] * 0.4
+
+
+def test_quantile_weights_hold_balanced_top_bottom_fractiles():
+    active = np.ones((1, 8), dtype=bool)
+    signal = np.array([[4.0, 3.0, 2.0, 1.0, -1.0, -2.0, -3.0, -4.0]])
+    w = masked_signal_weights(signal, active, max_weight=1.0, max_gross=1.0, quantile=0.25)[0]
+    assert np.count_nonzero(w) == 4
+    assert np.isclose(w[w > 0].sum(), 0.5)
+    assert np.isclose(w[w < 0].sum(), -0.5)

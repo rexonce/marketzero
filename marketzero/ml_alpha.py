@@ -215,8 +215,14 @@ def _cap_side_balanced(w: np.ndarray, max_weight: float) -> np.ndarray:
 
 
 def masked_signal_weights(signal: np.ndarray, active: np.ndarray,
-                          *, max_weight: float = 0.20, max_gross: float = 1.0) -> np.ndarray:
-    """Unit-gross demeaned weights using only finite active predictions."""
+                          *, max_weight: float = 0.20, max_gross: float = 1.0,
+                          quantile: float | None = None) -> np.ndarray:
+    """Unit-gross dollar-neutral weights using only finite active predictions.
+
+    With `quantile`, hold equal-weight top/bottom fractiles rather than every
+    proportional z-score. This usually lowers noise-driven turnover and closer
+    matches implementable cross-sectional alpha portfolios.
+    """
     T, N = signal.shape
     out = np.zeros((T, N), dtype=np.float64)
     for t in range(T):
@@ -224,12 +230,23 @@ def masked_signal_weights(signal: np.ndarray, active: np.ndarray,
         if ok.sum() < 4:
             continue
         s = signal[t, ok]
-        z = s - s.mean()
-        den = np.abs(z).sum()
-        if den <= 1e-12:
-            continue
         w = np.zeros(N, dtype=np.float64)
-        w[ok] = z / den
+        if quantile is not None:
+            q = min(max(float(quantile), 0.0), 0.5)
+            k = max(1, int(np.floor(float(ok.sum()) * q)))
+            idx_ok = np.flatnonzero(ok)
+            order = idx_ok[np.argsort(s)]
+            if len(order) >= 2 * k:
+                short_idx = order[:k]
+                long_idx = order[-k:]
+                w[long_idx] = 0.5 / k
+                w[short_idx] = -0.5 / k
+        else:
+            z = s - s.mean()
+            den = np.abs(z).sum()
+            if den <= 1e-12:
+                continue
+            w[ok] = z / den
         w = _cap_side_balanced(w, max_weight=max_weight)
         gross = float(np.abs(w).sum())
         if gross > max_gross > 0.0:

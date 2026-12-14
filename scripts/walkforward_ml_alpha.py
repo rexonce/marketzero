@@ -41,6 +41,8 @@ def main() -> int:
     ap.add_argument("--label-horizon", type=int, default=1)
     ap.add_argument("--rebalance-every", type=int, default=1)
     ap.add_argument("--oos-trials", type=int, default=1)
+    ap.add_argument("--quantile", type=float, default=None,
+                    help="optional top/bottom fractile portfolio, e.g. 0.25")
     ap.add_argument("--cache-only", action="store_true")
     ap.add_argument("--out", default="results/walkforward_ml_alpha.json")
     args = ap.parse_args()
@@ -91,6 +93,7 @@ def main() -> int:
             signal, active,
             max_weight=cfg.env_max_weight,
             max_gross=cfg.env_max_gross_leverage,
+            quantile=args.quantile,
         )
         stats, oos_rets = evaluate_masked_weights(
             weights, universe, test_start, test_end,
@@ -174,6 +177,7 @@ def main() -> int:
         "label_horizon": args.label_horizon,
         "rebalance_every": args.rebalance_every,
         "oos_trials": max(1, int(args.oos_trials)),
+        "quantile": args.quantile,
         "oos_stats": oos_stats,
         "dsr": dsr,
         "positive_fold_fraction": positive_frac,
