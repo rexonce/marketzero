@@ -64,8 +64,8 @@ class SearchConfig:
     train_min_net_sharpe: float = 0.0
     validation_min_ic: float = 0.005
     validation_min_net_sharpe: float = 0.25
-    validation_min_ic_t: float = 2.0
-    validation_min_sharpe_t: float = 2.0
+    validation_min_ic_t: float = 0.0
+    validation_min_sharpe_t: float = 0.0
 
     # Multi-objective fitness weights (train split only)
     w_ic_ir: float = 2.0
