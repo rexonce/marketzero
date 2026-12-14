@@ -64,7 +64,7 @@ def main() -> int:
     ap.add_argument("--liquidity-lookback-days", type=int, default=30)
     ap.add_argument("--oos-trials", type=int, default=20)
     ap.add_argument("--min-signal-bar-coverage", type=float, default=0.8,
-                    help="required fraction of test bars with at least four finite positioning signals")
+                    help="required fraction of scheduled rebalance bars with at least four finite positioning signals")
     ap.add_argument("--out")
     args = ap.parse_args()
     if args.step_bars < args.test_bars:
@@ -167,7 +167,9 @@ def main() -> int:
             break
         test_start = train_end + args.purge_bars
         test_end = test_start + args.test_bars
-        finite_signal = active[test_start:test_end] & np.isfinite(signal[test_start:test_end])
+        eval_end_i = min(test_end - 1, weights.shape[0] - 1, universe.n_bars - 1)
+        decision_idx = np.arange(test_start, eval_end_i, max(1, int(args.rebalance_every)))
+        finite_signal = active[decision_idx] & np.isfinite(signal[decision_idx])
         bar_coverage = float(np.mean(finite_signal.sum(axis=1) >= 4))
         signal_bar_coverage.append(bar_coverage)
         if bar_coverage < float(args.min_signal_bar_coverage):
