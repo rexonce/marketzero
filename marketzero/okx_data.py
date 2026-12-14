@@ -588,11 +588,24 @@ def update_xstock_klines_cache(symbol: str, cache_dir: Path | str, bar: str = "4
 
 
 def update_okx_funding_cache(symbol: str, cache_dir: Path | str,
-                             limit: int = 100, pause_secs: float = 0.06) -> pd.DataFrame:
-    """Merge recent realized funding events into a persistent local CSV cache."""
+                             limit: int = 100, pause_secs: float = 0.06,
+                             min_events: int = 1,
+                             backfill_start: str | pd.Timestamp | None = None) -> pd.DataFrame:
+    """Merge realized funding events into a persistent local CSV cache.
+
+    When `min_events` is not satisfied, backward pagination extends the short
+    default REST page instead of silently returning an insufficient history.
+    """
     path = Path(cache_dir) / f"{symbol.lower()}_funding.csv"
     fresh = fetch_funding_history(symbol, limit=limit)
     time.sleep(max(0.0, float(pause_secs)))
+    if not path.exists() and len(fresh) < int(min_events) and backfill_start is not None:
+        fresh = pd.concat([
+            fresh,
+            fetch_funding_history_since(
+                symbol, backfill_start, limit=limit, pause_secs=pause_secs
+            ),
+        ], ignore_index=True).drop_duplicates("calc_time").sort_values("calc_time")
     if path.exists():
         old = pd.read_csv(path, parse_dates=["calc_time"])
         if len(old) and len(fresh):
@@ -609,6 +622,13 @@ def update_okx_funding_cache(symbol: str, cache_dir: Path | str,
                 fresh = pd.concat([fresh, backfill], ignore_index=True)
         fresh = pd.concat([old, fresh], ignore_index=True)
         fresh = fresh.drop_duplicates("calc_time", keep="last").sort_values("calc_time")
+    if len(fresh) < int(min_events) and backfill_start is not None:
+        fresh = pd.concat([
+            fresh,
+            fetch_funding_history_since(
+                symbol, backfill_start, limit=limit, pause_secs=pause_secs
+            ),
+        ], ignore_index=True).drop_duplicates("calc_time").sort_values("calc_time")
     if not len(fresh):
         raise ValueError(f"no OKX funding history for {symbol}")
     path.parent.mkdir(parents=True, exist_ok=True)

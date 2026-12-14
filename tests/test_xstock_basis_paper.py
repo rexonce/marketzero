@@ -53,3 +53,17 @@ def test_basis_targets_can_freeze_initial_selection():
         freeze_existing=True,
     )
     assert targets == {"A": 0.125}
+
+
+def test_frozen_selection_requires_same_model_configuration():
+    from scripts.xstock_basis_paper import frozen_selection_model_compatible
+    current = {
+        "selection_funding_events": 270,
+        "min_selection_funding_events": 180,
+        "max_active_pairs": 8,
+        "freeze_after_initial_selection": True,
+    }
+    assert frozen_selection_model_compatible(dict(current), current)
+    changed = dict(current, selection_funding_events=18)
+    assert not frozen_selection_model_compatible(changed, current)
+    assert not frozen_selection_model_compatible({}, current)

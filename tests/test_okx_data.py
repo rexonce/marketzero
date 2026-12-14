@@ -335,3 +335,28 @@ def test_reconstruct_weighted_funding_applies_interest_clamp():
     })
     out = reconstruct_weighted_funding_rates(premium, interest_rate=0.0)
     assert out.iloc[-1]["funding_rate"] == 0.0005
+
+
+def test_update_okx_funding_cache_backfills_short_fresh_history(tmp_path, monkeypatch):
+    import pandas as pd
+    import marketzero.okx_data as od
+
+    fresh = pd.DataFrame({
+        "calc_time": pd.to_datetime(["2026-03-30"]),
+        "last_funding_rate": [0.002],
+    })
+    backfill = pd.DataFrame({
+        "calc_time": pd.to_datetime(["2026-01-01", "2026-02-01", "2026-03-30"]),
+        "last_funding_rate": [0.001, 0.0015, 0.002],
+    })
+    monkeypatch.setattr(od, "fetch_funding_history", lambda *a, **k: fresh.copy())
+    calls = []
+    monkeypatch.setattr(
+        od, "fetch_funding_history_since",
+        lambda symbol, start, **kwargs: calls.append(pd.Timestamp(start)) or backfill.copy(),
+    )
+    out = od.update_okx_funding_cache(
+        "BTCUSDT", tmp_path, pause_secs=0.0, min_events=3, backfill_start="2026-01-01"
+    )
+    assert calls == [pd.Timestamp("2026-01-01")]
+    assert len(out) == 3

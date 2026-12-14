@@ -96,6 +96,17 @@ def load_pair_caches(base: str, data_dir: Path, start: str | None = None) -> tup
     return perp, spot
 
 
+def frozen_selection_model_compatible(previous_model: dict | None, current_model: dict) -> bool:
+    """Whether saved weights were produced by the current frozen-selection configuration."""
+    if not previous_model:
+        return False
+    keys = (
+        "selection_funding_events", "min_selection_funding_events",
+        "max_active_pairs", "freeze_after_initial_selection",
+    )
+    return all(previous_model.get(k) == current_model.get(k) for k in keys)
+
+
 def select_basis_targets(trailing: dict[str, float], max_active: int,
                          previous_weights: dict[str, float] | None = None,
                          exit_threshold: float = -0.0002,
@@ -252,7 +263,11 @@ def paper_cycle(cfg: Config, out_dir: Path, verbose: bool = True) -> dict:
     if fresh and not have:
         for base in complete:
             try:
-                funding = update_okx_funding_cache(base, data_dir / "funding")
+                funding = update_okx_funding_cache(
+                    base, data_dir / "funding",
+                    min_events=int(FROZEN_XSTOCK_BASIS_CONFIG["min_selection_funding_events"]),
+                    backfill_start=boundary - pd.Timedelta(days=100),
+                )
                 trailing[base] = trailing_settled_funding_mean(
                     funding, boundary,
                     events=int(FROZEN_XSTOCK_BASIS_CONFIG["funding_events"]),
@@ -279,11 +294,15 @@ def paper_cycle(cfg: Config, out_dir: Path, verbose: bool = True) -> dict:
                 errors[f"{base}:forecast"] = str(exc)[:200]
                 forecasts[base] = {"error": str(exc)[:200]}
         previous_weights = decisions[-1].get("weights", {}) if decisions else {}
+        freeze_ok = frozen_selection_model_compatible(
+            decisions[-1].get("model", {}) if decisions else {},
+            FROZEN_XSTOCK_BASIS_CONFIG,
+        )
         targets = select_basis_targets(
             selection_trailing, int(FROZEN_XSTOCK_BASIS_CONFIG["max_active_pairs"]),
             previous_weights=previous_weights,
             exit_threshold=float(FROZEN_XSTOCK_BASIS_CONFIG["exit_trailing_funding"]),
-            freeze_existing=bool(FROZEN_XSTOCK_BASIS_CONFIG["freeze_after_initial_selection"]),
+            freeze_existing=bool(FROZEN_XSTOCK_BASIS_CONFIG["freeze_after_initial_selection"]) and freeze_ok,
         )
         weights = {base: float(targets.get(base, 0.0)) for base in XSTOCK_BASIS_UNIVERSE}
         liquidity = {}
