@@ -159,8 +159,9 @@ def estimate_execution_costs(universe, old_w: np.ndarray, new_w: np.ndarray,
             book = fetch_order_book(sym, depth=20)
             est = estimate_book_cost(book, side, notional, float(inst["ctVal"]))
             est.update({"symbol": sym, "side": side, "target_notional": notional})
-            weighted += float(est["cost_bps"]) * notional
-            total_notional += notional
+            filled_notional = float(est.get("filled_notional", 0.0))
+            weighted += float(est["cost_bps"]) * filled_notional
+            total_notional += filled_notional
             out["complete"] = bool(out["complete"] and est.get("complete", False))
         except Exception as exc:  # noqa: BLE001 - supplemental diagnostic must not block decisions
             est = {"symbol": sym, "side": side, "target_notional": notional, "error": str(exc)}
