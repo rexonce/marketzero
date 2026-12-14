@@ -140,6 +140,11 @@ def apply_rebalance_band(target: np.ndarray, state: np.ndarray, band: float) -> 
     return np.where(skip, state, target)
 
 
+def stored_weight_vector(weights: np.ndarray, digits: int = 6) -> np.ndarray:
+    """Quantize decision targets exactly as the immutable JSON log stores them."""
+    return np.asarray([round(float(x), int(digits)) for x in weights], dtype=np.float64)
+
+
 def estimate_execution_costs(universe, old_w: np.ndarray, new_w: np.ndarray,
                              paper_equity: float) -> dict:
     """Supplemental public-depth taker-impact estimate for a target rebalance."""
@@ -290,7 +295,8 @@ def paper_cycle(cfg: Config, out_dir: Path, verbose: bool = True) -> dict:
                 old_w = state_w.copy()
             else:
                 old_w = np.zeros_like(w)
-            executable_w = apply_rebalance_band(w, old_w, cfg.env_rebalance_band)
+            stored_w = stored_weight_vector(w)
+            executable_w = apply_rebalance_band(stored_w, old_w, cfg.env_rebalance_band)
             execution_estimate = estimate_execution_costs(
                 universe, old_w, executable_w, float(FROZEN_CARRY_CONFIG["paper_equity_usdt"])
             )
@@ -300,7 +306,7 @@ def paper_cycle(cfg: Config, out_dir: Path, verbose: bool = True) -> dict:
                 "exchange": "OKX",
                 "instrument_type": "USDT perpetual swap",
                 "symbols": list(universe.symbols),
-                "weights": [round(float(x), 6) for x in w],
+                "weights": [float(x) for x in stored_w],
                 "rebalance": True,
                 "rebalance_every": int(FROZEN_CARRY_CONFIG["rebalance_every"]),
                 "execution_estimate": execution_estimate,

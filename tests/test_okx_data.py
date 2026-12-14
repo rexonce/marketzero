@@ -38,3 +38,14 @@ def test_apply_rebalance_band_preserves_small_nonzero_deviations():
     assert out[0] == state[0]
     assert out[1] == state[1]
     assert out[2] == 0.0
+
+
+def test_stored_weight_quantization_matches_band_boundary():
+    import numpy as np
+    from scripts.funding_carry_paper import apply_rebalance_band, stored_weight_vector
+
+    raw_target = np.array([0.0100004])
+    state = np.zeros(1)
+    stored = stored_weight_vector(raw_target)
+    assert stored[0] == 0.01
+    assert apply_rebalance_band(stored, state, 0.01)[0] == 0.0
