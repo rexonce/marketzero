@@ -215,9 +215,11 @@ def main() -> None:
         }
     out = Path(args.out)
     out.parent.mkdir(parents=True, exist_ok=True)
+    uniform_cost = args.cost_bps_per_leg is not None
     out.write_text(json.dumps({
-        "spot_cost_bps": args.spot_cost_bps,
-        "perp_cost_bps": args.perp_cost_bps,
+        "cost_bps_per_leg": args.cost_bps_per_leg,
+        "spot_cost_bps": args.cost_bps_per_leg if uniform_cost else args.spot_cost_bps,
+        "perp_cost_bps": args.cost_bps_per_leg if uniform_cost else args.perp_cost_bps,
         "pairs": rows,
     }, indent=2))
     print(json.dumps({"pairs": len(rows), "out": str(out)}))
