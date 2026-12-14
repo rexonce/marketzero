@@ -102,10 +102,17 @@ def main() -> int:
             return_rewards=True,
         )
         beta_rets = universe.close_to_close_ret[test_start + 1:test_end]
-        beta_active = active[test_start + 1:test_end]
+        # Constituency must be known at the decision bar, not after the return.
+        # Equal-weight portfolio performance is log(1 + mean(simple returns)),
+        # not the mean of asset log returns.
+        beta_active = active[test_start:test_end - 1]
         beta_bar = []
         for r, a in zip(beta_rets, beta_active):
-            beta_bar.append(float(r[a].mean()) if a.any() else 0.0)
+            if a.any():
+                simple_mean = float(np.expm1(r[a]).mean())
+                beta_bar.append(float(np.log1p(simple_mean)))
+            else:
+                beta_bar.append(0.0)
         beta_arr = np.asarray(beta_bar, dtype=np.float64)
         beta_stats = M.summary(beta_arr, periods=cfg.data_bars_per_year)
         folds.append({
