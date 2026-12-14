@@ -162,3 +162,29 @@ def test_crypto_paper_staleness_uses_bar_close_not_open_time():
     # Last tiny-universe bar opens at 2024-01-02 04:00 and closes at 08:00.
     assert _data_is_fresh(u, "4h", datetime(2024, 1, 2, 8, 30, tzinfo=timezone.utc))
     assert not _data_is_fresh(u, "4h", datetime(2024, 1, 2, 14, 0, tzinfo=timezone.utc))
+
+
+def test_crypto_paper_replay_maps_decisions_by_date_not_unstable_index():
+    u = _tiny_universe()
+    cfg = Config(
+        env_fee_rate=0.0, env_slippage_rate=0.0, env_short_borrow_rate=0.0,
+        env_max_weight=1.0, env_max_gross_leverage=1.0, env_rebalance_band=0.0,
+        data_bars_per_year=2190,
+    )
+    decisions = [
+        {"bar_index": 5, "date": str(u.dates[1]), "symbols": ["A", "B"], "weights": [0.5, -0.5]},
+        {"bar_index": 0, "date": str(u.dates[2]), "symbols": ["A", "B"], "weights": [0.5, -0.5]},
+    ]
+    curve, _ = replay(cfg, u, decisions)
+    assert [c["bar"] for c in curve] == [1, 2, 3, 4, 5]
+
+
+def test_crypto_paper_ignores_decisions_missing_from_current_calendar():
+    u = _tiny_universe()
+    cfg = Config(env_fee_rate=0.0, env_slippage_rate=0.0, data_bars_per_year=2190)
+    decisions = [
+        {"bar_index": 99, "date": "1999-01-01 00:00:00", "symbols": ["A", "B"], "weights": [1.0, 0.0]},
+        {"bar_index": 99, "date": str(u.dates[1]), "symbols": ["A", "B"], "weights": [0.5, -0.5]},
+    ]
+    curve, _ = replay(cfg, u, decisions)
+    assert curve and curve[0]["bar"] == 1
