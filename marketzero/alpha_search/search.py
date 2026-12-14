@@ -592,8 +592,11 @@ class AlphaSearchEngine:
             rebalance_band=cfg.rebalance_band,
         )
         pool.metadata["validation_passed"] = bool(
-            pool.val_metrics is not None
-            and pool.val_metrics.ic_mean > 0.0
-            and pool.val_metrics.net_sharpe > 0.0
+            pool.train_metrics is not None
+            and pool.val_metrics is not None
+            and pool.train_metrics.ic_mean >= cfg.train_min_ic
+            and pool.train_metrics.net_sharpe >= cfg.train_min_net_sharpe
+            and pool.train_metrics.stability >= cfg.train_min_stability
+            and validation_metrics_pass(pool.val_metrics, cfg)
         )
         return pool
