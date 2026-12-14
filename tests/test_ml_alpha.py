@@ -62,6 +62,18 @@ def test_masked_signal_caps_preserve_long_short_balance():
     assert w[0] == 0.0
 
 
+def test_cap_side_balanced_equalizes_feasible_side_gross():
+    from marketzero.ml_alpha import _cap_side_balanced
+
+    raw = np.array([0.25, 0.25, -0.1, -0.1, -0.1, -0.1, -0.1])
+    out = _cap_side_balanced(raw, max_weight=0.2)
+    long_gross = out[out > 0.0].sum()
+    short_gross = -out[out < 0.0].sum()
+    assert np.isclose(long_gross, short_gross)
+    assert np.isclose(long_gross, 0.4)
+    assert abs(out.sum()) < 1e-10
+
+
 def test_rebalance_every_holds_positions_between_scheduled_rebalances():
     from marketzero.ml_alpha import evaluate_masked_weights
 
@@ -187,14 +199,53 @@ def test_evaluate_include_price_false_isolates_funding_cash():
     from marketzero.ml_alpha import evaluate_masked_weights
     u = synthetic_equity_universe(["A", "B", "C", "D"], n_days=80, seed=8)
     u.active = np.ones_like(u.close, dtype=bool)
+    u.close_to_close_ret[:] = 0.0
+    u.close_to_close_ret[11, 0] = np.log(2.0)
     weights = np.zeros_like(u.close)
-    weights[:, 0] = 0.5
-    weights[:, 1] = -0.5
+    weights[:, 0] = 1.0
     funding = np.zeros_like(u.close)
-    funding[:, 0] = 0.001
+    funding[11, 0] = 0.01
     stats = evaluate_masked_weights(
         weights, u, 10, 50, fee_rate=0.0, slippage_rate=0.0,
         short_borrow_rate=0.0, bars_per_year=365,
         funding_rates=funding, include_price=False,
     )
-    assert stats["total_return"] < 0.0
+    # Positive funding is paid by longs on settlement-time notional. A doubled
+    # long therefore loses about 2%, not the 1% opening-notional amount.
+    assert stats["total_return"] < -0.015
+
+
+def test_evaluate_return_state_tracks_price_drift():
+    from marketzero.ml_alpha import evaluate_masked_weights
+    u = synthetic_equity_universe(["A", "B", "C", "D"], n_days=80, seed=9)
+    u.active = np.ones_like(u.close, dtype=bool)
+    u.close_to_close_ret[:] = 0.0
+    u.close_to_close_ret[11, 0] = np.log(2.0)
+    weights = np.zeros_like(u.close)
+    weights[:, 0] = 0.5
+    stats, rewards, state_w = evaluate_masked_weights(
+        weights, u, 10, 15, fee_rate=0.0, slippage_rate=0.0,
+        short_borrow_rate=0.0, bars_per_year=365,
+        rebalance_every=10, return_rewards=True, return_state=True,
+    )
+    assert state_w[0] > 0.59
+    assert abs(state_w[1]) < 1e-12
+
+
+
+def test_evaluate_missing_weight_rows_do_not_liquidate():
+    from marketzero.ml_alpha import evaluate_masked_weights
+    u = synthetic_equity_universe(["A", "B", "C", "D"], n_days=80, seed=10)
+    u.active = np.ones_like(u.close, dtype=bool)
+    u.close_to_close_ret[:] = 0.0
+    weights = np.full_like(u.close, np.nan, dtype=np.float64)
+    weights[10, 0] = 0.5
+    stats = evaluate_masked_weights(
+        weights, u, 10, 15, fee_rate=0.0, slippage_rate=0.0,
+        short_borrow_rate=0.0, bars_per_year=365,
+        rebalance_every=1,
+    )
+    # Entering the half-weight position costs one turnover of 0.5 across four
+    # bars. If missing rows were treated as zero targets, a second liquidation
+    # turnover of 0.5 would double the mean.
+    assert stats["mean_turnover"] < 0.13

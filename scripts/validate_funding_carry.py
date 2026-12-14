@@ -33,15 +33,27 @@ from marketzero.ml_alpha import (
 )
 
 
-def _trailing_return_z(universe, active: np.ndarray, window: int) -> np.ndarray:
-    """Cross-sectional z of trailing close-to-close returns with warmup masking."""
+def _trailing_return_z(
+    universe,
+    active: np.ndarray,
+    window: int,
+    z_mask: np.ndarray | None = None,
+) -> np.ndarray:
+    """Cross-sectional z of trailing returns, optionally ranked only in `z_mask`.
+
+    `active` proves continuous tradability across the return window. `z_mask`
+    can be stricter (for example a current liquidity screen) without resetting
+    that return-history warmup every time the screen flickers off and on.
+    """
     window = max(1, int(window))
+    active = active.astype(bool)
     age = active_age(active)
-    valid = active.astype(bool) & (age >= window)
+    valid = active & (age > window)
     trailing = pd.DataFrame(universe.close_to_close_ret).rolling(
         window, min_periods=window
     ).sum().to_numpy(dtype=np.float64)
-    return _masked_z(np.where(valid, trailing, 0.0), valid)
+    ranked = valid if z_mask is None else valid & z_mask.astype(bool)
+    return _masked_z(np.where(valid, trailing, 0.0), ranked)
 
 
 def _cross_sectional_residual_z(y: np.ndarray, x: np.ndarray, active: np.ndarray) -> np.ndarray:
@@ -61,6 +73,33 @@ def _cross_sectional_residual_z(y: np.ndarray, x: np.ndarray, active: np.ndarray
         tmp[ok] = resid
         out[t] = _masked_z(tmp[None, :], ok[None, :])[0]
     return out
+
+
+def causal_trailing_dollar_volume_mask(
+    universe,
+    active: np.ndarray,
+    *,
+    bars_per_day: int,
+    lookback_days: int = 30,
+    min_dollar_volume: float = 0.0,
+) -> np.ndarray:
+    """Causally mask assets below a trailing median dollar-volume threshold.
+
+    The median at decision bar `t` is shifted one bar so the just-closed bar's
+    volume is not required to make a same-close execution decision. `volume` is
+    base-contract quantity, so `close * volume * bars_per_day` approximates
+    traded dollar volume per day.
+    """
+    active = active.astype(bool)
+    if min_dollar_volume <= 0.0:
+        return active.copy()
+    window = max(1, int(round(float(lookback_days) * int(bars_per_day))))
+    min_periods = max(1, int(np.ceil(window * 2.0 / 3.0)))
+    dollar_volume = universe.close * universe.volume * int(bars_per_day)
+    trailing = pd.DataFrame(dollar_volume).rolling(
+        window, min_periods=min_periods
+    ).median().shift(1).to_numpy(dtype=np.float64)
+    return active & (trailing >= float(min_dollar_volume))
 
 
 def _truncate_to_funding_coverage(universe, funding_rates, coverage_ms, interval):
@@ -101,6 +140,9 @@ def main() -> int:
     ap.add_argument("--proportional", action="store_true")
     ap.add_argument("--cost-bps", type=float, default=None,
                     help="total per-turnover cost; default uses config fee+slippage")
+    ap.add_argument("--min-trailing-dollar-volume", type=float, default=0.0,
+                    help="optional causal trailing median daily dollar-volume floor")
+    ap.add_argument("--liquidity-lookback-days", type=int, default=30)
     ap.add_argument("--oos-trials", type=int, default=20)
     ap.add_argument("--out")
     args = ap.parse_args()
@@ -130,12 +172,20 @@ def main() -> int:
         universe, funding_rates, coverage_ms, interval
     )
 
-    active = universe.active.astype(bool)
     bars_per_day = max(1, int(round(24 * 60 / TF_MINUTES[interval])))
+    active = causal_trailing_dollar_volume_mask(
+        universe,
+        universe.active.astype(bool),
+        bars_per_day=bars_per_day,
+        lookback_days=args.liquidity_lookback_days,
+        min_dollar_volume=args.min_trailing_dollar_volume,
+    )
     funding_features = build_funding_features(
         funding_rates, active, bars_per_day=bars_per_day
     )
-    reversal_z = _trailing_return_z(universe, active, 3 * bars_per_day)
+    reversal_z = _trailing_return_z(
+        universe, universe.active.astype(bool), 3 * bars_per_day, z_mask=active
+    )
     if args.signal == "funding":
         signal = -funding_features[:, :, 2]
     elif args.signal == "reversal3d":
@@ -256,6 +306,9 @@ def main() -> int:
         "entry_quantile": args.entry_quantile,
         "exit_quantile": args.exit_quantile,
         "cost_bps": total_cost * 10_000.0,
+        "min_trailing_dollar_volume": float(args.min_trailing_dollar_volume),
+        "liquidity_lookback_days": int(args.liquidity_lookback_days),
+        "mean_eligible_assets": float(np.mean(active.sum(axis=1))),
         "oos_stats": M.summary(cat, periods=cfg.data_bars_per_year),
         "positive_fold_fraction": float(np.mean([x["stats"]["total_return"] > 0.0 for x in folds])),
         "alpha_beta": total_beta,

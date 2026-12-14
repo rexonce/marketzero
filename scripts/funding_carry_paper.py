@@ -130,6 +130,21 @@ def capture_liquidity_snapshot(universe, out_dir: Path) -> dict:
     return rec
 
 
+def apply_rebalance_band(target: np.ndarray, state: np.ndarray, band: float) -> np.ndarray:
+    """Match evaluator no-trade-band semantics for nonzero target weights."""
+    target = np.asarray(target, dtype=np.float64)
+    state = np.asarray(state, dtype=np.float64)
+    if band <= 0.0:
+        return target.copy()
+    skip = (np.abs(target - state) <= float(band)) & (target != 0.0)
+    return np.where(skip, state, target)
+
+
+def stored_weight_vector(weights: np.ndarray, digits: int = 6) -> np.ndarray:
+    """Quantize decision targets exactly as the immutable JSON log stores them."""
+    return np.asarray([round(float(x), int(digits)) for x in weights], dtype=np.float64)
+
+
 def estimate_execution_costs(universe, old_w: np.ndarray, new_w: np.ndarray,
                              paper_equity: float) -> dict:
     """Supplemental public-depth taker-impact estimate for a target rebalance."""
@@ -159,8 +174,9 @@ def estimate_execution_costs(universe, old_w: np.ndarray, new_w: np.ndarray,
             book = fetch_order_book(sym, depth=20)
             est = estimate_book_cost(book, side, notional, float(inst["ctVal"]))
             est.update({"symbol": sym, "side": side, "target_notional": notional})
-            weighted += float(est["cost_bps"]) * notional
-            total_notional += notional
+            filled_notional = float(est.get("filled_notional", 0.0))
+            weighted += float(est["cost_bps"]) * filled_notional
+            total_notional += filled_notional
             out["complete"] = bool(out["complete"] and est.get("complete", False))
         except Exception as exc:  # noqa: BLE001 - supplemental diagnostic must not block decisions
             est = {"symbol": sym, "side": side, "target_notional": notional, "error": str(exc)}
@@ -190,7 +206,7 @@ def replay_carry(cfg: Config, universe, funding_rates, decisions):
     """Replay sparse immutable decisions with futures funding and zero borrow."""
     if not decisions:
         return [], {}, np.zeros(universe.n_assets)
-    weight_panel = np.zeros((universe.n_bars, universe.n_assets), dtype=np.float64)
+    weight_panel = np.full((universe.n_bars, universe.n_assets), np.nan, dtype=np.float64)
     indexed = []
     for rec in decisions:
         bar = _decision_bar(rec, universe)
@@ -210,11 +226,12 @@ def replay_carry(cfg: Config, universe, funding_rates, decisions):
         rebalance_every=int(FROZEN_CARRY_CONFIG["rebalance_every"]),
         return_rewards=True,
     )
-    stats, rewards = evaluate_masked_weights(
+    stats, rewards, state_w = evaluate_masked_weights(
         weight_panel, universe, first, end,
         fee_rate=cfg.env_fee_rate,
         slippage_rate=cfg.env_slippage_rate,
         funding_rates=funding_rates,
+        return_state=True,
         **common,
     )
     funding_cash, _ = evaluate_masked_weights(
@@ -242,7 +259,7 @@ def replay_carry(cfg: Config, universe, funding_rates, decisions):
         }
         for k, (r, eq) in enumerate(zip(rewards, equity))
     ]
-    return curve, stats, weight_panel[indexed[-1][0]].copy()
+    return curve, stats, state_w.copy()
 
 
 def paper_cycle(cfg: Config, out_dir: Path, verbose: bool = True) -> dict:
@@ -273,9 +290,15 @@ def paper_cycle(cfg: Config, out_dir: Path, verbose: bool = True) -> dict:
         if scheduled:
             all_weights = current_carry_weights(universe, funding_rates, cfg, first_bar)
             w = all_weights[decision_bar]
-            old_w = np.asarray(decisions[-1]["weights"], dtype=np.float64) if decisions else np.zeros_like(w)
+            if decisions:
+                _, _, state_w = replay_carry(cfg, universe, funding_rates, decisions)
+                old_w = state_w.copy()
+            else:
+                old_w = np.zeros_like(w)
+            stored_w = stored_weight_vector(w)
+            executable_w = apply_rebalance_band(stored_w, old_w, cfg.env_rebalance_band)
             execution_estimate = estimate_execution_costs(
-                universe, old_w, w, float(FROZEN_CARRY_CONFIG["paper_equity_usdt"])
+                universe, old_w, executable_w, float(FROZEN_CARRY_CONFIG["paper_equity_usdt"])
             )
             rec = {
                 "bar_index": int(decision_bar),
@@ -283,7 +306,7 @@ def paper_cycle(cfg: Config, out_dir: Path, verbose: bool = True) -> dict:
                 "exchange": "OKX",
                 "instrument_type": "USDT perpetual swap",
                 "symbols": list(universe.symbols),
-                "weights": [round(float(x), 6) for x in w],
+                "weights": [float(x) for x in stored_w],
                 "rebalance": True,
                 "rebalance_every": int(FROZEN_CARRY_CONFIG["rebalance_every"]),
                 "execution_estimate": execution_estimate,

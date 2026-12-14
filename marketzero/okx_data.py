@@ -56,6 +56,41 @@ def fetch_order_book(symbol: str, depth: int = 20) -> dict:
     return rows[0]
 
 
+def fetch_funding_rate_snapshot(symbol: str) -> dict:
+    """Fetch current/upcoming public funding-rate fields for one swap."""
+    rows = _get_json("/api/v5/public/funding-rate", {"instId": swap_inst_id(symbol)})
+    return rows[0] if rows else {}
+
+
+def fetch_open_interest(symbol: str) -> dict:
+    """Fetch current public open interest for one USDT-margined swap."""
+    rows = _get_json("/api/v5/public/open-interest", {
+        "instType": "SWAP", "instId": swap_inst_id(symbol),
+    })
+    return rows[0] if rows else {}
+
+
+def fetch_long_short_account_ratio(symbol: str, period: str = "5m") -> dict:
+    """Fetch the newest public long/short account ratio for the base coin."""
+    base = symbol.upper().removesuffix("USDT")
+    rows = _get_json("/api/v5/rubik/stat/contracts/long-short-account-ratio", {
+        "ccy": base, "period": period,
+    })
+    if not rows:
+        return {}
+    ts, ratio = rows[0][:2]
+    return {"ts": int(ts), "long_short_ratio": float(ratio)}
+
+
+def fetch_liquidation_orders(symbol: str, limit: int = 20) -> list[dict]:
+    """Fetch recent filled public liquidation-order groups for one swap family."""
+    base = symbol.upper().removesuffix("USDT")
+    return _get_json("/api/v5/public/liquidation-orders", {
+        "instType": "SWAP", "instFamily": f"{base}-USDT",
+        "state": "filled", "limit": str(int(limit)),
+    })
+
+
 def estimate_book_cost(book: dict, side: str, target_notional: float,
                        contract_value: float) -> dict:
     """Estimate immediate crossing cost relative to mid from displayed depth.
@@ -76,13 +111,15 @@ def estimate_book_cost(book: dict, side: str, target_notional: float,
     mid = (best_bid + best_ask) / 2.0
     levels = asks if side == "buy" else bids
     remaining = target_notional
-    cost_value = 0.0
+    quote_filled = 0.0
+    base_quantity = 0.0
     filled = 0.0
     for price, contracts in levels:
         level_notional = price * contracts * float(contract_value)
         take = min(remaining, level_notional)
         if take > 0.0:
-            cost_value += take * price
+            quote_filled += take
+            base_quantity += take / price
             filled += take
             remaining -= take
         if remaining <= 1e-9:
@@ -90,7 +127,7 @@ def estimate_book_cost(book: dict, side: str, target_notional: float,
     complete = remaining <= max(1e-9, target_notional * 1e-9)
     if filled <= 0.0:
         raise ValueError("no displayed depth available")
-    avg_price = cost_value / filled
+    avg_price = quote_filled / base_quantity
     if side == "buy":
         cost_bps = (avg_price / mid - 1.0) * 10_000.0
     elif side == "sell":
@@ -166,6 +203,8 @@ def fetch_funding_history_since(symbol: str, start: str | pd.Timestamp,
                                 limit: int = 100, pause_secs: float = 0.06) -> pd.DataFrame:
     """Backward-paginate realized OKX funding events to `start`."""
     start_ts = pd.Timestamp(start)
+    if start_ts.tzinfo is not None:
+        start_ts = start_ts.tz_convert("UTC").tz_localize(None)
     cursor = None
     pages = []
     while True:

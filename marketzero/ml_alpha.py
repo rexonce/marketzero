@@ -235,6 +235,13 @@ def _cap_side_balanced(w: np.ndarray, max_weight: float) -> np.ndarray:
         if xsum > 1e-14:
             x *= feasible / xsum
         out[idx] = sign * x
+    long_gross = float(out[out > 0.0].sum())
+    short_gross = float(-out[out < 0.0].sum())
+    side_gross = min(long_gross, short_gross)
+    if long_gross > 1e-14:
+        out[out > 0.0] *= side_gross / long_gross
+    if short_gross > 1e-14:
+        out[out < 0.0] *= side_gross / short_gross
     return out
 
 
@@ -349,7 +356,8 @@ def evaluate_masked_weights(weights: np.ndarray, universe: EquityUniverse,
                             rebalance_every: int = 1,
                             funding_rates: np.ndarray | None = None,
                             include_price: bool = True,
-                            return_rewards: bool = False):
+                            return_rewards: bool = False,
+                            return_state: bool = False):
     """Drift-aware one-bar close-execution evaluation of causal masked weights."""
     from . import metrics as M
 
@@ -366,7 +374,13 @@ def evaluate_masked_weights(weights: np.ndarray, universe: EquityUniverse,
     cost = fee_rate + slippage_rate
     rebalance_every = max(1, int(rebalance_every))
     for t in range(start, end_i):
-        w = weights[t].copy()
+        raw_w = weights[t]
+        if not np.any(np.isfinite(raw_w)):
+            # A fully missing row means no immutable instruction existed at this
+            # bar, not an explicit liquidation to cash.
+            w = w_prev.copy()
+        else:
+            w = np.nan_to_num(raw_w, nan=0.0, posinf=0.0, neginf=0.0).copy()
         if rebalance_every > 1 and (t - start) % rebalance_every != 0:
             w = w_prev.copy()
         if rebalance_band > 0.0:
@@ -375,24 +389,29 @@ def evaluate_masked_weights(weights: np.ndarray, universe: EquityUniverse,
             w = np.where(skip, w_prev, w)
         to = float(np.abs(w - w_prev).sum())
         sr = np.expm1(universe.close_to_close_ret[t + 1])
-        if not include_price:
-            sr = np.zeros_like(sr)
-        price_wealth = 1.0 + float(np.dot(w, sr))
         funding_cash = 0.0
         if funding_rates is not None:
             # Funding is charged on settlement-time notional, after the bar's
             # price move, and is a cash transfer rather than a return add-on.
+            # Even when price PnL is excluded for attribution, the position path
+            # still experiences real price drift and settlement notionals.
             end_notional = w * (1.0 + sr)
             funding_cash = -float(np.dot(end_notional, funding_rates[t + 1]))
-        wealth = max(price_wealth + funding_cash, 1e-8)
+        price_component = float(np.dot(w, sr)) if include_price else 0.0
+        wealth = max(1.0 + price_component + funding_cash, 1e-8)
+        state_wealth = max(1.0 + float(np.dot(w, sr)) + funding_cash, 1e-8)
         short_notional = float(np.maximum(0.0, -w).sum())
         borrow = (short_borrow_rate / bars_per_year) * short_notional
         rets.append(float(np.log(wealth)) - cost * to - borrow)
         turnovers.append(to)
-        w_prev = (w * (1.0 + sr)) / wealth
+        w_prev = (w * (1.0 + sr)) / state_wealth
     arr = np.asarray(rets, dtype=np.float64)
     stats = M.summary(arr, periods=bars_per_year)
     stats["mean_turnover"] = float(np.mean(turnovers))
+    if return_rewards and return_state:
+        return stats, arr, w_prev
     if return_rewards:
         return stats, arr
+    if return_state:
+        return stats, w_prev
     return stats
