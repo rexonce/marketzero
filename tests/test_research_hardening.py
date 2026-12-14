@@ -541,4 +541,4 @@ def test_ml_paper_imports_and_freezes_research_config():
     import scripts.ml_paper as ml_paper
 
     assert ml_paper.FROZEN_ML_CONFIG["label_horizon"] == 24
-    assert ml_paper.FROZEN_ML_CONFIG["validation_dsr"] < 0.95
+    assert ml_paper.FROZEN_ML_CONFIG["validation_dsr_funding_adjusted"] < 0.95

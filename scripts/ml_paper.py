@@ -39,7 +39,8 @@ FROZEN_ML_CONFIG = {
     "rebalance_every": 12,
     "quantile": 0.25,
     "seed": 42,
-    "validation_dsr": 0.1354,
+    "validation_dsr_price_only": 0.1354,
+    "validation_dsr_funding_adjusted": 0.0762,
 }
 
 
