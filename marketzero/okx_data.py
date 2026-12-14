@@ -250,6 +250,18 @@ def update_okx_funding_cache(symbol: str, cache_dir: Path | str,
     time.sleep(max(0.0, float(pause_secs)))
     if path.exists():
         old = pd.read_csv(path, parse_dates=["calc_time"])
+        if len(old) and len(fresh):
+            newest_old = pd.Timestamp(old["calc_time"].max())
+            oldest_new = pd.Timestamp(fresh["calc_time"].min())
+            if oldest_new > newest_old:
+                # The default funding-history page is short. After a long
+                # pause it may not overlap the persistent cache, so paginate
+                # backward rather than silently treating the gap as zero-rate
+                # settlements in downstream alignment.
+                backfill = fetch_funding_history_since(
+                    symbol, newest_old, limit=limit, pause_secs=pause_secs
+                )
+                fresh = pd.concat([fresh, backfill], ignore_index=True)
         fresh = pd.concat([old, fresh], ignore_index=True)
         fresh = fresh.drop_duplicates("calc_time", keep="last").sort_values("calc_time")
     if not len(fresh):
