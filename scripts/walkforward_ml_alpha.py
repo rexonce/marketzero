@@ -129,18 +129,19 @@ def main() -> int:
     labels, label_valid = forward_residual_returns(universe, horizon=args.label_horizon)
     print(f"ML alpha universe {universe.n_assets}x{universe.n_bars}, features={features.shape[2]}")
 
+    purge = max(args.purge_bars, args.label_horizon)
     folds: list[dict] = []
     all_oos: list[np.ndarray] = []
     all_beta: list[np.ndarray] = []
     for fold, train_end in enumerate(range(
         args.train_bars,
-        universe.n_bars - args.purge_bars - args.test_bars + 1,
+        universe.n_bars - purge - args.test_bars + 1,
         args.step_bars,
     )):
         if fold >= args.max_folds:
             break
         train_start = max(0, train_end - args.train_bars)
-        test_start = train_end + args.purge_bars
+        test_start = train_end + purge
         test_end = test_start + args.test_bars
         X, y = collect_ml_rows(
             features, labels, label_valid, ages, train_start, train_end,
