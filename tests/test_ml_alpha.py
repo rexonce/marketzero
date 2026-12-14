@@ -97,3 +97,32 @@ def test_hysteresis_weights_reduce_noise_churn():
     smooth_turnover = np.abs(np.diff(smooth, axis=0)).sum(axis=1).mean()
     assert smooth_turnover < static_turnover
     assert np.allclose(np.abs(smooth).sum(axis=1), 1.0, atol=1e-8)
+
+
+def test_funding_rates_have_correct_long_short_sign():
+    from marketzero.ml_alpha import evaluate_masked_weights
+
+    u = synthetic_equity_universe(["A", "B", "C", "D"], n_days=40, seed=9)
+    u.close_to_close_ret[:] = 0.0
+    funding = np.zeros((u.n_bars, u.n_assets))
+    funding[10:30, :] = 0.001
+    kw = dict(fee_rate=0.0, slippage_rate=0.0, short_borrow_rate=0.0, bars_per_year=252)
+
+    long_w = np.zeros((u.n_bars, u.n_assets)); long_w[:, 0] = 0.5
+    _, long_rets = evaluate_masked_weights(
+        long_w, u, 5, 35, funding_rates=funding, return_rewards=True, **kw
+    )
+    assert np.allclose(long_rets[5:24], -0.0005)
+
+    short_w = np.zeros((u.n_bars, u.n_assets)); short_w[:, 0] = -0.5
+    _, short_rets = evaluate_masked_weights(
+        short_w, u, 5, 35, funding_rates=funding, return_rewards=True, **kw
+    )
+    assert np.allclose(short_rets[5:24], 0.0005)
+
+    balanced_w = np.zeros((u.n_bars, u.n_assets))
+    balanced_w[:, 0] = 0.5; balanced_w[:, 1] = -0.5
+    _, balanced_rets = evaluate_masked_weights(
+        balanced_w, u, 5, 35, funding_rates=funding, return_rewards=True, **kw
+    )
+    assert np.allclose(balanced_rets, 0.0)

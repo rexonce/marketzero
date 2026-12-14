@@ -52,6 +52,9 @@ def main() -> int:
                     help="optional directory for compressed per-fold weight diagnostics")
     ap.add_argument("--symbols", default=None,
                     help="optional comma-separated point-in-time symbol sensitivity universe")
+    ap.add_argument("--use-funding", action="store_true",
+                    help="include archived USD-M futures funding payments in net returns")
+    ap.add_argument("--funding-cache-dir", default="data/futures_funding")
     args = ap.parse_args()
     if args.step_bars < args.test_bars:
         raise ValueError("step_bars must be >= test_bars so concatenated out-of-sample folds never overlap")
@@ -66,6 +69,16 @@ def main() -> int:
         cache_only=args.cache_only,
     )
     active = universe.active.astype(bool)
+    funding_rates = None
+    if args.use_funding:
+        from marketzero.futures_data import load_funding_panel
+        funding_rates = load_funding_panel(
+            list(universe.symbols), universe.dates, cfg.data_crypto_interval,
+            start=cfg.data_start,
+            cache_dir=cfg.resolved_path(args.funding_cache_dir),
+            use_proxy=cfg.data_crypto_use_proxy,
+            cache_only=args.cache_only,
+        )
     features, ages = build_ml_alpha_features(universe)
     labels, label_valid = forward_residual_returns(universe, horizon=args.label_horizon)
     print(f"ML alpha universe {universe.n_assets}x{universe.n_bars}, features={features.shape[2]}")
@@ -119,6 +132,7 @@ def main() -> int:
             bars_per_year=cfg.data_bars_per_year,
             rebalance_band=cfg.env_rebalance_band,
             rebalance_every=args.rebalance_every,
+            funding_rates=funding_rates,
             return_rewards=True,
         )
         gross_stats, _ = evaluate_masked_weights(
@@ -212,6 +226,7 @@ def main() -> int:
         "rebalance_every": args.rebalance_every,
         "oos_trials": max(1, int(args.oos_trials)),
         "symbols": args.symbols.split(",") if args.symbols else None,
+        "use_funding": bool(args.use_funding),
         "quantile": args.quantile,
         "hysteresis_exit": args.hysteresis_exit,
         "oos_stats": oos_stats,

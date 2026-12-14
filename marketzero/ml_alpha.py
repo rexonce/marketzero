@@ -319,6 +319,7 @@ def evaluate_masked_weights(weights: np.ndarray, universe: EquityUniverse,
                             short_borrow_rate: float, bars_per_year: int,
                             rebalance_band: float = 0.0,
                             rebalance_every: int = 1,
+                            funding_rates: np.ndarray | None = None,
                             return_rewards: bool = False):
     """Drift-aware one-bar close-execution evaluation of causal masked weights."""
     from . import metrics as M
@@ -348,7 +349,10 @@ def evaluate_masked_weights(weights: np.ndarray, universe: EquityUniverse,
         wealth = max(1.0 + float(np.dot(w, sr)), 1e-8)
         short_notional = float(np.maximum(0.0, -w).sum())
         borrow = (short_borrow_rate / bars_per_year) * short_notional
-        rets.append(float(np.log(wealth)) - cost * to - borrow)
+        funding = 0.0
+        if funding_rates is not None:
+            funding = -float(np.dot(w, funding_rates[t + 1]))
+        rets.append(float(np.log(wealth)) - cost * to - borrow + funding)
         turnovers.append(to)
         w_prev = (w * (1.0 + sr)) / wealth
     arr = np.asarray(rets, dtype=np.float64)
