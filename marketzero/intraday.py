@@ -58,22 +58,30 @@ def _get_klines_chunk(symbol: str, interval: str, start_ms: int, end_ms: int,
     )
     for attempt in range(retries):
         for endpoint in endpoints:
-            try:
-                r = requests.get(
-                    endpoint,
-                    params={"symbol": symbol, "interval": interval, "limit": 1000,
-                            "startTime": int(start_ms), "endTime": int(end_ms)},
-                    proxies=_proxies(proxy), timeout=25)
-                if r.status_code in (418, 429):      # rate-limited: back off hard
-                    time.sleep(5 * (attempt + 1))
-                    continue
-                if r.status_code == 451 and endpoint != endpoints[-1]:
-                    err = ConnectionError(f"region blocked: {endpoint}")
-                    continue
-                r.raise_for_status()
-                return r.json()
-            except Exception as exc:  # noqa: BLE001 - try the mirror/next retry
-                err = exc
+            # The trading API often needs the configured SOCKS proxy, while the
+            # public market-data mirror is usually reachable direct. Try the best
+            # network path first for each endpoint, then the other path.
+            if endpoint == endpoints[0]:
+                network_paths = ([proxy, None] if proxy else [None])
+            else:
+                network_paths = ([None, proxy] if proxy else [None])
+            for net_proxy in network_paths:
+                try:
+                    r = requests.get(
+                        endpoint,
+                        params={"symbol": symbol, "interval": interval, "limit": 1000,
+                                "startTime": int(start_ms), "endTime": int(end_ms)},
+                        proxies=_proxies(net_proxy), timeout=25)
+                    if r.status_code in (418, 429):  # rate-limited: back off hard
+                        time.sleep(5 * (attempt + 1))
+                        continue
+                    if r.status_code == 451 and endpoint != endpoints[-1]:
+                        err = ConnectionError(f"region blocked: {endpoint}")
+                        continue
+                    r.raise_for_status()
+                    return r.json()
+                except Exception as exc:  # noqa: BLE001 - try another path/mirror
+                    err = exc
         time.sleep(min(2.0 * (attempt + 1), 12.0))
     raise ConnectionError(f"klines chunk failed after retries: {err}")
 
