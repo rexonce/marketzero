@@ -146,6 +146,8 @@ def entry_liquidity_snapshot(base: str, target_notional: float) -> dict:
         "perp_mid": perp_sell.get("mid"),
         "spot_buy_cost_bps": spot_buy.get("cost_bps"),
         "perp_sell_cost_bps": perp_sell.get("cost_bps"),
+        "spot_spread_bps": spot_buy.get("spread_bps"),
+        "perp_spread_bps": perp_sell.get("spread_bps"),
         "entry_two_leg_cost_bps": float(spot_buy.get("cost_bps", 0.0) + perp_sell.get("cost_bps", 0.0)),
         "spot_complete": bool(spot_buy.get("complete")),
         "perp_complete": bool(perp_sell.get("complete")),
