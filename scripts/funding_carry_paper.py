@@ -316,15 +316,19 @@ def paper_cycle(cfg: Config, out_dir: Path, verbose: bool = True) -> dict:
                 "caveat": "weak parameter-sensitive historical validation; cross-exchange forward falsification only",
                 "ts": datetime.now(timezone.utc).isoformat(),
             }
-            decisions.append(rec)
-            _decisions_path(out_dir).parent.mkdir(parents=True, exist_ok=True)
-            with _decisions_path(out_dir).open("a", encoding="utf-8") as fh:
-                fh.write(json.dumps(rec) + "\n")
-            if verbose:
-                print(
-                    f"new funding-carry paper decision @ {decision_date}: "
-                    f"gross={float(np.abs(w).sum()):.3f}"
-                )
+            if not _data_is_fresh(universe, cfg.data_crypto_interval):
+                if verbose:
+                    print(f"funding-carry decision skipped @ {decision_date}: freshness expired during execution estimation")
+            else:
+                decisions.append(rec)
+                _decisions_path(out_dir).parent.mkdir(parents=True, exist_ok=True)
+                with _decisions_path(out_dir).open("a", encoding="utf-8") as fh:
+                    fh.write(json.dumps(rec) + "\n")
+                if verbose:
+                    print(
+                        f"new funding-carry paper decision @ {decision_date}: "
+                        f"gross={float(np.abs(w).sum()):.3f}"
+                    )
 
     curve, stats, last_w = replay_carry(cfg, universe, funding_rates, decisions)
     status = {
