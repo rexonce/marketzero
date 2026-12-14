@@ -105,6 +105,17 @@ def _has_interior_day_gaps(frame: pd.DataFrame) -> bool:
     return len(expected) != len(days)
 
 
+def _partial_boundary_days(frame: pd.DataFrame, expected_rows: int = 288) -> set[pd.Timestamp]:
+    if not len(frame):
+        return set()
+    counts = frame.groupby(frame["create_time"].dt.normalize()).size().sort_index()
+    out = set()
+    for day in (counts.index[0], counts.index[-1]):
+        if int(counts.loc[day]) != int(expected_rows):
+            out.add(pd.Timestamp(day))
+    return out
+
+
 def load_futures_metrics(
     symbol: str,
     start: str | pd.Timestamp,
@@ -132,11 +143,12 @@ def load_futures_metrics(
             cached = pd.read_pickle(frame_path)
             if len(cached) and not _has_interior_day_gaps(cached):
                 cached_base = cached
+                partial_boundary_days = _partial_boundary_days(cached)
                 cache_covers_range = (
                     cached["create_time"].min() <= start_ts
                     and cached["create_time"].max() >= end_ts + pd.Timedelta(days=1) - pd.Timedelta(minutes=5)
                 )
-                if cache_covers_range:
+                if cache_covers_range and not partial_boundary_days:
                     out = cached[(cached["create_time"] >= start_ts) & (cached["create_time"] < end_ts + pd.Timedelta(days=1))]
                     return out.reset_index(drop=True)
         except Exception:
@@ -145,7 +157,11 @@ def load_futures_metrics(
     if cached_base is not None and len(cached_base):
         first_cached_day = cached_base["create_time"].min().normalize()
         last_cached_day = cached_base["create_time"].max().normalize()
-        days = [d for d in all_days if d < first_cached_day or d > last_cached_day]
+        partial_boundary_days = _partial_boundary_days(cached_base)
+        days = [
+            d for d in all_days
+            if d < first_cached_day or d > last_cached_day or pd.Timestamp(d) in partial_boundary_days
+        ]
     else:
         days = all_days
     proxy = "socks5h://127.0.0.1:10808" if use_proxy else None

@@ -112,3 +112,20 @@ def test_open_interest_change_uses_base_quantity_not_quote_value():
     fa = build_positioning_features(a, active, bars_per_day=6, smooth_bars=3)
     fb = build_positioning_features(b, active, bars_per_day=6, smooth_bars=3)
     np.testing.assert_allclose(fa[:, :, 4:6], fb[:, :, 4:6], equal_nan=True)
+
+
+def test_metrics_partial_boundary_day_detection():
+    from marketzero.futures_metrics import _partial_boundary_days
+
+    times = list(pd.date_range("2024-01-01", periods=100, freq="5min"))
+    times += list(pd.date_range("2024-01-02", periods=288, freq="5min"))
+    frame = pd.DataFrame({
+        "create_time": times,
+        **{c: [1.0] * len(times) for c in METRIC_COLUMNS},
+    })
+    assert _partial_boundary_days(frame) == {pd.Timestamp("2024-01-01")}
+    complete = pd.DataFrame({
+        "create_time": pd.date_range("2024-01-02", periods=288, freq="5min"),
+        **{c: [1.0] * 288 for c in METRIC_COLUMNS},
+    })
+    assert _partial_boundary_days(complete) == set()
