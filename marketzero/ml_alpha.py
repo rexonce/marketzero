@@ -142,11 +142,13 @@ def fit_ml_alpha(X: np.ndarray, y: np.ndarray, *, seed: int = 42, max_iter: int 
 
 
 def predict_masked_signal(model, features: np.ndarray, ages: np.ndarray, active: np.ndarray,
-                          *, warmup_bars: int = MIN_FEATURE_WARMUP_BARS) -> np.ndarray:
+                          *, warmup_bars: int = MIN_FEATURE_WARMUP_BARS,
+                          start: int = 0, end: int | None = None) -> np.ndarray:
     warmup_bars = max(int(warmup_bars), MIN_FEATURE_WARMUP_BARS)
     T, N, _ = features.shape
+    end = T if end is None else min(int(end), T)
     out = np.full((T, N), np.nan, dtype=np.float64)
-    for t in range(T):
+    for t in range(max(0, int(start)), end):
         ok = active[t] & (ages[t] >= warmup_bars) & np.isfinite(features[t]).all(axis=1)
         if ok.sum() >= 4:
             out[t, ok] = model.predict(features[t, ok])

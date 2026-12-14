@@ -78,7 +78,12 @@ def main() -> int:
             label_horizon=args.label_horizon,
         )
         model = fit_ml_alpha(X, y, seed=cfg.train_seed + fold, max_iter=args.max_iter)
-        signal = predict_masked_signal(model, features, ages, active, warmup_bars=args.warmup_bars)
+        signal = predict_masked_signal(
+            model, features, ages, active,
+            warmup_bars=args.warmup_bars,
+            start=test_start,
+            end=test_end,
+        )
         signal = causal_smooth_masked_signal(signal, active, args.signal_smooth_span)
         weights = masked_signal_weights(
             signal, active,
