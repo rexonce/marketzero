@@ -92,3 +92,26 @@ def test_metrics_snapshot_combines_liquidity_and_positioning(monkeypatch):
     assert row["oi_usd"] == 1000.0
     assert row["liquidation_notional_usdt"] == 200.0
     assert row["bid_depth_10bps_usdt"] == 999.0
+
+
+def test_metrics_snapshot_preserves_row_when_ratio_is_rate_limited(monkeypatch):
+    from scripts import okx_metrics_recorder as rec
+
+    monkeypatch.setattr(rec, "fetch_swap_instrument", lambda sym: {"ctVal": "1"})
+    monkeypatch.setattr(rec, "fetch_order_book", lambda sym, depth=20: {
+        "bids": [["99.9", "10"]], "asks": [["100.1", "10"]], "ts": 1,
+    })
+    monkeypatch.setattr(rec, "fetch_funding_rate_snapshot", lambda sym: {"fundingRate": "0.0001"})
+    monkeypatch.setattr(rec, "fetch_open_interest", lambda sym: {"oiUsd": "1000"})
+
+    def rate_limited(sym):
+        raise ValueError("rate limited")
+
+    monkeypatch.setattr(rec, "fetch_long_short_account_ratio", rate_limited)
+    monkeypatch.setattr(rec, "fetch_liquidation_orders", lambda sym, limit=20: [])
+    out = rec.collect_metrics_snapshot(["BTCUSDT"], {}, pause_secs=0.0)
+    row = out["assets"][0]
+    assert "error" not in row
+    assert row["next_funding_rate"] == 0.0001
+    assert row["long_short_ratio"] is None
+    assert row["metric_errors"]["long_short_ratio"] == "rate limited"

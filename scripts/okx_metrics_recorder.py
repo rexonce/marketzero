@@ -46,8 +46,16 @@ def _float_or_none(value) -> float | None:
     return float(value)
 
 
+def _optional_metric(errors: dict, name: str, fetch, default):
+    try:
+        return fetch()
+    except Exception as exc:  # noqa: BLE001 - preserve other public metrics in the row
+        errors[name] = str(exc)
+        return default
+
+
 def collect_metrics_snapshot(symbols: list[str], instruments: dict | None = None,
-                             pause_secs: float = 0.05) -> dict:
+                             pause_secs: float = 0.25) -> dict:
     instruments = {} if instruments is None else instruments
     rows = []
     for sym in symbols:
@@ -59,10 +67,19 @@ def collect_metrics_snapshot(symbols: list[str], instruments: dict | None = None
             bid = float(book["bids"][0][0])
             ask = float(book["asks"][0][0])
             mid = (bid + ask) / 2.0
-            funding = fetch_funding_rate_snapshot(sym)
-            oi = fetch_open_interest(sym)
-            ls = fetch_long_short_account_ratio(sym)
-            liquidations = fetch_liquidation_orders(sym, limit=20)
+            metric_errors = {}
+            funding = _optional_metric(
+                metric_errors, "funding", lambda: fetch_funding_rate_snapshot(sym), {}
+            )
+            oi = _optional_metric(
+                metric_errors, "open_interest", lambda: fetch_open_interest(sym), {}
+            )
+            ls = _optional_metric(
+                metric_errors, "long_short_ratio", lambda: fetch_long_short_account_ratio(sym), {}
+            )
+            liquidations = _optional_metric(
+                metric_errors, "liquidations", lambda: fetch_liquidation_orders(sym, limit=20), []
+            )
             liq_count = 0
             liq_notional = 0.0
             for group in liquidations:
@@ -70,7 +87,7 @@ def collect_metrics_snapshot(symbols: list[str], instruments: dict | None = None
                     liq_count += 1
                     px = float(detail.get("bkPx") or mid)
                     liq_notional += float(detail.get("sz") or 0.0) * ctval * px
-            rows.append({
+            row = {
                 "symbol": sym,
                 "mid": mid,
                 "spread_bps": round((ask / bid - 1.0) * 10_000.0, 5),
@@ -84,7 +101,10 @@ def collect_metrics_snapshot(symbols: list[str], instruments: dict | None = None
                 "liquidation_count": liq_count,
                 "liquidation_notional_usdt": round(liq_notional, 2),
                 "book_ts": int(book.get("ts", 0)),
-            })
+            }
+            if metric_errors:
+                row["metric_errors"] = metric_errors
+            rows.append(row)
         except Exception as exc:  # noqa: BLE001 - one bad symbol must not stop the panel
             rows.append({"symbol": sym, "error": str(exc)})
         time.sleep(max(0.0, float(pause_secs)))
@@ -106,7 +126,7 @@ def main() -> int:
     ap.add_argument("--symbols", default=",".join(DEFAULT_SYMBOLS))
     ap.add_argument("--out", default="artifacts/okx_metrics_5m.jsonl")
     ap.add_argument("--interval-secs", type=float, default=300.0)
-    ap.add_argument("--pause-secs", type=float, default=0.05)
+    ap.add_argument("--pause-secs", type=float, default=0.25)
     ap.add_argument("--once", action="store_true")
     args = ap.parse_args()
     symbols = [x.strip().upper() for x in args.symbols.split(",") if x.strip()]
