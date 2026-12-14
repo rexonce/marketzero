@@ -62,6 +62,18 @@ def test_masked_signal_caps_preserve_long_short_balance():
     assert w[0] == 0.0
 
 
+def test_cap_side_balanced_equalizes_feasible_side_gross():
+    from marketzero.ml_alpha import _cap_side_balanced
+
+    raw = np.array([0.25, 0.25, -0.1, -0.1, -0.1, -0.1, -0.1])
+    out = _cap_side_balanced(raw, max_weight=0.2)
+    long_gross = out[out > 0.0].sum()
+    short_gross = -out[out < 0.0].sum()
+    assert np.isclose(long_gross, short_gross)
+    assert np.isclose(long_gross, 0.4)
+    assert abs(out.sum()) < 1e-10
+
+
 def test_rebalance_every_holds_positions_between_scheduled_rebalances():
     from marketzero.ml_alpha import evaluate_masked_weights
 

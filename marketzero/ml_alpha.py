@@ -235,6 +235,13 @@ def _cap_side_balanced(w: np.ndarray, max_weight: float) -> np.ndarray:
         if xsum > 1e-14:
             x *= feasible / xsum
         out[idx] = sign * x
+    long_gross = float(out[out > 0.0].sum())
+    short_gross = float(-out[out < 0.0].sum())
+    side_gross = min(long_gross, short_gross)
+    if long_gross > 1e-14:
+        out[out > 0.0] *= side_gross / long_gross
+    if short_gross > 1e-14:
+        out[out < 0.0] *= side_gross / short_gross
     return out
 
 
