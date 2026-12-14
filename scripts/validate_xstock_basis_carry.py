@@ -78,7 +78,9 @@ def replay_fixed_quantity_basis_carry(
     pair: pd.DataFrame,
     desired: pd.Series,
     *,
-    cost_bps_per_leg: float = 5.0,
+    cost_bps_per_leg: float | None = 5.0,
+    spot_cost_bps: float | None = None,
+    perp_cost_bps: float | None = None,
     return_series: bool = False,
 ) -> dict:
     """Replay fixed-entry-quantity, dollar-initially-neutral xstock/perp pair episodes.
@@ -106,7 +108,12 @@ def replay_fixed_quantity_basis_carry(
     pos = 0.0
     entry_spot = entry_perp = np.nan
     spot_qty = perp_qty = 0.0
-    cost_rate = float(cost_bps_per_leg) / 10_000.0
+    if cost_bps_per_leg is not None:
+        spot_cost_bps = float(cost_bps_per_leg) if spot_cost_bps is None else spot_cost_bps
+        perp_cost_bps = float(cost_bps_per_leg) if perp_cost_bps is None else perp_cost_bps
+    spot_cost_bps = 5.0 if spot_cost_bps is None else float(spot_cost_bps)
+    perp_cost_bps = 5.0 if perp_cost_bps is None else float(perp_cost_bps)
+    pair_cost_rate = (spot_cost_bps + perp_cost_bps) / 10_000.0
     closes = pair["close"].to_numpy(dtype=np.float64)
     spots = pair["close_spot"].to_numpy(dtype=np.float64)
     funding = pair["funding"].to_numpy(dtype=np.float64)
@@ -121,9 +128,9 @@ def replay_fixed_quantity_basis_carry(
         target = float(want[i])
         if target != pos:
             if pos != 0.0:
-                cost_pnl[i] -= 2.0 * cost_rate * abs(pos)
+                cost_pnl[i] -= pair_cost_rate * abs(pos)
             if target != 0.0:
-                cost_pnl[i] -= 2.0 * cost_rate * abs(target)
+                cost_pnl[i] -= pair_cost_rate * abs(target)
                 entry_spot = boundary_spot
                 entry_perp = boundary_perp
                 spot_qty = target / entry_spot
@@ -177,7 +184,9 @@ def main() -> None:
     ap.add_argument("--artifact-root", default="artifacts")
     ap.add_argument("--out", default="artifacts/research_loop/xstock_basis_carry_validation.json")
     ap.add_argument("--min-mean-spot-quote-volume", type=float, default=100_000.0)
-    ap.add_argument("--cost-bps-per-leg", type=float, default=5.0)
+    ap.add_argument("--cost-bps-per-leg", type=float, default=None)
+    ap.add_argument("--spot-cost-bps", type=float, default=35.0)
+    ap.add_argument("--perp-cost-bps", type=float, default=5.0)
     args = ap.parse_args()
     root = Path(args.artifact_root)
     rows = {}
@@ -191,7 +200,10 @@ def main() -> None:
         modes = {}
         for mode in ["carry", "basis_carry", "two_sided_research_only", "always_short_perp"]:
             modes[mode] = replay_fixed_quantity_basis_carry(
-                pair, desired_positions(pair, mode), cost_bps_per_leg=args.cost_bps_per_leg
+                pair, desired_positions(pair, mode),
+                cost_bps_per_leg=args.cost_bps_per_leg,
+                spot_cost_bps=args.spot_cost_bps,
+                perp_cost_bps=args.perp_cost_bps,
             )
         rows[base] = {
             "start": str(pair.index[0]),
@@ -202,7 +214,11 @@ def main() -> None:
         }
     out = Path(args.out)
     out.parent.mkdir(parents=True, exist_ok=True)
-    out.write_text(json.dumps({"cost_bps_per_leg": args.cost_bps_per_leg, "pairs": rows}, indent=2))
+    out.write_text(json.dumps({
+        "spot_cost_bps": args.spot_cost_bps,
+        "perp_cost_bps": args.perp_cost_bps,
+        "pairs": rows,
+    }, indent=2))
     print(json.dumps({"pairs": len(rows), "out": str(out)}))
 
 

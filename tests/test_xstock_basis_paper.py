@@ -24,6 +24,16 @@ def test_select_basis_targets_caps_positive_carry():
     assert targets["A"] == 0.5
 
 
+def test_basis_targets_use_negative_exit_hysteresis():
+    targets = select_basis_targets(
+        {"A": -0.0001, "B": -0.0003, "C": 0.0001},
+        2,
+        previous_weights={"A": 0.5, "B": 0.5},
+        exit_threshold=-0.0002,
+    )
+    assert list(targets) == ["C", "A"]
+
+
 def test_decision_panel_is_causal_at_boundary():
     idx = pd.date_range("2026-01-01 00:00", periods=4, freq="4h")
     decisions = [{

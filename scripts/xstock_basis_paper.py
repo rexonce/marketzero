@@ -45,8 +45,10 @@ FROZEN_XSTOCK_BASIS_CONFIG = {
     "funding_events": 18,
     "min_funding_events": 12,
     "max_active_pairs": 8,
+    "exit_trailing_funding": -0.0002,
     "paper_equity_usdt": 100000.0,
-    "cost_bps_per_leg": 5.0,
+    "spot_cost_bps": 35.0,
+    "perp_cost_bps": 5.0,
     "freshness_seconds": 5400,
     "validation_note": "small-capacity research-only hedge pilot; capital, borrow, dividends, counterparty risk, and forecast accuracy remain unresolved",
 }
@@ -90,10 +92,24 @@ def load_pair_caches(base: str, data_dir: Path, start: str | None = None) -> tup
     return perp, spot
 
 
-def select_basis_targets(trailing: dict[str, float], max_active: int) -> dict[str, float]:
-    """Equal-risk positive-carry targets; inactive/cash otherwise."""
-    positive = {k: v for k, v in trailing.items() if np.isfinite(v) and v > 0.0}
-    chosen = sorted(positive, key=positive.get, reverse=True)[: int(max_active)]
+def select_basis_targets(trailing: dict[str, float], max_active: int,
+                         previous_weights: dict[str, float] | None = None,
+                         exit_threshold: float = -0.0002) -> dict[str, float]:
+    """Equal-risk carry targets with wide negative-exit hysteresis.
+
+    Positive trailing funding enters. Once active, a pair remains active unless
+    trailing funding is negative enough to justify paying two-leg transaction
+    costs; this avoids burning the small structural carry through churn.
+    """
+    previous_weights = previous_weights or {}
+    eligible = {}
+    for base, value in trailing.items():
+        if not np.isfinite(value):
+            continue
+        was_active = float(previous_weights.get(base, 0.0)) != 0.0
+        if value > 0.0 or (was_active and value >= float(exit_threshold)):
+            eligible[base] = float(value)
+    chosen = sorted(eligible, key=eligible.get, reverse=True)[: int(max_active)]
     if not chosen:
         return {}
     weight = 1.0 / float(max_active)
@@ -165,7 +181,9 @@ def replay_forward_basis(decisions: list[dict], data_dir: Path) -> dict:
         desired = desired_panel_from_decisions(decisions, pair.index, base)
         res = replay_fixed_quantity_basis_carry(
             pair, desired,
-            cost_bps_per_leg=float(FROZEN_XSTOCK_BASIS_CONFIG["cost_bps_per_leg"]),
+            cost_bps_per_leg=None,
+            spot_cost_bps=float(FROZEN_XSTOCK_BASIS_CONFIG["spot_cost_bps"]),
+            perp_cost_bps=float(FROZEN_XSTOCK_BASIS_CONFIG["perp_cost_bps"]),
             return_series=True,
         )
         step = res["step_pnl"]
@@ -239,8 +257,11 @@ def paper_cycle(cfg: Config, out_dir: Path, verbose: bool = True) -> dict:
             except Exception as exc:
                 errors[base] = str(exc)[:200]
                 trailing[base] = float("nan")
+        previous_weights = decisions[-1].get("weights", {}) if decisions else {}
         targets = select_basis_targets(
-            trailing, int(FROZEN_XSTOCK_BASIS_CONFIG["max_active_pairs"])
+            trailing, int(FROZEN_XSTOCK_BASIS_CONFIG["max_active_pairs"]),
+            previous_weights=previous_weights,
+            exit_threshold=float(FROZEN_XSTOCK_BASIS_CONFIG["exit_trailing_funding"]),
         )
         weights = {base: float(targets.get(base, 0.0)) for base in XSTOCK_BASIS_UNIVERSE}
         liquidity = {}
