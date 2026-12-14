@@ -103,7 +103,8 @@ def evaluate_alpha(signal: np.ndarray, fwd_ret: np.ndarray,
                    slippage_rate: float = 0.0005,
                    long_only: bool = False,
                    bars_per_year: int = 252,
-                   short_borrow_rate: float = 0.0) -> AlphaMetrics:
+                   short_borrow_rate: float = 0.0,
+                   rebalance_band: float = 0.0) -> AlphaMetrics:
     """Evaluate a (T, N) alpha signal on `[start, end)` with drift-aware costs."""
     end = min(end, signal.shape[0], fwd_ret.shape[0])
     start = max(0, start)
@@ -127,6 +128,10 @@ def evaluate_alpha(signal: np.ndarray, fwd_ret: np.ndarray,
 
     for i in range(K):
         w_t = weights[i]
+        if rebalance_band > 0.0:
+            dev = np.abs(w_t - w_prev)
+            skip = (dev <= rebalance_band) & (w_t != 0.0)
+            w_t = np.where(skip, w_prev, w_t)
         to = float(np.abs(w_t - w_prev).sum())
         turnovers[i] = to
         sr = simple_rets[i]

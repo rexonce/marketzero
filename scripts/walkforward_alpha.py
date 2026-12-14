@@ -99,6 +99,7 @@ def main() -> int:
             bars_per_year=cfg.data_bars_per_year,
             short_borrow_rate=cfg.env_short_borrow_rate,
             signal_smooth_span=cfg.env_book_smooth_span,
+            rebalance_band=cfg.env_rebalance_band,
         )
         pool = AlphaSearchEngine(scfg).run(_slice_universe(universe, train_end))
         book = build_action_book(

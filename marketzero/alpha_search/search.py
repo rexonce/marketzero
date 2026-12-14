@@ -55,6 +55,7 @@ class SearchConfig:
     bars_per_year: int = 252
     short_borrow_rate: float = 0.0
     signal_smooth_span: float = 1.0      # causal EMA span matching deployment book
+    rebalance_band: float = 0.0          # no-trade band matching deployment execution
 
     # Validation-aware pool purification. Validation is for model selection;
     # final evidence must still come from the untouched holdout / forward paper log.
@@ -311,6 +312,7 @@ class AlphaSearchEngine:
             fee_rate=cfg.fee_rate, slippage_rate=cfg.slippage_rate,
             long_only=cfg.long_only, bars_per_year=cfg.bars_per_year,
             short_borrow_rate=cfg.short_borrow_rate,
+            rebalance_band=cfg.rebalance_band,
         )
         if m_pos.ic_mean < 0.0:
             sign = -1
@@ -320,6 +322,7 @@ class AlphaSearchEngine:
                 fee_rate=cfg.fee_rate, slippage_rate=cfg.slippage_rate,
                 long_only=cfg.long_only, bars_per_year=cfg.bars_per_year,
                 short_borrow_rate=cfg.short_borrow_rate,
+            rebalance_band=cfg.rebalance_band,
             )
         else:
             sign = 1
@@ -355,6 +358,7 @@ class AlphaSearchEngine:
                     fee_rate=cfg.fee_rate, slippage_rate=cfg.slippage_rate,
                     long_only=cfg.long_only, bars_per_year=cfg.bars_per_year,
                     short_borrow_rate=cfg.short_borrow_rate,
+                    rebalance_band=cfg.rebalance_band,
                 )
                 f_icir.append(fm.ic_ir)
                 f_sharpe.append(fm.net_sharpe)
@@ -491,6 +495,7 @@ class AlphaSearchEngine:
                 fee_rate=cfg.fee_rate, slippage_rate=cfg.slippage_rate,
                 long_only=cfg.long_only, bars_per_year=cfg.bars_per_year,
                 short_borrow_rate=cfg.short_borrow_rate,
+            rebalance_band=cfg.rebalance_band,
             )
             n_validation_screened += 1
             if cfg.validation_prune and not (
@@ -543,12 +548,14 @@ class AlphaSearchEngine:
             fee_rate=cfg.fee_rate, slippage_rate=cfg.slippage_rate,
             long_only=cfg.long_only, bars_per_year=cfg.bars_per_year,
             short_borrow_rate=cfg.short_borrow_rate,
+            rebalance_band=cfg.rebalance_band,
         )
         pool.val_metrics = evaluate_alpha(
             comp, fwd_ret, val_start, val_end,
             fee_rate=cfg.fee_rate, slippage_rate=cfg.slippage_rate,
             long_only=cfg.long_only, bars_per_year=cfg.bars_per_year,
             short_borrow_rate=cfg.short_borrow_rate,
+            rebalance_band=cfg.rebalance_band,
         )
         pool.metadata["validation_passed"] = bool(
             pool.val_metrics is not None

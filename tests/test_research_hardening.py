@@ -253,3 +253,15 @@ def test_walkforward_rejects_overlapping_concatenation():
     )
     assert proc.returncode != 0
     assert "never overlap" in (proc.stderr + proc.stdout)
+
+def test_evaluate_alpha_rebalance_band_skips_small_rebalances():
+    from marketzero.alpha_search.metrics import evaluate_alpha
+
+    T, N = 30, 3
+    rng = np.random.default_rng(4)
+    signal = rng.normal(0.0, 0.01, size=(T, N))
+    fwd = rng.normal(0.0, 0.002, size=(T, N))
+    unbanded = evaluate_alpha(signal, fwd, 0, T, fee_rate=0.001, slippage_rate=0.0, rebalance_band=0.0)
+    banded = evaluate_alpha(signal, fwd, 0, T, fee_rate=0.001, slippage_rate=0.0, rebalance_band=0.5)
+    assert banded.turnover < unbanded.turnover
+    assert banded.total_return > unbanded.total_return
