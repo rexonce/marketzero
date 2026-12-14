@@ -202,7 +202,7 @@ def current_carry_weights(universe, funding_rates, cfg: Config, initial_bar: int
     )
 
 
-def decision_cost_overrides(cfg: Config, decisions: list[dict], universe) -> dict[int, float]:
+def decision_cost_rate_overrides(cfg: Config, decisions: list[dict], universe) -> dict[int, float]:
     """Conservative per-decision taker cost fractions from captured public depth.
 
     Displayed impact replaces only the fixed slippage assumption and is floored
@@ -222,7 +222,7 @@ def decision_cost_overrides(cfg: Config, decisions: list[dict], universe) -> dic
                 or turnover < 0.0 or not np.isfinite(impact_bps)):
             continue
         impact_rate = max(float(cfg.env_slippage_rate), impact_bps / 10_000.0)
-        overrides[int(bar)] = turnover * (float(cfg.env_fee_rate) + impact_rate)
+        overrides[int(bar)] = float(cfg.env_fee_rate) + impact_rate
     return overrides
 
 
@@ -256,7 +256,7 @@ def replay_carry(cfg: Config, universe, funding_rates, decisions, rebalance_ever
         slippage_rate=cfg.env_slippage_rate,
         funding_rates=funding_rates,
         return_state=True,
-        cost_overrides=decision_cost_overrides(cfg, decisions, universe),
+        cost_rate_overrides=decision_cost_rate_overrides(cfg, decisions, universe),
         **common,
     )
     funding_cash, _ = evaluate_masked_weights(

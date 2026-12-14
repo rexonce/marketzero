@@ -39,7 +39,7 @@ def test_decision_cost_override_uses_impact_with_slippage_floor():
     import pandas as pd
     from types import SimpleNamespace
 
-    from scripts.funding_carry_paper import decision_cost_overrides
+    from scripts.funding_carry_paper import decision_cost_rate_overrides
 
     cfg = SimpleNamespace(env_fee_rate=0.001, env_slippage_rate=0.0005)
     universe = SimpleNamespace(dates=pd.DatetimeIndex(["2026-01-01 00:00:00"]))
@@ -47,10 +47,10 @@ def test_decision_cost_override_uses_impact_with_slippage_floor():
         "date": "2026-01-01 00:00:00",
         "execution_estimate": {"turnover": 1.0, "impact_bps_ex_fees": 9.8, "complete": True},
     }
-    assert decision_cost_overrides(cfg, [rec], universe)[0] == pytest.approx(0.00198)
+    assert decision_cost_rate_overrides(cfg, [rec], universe)[0] == pytest.approx(0.00198)
     rec["execution_estimate"]["impact_bps_ex_fees"] = 1.0
-    assert decision_cost_overrides(cfg, [rec], universe)[0] == pytest.approx(0.0015)
+    assert decision_cost_rate_overrides(cfg, [rec], universe)[0] == pytest.approx(0.0015)
     rec["execution_estimate"]["impact_bps_ex_fees"] = None
-    assert decision_cost_overrides(cfg, [rec], universe) == {}
+    assert decision_cost_rate_overrides(cfg, [rec], universe) == {}
     rec["execution_estimate"] = {"turnover": 1.0, "impact_bps_ex_fees": 20.0, "complete": False}
-    assert decision_cost_overrides(cfg, [rec], universe) == {}
+    assert decision_cost_rate_overrides(cfg, [rec], universe) == {}

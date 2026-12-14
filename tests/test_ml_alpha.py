@@ -276,7 +276,7 @@ def test_evaluate_cost_override_replaces_fixed_turnover_cost():
     )
     _, fixed = evaluate_masked_weights(weights, u, 10, 15, **kw)
     _, overridden = evaluate_masked_weights(
-        weights, u, 10, 15, cost_overrides={10: 0.003}, **kw
+        weights, u, 10, 15, cost_rate_overrides={10: 0.006}, **kw
     )
     assert fixed[0] == pytest.approx(-0.0005)
     assert overridden[0] == pytest.approx(-0.003)
