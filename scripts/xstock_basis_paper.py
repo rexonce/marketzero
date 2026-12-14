@@ -251,6 +251,11 @@ def paper_cycle(cfg: Config, out_dir: Path, verbose: bool = True) -> dict:
                     events=int(FROZEN_XSTOCK_BASIS_CONFIG["funding_events"]),
                     min_events=int(FROZEN_XSTOCK_BASIS_CONFIG["min_funding_events"]),
                 )
+            except Exception as exc:
+                errors[base] = str(exc)[:200]
+                trailing[base] = float("nan")
+                continue
+            try:
                 snap = fetch_funding_rate_snapshot(base)
                 forecasts[base] = {
                     "forecast_funding_rate": None if snap.get("fundingRate") in (None, "") else float(snap["fundingRate"]),
@@ -259,8 +264,8 @@ def paper_cycle(cfg: Config, out_dir: Path, verbose: bool = True) -> dict:
                     "settlement_state": snap.get("settState"),
                 }
             except Exception as exc:
-                errors[base] = str(exc)[:200]
-                trailing[base] = float("nan")
+                errors[f"{base}:forecast"] = str(exc)[:200]
+                forecasts[base] = {"error": str(exc)[:200]}
         previous_weights = decisions[-1].get("weights", {}) if decisions else {}
         targets = select_basis_targets(
             trailing, int(FROZEN_XSTOCK_BASIS_CONFIG["max_active_pairs"]),
