@@ -22,6 +22,20 @@ def normalize_funding_frame(df: pd.DataFrame) -> pd.DataFrame:
     return out.dropna().drop_duplicates("calc_time").sort_values("calc_time")
 
 
+def align_funding_events_to_candle_grid(
+    funding: pd.Series, index: pd.DatetimeIndex
+) -> tuple[pd.Series, pd.Series]:
+    """Assign settlements to candle boundaries and preserve event locations."""
+    aligned = pd.Series(0.0, index=index)
+    events = pd.Series(False, index=index)
+    for ts, rate in funding.items():
+        loc = index.searchsorted(pd.Timestamp(ts), side="left")
+        if loc < len(index):
+            aligned.iloc[loc] += float(rate)
+            events.iloc[loc] = True
+    return aligned, events
+
+
 def align_funding_to_candle_grid(funding: pd.Series, index: pd.DatetimeIndex) -> pd.Series:
     """Assign each settlement to the first candle-open boundary at/after it.
 
@@ -29,12 +43,7 @@ def align_funding_to_candle_grid(funding: pd.Series, index: pd.DatetimeIndex) ->
     knowable after the containing candle closes, so they are aggregated at the
     next boundary instead of being dropped.
     """
-    aligned = pd.Series(0.0, index=index)
-    for ts, rate in funding.items():
-        loc = index.searchsorted(pd.Timestamp(ts), side="left")
-        if loc < len(index):
-            aligned.iloc[loc] += float(rate)
-    return aligned
+    return align_funding_events_to_candle_grid(funding, index)[0]
 
 
 def load_pair(root: Path, base: str) -> pd.DataFrame:
@@ -48,18 +57,30 @@ def load_pair(root: Path, base: str) -> pd.DataFrame:
         spot[["close", "volume_quote"]], rsuffix="_spot", how="inner"
     ).dropna()
     pair["basis"] = np.log(pair["close"] / pair["close_spot"])
-    pair["funding"] = align_funding_to_candle_grid(funding["funding_rate"], pair.index)
+    pair["funding"], pair["funding_event"] = align_funding_events_to_candle_grid(
+        funding["funding_rate"], pair.index
+    )
     return pair
 
 
-def causal_trailing_event_mean(funding: pd.Series, events: int) -> pd.Series:
-    observed = funding.where(funding != 0.0)
-    return observed.rolling(int(events), min_periods=max(3, int(events) // 3)).mean().ffill().fillna(0.0)
+def causal_trailing_event_mean(
+    funding: pd.Series, events: int, event_mask: pd.Series | None = None
+) -> pd.Series:
+    """Mean of the last `events` settlements, not merely the last `events` bars."""
+    if event_mask is None:
+        event_mask = funding != 0.0
+    event_values = funding[pd.Series(event_mask, index=funding.index).astype(bool)]
+    trailing_events = event_values.rolling(
+        int(events), min_periods=min(int(events), max(3, int(events) // 3))
+    ).mean()
+    return trailing_events.reindex(funding.index).ffill().fillna(0.0)
 
 
 def desired_positions(pair: pd.DataFrame, mode: str, *, funding_events: int = 18) -> pd.Series:
     """Desired position at each candle-open boundary, using only information then public."""
-    trailing = causal_trailing_event_mean(pair["funding"], funding_events)
+    trailing = causal_trailing_event_mean(
+        pair["funding"], funding_events, pair.get("funding_event")
+    )
     basis_at_prior_close = pair["basis"].shift(1).fillna(0.0)
     if mode == "carry":
         raw = (trailing > 0.0).astype(float)

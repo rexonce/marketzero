@@ -62,3 +62,16 @@ def test_intrabar_funding_is_aggregated_at_next_boundary():
     desired = pd.Series([0.0, 1.0, 1.0], index=idx)
     out = replay_fixed_quantity_basis_carry(pair, desired, cost_bps_per_leg=0.0)
     assert out["funding_pnl"] == 0.001
+
+
+def test_trailing_event_mean_counts_settlements_not_candle_bars():
+    from scripts.validate_xstock_basis_carry import causal_trailing_event_mean
+    idx = pd.date_range("2026-01-01", periods=9, freq="4h")
+    funding = pd.Series(0.0, index=idx)
+    event = pd.Series(False, index=idx)
+    funding.iloc[2] = 0.001
+    funding.iloc[4] = 0.003
+    event.iloc[[2, 4]] = True
+    out = causal_trailing_event_mean(funding, 2, event)
+    assert out.iloc[4] == 0.002
+    assert out.iloc[5] == 0.002
