@@ -20,6 +20,7 @@ from marketzero.ml_alpha import (
     evaluate_masked_weights,
     fit_ml_alpha,
     forward_residual_returns,
+    hysteresis_quantile_weights,
     causal_smooth_masked_signal,
     masked_signal_weights,
     predict_masked_signal,
