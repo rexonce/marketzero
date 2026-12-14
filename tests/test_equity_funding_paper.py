@@ -5,6 +5,7 @@ import pandas as pd
 
 from scripts.equity_funding_paper import (
     funding_coverage_mask,
+    latest_close_complete,
     trailing_funding_signal,
 )
 
@@ -43,3 +44,30 @@ def test_pre_coverage_zeros_do_not_count_toward_lookback():
     assert not np.isfinite(signal[27, 0])
     assert np.isfinite(signal[28, 0])
     assert abs(signal[28, 0]) < 1e-8
+
+
+def _write_kline_csv(path, dates):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(
+        "date,open,high,low,close,volume,volume_quote\n"
+        + "\n".join(f"{d},1,1,1,1,1,1" for d in dates)
+        + "\n"
+    )
+
+
+def test_latest_close_complete_requires_every_symbol(tmp_path):
+    dates = pd.date_range("2026-01-01", periods=2, freq="4h")
+    universe = SimpleNamespace(dates=dates, n_bars=len(dates), symbols=["AAAUSDT", "BBBUSDT"])
+    data_dir = tmp_path / "cache"
+    for sym in universe.symbols:
+        _write_kline_csv(data_dir / "klines" / f"{sym.lower()}_4h.csv", dates)
+    assert latest_close_complete(universe, data_dir, "4h")
+
+
+def test_latest_close_complete_rejects_partial_close(tmp_path):
+    dates = pd.date_range("2026-01-01", periods=2, freq="4h")
+    universe = SimpleNamespace(dates=dates, n_bars=len(dates), symbols=["AAAUSDT", "BBBUSDT"])
+    data_dir = tmp_path / "cache"
+    _write_kline_csv(data_dir / "klines" / "aaausdt_4h.csv", dates)
+    _write_kline_csv(data_dir / "klines" / "bbbusdt_4h.csv", dates[:-1])
+    assert not latest_close_complete(universe, data_dir, "4h")

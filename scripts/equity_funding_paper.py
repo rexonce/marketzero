@@ -131,6 +131,26 @@ def current_equity_carry_weights(universe, active: np.ndarray, funding_rates: np
     return weights, signal
 
 
+def latest_close_complete(universe, data_dir: Path, interval: str) -> bool:
+    """True when every pinned symbol has a candle row at the latest close."""
+    if universe.n_bars == 0:
+        return False
+    target = pd.Timestamp(universe.dates[-1])
+    kline_dir = Path(data_dir) / "klines"
+    suffix = str(interval).lower()
+    for sym in universe.symbols:
+        path = kline_dir / f"{sym.lower()}_{suffix}.csv"
+        if not path.exists():
+            return False
+        try:
+            dates = pd.read_csv(path, usecols=["date"], parse_dates=["date"])["date"]
+        except (OSError, ValueError, KeyError):
+            return False
+        if not len(dates) or pd.Timestamp(dates.iloc[-1]) != target:
+            return False
+    return True
+
+
 def load_equity_funding_panel(universe, data_dir: Path):
     frames = []
     from marketzero.okx_data import update_okx_funding_cache
@@ -158,7 +178,8 @@ def paper_cycle(cfg: Config, out_dir: Path, verbose: bool = True) -> dict:
 
     decision_bar = universe.n_bars - 1
     decision_date = str(universe.dates[decision_bar])
-    fresh = _data_is_fresh(universe, cfg.data_crypto_interval)
+    complete_close = latest_close_complete(universe, data_dir, cfg.data_crypto_interval)
+    fresh = _data_is_fresh(universe, cfg.data_crypto_interval) and complete_close
     have = any(
         (d.get("date") == decision_date) if d.get("date") else d.get("bar_index") == decision_bar
         for d in decisions
@@ -248,6 +269,7 @@ def paper_cycle(cfg: Config, out_dir: Path, verbose: bool = True) -> dict:
         "exchange": "OKX",
         "signal_source": "OKX equity/commodity perpetual funding carry",
         "data_fresh": bool(fresh),
+        "latest_close_complete": bool(complete_close),
         "n_decisions": len(decisions),
         "bars_tracked": len(curve),
         "stats": stats,
