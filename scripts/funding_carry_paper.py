@@ -102,17 +102,35 @@ def replay_carry(cfg: Config, universe, funding_rates, decisions):
     end = universe.n_bars
     if end - first < 4:
         return [], {}, weight_panel[indexed[-1][0]].copy()
-    stats, rewards = evaluate_masked_weights(
-        weight_panel, universe, first, end,
-        fee_rate=cfg.env_fee_rate,
-        slippage_rate=cfg.env_slippage_rate,
+    common = dict(
         short_borrow_rate=0.0,
         bars_per_year=cfg.data_bars_per_year,
         rebalance_band=cfg.env_rebalance_band,
         rebalance_every=int(FROZEN_CARRY_CONFIG["rebalance_every"]),
-        funding_rates=funding_rates,
         return_rewards=True,
     )
+    stats, rewards = evaluate_masked_weights(
+        weight_panel, universe, first, end,
+        fee_rate=cfg.env_fee_rate,
+        slippage_rate=cfg.env_slippage_rate,
+        funding_rates=funding_rates,
+        **common,
+    )
+    funding_cash, _ = evaluate_masked_weights(
+        weight_panel, universe, first, end,
+        fee_rate=0.0, slippage_rate=0.0,
+        funding_rates=funding_rates, include_price=False,
+        **common,
+    )
+    price_costless, _ = evaluate_masked_weights(
+        weight_panel, universe, first, end,
+        fee_rate=0.0, slippage_rate=0.0,
+        funding_rates=None,
+        **common,
+    )
+    stats = dict(stats)
+    stats["funding_cash_only"] = funding_cash
+    stats["price_only_costless"] = price_costless
     equity = np.exp(np.cumsum(rewards))
     curve = [
         {
