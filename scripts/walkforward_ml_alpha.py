@@ -50,6 +50,8 @@ def main() -> int:
     ap.add_argument("--out", default="results/walkforward_ml_alpha.json")
     ap.add_argument("--save-weights-dir", default=None,
                     help="optional directory for compressed per-fold weight diagnostics")
+    ap.add_argument("--symbols", default=None,
+                    help="optional comma-separated point-in-time symbol sensitivity universe")
     args = ap.parse_args()
     if args.step_bars < args.test_bars:
         raise ValueError("step_bars must be >= test_bars so concatenated out-of-sample folds never overlap")
@@ -209,6 +211,7 @@ def main() -> int:
         "label_horizon": args.label_horizon,
         "rebalance_every": args.rebalance_every,
         "oos_trials": max(1, int(args.oos_trials)),
+        "symbols": args.symbols.split(",") if args.symbols else None,
         "quantile": args.quantile,
         "hysteresis_exit": args.hysteresis_exit,
         "oos_stats": oos_stats,
