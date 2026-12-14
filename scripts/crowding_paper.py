@@ -28,6 +28,7 @@ from marketzero.futures_metrics import (
 )
 from marketzero.ml_alpha import hysteresis_quantile_weights
 from marketzero.pit_crypto import build_point_in_time_universe_from_frames
+from marketzero.intraday import TF_MINUTES
 from marketzero.okx_data import update_okx_klines_cache
 from scripts.crypto_paper import (
     _data_is_fresh,
@@ -58,6 +59,17 @@ FROZEN_CROWD_CONFIG = {
 }
 
 
+def okx_bar_for_interval(interval: str) -> str:
+    mins = int(TF_MINUTES[interval])
+    if mins % 60 == 0:
+        return f"{mins // 60}H"
+    return f"{mins}m"
+
+
+def bars_per_day_for_interval(interval: str) -> int:
+    return max(1, int(round(24 * 60 / int(TF_MINUTES[interval]))))
+
+
 def _decisions_path(out_dir: Path) -> Path:
     return out_dir / "crowding_decisions.jsonl"
 
@@ -67,7 +79,8 @@ def _status_path(out_dir: Path) -> Path:
 
 
 def load_okx_universe_with_quote_volume(cfg: Config, data_dir: Path, symbols: list[str]):
-    frames = {sym: update_okx_klines_cache(sym, data_dir / "klines", bar="4H") for sym in symbols}
+    bar = okx_bar_for_interval(cfg.data_crypto_interval)
+    frames = {sym: update_okx_klines_cache(sym, data_dir / "klines", bar=bar) for sym in symbols}
     universe = build_point_in_time_universe_from_frames(
         frames, cfg.data_crypto_interval, source="okx-usdt-swap-crowding-paper"
     )
@@ -113,8 +126,8 @@ def load_crowding_metrics_panel(cfg: Config, universe, cache_dir: Path) -> np.nd
 
 
 def current_crowding_weights(universe, active: np.ndarray, metrics_panel: np.ndarray,
-                             cfg: Config, initial_bar: int):
-    feats = build_positioning_features(metrics_panel, active, bars_per_day=6)
+                             cfg: Config, initial_bar: int, bars_per_day: int):
+    feats = build_positioning_features(metrics_panel, active, bars_per_day=bars_per_day)
     idx = POSITIONING_FEATURE_NAMES.index("crowd_composite_z")
     signal = -feats[:, :, idx].astype(np.float64)
     weights = hysteresis_quantile_weights(
@@ -133,11 +146,12 @@ def paper_cycle(cfg: Config, out_dir: Path, metrics_cache_dir: Path, verbose: bo
     decisions = _load_decisions(_decisions_path(out_dir))
     symbols = _pinned_universe_symbols(decisions) or list(LIQUID_SYMBOLS)
     universe, quote_volume = load_okx_universe_with_quote_volume(cfg, data_dir, symbols)
-    funding_rates = load_okx_funding_panel(universe, data_dir)
+    bars_per_day = bars_per_day_for_interval(cfg.data_crypto_interval)
+    funding_rates = load_okx_funding_panel(universe, data_dir, cfg.data_crypto_interval)
     active0 = universe.active.astype(bool)
     active = causal_trailing_quote_volume_mask(
         universe, quote_volume, active0,
-        bars_per_day=6,
+        bars_per_day=bars_per_day,
         lookback_days=int(FROZEN_CROWD_CONFIG["liquidity_lookback_days"]),
         min_quote_volume=float(FROZEN_CROWD_CONFIG["min_trailing_quote_volume"]),
     )
@@ -168,7 +182,7 @@ def paper_cycle(cfg: Config, out_dir: Path, metrics_cache_dir: Path, verbose: bo
         scheduled = (decision_bar - first_bar) % int(FROZEN_CROWD_CONFIG["rebalance_every"]) == 0
         if scheduled:
             all_weights, signal = current_crowding_weights(
-                universe, active, metrics_panel, cfg, first_bar
+                universe, active, metrics_panel, cfg, first_bar, bars_per_day
             )
             signal_ready = int((active[decision_bar] & np.isfinite(signal[decision_bar])).sum())
             if signal_ready < 4:

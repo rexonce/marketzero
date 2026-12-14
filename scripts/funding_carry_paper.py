@@ -68,13 +68,13 @@ def load_okx_universe(cfg: Config, data_dir: Path, symbols: list[str]):
     )
 
 
-def load_okx_funding_panel(universe, data_dir: Path):
+def load_okx_funding_panel(universe, data_dir: Path, interval: str = "4h"):
     frames = [
         update_okx_funding_cache(sym, data_dir / "funding")
         for sym in universe.symbols
     ]
     return align_funding_events_panel(
-        frames, list(universe.symbols), universe.dates, "4h"
+        frames, list(universe.symbols), universe.dates, interval
     )
 
 

@@ -22,3 +22,12 @@ def test_crowding_quote_liquidity_mask_is_shifted_and_causal():
     )
     assert not mask[-2, 0]
     assert mask[-1, 0]
+
+
+def test_okx_bar_and_bars_per_day_follow_config_interval():
+    from scripts.crowding_paper import bars_per_day_for_interval, okx_bar_for_interval
+
+    assert okx_bar_for_interval("4h") == "4H"
+    assert bars_per_day_for_interval("4h") == 6
+    assert okx_bar_for_interval("1h") == "1H"
+    assert bars_per_day_for_interval("1h") == 24
