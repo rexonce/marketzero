@@ -108,6 +108,64 @@ def fixed_action_horizon_rewards(
     return out
 
 
+
+class ContextualHistGBPolicy:
+    """Small nonlinear contextual action-value baseline.
+
+    Gradient boosting can represent interactions/regime thresholds that linear
+    ridge cannot. It is deliberately shallow and regularized; it remains an
+    offline contextual-bandit approximation and is meaningful only through
+    strictly forward evaluation.
+    """
+
+    def __init__(self, models, n_bar_features: int, n_actions: int):
+        self.models = list(models)
+        self.n_bar_features = int(n_bar_features)
+        self.n_actions = int(n_actions)
+
+    def predict(self, x: np.ndarray) -> np.ndarray:
+        x = np.asarray(x, dtype=np.float64).reshape(1, -1)
+        return np.asarray([m.predict(x)[0] for m in self.models], dtype=np.float64)
+
+
+def fit_contextual_histgb(
+    rows: np.ndarray,
+    cf_rewards: np.ndarray,
+    *,
+    n_bar_features: int,
+    n_actions: int,
+    max_iter: int = 120,
+    learning_rate: float = 0.08,
+    max_depth: int = 3,
+    l2_regularization: float = 1.0,
+    seed: int = 42,
+) -> ContextualHistGBPolicy:
+    """Fit one shallow histogram-gradient-boosting value model per action."""
+    from sklearn.ensemble import HistGradientBoostingRegressor
+
+    X = np.asarray(rows, dtype=np.float64)
+    Y = np.asarray(cf_rewards, dtype=np.float64)
+    if X.ndim != 2 or Y.ndim != 2 or len(X) != len(Y) or len(X) < 20:
+        raise ValueError("invalid contextual gradient-boosting training arrays")
+    if Y.shape[1] != n_actions:
+        raise ValueError("counterfactual reward width does not match action count")
+    models = []
+    for a in range(n_actions):
+        m = HistGradientBoostingRegressor(
+            max_iter=int(max_iter),
+            learning_rate=float(learning_rate),
+            max_depth=int(max_depth),
+            l2_regularization=float(l2_regularization),
+            random_state=int(seed) + a,
+        )
+        m.fit(X, Y[:, a])
+        models.append(m)
+    return ContextualHistGBPolicy(
+        models=models,
+        n_bar_features=n_bar_features,
+        n_actions=n_actions,
+    )
+
 def collect_behavior_rows(
     meta_features: np.ndarray,
     universe: EquityUniverse,

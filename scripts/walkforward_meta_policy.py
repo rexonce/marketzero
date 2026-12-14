@@ -26,6 +26,7 @@ from marketzero.meta_portfolio import build_action_book, compute_meta_features
 from marketzero.meta_policy import (
     collect_behavior_rows,
     evaluate_contextual_policy,
+    fit_contextual_histgb,
     fit_contextual_ridge,
 )
 from run_super_equities import _eval_static_action, _slice_universe
@@ -82,6 +83,9 @@ def main() -> int:
     ap.add_argument("--purge-bars", type=int, default=10)
     ap.add_argument("--max-folds", type=int, default=8)
     ap.add_argument("--ridge-alpha", type=float, default=100.0)
+    ap.add_argument("--model", choices=["ridge", "histgb"], default="ridge")
+    ap.add_argument("--gb-max-iter", type=int, default=120)
+    ap.add_argument("--gb-learning-rate", type=float, default=0.08)
     ap.add_argument("--random-action-prob", type=float, default=0.20)
     ap.add_argument("--value-horizon", type=int, default=1,
                     help="bars of fixed-stance reward used for action-value training")
@@ -182,12 +186,22 @@ def main() -> int:
             value_horizon=args.value_horizon,
             **env_kwargs,
         )
-        policy = fit_contextual_ridge(
-            rows, cf,
-            n_bar_features=meta.shape[1],
-            n_actions=book.n_actions,
-            ridge_alpha=args.ridge_alpha,
-        )
+        if args.model == "histgb":
+            policy = fit_contextual_histgb(
+                rows, cf,
+                n_bar_features=meta.shape[1],
+                n_actions=book.n_actions,
+                max_iter=args.gb_max_iter,
+                learning_rate=args.gb_learning_rate,
+                seed=cfg.train_seed + fold,
+            )
+        else:
+            policy = fit_contextual_ridge(
+                rows, cf,
+                n_bar_features=meta.shape[1],
+                n_actions=book.n_actions,
+                ridge_alpha=args.ridge_alpha,
+            )
         res = evaluate_contextual_policy(
             policy, meta, universe, book,
             start=test_start,
@@ -249,7 +263,10 @@ def main() -> int:
         "test_bars": args.test_bars,
         "step_bars": args.step_bars,
         "purge_bars": args.purge_bars,
+        "model": args.model,
         "ridge_alpha": args.ridge_alpha,
+        "gb_max_iter": args.gb_max_iter,
+        "gb_learning_rate": args.gb_learning_rate,
         "random_action_prob": args.random_action_prob,
         "value_horizon": args.value_horizon,
         "feature_names": feature_names,
