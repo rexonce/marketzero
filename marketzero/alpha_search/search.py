@@ -468,43 +468,40 @@ class AlphaSearchEngine:
                 next_pop.append(random_expr(rng, max_depth=cfg.max_depth, terminals=terminals))
             pop = next_pop
 
-        # Greedy diverse pool selection strictly on training slice
+        # Greedy diverse pool selection. Ranking/diversity use only the training
+        # slice, but validation-rejected candidates are removed *before* the
+        # pool cap and correlation exclusions are applied. Otherwise a failed
+        # high-ranked expression can crowd out a lower-ranked validated cousin.
         ranked = sorted(archive.values(), key=lambda x: x[0], reverse=True)
-        selected: list[tuple[float, AlphaExpr, int, AlphaMetrics, np.ndarray]] = []
-        for rec in ranked:
-            if len(selected) >= cfg.pool_size:
+        survivors: list[tuple[float, AlphaExpr, int, AlphaMetrics, AlphaMetrics, np.ndarray]] = []
+        n_validation_screened = 0
+        for score, expr, sign, train_m, sig in ranked:
+            if len(survivors) >= cfg.pool_size:
                 break
-            sig = rec[4]
             if cross_sectional_dispersion_fraction(sig, train_start, train_end) < 0.50:
                 continue
             too_corr = any(
-                abs(panel_correlation(sig, s[4], train_start, train_end)) > cfg.max_corr
-                for s in selected
+                abs(panel_correlation(sig, s[5], train_start, train_end)) > cfg.max_corr
+                for s in survivors
             )
-            if not too_corr:
-                selected.append(rec)
-
-        candidates: list[tuple[float, AlphaExpr, int, AlphaMetrics, AlphaMetrics, np.ndarray]] = []
-        for score, expr, sign, train_m, sig in selected:
+            if too_corr:
+                continue
             val_m = evaluate_alpha(
                 sig, fwd_ret, val_start, val_end,
                 fee_rate=cfg.fee_rate, slippage_rate=cfg.slippage_rate,
                 long_only=cfg.long_only, bars_per_year=cfg.bars_per_year,
                 short_borrow_rate=cfg.short_borrow_rate,
             )
-            candidates.append((score, expr, sign, train_m, val_m, sig))
+            n_validation_screened += 1
+            if cfg.validation_prune and not (
+                val_m.ic_mean >= cfg.validation_min_ic
+                and val_m.net_sharpe >= cfg.validation_min_net_sharpe
+            ):
+                continue
+            survivors.append((score, expr, sign, train_m, val_m, sig))
 
-        # Pool construction must not combine one genuinely validated factor with
-        # rankless or regime-broken factors merely because the blend looked good
-        # in-sample. Validation is used only for selection/pruning; the untouched
-        # benchmark holdout and forward paper log remain the evidentiary tests.
-        survivors = candidates
-        if cfg.validation_prune:
-            survivors = [
-                rec for rec in candidates
-                if rec[4].ic_mean >= cfg.validation_min_ic
-                and rec[4].net_sharpe >= cfg.validation_min_net_sharpe
-            ]
+        # Validation is used only for selection/pruning; the untouched benchmark
+        # holdout and forward paper log remain the evidentiary tests.
 
         weights = _fit_ridge_weights(
             [s[5] for s in survivors], fwd_ret, train_start, train_end, cfg.ridge_alpha
@@ -532,7 +529,7 @@ class AlphaSearchEngine:
                 "purge_bars": int(cfg.purge_bars),
                 "seed": int(cfg.seed),
                 "n_evaluated": len(archive),
-                "n_train_selected": len(selected),
+                "n_validation_screened": int(n_validation_screened),
                 "n_validation_survivors": len(survivors),
                 "validation_prune": bool(cfg.validation_prune),
                 "validation_min_ic": float(cfg.validation_min_ic),
