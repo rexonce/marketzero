@@ -111,8 +111,12 @@ def extract_base_panels(universe: EquityUniverse) -> dict[str, np.ndarray]:
     gk_var = 0.5 * (log_hl ** 2) - (2.0 * np.log(2.0) - 1.0) * (log_co ** 2)
     gk_vol = np.sqrt(np.maximum(0.0, gk_var))
     amihud = np.log1p(np.abs(ret1) / (dvol * 1e-6 + 1.0))
-    idio_ret5 = ret5 - ret5.mean(axis=1, keepdims=True)
-    idio_ret20 = ret20 - ret20.mean(axis=1, keepdims=True)
+    active = universe.active.astype(bool) if universe.active is not None else np.ones_like(ret1, dtype=bool)
+    active_count = np.maximum(active.sum(axis=1, keepdims=True), 1)
+    mkt5 = np.where(active, ret5, 0.0).sum(axis=1, keepdims=True) / active_count
+    mkt20 = np.where(active, ret20, 0.0).sum(axis=1, keepdims=True) / active_count
+    idio_ret5 = np.where(active, ret5 - mkt5, 0.0)
+    idio_ret20 = np.where(active, ret20 - mkt20, 0.0)
     overnight_spread = gap - intraday
     std5 = _ts_std(ret1, 5)
     std20 = _ts_std(ret1, 20)

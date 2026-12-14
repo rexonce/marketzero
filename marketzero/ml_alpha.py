@@ -1,0 +1,214 @@
+"""Point-in-time machine-learned cross-sectional alpha baseline.
+
+This is deliberately a research baseline, not a promotion gate: shallow gradient
+boosting is trained only on past bars in each walk-forward fold, inactive assets
+are excluded, and warm-up prevents post-listing/relisting placeholder history
+from becoming a signal. Positive results still require full execution realism
+and nested validation before they mean anything economically.
+"""
+from __future__ import annotations
+
+import numpy as np
+import pandas as pd
+
+from .alpha_search import TERMINALS, extract_base_panels
+from .equities import EquityUniverse
+from .portfolio_env import project_weights
+
+MARKET_FEATURE_NAMES: tuple[str, ...] = (
+    "mkt_ret1", "mkt_ret5", "mkt_ret20", "mkt_vol20", "cs_disp", "cs_breadth20",
+)
+FEATURE_NAMES: tuple[str, ...] = tuple(f"csz_{x}" for x in TERMINALS) + MARKET_FEATURE_NAMES
+
+
+def active_age(active: np.ndarray) -> np.ndarray:
+    """Consecutive active-bar count for every `(t, asset)` cell."""
+    age = np.zeros_like(active, dtype=np.int32)
+    for t in range(active.shape[0]):
+        if t:
+            age[t] = np.where(active[t], age[t - 1] + 1, 0)
+        else:
+            age[t] = active[t].astype(np.int32)
+    return age
+
+
+def _masked_z(x: np.ndarray, active: np.ndarray) -> np.ndarray:
+    count = np.maximum(active.sum(axis=1, keepdims=True), 1)
+    xa = np.where(active, x, 0.0)
+    mu = xa.sum(axis=1, keepdims=True) / count
+    var = (np.where(active, (x - mu) ** 2, 0.0).sum(axis=1, keepdims=True) / count)
+    sd = np.maximum(np.sqrt(var), 1e-8)
+    return np.where(active, np.clip((x - mu) / sd, -5.0, 5.0), np.nan)
+
+
+def build_ml_alpha_features(universe: EquityUniverse) -> tuple[np.ndarray, np.ndarray]:
+    """Return causal `(T,N,F)` features and the consecutive-active age mask input."""
+    panels = extract_base_panels(universe)
+    c2c = universe.close_to_close_ret
+    active = universe.active if universe.active is not None else np.ones_like(c2c, dtype=bool)
+    active = active.astype(bool)
+    count = np.maximum(active.sum(axis=1), 1)
+    cols = [_masked_z(panels[name], active) for name in TERMINALS]
+
+    mkt1 = np.where(active, c2c, 0.0).sum(axis=1) / count
+    ret5 = pd.Series(mkt1).rolling(5, min_periods=1).sum().to_numpy(dtype=np.float64)
+    ret20 = pd.Series(mkt1).rolling(20, min_periods=1).sum().to_numpy(dtype=np.float64)
+    vol20 = pd.Series(mkt1).rolling(20, min_periods=2).std(ddof=0).fillna(0.0).to_numpy(dtype=np.float64)
+    xc = np.where(active, c2c - mkt1[:, None], 0.0)
+    disp = np.sqrt((xc ** 2).sum(axis=1) / count)
+    breadth = ((panels["ret20"] > 0.0) & active).sum(axis=1) / count - 0.5
+    market = np.stack([mkt1, ret5, ret20, vol20, disp, breadth], axis=1)
+    market = np.clip(np.nan_to_num(market, nan=0.0, posinf=0.0, neginf=0.0), -5.0, 5.0)
+    market_cols = [np.repeat(market[:, k:k + 1], universe.n_assets, axis=1) for k in range(market.shape[1])]
+    feats = np.stack(cols + market_cols, axis=2).astype(np.float32)
+    return feats, active_age(active)
+
+
+def forward_residual_returns(universe: EquityUniverse) -> tuple[np.ndarray, np.ndarray]:
+    """One-bar-ahead active-universe residual returns as training labels."""
+    c2c = universe.close_to_close_ret
+    active = universe.active if universe.active is not None else np.ones_like(c2c, dtype=bool)
+    T, N = c2c.shape
+    y = np.full((T, N), np.nan, dtype=np.float64)
+    valid = np.zeros((T, N), dtype=bool)
+    for t in range(T - 1):
+        ok = active[t] & active[t + 1] & np.isfinite(c2c[t + 1])
+        if ok.sum() < 4:
+            continue
+        r = c2c[t + 1]
+        resid = r - r[ok].mean()
+        y[t, ok] = resid[ok]
+        valid[t, ok] = True
+    return y, valid
+
+
+def collect_ml_rows(
+    features: np.ndarray,
+    labels: np.ndarray,
+    label_valid: np.ndarray,
+    ages: np.ndarray,
+    start: int,
+    end: int,
+    *,
+    warmup_bars: int = 20,
+) -> tuple[np.ndarray, np.ndarray]:
+    x_rows: list[np.ndarray] = []
+    y_rows: list[float] = []
+    end = min(end, features.shape[0])
+    for t in range(max(0, start), end):
+        ok = label_valid[t] & (ages[t] >= warmup_bars) & np.isfinite(features[t]).all(axis=1) & np.isfinite(labels[t])
+        if not np.any(ok):
+            continue
+        x_rows.append(features[t, ok])
+        y_rows.extend(labels[t, ok].tolist())
+    if not x_rows:
+        return np.zeros((0, features.shape[2])), np.zeros(0)
+    return np.concatenate(x_rows, axis=0), np.asarray(y_rows, dtype=np.float64)
+
+
+def fit_ml_alpha(X: np.ndarray, y: np.ndarray, *, seed: int = 42, max_iter: int = 100):
+    from sklearn.ensemble import HistGradientBoostingRegressor
+
+    if len(X) < 1000:
+        raise ValueError("too few point-in-time rows for ML alpha baseline")
+    model = HistGradientBoostingRegressor(
+        max_iter=int(max_iter), learning_rate=0.06, max_depth=3,
+        l2_regularization=1.0, random_state=int(seed),
+    )
+    model.fit(X, y)
+    return model
+
+
+def predict_masked_signal(model, features: np.ndarray, ages: np.ndarray, active: np.ndarray,
+                          *, warmup_bars: int = 20) -> np.ndarray:
+    T, N, _ = features.shape
+    out = np.full((T, N), np.nan, dtype=np.float64)
+    for t in range(T):
+        ok = active[t] & (ages[t] >= warmup_bars) & np.isfinite(features[t]).all(axis=1)
+        if ok.sum() >= 4:
+            out[t, ok] = model.predict(features[t, ok])
+    return out
+
+
+def causal_smooth_masked_signal(signal: np.ndarray, active: np.ndarray, span: float) -> np.ndarray:
+    """Causal per-asset EMA that resets whenever an asset is inactive."""
+    if span <= 1.0:
+        return signal.copy()
+    alpha = 2.0 / (float(span) + 1.0)
+    out = np.full_like(signal, np.nan, dtype=np.float64)
+    state = np.zeros(signal.shape[1], dtype=np.float64)
+    has_state = np.zeros(signal.shape[1], dtype=bool)
+    for t in range(signal.shape[0]):
+        ok = active[t] & np.isfinite(signal[t])
+        cur = signal[t]
+        new_state = np.where(has_state & ok, alpha * cur + (1.0 - alpha) * state, cur)
+        out[t, ok] = new_state[ok]
+        state = np.where(ok, new_state, state)
+        has_state = ok | (has_state & active[t])
+        has_state[~active[t]] = False
+    return out
+
+
+def masked_signal_weights(signal: np.ndarray, active: np.ndarray,
+                          *, max_weight: float = 0.20, max_gross: float = 1.0) -> np.ndarray:
+    """Unit-gross demeaned weights using only finite active predictions."""
+    T, N = signal.shape
+    out = np.zeros((T, N), dtype=np.float64)
+    for t in range(T):
+        ok = active[t] & np.isfinite(signal[t])
+        if ok.sum() < 4:
+            continue
+        s = signal[t, ok]
+        z = s - s.mean()
+        den = np.abs(z).sum()
+        if den <= 1e-12:
+            continue
+        w = np.zeros(N, dtype=np.float64)
+        w[ok] = z / den
+        w = project_weights(w, long_only=False, market_neutral=False,
+                            max_weight=max_weight, max_gross_leverage=max_gross)
+        w[~ok] = 0.0
+        out[t] = w
+    return out
+
+
+def evaluate_masked_weights(weights: np.ndarray, universe: EquityUniverse,
+                            start: int, end: int,
+                            *, fee_rate: float, slippage_rate: float,
+                            short_borrow_rate: float, bars_per_year: int,
+                            rebalance_band: float = 0.0,
+                            return_rewards: bool = False):
+    """Drift-aware one-bar close-execution evaluation of causal masked weights."""
+    from . import metrics as M
+
+    # `end` is an exclusive decision-bar boundary. The last complete outcome
+    # inside [start,end) belongs to decision bar end-2 and return bar end-1.
+    end_i = min(end - 1, weights.shape[0] - 1, universe.n_bars - 1)
+    start = max(0, start)
+    if end_i <= start + 2:
+        raise ValueError("evaluation window too short")
+    n = universe.n_assets
+    w_prev = np.zeros(n, dtype=np.float64)
+    rets: list[float] = []
+    turnovers: list[float] = []
+    cost = fee_rate + slippage_rate
+    for t in range(start, end_i):
+        w = weights[t].copy()
+        if rebalance_band > 0.0:
+            dev = np.abs(w - w_prev)
+            skip = (dev <= rebalance_band) & (w != 0.0)
+            w = np.where(skip, w_prev, w)
+        to = float(np.abs(w - w_prev).sum())
+        sr = np.expm1(universe.close_to_close_ret[t + 1])
+        wealth = max(1.0 + float(np.dot(w, sr)), 1e-8)
+        short_notional = float(np.maximum(0.0, -w).sum())
+        borrow = (short_borrow_rate / bars_per_year) * short_notional
+        rets.append(float(np.log(wealth)) - cost * to - borrow)
+        turnovers.append(to)
+        w_prev = (w * (1.0 + sr)) / wealth
+    arr = np.asarray(rets, dtype=np.float64)
+    stats = M.summary(arr, periods=bars_per_year)
+    stats["mean_turnover"] = float(np.mean(turnovers))
+    if return_rewards:
+        return stats, arr
+    return stats
