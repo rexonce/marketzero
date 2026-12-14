@@ -82,6 +82,10 @@ def collect_crossvenue_snapshot(symbol_map: dict[str, str], target_notional: flo
             okx_funding = fetch_funding_rate_snapshot(okx_symbol)
             hl_book = _post({"type":"l2Book", "coin": hl_coin})
             hl = hl_ctx.get(hl_coin, {})
+            okx_buy = estimate_book_cost(okx_book, "buy", target_notional, ctval)
+            okx_sell = estimate_book_cost(okx_book, "sell", target_notional, ctval)
+            hl_buy = _hl_book_cost(hl_book, "buy", target_notional)
+            hl_sell = _hl_book_cost(hl_book, "sell", target_notional)
             rows.append({
                 "symbol": okx_symbol,
                 "hl_coin": hl_coin,
@@ -94,11 +98,15 @@ def collect_crossvenue_snapshot(symbol_map: dict[str, str], target_notional: flo
                 "hl_oracle": None if hl.get("oraclePx") in (None, "") else float(hl["oraclePx"]),
                 "hl_mark": None if hl.get("markPx") in (None, "") else float(hl["markPx"]),
                 "hl_day_notional_volume": None if hl.get("dayNtlVlm") in (None, "") else float(hl["dayNtlVlm"]),
-                "okx_buy_cost_bps": estimate_book_cost(okx_book, "buy", target_notional, ctval).get("cost_bps"),
-                "okx_sell_cost_bps": estimate_book_cost(okx_book, "sell", target_notional, ctval).get("cost_bps"),
-                "hl_buy_cost_bps": _hl_book_cost(hl_book, "buy", target_notional).get("cost_bps"),
-                "hl_sell_cost_bps": _hl_book_cost(hl_book, "sell", target_notional).get("cost_bps"),
-                "hl_spread_bps": _hl_book_cost(hl_book, "buy", target_notional).get("spread_bps"),
+                "okx_buy_cost_bps": okx_buy.get("cost_bps"),
+                "okx_sell_cost_bps": okx_sell.get("cost_bps"),
+                "okx_buy_complete": bool(okx_buy.get("complete")),
+                "okx_sell_complete": bool(okx_sell.get("complete")),
+                "hl_buy_cost_bps": hl_buy.get("cost_bps"),
+                "hl_sell_cost_bps": hl_sell.get("cost_bps"),
+                "hl_buy_complete": bool(hl_buy.get("complete")),
+                "hl_sell_complete": bool(hl_sell.get("complete")),
+                "hl_spread_bps": hl_buy.get("spread_bps"),
             })
         except Exception as exc:  # noqa: BLE001 - preserve the rest of the panel
             rows.append({"symbol": okx_symbol, "hl_coin": hl_coin, "error": str(exc)})
@@ -128,7 +136,15 @@ def main() -> int:
     out = Path(args.out)
     while True:
         started = time.time()
-        snap = collect_crossvenue_snapshot(DEFAULT_MAP, args.target_notional, pause_secs=args.pause_secs)
+        try:
+            snap = collect_crossvenue_snapshot(DEFAULT_MAP, args.target_notional, pause_secs=args.pause_secs)
+        except Exception as exc:  # noqa: BLE001 - a shared API timeout must not stop the recorder
+            snap = {
+                "ts": datetime.now(timezone.utc).isoformat(),
+                "target_notional": float(args.target_notional),
+                "error": str(exc),
+                "assets": [],
+            }
         append_snapshot(out, snap)
         print(json.dumps({"ts": snap["ts"], "n_ok": sum("error" not in x for x in snap["assets"])}), flush=True)
         if args.once:
