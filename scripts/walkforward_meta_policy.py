@@ -54,18 +54,22 @@ def _load_universe(cfg: Config, cache_only: bool):
 
 
 def _alpha_pool_contamination_cutoff(pool: AlphaPool) -> int:
-    """Last full-universe bar index used to fit/select a prefit AlphaPool.
+    """Last full-universe bar needed to realize a prefit pool's training labels.
 
-    Walk-forward test rows before this index are not out of sample because the
-    fixed symbolic factors/weights already used those bars for selection.
+    Alpha-search ranges index decision/signal bars. A close-execution signal at
+    the final range bar still consumes the next close-to-close outcome; next-open
+    consumes two bars. Walk-forward test rows before this cutoff are therefore
+    not out of sample because the fixed symbolic factors/weights were selected
+    using information only realized then.
     """
     meta = dict(pool.metadata or {})
     val_range = meta.get("val_range")
     train_range = meta.get("train_range")
+    offset = 1 if meta.get("execution") == "close" else 2
     if val_range and len(val_range) >= 2:
-        return int(val_range[1]) - 1
+        return int(val_range[1]) - 1 + offset
     if train_range and len(train_range) >= 2:
-        return int(train_range[1]) - 1
+        return int(train_range[1]) - 1 + offset
     raise ValueError(
         "prefit alpha pools need metadata train_range/val_range; "
         "otherwise walk-forward folds cannot be certified out-of-sample"

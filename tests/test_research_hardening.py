@@ -479,8 +479,8 @@ def test_walkforward_meta_alpha_pool_requires_time_cutoff_metadata():
     sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "scripts"))
     from walkforward_meta_policy import _alpha_pool_contamination_cutoff
 
-    pool = AlphaPool(metadata={"train_range": [10, 100], "val_range": [105, 200]})
-    assert _alpha_pool_contamination_cutoff(pool) == 199
+    pool = AlphaPool(metadata={"train_range": [10, 100], "val_range": [105, 200], "execution": "close"})
+    assert _alpha_pool_contamination_cutoff(pool) == 200
     try:
         _alpha_pool_contamination_cutoff(AlphaPool())
     except ValueError as exc:
