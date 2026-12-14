@@ -36,6 +36,31 @@ from marketzero.risk import RiskGovernor
 from marketzero.trainer import load_checkpoint
 
 
+def latest_observation(Xs: np.ndarray, universe, book, obs_window: int,
+                       current_action: int = 0) -> np.ndarray:
+    """Build the exact Markov observation at the latest close.
+
+    The dashboard does not know the user's true brokerage positions. It uses the
+    causal target book for `current_action` as the closest reproducible proxy;
+    CASH therefore correctly means zero holdings. Omitting the holdings block
+    makes the observation incompatible with post-v2 Markov checkpoints.
+    """
+    last = universe.n_bars - 1
+    W = int(obs_window)
+    lo = max(0, last - W + 1)
+    win = Xs[lo:last + 1]
+    if len(win) < W:
+        win = np.vstack([np.zeros((W - len(win), Xs.shape[1]), dtype=np.float32), win])
+    a = int(np.clip(current_action, 0, book.n_actions - 1))
+    sc = float(2.0 * a / max(1, book.n_actions - 1) - 1.0)
+    holdings = book.weights_at(last, a).astype(np.float32)
+    return np.concatenate([
+        win.reshape(-1),
+        np.array([sc], dtype=np.float32),
+        holdings,
+    ]).astype(np.float32)
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument(
@@ -95,15 +120,9 @@ def main() -> int:
     meta_feats, meta_names = compute_meta_features(universe, book, execution=cfg.env_execution)
     Xs = scaler.transform(meta_feats) if scaler is not None else meta_feats
 
-    # Build exact windowed observation at latest close
+    # Build exact Markov observation at latest close
     last = universe.n_bars - 1
-    W = cfg.obs_window
-    lo = max(0, last - W + 1)
-    win = Xs[lo:last + 1]
-    if len(win) < W:
-        win = np.vstack([np.zeros((W - len(win), Xs.shape[1]), dtype=np.float32), win])
-    sc = float(2.0 * np.clip(args.current_action, 0, book.n_actions - 1) / max(1, book.n_actions - 1) - 1.0)
-    obs = np.append(win.reshape(-1), sc).astype(np.float32)
+    obs = latest_observation(Xs, universe, book, cfg.obs_window, args.current_action)
 
     # Risk governor vol-target scale (causal)
     gov = RiskGovernor(cfg)

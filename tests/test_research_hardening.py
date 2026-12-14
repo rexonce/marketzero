@@ -138,3 +138,17 @@ def test_meta_next_open_observation_excludes_future_overnight_drift():
 
     assert rewards[0] != pytest.approx(rewards[1], abs=1e-12)
     np.testing.assert_allclose(obs[0][-u.n_assets:], obs[1][-u.n_assets:], atol=1e-12)
+
+
+def test_super_signal_latest_observation_includes_holdings_block():
+    from marketzero.equities import synthetic_equity_universe
+    from marketzero.meta_portfolio import build_action_book, compute_meta_features
+    from scripts.super_signal import latest_observation
+    from tests.test_meta_portfolio import _dummy_pool
+
+    u = synthetic_equity_universe(["A", "B", "C", "D"], n_days=80, seed=47)
+    book = build_action_book(u, _dummy_pool(), long_only=False)
+    feats, _ = compute_meta_features(u, book, execution="next_open")
+    obs = latest_observation(feats, u, book, obs_window=8, current_action=book.n_actions - 1)
+    assert obs.shape == (8 * feats.shape[1] + 1 + u.n_assets,)
+    np.testing.assert_allclose(obs[-u.n_assets:], book.weights_at(u.n_bars - 1, book.n_actions - 1), atol=1e-7)
