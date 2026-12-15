@@ -387,3 +387,14 @@ def test_select_numeric_tier_uses_covering_size():
     assert select_numeric_tier(tiers, 11.0)["tier"] == "2"
     assert select_numeric_tier(tiers, 101.0)["tier"] == "2"
     assert select_numeric_tier([], 1.0) == {}
+
+
+def test_adjusted_history_stale_detects_revised_overlap():
+    import pandas as pd
+    from marketzero.okx_data import _adjusted_history_stale
+    idx = pd.date_range("2026-01-01", periods=3, freq="h")
+    old = pd.DataFrame({"close": [100.0, 101.0, 102.0]}, index=idx)
+    same = pd.DataFrame({"close": [101.0, 102.0]}, index=idx[1:])
+    revised = pd.DataFrame({"close": [50.5, 51.0]}, index=idx[1:])
+    assert not _adjusted_history_stale(old, same)
+    assert _adjusted_history_stale(old, revised)
