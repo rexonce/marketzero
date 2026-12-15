@@ -242,3 +242,74 @@ def test_segment_coefficient_exactly_splits_partial_transition_slice():
     offhours = integral(segment_start, transition)
     expected = (0.5 * offhours + 1.0 * (total - offhours)) / total
     assert segment_offhours_coefficient_mean(segment_start, segment_end, interval_start, FUNDING_INTERVAL_MS) == pytest.approx(expected)
+
+
+def _mark_row(recv_ms: int, funding: float, next_funding_ms: int) -> dict:
+    return {
+        "recv_unix": recv_ms / 1000.0,
+        "recv_utc": str(pd.to_datetime(recv_ms, unit="ms", utc=True)),
+        "stream": "nvdausdt@markPrice@1s",
+        "event": "markPriceUpdate",
+        "symbol": "NVDAUSDT",
+        "data": {"E": recv_ms - 50, "p": "100", "i": "100", "r": str(funding), "T": next_funding_ms},
+    }
+
+
+def test_extract_settlement_stream_proxy_uses_latest_preboundary_exchange(tmp_path):
+    from scripts.evaluate_binance_impact_funding_forecasts import extract_settlement_stream_proxy
+
+    settlement = 1_797_379_200_000
+    path = tmp_path / "marks.jsonl"
+    rows = [
+        _mark_row(settlement - 2_000, 0.00010, settlement),
+        _mark_row(settlement - 500, 0.00012, settlement),
+        _mark_row(settlement + 500, 0.00001, settlement + 28_800_000),
+    ]
+    path.write_text("".join(json.dumps(row) + "\n" for row in rows))
+    out = extract_settlement_stream_proxy([path], {"NVDA"}, settlement)
+    assert out["NVDA"]["realized_stream_proxy_bps"] == pytest.approx(1.2)
+    assert out["NVDA"]["proxy_age_ms_before_settlement"] == 550
+    assert out["NVDA"]["next_target_confirmed"] is True
+
+
+def test_evaluate_freezes_groups_errors_by_variant_and_coverage():
+    from scripts.evaluate_binance_impact_funding_forecasts import evaluate_freezes
+
+    settlement = 1_797_379_200_000
+    freeze = {
+        "event_type": "binance_impact_funding_forecast_freeze",
+        "cutoff_ms": settlement - 3_600_000,
+        "cutoff_utc": "cutoff",
+        "symbols": {
+            "NVDA": {
+                "next_funding_ms": settlement,
+                "missing_capture_weight_fraction": 0.0,
+                "observed_capture_weight_fraction": 0.1,
+                "forecasts_bps": {"mechanism": 1.5, "persistence": 2.0},
+            }
+        },
+    }
+    realized = {settlement: {"NVDA": {"realized_stream_proxy_bps": 1.0, "realized_stream_proxy": 0.0001}}}
+    out = evaluate_freezes([freeze], realized)
+    evaluation = out["evaluations"][0]
+    assert evaluation["coverage_class"] == "interval_files_complete"
+    assert evaluation["forecasts"]["mechanism"]["error_bps"] == pytest.approx(0.5)
+    metrics = {(row["variant"], row["coverage_class"]): row for row in out["metrics"]}
+    assert metrics[("mechanism", "interval_files_complete")]["mae_bps"] == pytest.approx(0.5)
+    assert metrics[("persistence", "interval_files_complete")]["mae_bps"] == pytest.approx(1.0)
+
+
+def test_stream_proxy_target_confirmation_skips_stale_postboundary_rows(tmp_path):
+    from scripts.evaluate_binance_impact_funding_forecasts import extract_settlement_stream_proxy
+
+    settlement = 1_797_379_200_000
+    path = tmp_path / "marks.jsonl"
+    rows = [
+        _mark_row(settlement - 500, 0.00012, settlement),
+        _mark_row(settlement + 500, 0.00012, settlement),
+        _mark_row(settlement + 1_500, 0.00001, settlement + 28_800_000),
+    ]
+    path.write_text("".join(json.dumps(row) + "\n" for row in rows))
+    out = extract_settlement_stream_proxy([path], {"NVDA"}, settlement)
+    assert out["NVDA"]["next_target_confirmed"] is True
+    assert out["NVDA"]["first_post_next_funding_ms"] == settlement + 28_800_000

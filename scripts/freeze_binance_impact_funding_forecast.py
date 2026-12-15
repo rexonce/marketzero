@@ -154,7 +154,10 @@ def summarize_symbol_forecast(frame: pd.DataFrame, symbol: str, cutoff_ms: int, 
         window_ms = minutes * 60 * 1000
         full = window_values(frame, "instantaneous_funding_after_deadband", cutoff_ms, window_ms)
         offhours = window_values(frame, "instantaneous_funding_offhours", cutoff_ms, window_ms)
+        raw_premium = window_values(frame, "premium_index", cutoff_ms, window_ms)
         windows[f"full_{minutes}m_rows"] = int(len(full))
+        windows[f"premium_{minutes}m_mean_bps"] = finite_or_none(raw_premium.mean() * 10_000.0) if len(raw_premium) else None
+        windows[f"premium_{minutes}m_median_bps"] = finite_or_none(raw_premium.median() * 10_000.0) if len(raw_premium) else None
         windows[f"impact_{minutes}m_mean_bps"] = finite_or_none(full.mean() * 10_000.0) if len(full) else None
         windows[f"impact_{minutes}m_median_bps"] = finite_or_none(full.median() * 10_000.0) if len(full) else None
         windows[f"offhours_{minutes}m_mean_bps"] = finite_or_none(offhours.mean() * 10_000.0) if len(offhours) else None
