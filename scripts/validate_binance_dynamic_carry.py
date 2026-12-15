@@ -25,8 +25,8 @@ STRATEGIES = {
 
 def causal_trailing_funding_ann(panel: pd.DataFrame, window_hours: int = 72, min_events: int = 6) -> pd.Series:
     """Annualized mean of settlement rates knowable by each candle close."""
-    events = panel["fund"].replace(0.0, np.nan)
-    trailing = events.rolling(window_hours, min_periods=min_events).mean()
+    events = panel["fund_event"] if "fund_event" in panel else panel["fund"].replace(0.0, np.nan)
+    trailing = events.rolling(f"{int(window_hours)}h", min_periods=min_events).mean()
     return trailing * 3.0 * 365.0
 
 
@@ -41,7 +41,7 @@ def gated_active_mask(trailing_ann: pd.Series, enter_ann: float, exit_ann: float
             if not state and values[i - 1] >= float(enter_ann):
                 state = True
                 entry_i = i
-            elif state and i - entry_i >= int(min_hold_hours) and values[i - 1] < float(exit_ann):
+            elif state and (trailing_ann.index[i] - trailing_ann.index[entry_i]) >= pd.Timedelta(hours=int(min_hold_hours)) and values[i - 1] < float(exit_ann):
                 state = False
         active.append(state)
     return pd.Series(active, index=trailing_ann.index)
