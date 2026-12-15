@@ -69,8 +69,7 @@ def build_weekly_funding_features(
             f28 = panel[(panel.index < feature_end) & (panel.index >= feature_end - pd.Timedelta(days=28))]["fund"]
             if len(f14) < int(14 * 24 * 0.74):
                 continue
-            if include_target and len(future) < int(forward_days * 24 * 0.60):
-                continue
+            target_complete = include_target and len(future) >= int(forward_days * 24 * 0.60)
             hist = panel[panel.index < feature_end]
             if len(hist) < 8 * 24:
                 continue
@@ -99,7 +98,7 @@ def build_weekly_funding_features(
             rows.append({
                 "boundary": boundary,
                 "symbol": base,
-                "target": float(future.mean() * 8760.0) if include_target and len(future) else np.nan,
+                "target": float(future.mean() * 8760.0) if target_complete else np.nan,
                 "fund7": float(f7.mean() * 8760.0),
                 "fund14": float(f14.mean() * 8760.0),
                 "fund28": float(f28.mean() * 8760.0) if len(f28) else np.nan,
@@ -115,11 +114,12 @@ def build_weekly_funding_features(
                 "age": float((feature_end - panel.index.min()).days),
                 "marketfund14": market_mean,
             })
-    out = pd.DataFrame(rows).replace([np.inf, -np.inf], np.nan)
-    if include_target:
-        return out.dropna()
-    feature_columns = [col for col in out.columns if col != "target"]
-    return out.dropna(subset=feature_columns)
+    columns = ["boundary", "symbol", "target"] + FEATURE_COLUMNS
+    out = pd.DataFrame(rows, columns=columns).replace([np.inf, -np.inf], np.nan)
+    # Missing targets must not remove a symbol retroactively: at the decision
+    # boundary it was still eligible. Training/evaluation handles those targets
+    # explicitly instead of letting future coverage alter the ranked universe.
+    return out.dropna(subset=FEATURE_COLUMNS)
 
 
 def walkforward_ridge_forecast(
@@ -136,16 +136,21 @@ def walkforward_ridge_forecast(
 
     feature_columns = list(FEATURE_COLUMNS if feature_columns is None else feature_columns)
     rows = []
+    if not len(data) or "boundary" not in data.columns:
+        return pd.DataFrame(rows), {}
     for boundary in sorted(data["boundary"].unique()):
-        train = data[data["boundary"] < boundary]
+        train = data[(data["boundary"] < boundary) & data["target"].notna()]
         test = data[data["boundary"] == boundary]
-        if train["boundary"].nunique() < int(min_train_weeks) or len(test) < 15:
+        if train["boundary"].nunique() < int(min_train_weeks) or not len(train) or len(test) < 15:
             continue
         model = make_pipeline(StandardScaler(), RidgeCV(alphas=np.logspace(-3.0, 3.0, 13)))
         model.fit(train[feature_columns], train["target"])
         prediction = model.predict(test[feature_columns])
         baseline = test["fund14"].to_numpy(dtype=float)
-        target = test["target"].to_numpy(dtype=float)
+        # Zero-fill missing outcomes for evaluation. This is conservative for a
+        # funding target after contract death/data coverage ends and, crucially,
+        # does not let future survivorship decide which symbols were selectable.
+        target = test["target"].fillna(0.0).to_numpy(dtype=float)
 
         def rank_ic(values: np.ndarray) -> float:
             return float(pd.Series(values).corr(pd.Series(target), method="spearman"))
@@ -154,32 +159,43 @@ def walkforward_ridge_forecast(
         rows.append({
             "boundary": pd.Timestamp(boundary).isoformat(),
             "symbols": int(len(test)),
+            "missing_target_symbols": int(test["target"].isna().sum()),
             "rank_ic_model": rank_ic(prediction),
             "rank_ic_trailing14": rank_ic(baseline),
-            "top5_future_funding_model": float(test_with_prediction.nlargest(int(top_n), "prediction")["target"].mean()),
-            "top5_future_funding_trailing14": float(test.nlargest(int(top_n), "fund14")["target"].mean()),
+            "top5_future_funding_model": float(test_with_prediction.assign(target_eval=target).nlargest(int(top_n), "prediction")["target_eval"].mean()),
+            "top5_future_funding_trailing14": float(test.assign(target_eval=target).nlargest(int(top_n), "fund14")["target_eval"].mean()),
             "mae_model": float(np.mean(np.abs(prediction - target))),
             "mae_trailing14": float(np.mean(np.abs(baseline - target))),
         })
     weekly = pd.DataFrame(rows)
     if not len(weekly):
         return weekly, {}
-    diff_ic = weekly["rank_ic_model"] - weekly["rank_ic_trailing14"]
-    diff_top = weekly["top5_future_funding_model"] - weekly["top5_future_funding_trailing14"]
+    diff_ic = (weekly["rank_ic_model"] - weekly["rank_ic_trailing14"]).dropna()
+    diff_top = (weekly["top5_future_funding_model"] - weekly["top5_future_funding_trailing14"]).dropna()
     summary = {
         "weeks": int(len(weekly)),
         "mean_rank_ic_model": float(weekly["rank_ic_model"].mean()),
         "mean_rank_ic_trailing14": float(weekly["rank_ic_trailing14"].mean()),
         "mean_rank_ic_improvement": float(diff_ic.mean()),
-        "rank_ic_improvement_t_naive": float(diff_ic.mean() / (diff_ic.std() / np.sqrt(len(weekly)))) if len(weekly) > 1 and diff_ic.std() > 0 else 0.0,
+        "rank_ic_improvement_t_naive": float(diff_ic.mean() / (diff_ic.std() / np.sqrt(len(diff_ic)))) if len(diff_ic) > 1 and diff_ic.std() > 0 else 0.0,
         "mean_top5_future_funding_model": float(weekly["top5_future_funding_model"].mean()),
         "mean_top5_future_funding_trailing14": float(weekly["top5_future_funding_trailing14"].mean()),
-        "top5_improvement_t_naive": float(diff_top.mean() / (diff_top.std() / np.sqrt(len(weekly)))) if len(weekly) > 1 and diff_top.std() > 0 else 0.0,
+        "top5_improvement_t_naive": float(diff_top.mean() / (diff_top.std() / np.sqrt(len(diff_top)))) if len(diff_top) > 1 and diff_top.std() > 0 else 0.0,
         "mean_mae_model": float(weekly["mae_model"].mean()),
         "mean_mae_trailing14": float(weekly["mae_trailing14"].mean()),
         "caveat": "small expanding weekly sample; naive t statistics ignore serial correlation, model-selection bias, execution cost, financing, and multiple comparisons",
     }
     return weekly, summary
+
+
+def json_safe(value):
+    if isinstance(value, dict):
+        return {key: json_safe(item) for key, item in value.items()}
+    if isinstance(value, list):
+        return [json_safe(item) for item in value]
+    if isinstance(value, (float, np.floating)) and not np.isfinite(value):
+        return None
+    return value
 
 
 def load_panels(root: Path, symbols: list[str], start: pd.Timestamp, end: pd.Timestamp) -> dict[str, pd.DataFrame]:
@@ -215,7 +231,7 @@ def run_validation(root: Path, universe_path: Path, start: pd.Timestamp, end: pd
             pass
     features = build_weekly_funding_features(panels, volume_frames, boundaries)
     weekly, summary = walkforward_ridge_forecast(features, FEATURE_COLUMNS)
-    return {
+    return json_safe({
         "start": str(start),
         "end": str(end),
         "panel_count": len(panels),
@@ -223,7 +239,7 @@ def run_validation(root: Path, universe_path: Path, start: pd.Timestamp, end: pd
         "feature_columns": FEATURE_COLUMNS,
         "weekly": weekly.to_dict("records"),
         "summary": summary,
-    }
+    })
 
 
 def main() -> int:

@@ -1242,3 +1242,52 @@ def test_funding_forecast_intrahour_boundary_skips_straddling_candle():
     out = build_weekly_funding_features({"AAA": panel}, {"AAA": vol}, [boundary], forward_days=7)
     assert out.iloc[0]["fund7"] == 0.0
     assert out.iloc[0]["target"] == 0.0
+
+
+def test_funding_forecast_keeps_causal_rows_with_missing_outcomes():
+    from scripts.validate_binance_funding_forecast import build_weekly_funding_features
+
+    boundary = pd.Timestamp("2026-07-01")
+    idx = pd.date_range("2026-06-01", periods=40 * 24, freq="h")
+    full = pd.DataFrame({"spot": 100.0, "perp": 100.0, "fund": 0.0}, index=idx)
+    short = full.loc[:boundary + pd.Timedelta(hours=23)].copy()
+    vol = pd.DataFrame({"date": idx, "quote_volume": 1000.0})
+    out = build_weekly_funding_features(
+        {"AAA": full, "BBB": short},
+        {"AAA": vol, "BBB": vol},
+        [boundary],
+        forward_days=7,
+    )
+    rows = {row["symbol"]: row for row in out.to_dict("records")}
+    assert "BBB" in rows
+    assert not np.isfinite(rows["BBB"]["target"])
+
+
+def test_walkforward_funding_forecast_handles_empty_and_constant_scores():
+    from scripts.validate_binance_funding_forecast import walkforward_ridge_forecast
+
+    weekly, summary = walkforward_ridge_forecast(pd.DataFrame())
+    assert weekly.empty and summary == {}
+    rows = []
+    for week in range(8):
+        boundary = pd.Timestamp("2026-07-01") + pd.Timedelta(days=7 * week)
+        for n in range(15):
+            row = {col: 0.0 for col in [
+                "fund7", "fund14", "fund28", "fundsd14", "fundpos14", "mom7", "mom14",
+                "vol7", "vol14", "basis14", "basissd14", "medvol14", "age", "marketfund14",
+            ]}
+            row.update({"boundary": boundary, "symbol": f"S{n}", "target": 0.0})
+            rows.append(row)
+    weekly, summary = walkforward_ridge_forecast(pd.DataFrame(rows), min_train_weeks=6)
+    assert len(weekly) == 2
+    assert weekly["rank_ic_model"].isna().all()
+
+
+def test_forecast_json_safety_converts_nonfinite_values():
+    import json
+
+    from scripts.validate_binance_funding_forecast import json_safe
+
+    encoded = json_safe({"a": float("nan"), "b": [float("inf"), 1.0]})
+    json.dumps(encoded, allow_nan=False)
+    assert encoded == {"a": None, "b": [None, 1.0]}
