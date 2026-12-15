@@ -81,3 +81,21 @@ def test_offset_boundary_is_canonicalized_to_utc(tmp_path):
     assert first["decision_boundary"] == "2026-01-01T16:00:00"
     with pytest.raises(ValueError, match="immutable decision"):
         freeze_decision(snapshots, decisions, boundary=pd.Timestamp("2026-01-01T16:00:00"), created=created)
+
+
+def test_missing_fresh_spread_and_incomplete_newest_book_block_selection(tmp_path):
+    path = tmp_path / "snapshots.jsonl"
+    write_snapshots(path)
+    stale = asset("MUUSDT", None)
+    stale["hl_buy_complete"] = False
+    with open(path, "a", encoding="utf-8") as handle:
+        handle.write(json.dumps({"ts": "2026-01-01T03:00:00+00:00", "assets": [stale]}) + "\n")
+    from scripts.analyze_crossvenue_forward_snapshots import analyze_crossvenue_snapshots
+    analysis = analyze_crossvenue_snapshots(path)
+    row = next(item for item in analysis["symbols"] if item["symbol"] == "MUUSDT")
+    assert row["fresh_spread"] is False
+    assert row["visible_book_complete"] is False
+    positions, _, meta = select_crossvenue_shadow(analysis)
+    assert "MU" not in positions
+    diagnostic = next(item for item in meta["diagnostics"] if item["symbol"] == "MU")
+    assert "stale funding spread" in diagnostic["exclusion_reasons"]

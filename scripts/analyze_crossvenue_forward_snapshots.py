@@ -71,14 +71,17 @@ def summarize_symbol(group: pd.DataFrame) -> dict:
         return {"symbol": str(group["symbol"].iloc[0]), "snapshots": int(len(group)), "error": "no funding spread rows"}
     spread = pd.to_numeric(valid["okx_hl_instant_spread_ann"], errors="coerce")
     latest = valid.iloc[-1]
+    latest_market = group.iloc[-1]
     latest_spread = float(spread.iloc[-1])
+    fresh_spread = pd.notna(latest_market.get("okx_hl_instant_spread_ann"))
+    spread_age_hours = (pd.Timestamp(latest_market["ts"]) - pd.Timestamp(latest["ts"])).total_seconds() / 3600.0
     complete_columns = ["okx_buy_complete", "okx_sell_complete", "hl_buy_complete", "hl_sell_complete"]
-    visible_book_complete = all(bool(latest.get(column)) for column in complete_columns)
-    positive_entry_bps = numeric(latest.get("okx_sell_cost_bps")) + numeric(latest.get("hl_buy_cost_bps"))
-    reverse_entry_bps = numeric(latest.get("okx_buy_cost_bps")) + numeric(latest.get("hl_sell_cost_bps"))
+    visible_book_complete = all(bool(latest_market.get(column)) for column in complete_columns)
+    positive_entry_bps = numeric(latest_market.get("okx_sell_cost_bps")) + numeric(latest_market.get("hl_buy_cost_bps"))
+    reverse_entry_bps = numeric(latest_market.get("okx_buy_cost_bps")) + numeric(latest_market.get("hl_sell_cost_bps"))
     partial_visible_roundtrip_bps = positive_entry_bps + reverse_entry_bps
     visible_roundtrip_bps = partial_visible_roundtrip_bps if visible_book_complete else np.nan
-    basis_bps = numeric(latest.get("cross_basis_bps"))
+    basis_bps = numeric(latest_market.get("cross_basis_bps"))
     positive_basis_convergence_bps = max(basis_bps, 0.0) if np.isfinite(basis_bps) else np.nan
     reverse_basis_convergence_bps = max(-basis_bps, 0.0) if np.isfinite(basis_bps) else np.nan
     positive_total_bps = visible_roundtrip_bps + positive_basis_convergence_bps
@@ -99,7 +102,7 @@ def summarize_symbol(group: pd.DataFrame) -> dict:
     same_sign = signs == np.sign(latest_spread)
     autocorr = float(spread.autocorr(1)) if len(spread) > 3 else np.nan
     duration_hours = (valid["ts"].iloc[-1] - valid["ts"].iloc[0]).total_seconds() / 3600.0
-    tier_error = latest.get("okx_cross_tier_error")
+    tier_error = latest_market.get("okx_cross_tier_error")
     target_tier_unsupported = isinstance(tier_error, str) and "exceeds the highest published" in tier_error
     margin_frame = valid.iloc[0:0] if target_tier_unsupported else valid
     out = {
@@ -109,6 +112,8 @@ def summarize_symbol(group: pd.DataFrame) -> dict:
         "mean_spread_ann": float(spread.mean()),
         "median_spread_ann": float(spread.median()),
         "latest_spread_ann": latest_spread,
+        "fresh_spread": bool(fresh_spread),
+        "spread_age_hours": float(spread_age_hours),
         "spread_std_ann": float(spread.std()) if len(spread) > 1 else 0.0,
         "sign_same_fraction": float(same_sign.mean()),
         "lag1_autocorr": finite_or_none(autocorr),

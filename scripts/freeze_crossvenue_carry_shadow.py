@@ -70,6 +70,8 @@ def select_crossvenue_shadow(
             reasons.append("excluded leveraged/inverse or corporate-action-rebased symbol")
         if not visible_complete:
             reasons.append("incomplete visible book")
+        if not bool(row.get("fresh_spread")):
+            reasons.append("stale funding spread")
         if row.get("okx_cross_tier_error"):
             reasons.append("OKX margin tier unsupported")
         if mean_spread is None or abs(float(mean_spread)) < float(min_abs_mean_spread_annual):
