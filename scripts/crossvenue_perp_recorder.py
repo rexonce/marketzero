@@ -36,6 +36,31 @@ def _post(payload: dict) -> dict | list:
     return response.json()
 
 
+def _okx_book_top(book: dict) -> dict:
+    """Extract causal top-of-book prices from a raw OKX book snapshot."""
+    bids = book.get("bids", []) or []
+    asks = book.get("asks", []) or []
+    if not bids or not asks:
+        return {}
+    best_bid = float(bids[0][0])
+    best_ask = float(asks[0][0])
+    if best_bid <= 0.0 or best_ask <= 0.0:
+        return {}
+    return {
+        "best_bid": best_bid,
+        "best_ask": best_ask,
+        "mid": (best_bid + best_ask) / 2.0,
+        "spread_bps": (best_ask / best_bid - 1.0) * 10_000.0,
+    }
+
+
+def cross_basis_bps(okx_mid: float | None, hl_mid: float | None) -> float | None:
+    """Hyperliquid-minus-OKX mid-price basis in basis points."""
+    if okx_mid in (None, 0.0) or hl_mid is None:
+        return None
+    return (float(hl_mid) / float(okx_mid) - 1.0) * 10_000.0
+
+
 def _hl_book_cost(book: dict, side: str, target_notional: float) -> dict:
     levels = book.get("levels", [[], []])
     rows = levels[1] if side == "buy" else levels[0]
@@ -63,6 +88,9 @@ def _hl_book_cost(book: dict, side: str, target_notional: float) -> dict:
     return {
         "cost_bps": max(0.0, adverse) * 10_000.0,
         "complete": remaining <= 1e-9,
+        "best_bid": best_bid,
+        "best_ask": best_ask,
+        "mid": mid,
         "spread_bps": (best_ask / best_bid - 1.0) * 10_000.0,
         "filled_notional": max(0.0, filled),
         "unfilled_notional": max(0.0, remaining),
@@ -88,10 +116,14 @@ def collect_crossvenue_snapshot(symbol_map: dict[str, str], target_notional: flo
             okx_sell = estimate_book_cost(okx_book, "sell", target_notional, ctval)
             hl_buy = _hl_book_cost(hl_book, "buy", target_notional)
             hl_sell = _hl_book_cost(hl_book, "sell", target_notional)
+            okx_top = _okx_book_top(okx_book)
             rows.append({
                 "symbol": okx_symbol,
                 "hl_coin": hl_coin,
                 "okx_funding_8h": None if okx_funding.get("fundingRate") in (None, "") else float(okx_funding["fundingRate"]),
+                "okx_next_funding_8h": None if okx_funding.get("nextFundingRate") in (None, "") else float(okx_funding["nextFundingRate"]),
+                "okx_funding_time_ms": okx_funding.get("fundingTime"),
+                "okx_next_funding_time_ms": okx_funding.get("nextFundingTime"),
                 "hl_funding_1h": None if hl.get("funding") in (None, "") else float(hl["funding"]),
                 "okx_hl_instant_spread_ann": (
                     float(okx_funding["fundingRate"]) * 3 * 365 - float(hl["funding"]) * 24 * 365
@@ -100,6 +132,14 @@ def collect_crossvenue_snapshot(symbol_map: dict[str, str], target_notional: flo
                 "hl_oracle": None if hl.get("oraclePx") in (None, "") else float(hl["oraclePx"]),
                 "hl_mark": None if hl.get("markPx") in (None, "") else float(hl["markPx"]),
                 "hl_day_notional_volume": None if hl.get("dayNtlVlm") in (None, "") else float(hl["dayNtlVlm"]),
+                "okx_best_bid": okx_top.get("best_bid"),
+                "okx_best_ask": okx_top.get("best_ask"),
+                "okx_mid": okx_top.get("mid"),
+                "okx_spread_bps": okx_top.get("spread_bps"),
+                "hl_best_bid": hl_buy.get("best_bid"),
+                "hl_best_ask": hl_buy.get("best_ask"),
+                "hl_mid": hl_buy.get("mid"),
+                "cross_basis_bps": cross_basis_bps(okx_top.get("mid"), hl_buy.get("mid")),
                 "okx_buy_cost_bps": okx_buy.get("cost_bps"),
                 "okx_sell_cost_bps": okx_sell.get("cost_bps"),
                 "okx_buy_complete": bool(okx_buy.get("complete")),

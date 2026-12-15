@@ -193,3 +193,13 @@ def test_zero_hour_censored_replay_is_excluded_from_spread_statistics():
     assert high_row["active_bars"] == 1
     assert pd.isna(high_row["realized_spread_annual"])
     assert result["summary"]["measured_spread_pair_count"] == 1
+
+
+def test_crossvenue_book_tops_and_basis_are_recorded():
+    from scripts.crossvenue_perp_recorder import _hl_book_cost, _okx_book_top, cross_basis_bps
+
+    okx_top = _okx_book_top({"bids": [["99.0", "1"]], "asks": [["101.0", "1"]]})
+    assert okx_top["mid"] == 100.0
+    hl = _hl_book_cost({"levels": [[{"px": "100.4", "sz": "1"}], [{"px": "100.6", "sz": "1"}]]}, "buy", 10.0)
+    assert hl["mid"] == 100.5
+    assert cross_basis_bps(okx_top["mid"], hl["mid"]) == pytest.approx(50.0)
