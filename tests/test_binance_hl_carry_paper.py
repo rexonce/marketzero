@@ -1134,3 +1134,14 @@ def test_forward_replay_never_enters_before_frozen_decision_boundary():
     assert first_executable_boundary(idx, decision) == pd.Timestamp("2026-12-15 06:00")
     decision["decision_boundary"] = "2026-12-15T04:00:00"
     assert first_executable_boundary(idx, decision) == pd.Timestamp("2026-12-15 05:00")
+
+
+def test_freeze_shadow_rejects_partial_trailing_funding_windows():
+    from scripts.freeze_binance_samevenue_shadow import trailing_funding_annualized
+
+    end = pd.Timestamp("2026-12-15")
+    idx = pd.date_range(end - pd.Timedelta(days=2), periods=2 * 24, freq="h")
+    panel = pd.DataFrame({"fund": 0.001}, index=idx)
+    funding, events = trailing_funding_annualized(panel, end, days=7)
+    assert not np.isfinite(funding)
+    assert events == 0

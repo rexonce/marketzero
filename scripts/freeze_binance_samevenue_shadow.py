@@ -34,7 +34,8 @@ def robust_median_spot_volume(root: Path, base: str, end: pd.Timestamp, days: in
 
 def trailing_funding_annualized(panel: pd.DataFrame, end: pd.Timestamp, days: int = 7) -> tuple[float, int]:
     window = panel[(panel.index < end) & (panel.index >= end - pd.Timedelta(days=days))]
-    if not len(window):
+    min_rows = max(1, int(float(days) * 24.0 * 0.80))
+    if len(window) < min_rows:
         return float("nan"), 0
     return float(window["fund"].mean() * 365.0 * 24.0), int((window["fund"] != 0.0).sum())
 
