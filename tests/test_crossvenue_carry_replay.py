@@ -195,3 +195,18 @@ def test_official_okx_history_wins_over_inferred_snapshot_rate(tmp_path):
     result = replay_decision(decision_row(), load_snapshots(tmp_path / "snapshots.jsonl"), tmp_path, pd.Timestamp("2026-12-16 11:00", tz="UTC"))
     okx_event = next(row for row in result["positions"][0]["funding_events"] if row["venue"] == "okx")
     assert okx_event["rate"] == pytest.approx(0.001)
+
+
+def test_rejected_position_makes_cost_subtotal_incomplete(tmp_path):
+    write_frame(tmp_path)
+    decision = decision_row()
+    decision["selection_meta"] = {"diagnostics": [{"symbol": "MU", "visible_roundtrip_cost_bps": 2.0}]}
+    from scripts.replay_crossvenue_carry_shadow import load_snapshots
+
+    result = replay_decision(
+        decision, load_snapshots(tmp_path / "snapshots.jsonl"), tmp_path,
+        pd.Timestamp("2026-12-15 23:00", tz="UTC"),
+    )
+    assert result["portfolio"]["position_errors"]
+    assert result["portfolio"]["cost_missing_symbols"] == []
+    assert result["portfolio"]["cost_complete"] is False

@@ -325,7 +325,7 @@ def replay_decision(decision: dict, snapshots: pd.DataFrame, root: Path, end: pd
             "total_bps": (portfolio_price + portfolio_funding) * 10_000.0,
             "estimated_roundtrip_visible_cost_bps": portfolio_visible_cost_bp,
             "total_bps_after_estimated_visible_cost": (portfolio_price + portfolio_funding) * 10_000.0 - portfolio_visible_cost_bp,
-            "cost_complete": not cost_missing,
+            "cost_complete": not cost_missing and not position_errors,
             "cost_missing_symbols": cost_missing,
             "complete": not all_missing and not position_errors,
             "missing_funding_settlements": all_missing,
