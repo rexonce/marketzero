@@ -146,8 +146,11 @@ def performance_only(result: dict) -> dict:
 def evaluate_window(panels: dict[str, pd.DataFrame], train_days: int, leverage: float = 5.0) -> dict:
     rows = []
     steps = {}
+    common_start = min((panel.index.min() for panel in panels.values()), default=None)
+    train_end = common_start + pd.Timedelta(days=int(train_days)) if common_start is not None else None
     for base, panel in panels.items():
-        train_end = panel.index.min() + pd.Timedelta(days=int(train_days))
+        if train_end is None:
+            continue
         train = panel[panel.index < train_end]
         test = panel[panel.index >= train_end]
         if len(train) < int(train_days * 24 * 0.9) or len(test) < 100:

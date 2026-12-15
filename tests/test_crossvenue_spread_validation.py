@@ -39,3 +39,19 @@ def test_crossvenue_spread_replay_signs_funding_and_charges_roundtrip_cost():
     assert long_binance["total_return"] == pytest.approx(0.0003)
     assert reverse["funding_pnl"] == pytest.approx(-0.002)
     assert reverse["total_return"] < 0.0
+
+
+def test_crossvenue_window_uses_common_train_boundary_for_late_listings():
+    from scripts.validate_binance_hl_crossvenue_spread import evaluate_window
+
+    early_idx = pd.date_range("2026-01-01", periods=24 * 20, freq="h")
+    late_idx = pd.date_range("2026-01-15", periods=24 * 6, freq="h")
+    def panel(idx):
+        return pd.DataFrame({
+            "binance_close": 100.0,
+            "hl_close": 100.0,
+            "binance_rate": 0.0,
+            "hl_rate": 0.001,
+        }, index=idx)
+    result = evaluate_window({"EARLY": panel(early_idx), "LATE": panel(late_idx)}, train_days=7)
+    assert [row["base"] for row in result["pairs"]] == ["EARLY"]
