@@ -31,6 +31,7 @@ def test_pair_after_requires_causal_nearby_quotes():
 
 def test_funding_cash_positive_rate_pays_short_and_missing_is_incomplete():
     marks = [
+        {"recv_ms": 999_000, "mark": 10.0, "rate": 0.001, "next_funding_ms": 3_600_000},
         {"recv_ms": 3_599_000, "mark": 10.0, "rate": 0.001, "next_funding_ms": 3_600_000},
         {"recv_ms": 3_600_100, "mark": 10.0, "rate": 0.0, "next_funding_ms": 7_200_000},
     ]
@@ -55,6 +56,7 @@ def test_evaluate_branch_price_funding_and_dividend_math():
 
     # Use a small absolute target by moving reference back to epoch for arithmetic coverage.
     freeze["reference_time_utc"] = "1970-01-01T00:00:03+00:00"
+    marks = [{"recv_ms": 1_500, "mark": 10.0, "rate": 0.0, "next_funding_ms": 10_800_000}]
     result = evaluate_branch(freeze, decision, 2.0, spots, perps, marks)
     assert result["status"] == "complete"
     assert result["spot_units"] == pytest.approx(100.0)
@@ -174,3 +176,21 @@ def test_reference_controls_before_operational_freeze_are_omitted():
     }
     branches = [row["branch"] for row in decision_times(freeze, [])]
     assert branches == ["reference_offset"]
+
+
+def test_missing_mark_rows_make_funding_incomplete():
+    cash, rows, complete = funding_cash([], 100.0, 1_000, 10_000_000)
+    assert cash == 0.0
+    assert complete is False
+    assert rows[0]["reason"] == "no_mark_price_rows"
+
+
+def test_funding_settlements_are_only_targets_explicitly_present_in_tape():
+    from scripts.replay_leveraged_distribution_shadow import expected_funding_settlements
+
+    marks = [
+        {"recv_ms": 999_000, "mark": 10.0, "rate": 0.0, "next_funding_ms": 3_600_000},
+        {"recv_ms": 3_600_100, "mark": 10.0, "rate": 0.0, "next_funding_ms": 7_200_000},
+        {"recv_ms": 7_200_100, "mark": 10.0, "rate": 0.0, "next_funding_ms": 7_800_000},
+    ]
+    assert expected_funding_settlements(marks, 1_000_000, 20_000_000) == [3_600_000, 7_200_000, 7_800_000]

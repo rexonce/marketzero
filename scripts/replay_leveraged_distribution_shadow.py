@@ -200,35 +200,35 @@ def pair_after(spots: list[dict], perps: list[dict], target_ms: int, tolerance_m
 
 
 def expected_funding_settlements(perp_marks: list[dict], entry_ms: int, exit_ms: int) -> list[int]:
-    anchors = sorted({int(x["next_funding_ms"]) for x in perp_marks if int(x.get("next_funding_ms") or 0) > 0})
-    if not anchors:
-        return []
-    gaps = [b - a for a, b in zip(anchors, anchors[1:]) if 0 < b - a <= 12 * 3_600_000]
-    interval = min(gaps) if gaps else 8 * 3_600_000
-    first = anchors[0]
-    while first - interval > entry_ms:
-        first -= interval
-    out = []
-    cursor = first
-    while cursor <= exit_ms + interval:
-        if entry_ms < cursor <= exit_ms:
-            out.append(cursor)
-        cursor += interval
-    return out
+    """Settlement timestamps explicitly targeted by observed mark rows.
+
+    No backward projection is performed. Funding cadence can change around
+    corporate-action or contract-rule transitions, and projecting the newest
+    interval into earlier hours would invent payments that the tape never
+    scheduled.
+    """
+    return sorted({
+        int(row["next_funding_ms"])
+        for row in perp_marks
+        if int(row.get("next_funding_ms") or 0) > int(entry_ms)
+        and int(row.get("next_funding_ms") or 0) <= int(exit_ms)
+    })
 
 
 def funding_cash(perp_marks: list[dict], qty_perp: float, entry_ms: int, exit_ms: int, tolerance_ms: int = 10_000) -> tuple[float, list[dict], bool]:
     """Exact positive-rate convention for a short perpetual: positive rate is received."""
+    if not perp_marks:
+        return 0.0, [{"missing": True, "reason": "no_mark_price_rows"}], False
     times = [x["recv_ms"] for x in perp_marks]
     settlement_times = expected_funding_settlements(perp_marks, entry_ms, exit_ms)
     total = 0.0
     rows = []
-    complete = True
+    complete = bool(times and times[0] <= int(entry_ms) + tolerance_ms)
+    if not complete:
+        rows.append({"missing": True, "reason": "mark_price_coverage_starts_after_entry"})
     for settlement in settlement_times:
-        if not (entry_ms < settlement <= exit_ms):
-            continue
         pos = bisect.bisect_left(times, settlement) - 1
-        if pos < 0 or settlement - perp_marks[pos]["recv_ms"] > tolerance_ms:
+        if pos < 0 or settlement - perp_marks[pos]["recv_ms"] > tolerance_ms or int(perp_marks[pos].get("next_funding_ms") or 0) != settlement:
             rows.append({"settlement_ms": settlement, "missing": True})
             complete = False
             continue
