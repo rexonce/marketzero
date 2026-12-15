@@ -392,10 +392,12 @@ def evaluate_branch(
     entry_depth_buy = depth_vwap((entry_depth or {}).get("asks") or [], notional)
     exit_depth_sell = depth_vwap((exit_depth or {}).get("bids") or [], notional)
     spot_entry_price = float(spot_entry["ask"])
-    if entry_depth_buy["complete"] and entry_depth_buy["vwap"] is not None:
+    spot_entry_top_visible = spot_entry_price * float(spot_entry.get("ask_qty") or 0.0)
+    if spot_entry_top_visible < notional and entry_depth_buy["complete"] and entry_depth_buy["vwap"] is not None:
         spot_entry_price = max(spot_entry_price, float(entry_depth_buy["vwap"]))
     spot_exit_price = float(spot_exit["bid"])
-    if exit_depth_sell["complete"] and exit_depth_sell["vwap"] is not None:
+    spot_exit_top_visible = spot_exit_price * float(spot_exit.get("bid_qty") or 0.0)
+    if spot_exit_top_visible < notional and exit_depth_sell["complete"] and exit_depth_sell["vwap"] is not None:
         spot_exit_price = min(spot_exit_price, float(exit_depth_sell["vwap"]))
     spot_units = notional / spot_entry_price
     perp_units = notional / perp_entry["bid"]
@@ -449,8 +451,8 @@ def evaluate_branch(
         "spot_exit_bid": spot_exit["bid"], "perp_exit_ask": perp_exit["ask"],
         "spot_entry_execution_price": spot_entry_price, "spot_exit_execution_price": spot_exit_price,
         "spot_depth_entry": entry_depth_buy, "spot_depth_exit": exit_depth_sell,
-        "spot_depth_entry_age_ms": None if entry_depth is None else abs(int(entry_depth["recv_ms"]) - int(entry["execution_ms"])),
-        "spot_depth_exit_age_ms": None if exit_depth is None else abs(int(exit_depth["recv_ms"]) - int(exit_pair["execution_ms"])),
+        "spot_depth_entry_offset_ms": None if entry_depth is None else int(entry_depth["recv_ms"]) - int(entry["execution_ms"]),
+        "spot_depth_exit_offset_ms": None if exit_depth is None else int(exit_depth["recv_ms"]) - int(exit_pair["execution_ms"]),
         "spot_depth_complete": spot_depth_complete,
         "spot_liquidity_complete": spot_liquidity_complete,
         "perp_liquidity_complete": perp_liquidity_complete,

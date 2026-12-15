@@ -104,7 +104,7 @@ def test_spot_depth_adjusts_execution_conservatively():
     freeze = freeze_row()
     freeze["reference_time_utc"] = "1970-01-01T00:00:00+00:00"
     decision = {"branch": "test", "decision_ms": 1_000}
-    spots = [quote(2_000, 9.9, 10.0), quote(7_200_000, 10.5, 10.6)]
+    spots = [quote(2_000, 9.9, 10.0, qty=90.0), quote(7_200_000, 10.5, 10.6, qty=90.0)]
     perps = [quote(2_100, 10.0, 10.1), quote(7_200_100, 10.4, 10.5)]
     depths = [
         {"recv_ms": 2_100, "bids": [], "asks": [(10.1, 100.0)]},
