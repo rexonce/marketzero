@@ -98,6 +98,17 @@ def test_summary_timeout_only_markouts_are_null_not_nan():
     json.dumps(out, allow_nan=False)
 
 
+def test_summary_without_markout_columns_still_reports_fill_stats():
+    episodes = pd.DataFrame([
+        {"symbol": "X", "side": "buy", "filled": True, "fill_delay_seconds": 1.0, "queue_ahead": 2.0, "initial_spread_bps": 1.0}
+    ])
+    out = summarize_queue_execution(episodes, 30)
+    row = out["symbols"][0]
+    assert row["fill_rate"] == 1.0
+    assert row["filled_mean_net_markout_bps"] is None
+    json.dumps(out, allow_nan=False)
+
+
 def test_summary_and_empty_cli(tmp_path):
     empty = summarize_queue_execution(pd.DataFrame())
     assert empty["episodes"] == 0

@@ -185,6 +185,7 @@ def summarize_queue_execution(episodes: pd.DataFrame, horizon_seconds: int = 60)
             valid = group.loc[group[key].notna(), key] if key in group else pd.Series(dtype=float)
             timeouts = group.loc[~group["filled"]]
             timeout_adverse = timeouts.loc[timeouts[adverse_key].notna(), adverse_key] if adverse_key in group else pd.Series(dtype=float)
+            filled_net = group.loc[group["filled"] & group[key].notna(), key] if key in group else pd.Series(dtype=float)
             rows.append({
                 "symbol": symbol,
                 "side": side,
@@ -193,7 +194,7 @@ def summarize_queue_execution(episodes: pd.DataFrame, horizon_seconds: int = 60)
                 "median_fill_delay_seconds": float(group["fill_delay_seconds"].median()) if group["filled"].any() else None,
                 "median_queue_ahead": float(group["queue_ahead"].median()),
                 "mean_initial_spread_bps": float(group["initial_spread_bps"].mean()),
-                "filled_mean_net_markout_bps": finite_mean_or_none(group.loc[group["filled"] & group[key].notna(), key]),
+                "filled_mean_net_markout_bps": finite_mean_or_none(filled_net),
                 "timeout_mean_adverse_bps": finite_mean_or_none(timeout_adverse),
             })
         return rows
