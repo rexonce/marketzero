@@ -76,9 +76,9 @@ def build_diagnostics(panel: dict[str, pd.DataFrame], basis_series_by_symbol: di
             metrics = None
         mean, std = candle_basis_stats(basis_series_by_symbol.get(symbol, pd.Series(dtype=float)).loc[lambda x: x.index < asof], asof)
         latest_basis = live_row.get("latest_basis_bps")
-        live_mean = live_row.get("mean_basis_bps")
-        live_std = live_row.get("basis_std_bps")
-        gate_basis = live_row.get("median3_basis_bps") if live_row.get("median3_basis_bps") is not None else latest_basis
+        live_mean = live_row.get("smooth3_basis_window_mean_bps")
+        live_std = live_row.get("smooth3_basis_window_std_bps")
+        gate_basis = live_row.get("smooth3_basis_bps") if live_row.get("smooth3_basis_bps") is not None else latest_basis
         z = np.nan if gate_basis is None or live_mean is None or live_std in (None, 0.0) else (float(gate_basis) - float(live_mean)) / float(live_std)
         rows.append({
             "symbol": symbol,

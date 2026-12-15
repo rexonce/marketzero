@@ -85,6 +85,12 @@ def summarize_symbol(group: pd.DataFrame) -> dict:
     basis_series = pd.to_numeric(group["cross_basis_bps"], errors="coerce").dropna()
     basis_values = basis_series.to_numpy(dtype=float)
     basis_mean = float(np.mean(basis_values)) if len(basis_values) else np.nan
+    smooth_basis = basis_series.rolling(3, min_periods=3).median()
+    smooth_mean_series = smooth_basis.rolling(72, min_periods=24).mean().shift(1)
+    smooth_std_series = smooth_basis.rolling(72, min_periods=24).std().shift(1)
+    smooth_basis_latest = float(smooth_basis.iloc[-1]) if len(smooth_basis) and np.isfinite(smooth_basis.iloc[-1]) else np.nan
+    smooth_mean_latest = float(smooth_mean_series.iloc[-1]) if len(smooth_mean_series) and np.isfinite(smooth_mean_series.iloc[-1]) else np.nan
+    smooth_std_latest = float(smooth_std_series.iloc[-1]) if len(smooth_std_series) and np.isfinite(smooth_std_series.iloc[-1]) else np.nan
     basis_level_reversion_coef = np.nan
     basis_half_life_steps = np.nan
     if len(basis_values) >= 10:
@@ -150,6 +156,9 @@ def summarize_symbol(group: pd.DataFrame) -> dict:
         "latest_basis_bps": finite_or_none(latest_market.get("cross_basis_bps")),
         "median3_basis_bps": finite_or_none(basis_series.tail(3).median() if len(basis_series) else np.nan),
         "median6_basis_bps": finite_or_none(basis_series.tail(6).median() if len(basis_series) else np.nan),
+        "smooth3_basis_bps": finite_or_none(smooth_basis_latest),
+        "smooth3_basis_window_mean_bps": finite_or_none(smooth_mean_latest),
+        "smooth3_basis_window_std_bps": finite_or_none(smooth_std_latest),
         "mean_basis_bps": finite_or_none(basis_series.mean() if len(basis_series) else np.nan),
         "basis_std_bps": finite_or_none(basis_series.std() if len(basis_series) else np.nan),
         "basis_lag1_autocorr": finite_or_none(basis_series.autocorr(1) if len(basis_series) > 3 else np.nan),
