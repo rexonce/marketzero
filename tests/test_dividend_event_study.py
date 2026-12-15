@@ -2,7 +2,7 @@ import json
 
 import pandas as pd
 
-from scripts.analyze_dividend_event_study import analyze_dividend_events
+from scripts.analyze_dividend_event_study import analyze_dividend_events, close_at_or_before_boundary, evaluate_window
 
 
 def write_inputs(root):
@@ -42,3 +42,54 @@ def test_missing_candles_are_reported_not_zeroed(tmp_path):
     result = analyze_dividend_events(events, tmp_path)
     assert result["events"] == []
     assert result["missing"][0]["reason"] == "missing spot or Hyperliquid candles"
+
+
+
+def hourly_frames(values, start="2026-12-01 22:00"):
+    times = pd.date_range(start, periods=len(values), freq="h", tz="UTC")
+    frame = pd.DataFrame({"close": values}, index=times)
+    return frame
+
+
+def test_boundary_close_uses_prior_fully_closed_candle_not_future_close():
+    frame = hourly_frames([10.0, 11.0, 12.0, 13.0], "2026-12-01 22:00")
+    target = pd.Timestamp("2026-12-02 00:00", tz="UTC")
+    assert close_at_or_before_boundary(frame, "close", target) == 11.0
+
+
+def test_funding_uses_perp_settlement_mark_not_entry_spot_notional():
+    times = pd.date_range("2026-12-01 23:00", periods=2, freq="h", tz="UTC")
+    spot = pd.DataFrame({"close": [100.0, 100.0]}, index=times)
+    hl = pd.DataFrame({"c": [100.0, 200.0]}, index=times)
+    funding = pd.DataFrame({"funding_rate": [0.001]}, index=[pd.Timestamp("2026-12-02 01:00", tz="UTC")])
+    result = evaluate_window(
+        spot, hl, funding,
+        pd.Timestamp("2026-12-02 00:00", tz="UTC"),
+        pd.Timestamp("2026-12-02 01:00", tz="UTC"),
+    )
+    assert result["incomplete"] is False
+    assert result["funding_rows"] == 1
+    assert result["funding_bp"] == 20.0
+
+
+def test_missing_settlement_makes_window_incomplete_not_zero():
+    times = pd.date_range("2026-12-01 23:00", periods=2, freq="h", tz="UTC")
+    spot = pd.DataFrame({"close": [100.0, 100.0]}, index=times)
+    hl = pd.DataFrame({"c": [100.0, 100.0]}, index=times)
+    result = evaluate_window(
+        spot, hl, pd.DataFrame(columns=["funding_rate"]),
+        pd.Timestamp("2026-12-02 00:00", tz="UTC"),
+        pd.Timestamp("2026-12-02 01:00", tz="UTC"),
+    )
+    assert result["incomplete"] is True
+
+
+def test_duplicate_event_captures_are_counted_once_and_no_control_does_not_crash(tmp_path):
+    write_inputs(tmp_path)
+    older = {"symbol": "XYZ", "ex_date": "2026-10-15", "cash_amount_usd": 0.9, "captured_utc": "2026-10-01T00:00:00+00:00"}
+    newer = {"symbol": "XYZ", "ex_date": "2026-10-15", "cash_amount_usd": 1.0, "captured_utc": "2026-10-02T00:00:00+00:00"}
+    result = analyze_dividend_events([older, newer], tmp_path, control_shift_days=(30,))
+    assert len(result["events"]) == 1
+    assert result["events"][0]["cash_amount_usd"] == 1.0
+    assert result["events"][0]["control_count"] == 0
+    assert "net70_excess_bp" not in result["events"][0]

@@ -16,6 +16,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 import numpy as np
 import pandas as pd
 
+from scripts.freeze_dividend_event_shadow import event_reference_time
+
 
 def read_jsonl(path: Path) -> list[dict]:
     rows = []
@@ -56,14 +58,21 @@ def load_funding_frame(root: Path, symbol: str) -> pd.DataFrame:
     return frame.dropna(subset=["funding_rate"])
 
 
-def value_at_or_after(frame: pd.DataFrame, column: str, target: pd.Timestamp, tolerance: pd.Timedelta = pd.Timedelta(hours=1)) -> float | None:
+def close_at_or_before_boundary(frame: pd.DataFrame, column: str, target: pd.Timestamp, tolerance: pd.Timedelta = pd.Timedelta(hours=1)) -> float | None:
+    """Latest fully closed hourly candle value causally available at a boundary.
+
+    Candle files are indexed by opening time. At an exact hourly boundary the
+    candle opening at that boundary closes one hour in the future, so the
+    correct boundary price is the close of the preceding candle.
+    """
     if frame.empty:
         return None
-    pos = frame.index.searchsorted(target)
-    if pos >= len(frame.index):
+    pos = int(frame.index.searchsorted(target, side="left")) - 1
+    if pos < 0:
         return None
     timestamp = frame.index[pos]
-    if timestamp - target > tolerance:
+    close_time = timestamp + pd.Timedelta(hours=1)
+    if close_time > target or target - close_time > tolerance:
         return None
     value = frame.iloc[pos][column]
     if isinstance(value, pd.Series):
@@ -75,6 +84,31 @@ def value_at_or_after(frame: pd.DataFrame, column: str, target: pd.Timestamp, to
     return value if np.isfinite(value) else None
 
 
+def expected_hourly_settlements(entry: pd.Timestamp, exit: pd.Timestamp) -> list[pd.Timestamp]:
+    first = entry.floor("1h") + pd.Timedelta(hours=1)
+    out = []
+    cursor = first
+    while cursor <= exit:
+        out.append(cursor)
+        cursor += pd.Timedelta(hours=1)
+    return out
+
+
+def settlement_rows(funding: pd.DataFrame, entry: pd.Timestamp, exit: pd.Timestamp) -> tuple[list[tuple[pd.Timestamp, float]], list[str]]:
+    rows = []
+    missing = []
+    if funding.empty:
+        return rows, [str(ts) for ts in expected_hourly_settlements(entry, exit)]
+    for ts in expected_hourly_settlements(entry, exit):
+        distances = np.abs((funding.index - ts).total_seconds())
+        matches = funding.loc[distances <= 2.0]
+        if matches.empty:
+            missing.append(str(ts))
+            continue
+        rows.append((ts, float(matches.iloc[-1]["funding_rate"])))
+    return rows, missing
+
+
 def evaluate_window(
     spot: pd.DataFrame,
     hl: pd.DataFrame,
@@ -82,23 +116,42 @@ def evaluate_window(
     entry: pd.Timestamp,
     exit: pd.Timestamp,
 ) -> dict | None:
-    spot_entry = value_at_or_after(spot, "close", entry)
-    spot_exit = value_at_or_after(spot, "close", exit)
-    hl_entry = value_at_or_after(hl, "c", entry)
-    hl_exit = value_at_or_after(hl, "c", exit)
+    spot_entry = close_at_or_before_boundary(spot, "close", entry)
+    spot_exit = close_at_or_before_boundary(spot, "close", exit)
+    hl_entry = close_at_or_before_boundary(hl, "c", entry)
+    hl_exit = close_at_or_before_boundary(hl, "c", exit)
     if None in (spot_entry, spot_exit, hl_entry, hl_exit):
         return None
-    funding_rows = funding.loc[(funding.index > entry) & (funding.index <= exit)] if len(funding) else pd.DataFrame()
-    funding_bp = float(funding_rows["funding_rate"].sum() * 10_000.0) if len(funding_rows) else 0.0
+    rows, missing = settlement_rows(funding, entry, exit)
+    if missing:
+        return {
+            "incomplete": True,
+            "missing_funding_settlements": missing,
+            "funding_rows": int(len(rows)),
+        }
+    funding_bp = 0.0
+    for settlement, rate in rows:
+        perp_mark = close_at_or_before_boundary(hl, "c", settlement)
+        if perp_mark is None or perp_mark <= 0.0:
+            return {
+                "incomplete": True,
+                "missing_funding_settlements": [str(settlement) + ":perp_mark"],
+                "funding_rows": int(len(rows)),
+            }
+        # Normalize a fixed unit quantity by entry spot notional. Funding is
+        # charged on the perp's settlement value, not on the entry spot price.
+        funding_bp += (perp_mark / spot_entry) * rate * 10_000.0
     # Long spot plus short perp price PnL for a fixed unit quantity, normalized by
     # entry spot notional. Positive funding is received by the short perp.
     price_bp = ((spot_exit - spot_entry) + (hl_entry - hl_exit)) / spot_entry * 10_000.0
     return {
         "entry_price": spot_entry,
+        "entry_hl_price": hl_entry,
         "price_bp": price_bp,
         "funding_bp": funding_bp,
         "total_bp": price_bp + funding_bp,
-        "funding_rows": int(len(funding_rows)),
+        "funding_rows": int(len(rows)),
+        "incomplete": False,
     }
 
 
@@ -106,7 +159,9 @@ def summarize_numeric(rows: list[dict], columns: list[str]) -> dict:
     frame = pd.DataFrame(rows)
     out = {}
     for column in columns:
-        series = pd.to_numeric(frame.get(column), errors="coerce").dropna() if len(frame) else pd.Series(dtype=float)
+        if not len(frame) or column not in frame:
+            continue
+        series = pd.to_numeric(frame[column], errors="coerce").dropna()
         if not len(series):
             continue
         item = {
@@ -129,9 +184,17 @@ def analyze_dividend_events(
     exit_hours: float = 24.0,
     control_shift_days: tuple[int, ...] = (-7, 7),
 ) -> dict:
+    deduped = {}
+    for item in events:
+        key = (str(item.get("symbol") or "").upper(), str(item.get("ex_date") or ""))
+        if not key[0] or not key[1]:
+            continue
+        old = deduped.get(key)
+        if old is None or str(item.get("captured_utc", "")) >= str(old.get("captured_utc", "")):
+            deduped[key] = item
     rows = []
     missing = []
-    for event in events:
+    for event in deduped.values():
         symbol = str(event.get("symbol") or "").upper()
         amount = event.get("cash_amount_usd", event.get("dividend_rate_usd"))
         if not symbol or amount is None or not event.get("ex_date"):
@@ -142,13 +205,19 @@ def analyze_dividend_events(
         if spot.empty or hl.empty:
             missing.append({"symbol": symbol, "ex_date": event.get("ex_date"), "reason": "missing spot or Hyperliquid candles"})
             continue
-        # Binance's published TradFi dividend processing is at 01:00 UTC on the ex-date.
-        reference = pd.Timestamp(str(event["ex_date"]), tz="UTC") + pd.Timedelta(hours=1)
+        reference_text = event_reference_time(event)
+        if reference_text is None:
+            missing.append({"symbol": symbol, "ex_date": event.get("ex_date"), "reason": "unknown venue processing time"})
+            continue
+        reference = pd.Timestamp(reference_text)
         entry = reference + pd.Timedelta(hours=float(entry_hours))
         exit = reference + pd.Timedelta(hours=float(exit_hours))
         event_window = evaluate_window(spot, hl, funding, entry, exit)
         if event_window is None:
             missing.append({"symbol": symbol, "ex_date": event.get("ex_date"), "reason": "incomplete event-window candles"})
+            continue
+        if event_window.get("incomplete"):
+            missing.append({"symbol": symbol, "ex_date": event.get("ex_date"), "reason": "incomplete funding coverage", "missing_funding_settlements": event_window.get("missing_funding_settlements", [])})
             continue
         dividend_bp = float(amount) / float(event_window["entry_price"]) * 10_000.0
         controls = []
@@ -158,7 +227,7 @@ def analyze_dividend_events(
                 entry + pd.Timedelta(days=int(shift)),
                 exit + pd.Timedelta(days=int(shift)),
             )
-            if control is not None:
+            if control is not None and not control.get("incomplete"):
                 controls.append(control)
         control_total = float(np.mean([row["total_bp"] for row in controls])) if controls else None
         excess_before_dividend = None if control_total is None else event_window["total_bp"] - control_total
@@ -191,7 +260,7 @@ def analyze_dividend_events(
             "entry_hours": float(entry_hours),
             "exit_hours": float(exit_hours),
             "control_shift_days": list(control_shift_days),
-            "reference_time": "01:00 UTC on the ex-date, matching Binance's published TradFi processing convention",
+            "reference_time": "20:00 ET on ex-date minus one for ordinary US equities, converted through America/New_York; explicit venue process times take precedence",
         },
         "causal_note": "candle-open event measurement is idealized historical evidence, not executable proof; control windows remove part of structural funding and ordinary basis noise but do not remove corporate-action clustering or selection effects",
         "events": rows,
