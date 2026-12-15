@@ -942,6 +942,12 @@ def test_dynamic_allocation_excludes_pairs_stale_at_decision_boundary(tmp_path):
     panels = {
         "STALE": pd.DataFrame({"fund": 0.001}, index=stale_idx),
         "CURRENT": pd.DataFrame({"fund": 0.001}, index=current_idx),
+        "GAPPED": pd.DataFrame(
+            {"fund": 0.001},
+            index=pd.date_range("2026-10-17", "2026-11-28 23:00", freq="h").append(
+                pd.date_range("2026-12-01 01:00", "2026-12-02 00:00", freq="h")
+            ),
+        ),
     }
     scores = causal_scores(panels, tmp_path, boundary, funding_lag_days=30.0)
     assert list(scores.index) == ["CURRENT"]

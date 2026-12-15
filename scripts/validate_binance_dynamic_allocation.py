@@ -49,7 +49,8 @@ def causal_scores(panels: dict[str, pd.DataFrame], root: Path, boundary: pd.Time
                   min_spot_volume: float = 0.0, funding_lag_days: float = 0.0) -> pd.Series:
     rows = {}
     for base, panel in panels.items():
-        if not len(panel) or panel.index.max() < pd.Timestamp(boundary) - pd.Timedelta(hours=24):
+        recent = panel[(panel.index < pd.Timestamp(boundary)) & (panel.index >= pd.Timestamp(boundary) - pd.Timedelta(hours=24))]
+        if not len(recent):
             continue
         volume = trailing_spot_volume(root, base, boundary)
         if np.isfinite(volume) and volume < float(min_spot_volume):
