@@ -1168,3 +1168,36 @@ def test_freeze_shadow_normalizes_timezone_aware_cli_timestamps():
 
     assert as_naive_utc("2026-12-15T06:00:00Z") == pd.Timestamp("2026-12-15 06:00")
     assert as_naive_utc("2026-12-15T09:30:00+03:30") == pd.Timestamp("2026-12-15 06:00")
+
+
+def test_funding_forecast_shadow_uses_model_gate_and_cash(tmp_path):
+    from scripts.freeze_binance_funding_forecast_shadow import select_forecast_gated_carry
+    from scripts.validate_binance_funding_forecast import FEATURE_COLUMNS
+
+    rows = []
+    for week in range(10):
+        boundary = pd.Timestamp("2026-07-01") + pd.Timedelta(days=7 * week)
+        for n, level in enumerate([0.02, 0.04, 0.08, 0.12]):
+            row = {col: 0.0 for col in FEATURE_COLUMNS}
+            row.update({"boundary": boundary, "symbol": f"T{n}", "fund7": level, "fund14": level, "fund28": level, "target": level})
+            rows.append(row)
+    train = pd.DataFrame(rows)
+    current_rows = []
+    for symbol, level in [("AAA", 0.12), ("BBB", 0.01), ("SOXL", 0.20)]:
+        row = {col: 0.0 for col in FEATURE_COLUMNS}
+        row.update({"boundary": pd.Timestamp("2026-12-15"), "symbol": symbol, "fund7": level, "fund14": level, "fund28": level, "target": np.nan})
+        current_rows.append(row)
+    current = pd.DataFrame(current_rows)
+    spot_path = tmp_path / "binance_bstock_candles"
+    spot_path.mkdir()
+    idx = pd.date_range("2026-12-01", periods=14 * 24, freq="h")
+    for symbol in ["AAA", "BBB", "SOXL"]:
+        pd.DataFrame({
+            "open_time": [int(x.timestamp() * 1000) for x in idx],
+            "quote_volume": 200_000.0,
+        }).to_csv(spot_path / f"{symbol.lower()}busdt_1h.csv", index=False)
+    weights, selected, meta = select_forecast_gated_carry(train, current, tmp_path, pd.Timestamp("2026-12-15"))
+    assert [x["symbol"] for x in selected] == ["AAA"]
+    assert weights == {"AAA": 0.25}
+    assert meta["cash_weight"] == 0.75
+    assert all(x["symbol"] != "SOXL" for x in selected)
