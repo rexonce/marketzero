@@ -3,6 +3,7 @@ import subprocess
 import sys
 
 import pytest
+import pandas as pd
 
 from scripts.analyze_crossvenue_forward_snapshots import analyze_crossvenue_snapshots
 
@@ -171,3 +172,23 @@ def test_smoothed_basis_rejects_observations_separated_by_recording_gap(tmp_path
     row = analyze_crossvenue_snapshots(path)["symbols"][0]
     assert row["median3_basis_bps"] == -20.0
     assert row["smooth3_basis_bps"] is None
+
+
+def test_smoothed_basis_history_does_not_cross_large_recording_gap(tmp_path):
+    path = tmp_path / "rows.jsonl"
+    rows = []
+    start = pd.Timestamp("2026-01-01T00:00:00+00:00")
+    # A long pre-gap history that would produce a valid baseline if it were
+    # incorrectly carried forward, then a fresh three-print post-gap segment.
+    for minute in range(0, 360, 5):
+        ts = start + pd.Timedelta(minutes=minute)
+        rows.append((str(ts), [asset("X", -0.05, cross_basis_bps=-12.0)]))
+    resume = start + pd.Timedelta(hours=12)
+    for minute in range(0, 15, 5):
+        ts = resume + pd.Timedelta(minutes=minute)
+        rows.append((str(ts), [asset("X", -0.05, cross_basis_bps=-8.0)]))
+    write_rows(path, rows)
+    row = analyze_crossvenue_snapshots(path)["symbols"][0]
+    assert row["smooth3_basis_bps"] == -8.0
+    assert row["smooth3_basis_window_mean_bps"] is None
+    assert row["smooth3_basis_window_std_bps"] is None
