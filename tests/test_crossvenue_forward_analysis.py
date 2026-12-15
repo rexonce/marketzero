@@ -92,3 +92,17 @@ def test_incomplete_visible_book_suppresses_breakeven(tmp_path):
     assert row["partial_visible_roundtrip_cost_bps"] == 10.0
     assert row["selected_roundtrip_cost_bps"] is None
     assert row["breakeven_days_latest_cost"] is None
+
+
+def test_unsupported_target_does_not_reuse_margin_terms(tmp_path):
+    path = tmp_path / "rows.jsonl"
+    first = asset("X", -0.05, okx_cross_mmr=0.01, okx_cross_tier_max_size=100.0)
+    second = asset("X", -0.05, okx_cross_tier_error="target quantity exceeds the highest published OKX margin tier")
+    write_rows(path, [
+        ("2026-01-01T00:00:00+00:00", [first]),
+        ("2026-01-01T01:00:00+00:00", [second]),
+    ])
+    row = analyze_crossvenue_snapshots(path)["symbols"][0]
+    assert row["okx_cross_mmr"] is None
+    assert row["okx_cross_tier_max_size"] is None
+    assert "exceeds the highest" in row["okx_cross_tier_error"]

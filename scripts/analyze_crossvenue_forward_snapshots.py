@@ -46,7 +46,7 @@ def load_crossvenue_snapshots(path: Path) -> pd.DataFrame:
                 for key in [
                     "okx_hl_instant_spread_ann", "cross_basis_bps",
                     "okx_buy_cost_bps", "okx_sell_cost_bps", "hl_buy_cost_bps", "hl_sell_cost_bps",
-                    "okx_cross_imr", "okx_cross_mmr", "okx_cross_max_leverage", "okx_cross_tier_max_size",
+                    "okx_cross_imr", "okx_cross_mmr", "okx_cross_max_leverage", "okx_cross_tier_max_size", "okx_cross_tier_error",
                     "okx_buy_complete", "okx_sell_complete", "hl_buy_complete", "hl_sell_complete",
                     "okx_settlement_state", "okx_funding_method", "hl_day_notional_volume",
                 ]:
@@ -95,6 +95,9 @@ def summarize_symbol(group: pd.DataFrame) -> dict:
     same_sign = signs == np.sign(latest_spread)
     autocorr = float(spread.autocorr(1)) if len(spread) > 3 else np.nan
     duration_hours = (valid["ts"].iloc[-1] - valid["ts"].iloc[0]).total_seconds() / 3600.0
+    tier_error = latest.get("okx_cross_tier_error")
+    target_tier_unsupported = isinstance(tier_error, str) and "exceeds the highest published" in tier_error
+    margin_frame = valid.iloc[0:0] if target_tier_unsupported else valid
     out = {
         "symbol": str(valid["symbol"].iloc[-1]),
         "snapshots": int(len(valid)),
@@ -119,10 +122,11 @@ def summarize_symbol(group: pd.DataFrame) -> dict:
         "breakeven_days_latest_cost": float(breakeven_days) if np.isfinite(breakeven_days) else None,
         "convergence_breakeven_days_latest_cost": float(convergence_breakeven_days) if np.isfinite(convergence_breakeven_days) else None,
         "direction": direction,
-        "okx_cross_mmr": last_valid_numeric(valid, "okx_cross_mmr"),
-        "okx_cross_imr": last_valid_numeric(valid, "okx_cross_imr"),
-        "okx_cross_max_leverage": last_valid_numeric(valid, "okx_cross_max_leverage"),
-        "okx_cross_tier_max_size": last_valid_numeric(valid, "okx_cross_tier_max_size"),
+        "okx_cross_mmr": last_valid_numeric(margin_frame, "okx_cross_mmr"),
+        "okx_cross_imr": last_valid_numeric(margin_frame, "okx_cross_imr"),
+        "okx_cross_max_leverage": last_valid_numeric(margin_frame, "okx_cross_max_leverage"),
+        "okx_cross_tier_max_size": last_valid_numeric(margin_frame, "okx_cross_tier_max_size"),
+        "okx_cross_tier_error": tier_error if isinstance(tier_error, str) else None,
         "settled_fraction": float((valid["okx_settlement_state"] == "settled").mean()),
     }
     return out
