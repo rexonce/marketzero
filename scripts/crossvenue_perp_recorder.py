@@ -131,6 +131,11 @@ def collect_crossvenue_snapshot(symbol_map: dict[str, str], target_notional: flo
                 if okx_top.get("mid") not in (None, 0.0) else None
             )
             tier = select_numeric_tier(tiers, tier_quantity) if tier_quantity is not None else {}
+            tier_max_size = tier.get("maxSz")
+            if tier and tier_max_size not in (None, "") and float(tier_quantity) > float(tier_max_size):
+                tier = {}
+                if tier_error is None:
+                    tier_error = "target quantity exceeds the highest published OKX margin tier"
             rows.append({
                 "symbol": okx_symbol,
                 "hl_coin": hl_coin,

@@ -234,3 +234,7 @@ def test_processing_okx_funding_is_not_recorded_as_settled(monkeypatch):
     funding["settState"] = "settled"
     out = rec.collect_crossvenue_snapshot({"NVDAUSDT": "xyz:NVDA"}, 1.0, pause_secs=0.0)
     assert out["assets"][0]["okx_settled_funding_8h"] == 0.002
+    oversized = rec.collect_crossvenue_snapshot({"NVDAUSDT": "xyz:NVDA"}, 20_000.0, pause_secs=0.0)
+    assert oversized["assets"][0]["okx_cross_margin_tier"] is None
+    assert oversized["assets"][0]["okx_cross_mmr"] is None
+    assert "exceeds" in oversized["assets"][0]["okx_cross_tier_error"]
