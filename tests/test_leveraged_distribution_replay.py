@@ -348,3 +348,24 @@ def test_zero_revision_overrides_first_positive_amount():
     assert result["credit_usd_scenarios"]["gross"] == 0.0
     assert result["dividend_rate_usd_at_freeze"] is None
     assert result["dividend_rate_usd_used"] == 0.0
+
+
+def test_newer_freeze_revision_beats_older_calendar_amount():
+    freeze = freeze_row()
+    freeze["dividend_rate_usd_at_freeze"] = 0.0
+    freeze["freeze_utc"] = "1970-01-01T00:00:02+00:00"
+    freeze["calendar_event_latest_at_freeze"] = {"dividend_amount_captured_utc": "1970-01-01T00:00:02+00:00"}
+    freeze["reference_time_utc"] = "1970-01-01T00:00:03+00:00"
+    decision = {
+        "branch": "post_amount", "decision_ms": 1000,
+        "event_amount_latest_row": {"dividend_rate_usd": 0.5, "captured_utc": "1970-01-01T00:00:00+00:00"},
+    }
+    result = evaluate_branch(
+        freeze, decision, 2.0,
+        [quote(1000, 10.0, 10.1), quote(7_203_000, 10.5, 10.6)],
+        [quote(1050, 10.0, 10.1), quote(7_203_050, 10.4, 10.5)],
+        [{"recv_ms": 900, "mark": 10.0, "rate": 0.0, "next_funding_ms": 10_800_000}],
+    )
+    assert result["dividend_rate_usd_used"] == 0.0
+    assert result["dividend_rate_source"] == "freeze"
+    assert result["credit_usd_scenarios"]["gross"] == 0.0

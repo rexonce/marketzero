@@ -475,6 +475,30 @@ def decision_times(freeze: dict, calendar_rows: list[dict]) -> list[dict]:
     return out
 
 
+def frozen_amount_captured_ms(freeze: dict) -> int | None:
+    latest = freeze.get("calendar_event_latest_at_freeze") or {}
+    value = latest.get("dividend_amount_captured_utc")
+    if value:
+        try:
+            return parse_ms(value)
+        except Exception:
+            pass
+    try:
+        float(freeze.get("dividend_rate_usd_at_freeze"))
+    except (TypeError, ValueError):
+        return None
+    for key in ("captured_utc",):
+        if latest.get(key):
+            try:
+                return parse_ms(latest.get(key))
+            except Exception:
+                pass
+    try:
+        return parse_ms(freeze.get("freeze_utc"))
+    except Exception:
+        return None
+
+
 def evaluate_branch(
     freeze: dict,
     decision: dict,
@@ -535,7 +559,25 @@ def evaluate_branch(
         calendar_rate = float(amount_row.get("dividend_rate_usd"))
     except (TypeError, ValueError):
         calendar_rate = None
-    rate = calendar_rate if calendar_rate is not None else frozen_rate
+    freeze_amount_ms = frozen_amount_captured_ms(freeze)
+    calendar_amount_ms = None
+    if amount_row:
+        try:
+            calendar_amount_ms = parse_ms(amount_row.get("captured_utc"))
+        except Exception:
+            calendar_amount_ms = None
+    if calendar_rate is not None and (freeze_amount_ms is None or (calendar_amount_ms or 0) > freeze_amount_ms):
+        rate = calendar_rate
+        amount_source = "calendar_forward_capture"
+    elif frozen_rate is not None:
+        rate = frozen_rate
+        amount_source = "freeze"
+    elif calendar_rate is not None:
+        rate = calendar_rate
+        amount_source = "calendar_forward_capture"
+    else:
+        rate = None
+        amount_source = "unavailable"
     credits = {"none": 0.0, "net70": None, "gross": None}
     if rate is not None:
         credits["net70"] = spot_units * rate * 0.7
@@ -605,7 +647,7 @@ def evaluate_branch(
         "price_funding_bp": (spot_pnl + perp_pnl + funding) / notional * 10_000.0,
         "dividend_rate_usd_at_freeze": frozen_rate,
         "dividend_rate_usd_used": rate,
-        "dividend_rate_source": "calendar_forward_capture" if calendar_rate is not None else ("freeze" if frozen_rate is not None else "unavailable"),
+        "dividend_rate_source": amount_source,
         "credit_usd_scenarios": credits,
         "multiplier_evidence": multiplier_evidence,
         "total_bp_scenarios": {key: total_bp(value) for key, value in credits.items()},
