@@ -1145,3 +1145,19 @@ def test_freeze_shadow_rejects_partial_trailing_funding_windows():
     funding, events = trailing_funding_annualized(panel, end, days=7)
     assert not np.isfinite(funding)
     assert events == 0
+
+
+def test_freeze_shadow_liquidity_excludes_cutoff_straddling_candle(tmp_path):
+    from scripts.freeze_binance_samevenue_shadow import robust_median_spot_volume
+
+    path = tmp_path / "binance_bstock_candles"
+    path.mkdir()
+    start = pd.Timestamp("2026-12-01")
+    rows = []
+    for i in range(14 * 24):
+        ts = start + pd.Timedelta(hours=i)
+        rows.append({"open_time": int(ts.timestamp() * 1000), "quote_volume": 1000.0})
+    rows.append({"open_time": int((start + pd.Timedelta(days=14)).timestamp() * 1000), "quote_volume": 1_000_000.0})
+    pd.DataFrame(rows).to_csv(path / "abusdt_1h.csv", index=False)
+    end = start + pd.Timedelta(days=14, minutes=30)
+    assert robust_median_spot_volume(tmp_path, "A", end) == 1000.0

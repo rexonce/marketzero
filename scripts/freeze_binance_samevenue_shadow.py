@@ -24,7 +24,12 @@ def robust_median_spot_volume(root: Path, base: str, end: pd.Timestamp, days: in
     try:
         df = pd.read_csv(path, usecols=["open_time", "quote_volume"])
         df["date"] = pd.to_datetime(pd.to_numeric(df["open_time"]), unit="ms")
-        window = df[(df["date"] < end) & (df["date"] >= end - pd.Timedelta(days=days))]
+        end_ms = int(end.timestamp() * 1000)
+        # An hourly candle is only known once its close time has passed. This
+        # matters for intrahour data-end arguments: the candle that straddles
+        # the cutoff contains trades from the future.
+        complete = pd.to_numeric(df["open_time"], errors="coerce") + 3_600_000 <= end_ms
+        window = df[complete & (df["date"] >= end - pd.Timedelta(days=days))]
         if not len(window):
             return float("nan")
         return float(pd.to_numeric(window["quote_volume"], errors="coerce").median())
