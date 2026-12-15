@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 import sys
 import time
 from datetime import datetime, timezone
@@ -423,6 +424,67 @@ def seed_cache(out_dir: Path) -> None:
             pd.read_csv(src).to_csv(dst, index=False)
 
 
+def corporate_action_warnings(
+    actions_path: Path,
+    active_symbols: list[str],
+    observed_ts: datetime,
+    max_age_days: float = 45.0,
+) -> list[dict]:
+    """Causally filter already-published Binance notices affecting active names.
+
+    The warnings do not alter the frozen experiment; they preserve which material
+    corporate-action risks were knowable when each immutable decision was written.
+    """
+    if not actions_path.exists():
+        return []
+    active = {x.upper() for x in active_symbols}
+    observed = pd.Timestamp(observed_ts)
+    if observed.tzinfo is None:
+        observed = observed.tz_localize("UTC")
+    else:
+        observed = observed.tz_convert("UTC")
+    rows = []
+    for line in actions_path.read_text().splitlines():
+        if not line.strip():
+            continue
+        try:
+            row = json.loads(line)
+        except json.JSONDecodeError:
+            continue
+        symbols = sorted(set(row.get("symbols") or []) & active)
+        # Notices often mention the underlying stock inside a leveraged product's
+        # name (for example SNXX references SNDK). When the title names primary
+        # symbols in parentheses, restrict the warning to those instruments.
+        title_symbols = set(re.findall(r"\(([A-Z0-9]{2,6})\)", (row.get("title") or "").upper()))
+        if title_symbols:
+            symbols = sorted(set(symbols) & title_symbols)
+        if not symbols:
+            continue
+        if not row.get("published_at"):
+            continue
+        published = pd.Timestamp(row["published_at"])
+        if published.tzinfo is None:
+            published = published.tz_localize("UTC")
+        else:
+            published = published.tz_convert("UTC")
+        if published > observed:
+            continue
+        if (observed - published).total_seconds() > max_age_days * 86400.0:
+            continue
+        title = row.get("title") or ""
+        lowered = title.lower()
+        kind = "split" if "split" in lowered else "distribution" if ("dividend" in lowered or "distribution" in lowered) else "corporate_action"
+        rows.append({
+            "kind": kind,
+            "symbols": symbols,
+            "title": title,
+            "published_at": published.isoformat(),
+            "article_code": row.get("code"),
+        })
+    rows.sort(key=lambda x: x["published_at"], reverse=True)
+    return rows[:20]
+
+
 def paper_cycle(cfg: Config, out_dir: Path, verbose: bool = True) -> dict:
     del cfg
     seed_cache(out_dir)
@@ -512,6 +574,7 @@ def paper_cycle(cfg: Config, out_dir: Path, verbose: bool = True) -> dict:
             except Exception as exc:
                 liquidity[base] = {"error": str(exc)[:200]}
             time.sleep(0.05)
+        observed_ts = datetime.now(timezone.utc)
         rec = {
             "decision_boundary": decision_key,
             "latest_candle_open": str(latest_open),
@@ -524,11 +587,16 @@ def paper_cycle(cfg: Config, out_dir: Path, verbose: bool = True) -> dict:
             "selection_trailing_funding": {k: None if not np.isfinite(v) else float(v) for k, v in trailing.items()},
             "funding_forecasts": forecasts,
             "liquidity": liquidity,
+            "corporate_action_warnings": corporate_action_warnings(
+                out_dir.parent / "binance_corporate_actions_forward.jsonl",
+                sorted(base for base, weight in weights.items() if weight != 0.0),
+                observed_ts,
+            ),
             "model": dict(FROZEN_BINANCE_HL_CONFIG),
             "validation_passed": False,
             "research_only": True,
             "caveat": "cross-venue prospective falsification only; not live-trading authorization",
-            "ts": datetime.now(timezone.utc).isoformat(),
+            "ts": observed_ts.isoformat(),
         }
         decisions.append(rec)
         decisions_path.parent.mkdir(parents=True, exist_ok=True)

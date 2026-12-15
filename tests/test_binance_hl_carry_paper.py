@@ -212,3 +212,18 @@ def test_portfolio_margin_control_scenario_initial_leverage():
     assert out["restricted_fraction_abs"] == 1.0
     out = simulate_portfolio_margin_controls({"NVDA": panel}, idx, ["NVDA"], idx[0], 0.3, external_cash_fraction=0.5)
     assert out["restricted_fraction_abs"] == 0.0
+
+
+def test_corporate_action_warnings_are_causal_and_title_scoped(tmp_path):
+    from datetime import datetime, timezone
+    from scripts.binance_hl_carry_paper import corporate_action_warnings
+
+    path = tmp_path / "actions.jsonl"
+    rows = [
+        {"code": "past", "published_at": "2026-12-01T00:00:00+00:00", "symbols": ["NVDA"], "title": "NVIDIA Corporation (NVDA) cash dividend"},
+        {"code": "future", "published_at": "2026-12-03T00:00:00+00:00", "symbols": ["NVDA"], "title": "NVIDIA Corporation (NVDA) cash dividend"},
+        {"code": "snxx", "published_at": "2026-12-01T00:00:00+00:00", "symbols": ["SNDK", "SNXX"], "title": "Tradr 2X Long SNDK ETF (SNXX) reverse split"},
+    ]
+    path.write_text("\n".join(json.dumps(x) for x in rows) + "\n")
+    warnings = corporate_action_warnings(path, ["NVDA", "SNDK"], datetime(2026, 12, 2, tzinfo=timezone.utc))
+    assert [x["article_code"] for x in warnings] == ["past"]
