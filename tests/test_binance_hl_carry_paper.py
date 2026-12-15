@@ -468,3 +468,26 @@ def test_carry_loader_marks_zero_rate_settlements_as_events(tmp_path):
     panel, _ = load_pair(tmp_path, "TEST")
     assert panel.iloc[1]["fund"] == 0.0
     assert panel.iloc[1]["fund_event"] == 0.0
+
+
+def test_dynamic_carry_min_hold_uses_elapsed_hours_across_gaps():
+    from scripts.validate_binance_dynamic_carry import gated_active_mask
+
+    idx = pd.to_datetime(["2026-10-01 00:00", "2026-10-01 01:00", "2026-10-01 02:00", "2026-10-01 04:00", "2026-10-01 05:00"])
+    trailing = pd.Series([np.nan, 0.20, 0.20, 0.01, 0.01], index=idx)
+    active = gated_active_mask(trailing, enter_ann=0.15, exit_ann=0.05, min_hold_hours=3)
+    assert active.tolist() == [False, False, True, True, False]
+
+
+def test_dynamic_trailing_window_excludes_events_older_than_72_hours():
+    from scripts.validate_binance_dynamic_carry import causal_trailing_funding_ann
+
+    times = pd.date_range("2026-10-01", periods=90, freq="h")
+    events = pd.Series(np.nan, index=times)
+    events.iloc[0] = 0.01
+    events.iloc[80] = 0.0001
+    panel = pd.DataFrame({"fund_event": events}, index=times)
+    trailing = causal_trailing_funding_ann(panel, window_hours=72, min_events=1)
+    assert trailing.iloc[71] == 0.01 * 3.0 * 365.0
+    assert not np.isfinite(trailing.iloc[79])
+    assert trailing.iloc[80] == 0.0001 * 3.0 * 365.0
