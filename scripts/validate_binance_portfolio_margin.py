@@ -145,6 +145,8 @@ def run(root: Path) -> dict:
     if common is None or not len(common):
         raise RuntimeError("no overlapping Binance panels")
     selected, _ = select_by_training_funding(panels, pd.Timestamp("2026-10-15"), 8)
+    if not selected:
+        raise RuntimeError("no eligible training funding observations for causal margin-validation selection")
     start = pd.Timestamp("2026-10-16")
     scenarios = {}
     for rate in [0.8, 0.6, 0.5, 0.4, 0.3]:
@@ -167,7 +169,7 @@ def main() -> None:
     result = run(Path(args.artifact_root))
     out = Path(args.out)
     out.parent.mkdir(parents=True, exist_ok=True)
-    out.write_text(json.dumps(result, indent=2))
+    out.write_text(json.dumps(result, indent=2, allow_nan=False))
     print(json.dumps({
         key: {
             "class": value["liquidity_class"],

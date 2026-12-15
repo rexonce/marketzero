@@ -249,3 +249,17 @@ def test_margin_first_restriction_is_reported_at_candle_close():
     panel = pd.DataFrame({"spot": [100.0, 100.0], "perp": [100.0, 100.0], "fund": [0.0, 0.0]}, index=idx)
     out = simulate_portfolio_margin_controls({"NVDA": panel}, idx, ["NVDA"], idx[0], 0.3)
     assert out["first_restricted_abs"] == "2026-10-16 01:00:00"
+
+
+def test_margin_validator_rejects_missing_training_window(monkeypatch, tmp_path):
+    import scripts.validate_binance_portfolio_margin as margin_validation
+
+    idx = pd.date_range("2026-11-01", periods=3, freq="h")
+    panel = pd.DataFrame({"spot": 100.0, "perp": 100.0, "fund": 0.0}, index=idx)
+    monkeypatch.setattr(margin_validation, "load_panels", lambda root, symbols: ({"NVDA": panel}, idx))
+    try:
+        margin_validation.run(tmp_path)
+    except RuntimeError as exc:
+        assert "no eligible training" in str(exc)
+    else:
+        raise AssertionError("run should reject missing training data")
