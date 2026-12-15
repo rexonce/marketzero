@@ -33,6 +33,14 @@ from scripts.validate_xstock_basis_carry import (
 BINANCE_SPOT = "https://data-api.binance.vision/api/v3"
 HL_INFO = "https://api.hyperliquid.xyz/info"
 
+# Publicly announced historical cross-venue split halt. trade[XYZ] settled all
+# xyz:SNDK positions shortly after the 2026-11-19 21:00 UTC Nasdaq close, while
+# Binance spot resumed after split processing around 2026-11-20 14:30 UTC. The
+# conservative replay stays flat until both sides can realistically be reopened.
+CORPORATE_ACTION_HALT_INTERVALS = {
+    "SNDK": [("2026-11-19 21:00:00", "2026-11-20 14:30:00")],
+}
+
 # Ex ante overlap between liquid Binance bStocks and Hyperliquid xyz single-name
 # equity perpetuals. QQQ/SPY are excluded because Hyperliquid trades broad-index
 # contracts rather than those exact ETF underlyings.
@@ -439,7 +447,7 @@ def replay_forward_carry(decisions: list[dict], data_dir: Path) -> dict:
             bar_seconds=3600.0,
             bars_per_year=24.0 * 365.0,
             dividend_amounts=dividend_amounts_on_grid(pair.index, dividend_events.get(base)),
-            detect_split_boundaries=True,
+            halt_intervals=CORPORATE_ACTION_HALT_INTERVALS.get(base),
         )
         total_dividend_pnl += float(res.get("dividend_pnl", 0.0))
         step = res["step_pnl"]

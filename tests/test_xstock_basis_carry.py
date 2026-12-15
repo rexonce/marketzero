@@ -115,17 +115,20 @@ def test_dividend_belongs_to_pre_boundary_position_not_new_fill():
     assert np.isclose(out["dividend_pnl"], dividend)
 
 
-def test_split_boundary_forces_episode_break_and_reentry_costs():
-    idx = pd.date_range("2026-01-01", periods=4, freq="4h")
+def test_announced_split_halt_flattens_without_using_future_prices():
+    idx = pd.date_range("2026-01-01", periods=6, freq="4h")
     pair = pd.DataFrame({
-        "close": [100.0, 100.0, 12.5, 12.5],
-        "close_spot": [100.0, 100.0, 12.5, 12.5],
-        "funding": [0.0] * 4,
+        "close": [100.0, 100.0, 12.5, 12.5, 12.5, 12.5],
+        "close_spot": [100.0, 100.0, 12.5, 12.5, 12.5, 12.5],
+        "funding": [0.0, 0.0, 0.001, 0.0, 0.0, 0.0],
     }, index=idx)
     desired = pd.Series(1.0, index=idx)
     out = replay_fixed_quantity_basis_carry(
-        pair, desired, cost_bps_per_leg=10.0, detect_split_boundaries=True,
+        pair, desired, cost_bps_per_leg=10.0,
+        halt_intervals=[(pd.Timestamp("2026-01-01 08:00"), pd.Timestamp("2026-01-01 16:00"))],
     )
     assert out["price_pnl"] == 0.0
-    # One initial entry, forced close at the split boundary, and one re-entry.
+    # Funding at the halt-start boundary belongs to the pre-halt position.
+    assert out["funding_pnl"] == 0.001
+    # One initial entry, halt close, and post-halt re-entry.
     assert np.isclose(out["cost_pnl"], -3 * (10.0 + 10.0) / 10_000.0)

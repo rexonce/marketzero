@@ -133,7 +133,7 @@ def replay_fixed_quantity_basis_carry(
     bars_per_year: float = 2190.0,
     dividend_amounts: np.ndarray | None = None,
     dividend_net_fraction: float = 0.70,
-    detect_split_boundaries: bool = False,
+    halt_intervals: list[tuple[pd.Timestamp, pd.Timestamp]] | None = None,
 ) -> dict:
     """Replay fixed-entry-quantity, dollar-initially-neutral xstock/perp pair episodes.
 
@@ -151,19 +151,15 @@ def replay_fixed_quantity_basis_carry(
     if len(pair) > 1:
         diffs = pair.index.to_series().diff().dt.total_seconds().to_numpy()[1:]
         contiguous[1:] = diffs == float(bar_seconds)
-    if detect_split_boundaries and len(pair) > 1:
-        close_ratio = pair["close"].to_numpy(dtype=np.float64)[1:] / pair["close"].to_numpy(dtype=np.float64)[:-1]
-        spot_ratio = pair["close_spot"].to_numpy(dtype=np.float64)[1:] / pair["close_spot"].to_numpy(dtype=np.float64)[:-1]
-        split_step = (
-            (close_ratio >= 2.5) | (close_ratio <= 0.4) |
-            (spot_ratio >= 2.5) | (spot_ratio <= 0.4)
-        )
-        # A split/reverse-split rebase is not an ordinary tradable hourly move.
-        # Treat it as a mandatory episode break; the next boundary may re-enter
-        # only after post-split prices exist. This conservatively charges a close
-        # and reopen rather than marking an economically impossible fixed quantity.
-        contiguous[1:] &= ~split_step
     want = desired.to_numpy(dtype=np.float64).copy()
+    if halt_intervals:
+        # Explicit, publicly announced corporate-action halt windows are causal
+        # inputs. Flatten at the window start and stay flat until the first
+        # boundary at/after reopening; unlike price-ratio inference, this uses no
+        # future prices and therefore cannot mistake a rebase for a return.
+        for start, end in halt_intervals:
+            mask = (pair.index >= pd.Timestamp(start)) & (pair.index < pd.Timestamp(end))
+            want[mask.to_numpy(dtype=bool) if hasattr(mask, "to_numpy") else mask] = 0.0
     # The first row after a candle gap cannot be used as an entry boundary:
     # its "previous close" in the inner-joined row sequence is stale pre-gap
     # information. Force flat there and allow re-entry only on the next
