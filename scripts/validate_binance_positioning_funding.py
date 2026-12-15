@@ -13,6 +13,10 @@ import pandas as pd
 
 from scripts.validate_binance_samevenue_carry import SYMBOLS, load_pair
 
+def finite_or_none(value: float) -> float | None:
+    return float(value) if np.isfinite(value) else None
+
+
 FEATURES = [
     "sum_open_interest_value", "oi_chg24", "count_toptrader_long_short_ratio",
     "sum_toptrader_long_short_ratio", "count_long_short_ratio",
@@ -104,7 +108,7 @@ def summarize(panel: pd.DataFrame) -> dict:
                     feature_rows[feature] = {"mean_ic": 1.0, "se": 0.0, "settlements": None}
                     continue
                 mean, se, n = cross_sectional_spearman(part, feature, target)
-                feature_rows[feature] = {"mean_ic": mean, "se": se, "settlements": n}
+                feature_rows[feature] = {"mean_ic": finite_or_none(mean), "se": finite_or_none(se), "settlements": n}
             target_rows[label] = feature_rows
         out[target] = target_rows
     return out

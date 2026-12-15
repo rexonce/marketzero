@@ -19,6 +19,10 @@ from scripts.validate_binance_samevenue_carry import (
     select_by_training_funding,
 )
 
+def finite_or_none(value: float) -> float | None:
+    return float(value) if np.isfinite(value) else None
+
+
 ORIGINAL16 = {
     "AMD", "CRCL", "GOOGL", "INTC", "LITE", "MRVL", "MSTR", "MU",
     "NVDA", "SKHY", "SNDK", "SOXL", "SOXS", "SPCX", "TSLA", "QQQ",
@@ -47,8 +51,8 @@ def funding_persistence_summary(panels: dict[str, pd.DataFrame], train_end: pd.T
         return {}
     out = {
         "symbols": int(len(df)),
-        "pearson": float(df["train"].corr(df["holdout"])),
-        "spearman": float(df["train"].rank().corr(df["holdout"].rank())),
+        "pearson": finite_or_none(df["train"].corr(df["holdout"])),
+        "spearman": finite_or_none(df["train"].rank().corr(df["holdout"].rank())),
         "holdout_positive_fraction": float((df["holdout"] > 0.0).mean()),
         "holdout_mean_bp_per_hour": float(df["holdout"].mean() * 1e4),
     }
