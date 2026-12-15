@@ -324,7 +324,8 @@ def main() -> int:
     args = parser.parse_args()
     decisions = read_jsonl(args.decisions)
     if args.decision_boundary:
-        selected = [row for row in decisions if row.get("decision_boundary") == args.decision_boundary]
+        target_boundary = as_utc(args.decision_boundary)
+        selected = [row for row in decisions if row.get("decision_boundary") and as_utc(row.get("decision_boundary")) == target_boundary]
     else:
         selected = [row for row in decisions if row.get("experiment") == "okx_hyperliquid_crossvenue_structural_funding_carry_shadow"][-1:]
     if not selected:

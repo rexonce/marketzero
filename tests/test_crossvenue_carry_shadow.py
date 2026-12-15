@@ -1,4 +1,5 @@
 import json
+from pathlib import Path
 
 import pandas as pd
 import pytest
@@ -116,3 +117,28 @@ def test_magnitude_weighted_mean_must_agree_with_latest_direction(tmp_path):
     assert "MU" not in positions
     diagnostic = next(item for item in meta["diagnostics"] if item["symbol"] == "MU")
     assert "mean and latest funding spread signs disagree" in diagnostic["exclusion_reasons"]
+
+
+def test_cli_boundary_matching_is_timezone_equivalent(tmp_path):
+    import subprocess
+    import sys
+
+    decisions = tmp_path / "decisions.jsonl"
+    decision = {
+        "experiment": "okx_hyperliquid_crossvenue_structural_funding_carry_shadow",
+        "decision_boundary": "2026-12-15T20:00:00",
+        "positions": {},
+        "cash_weight": 1.0,
+    }
+    decisions.write_text(pd.Series([json.dumps(decision)]).str.cat(sep="\n") + "\n")
+    snapshots = tmp_path / "snapshots.jsonl"
+    snapshots.write_text(json.dumps({"ts": "2026-12-15T20:01:00+00:00", "assets": []}) + "\n")
+    out = tmp_path / "out.json"
+    result = subprocess.run([
+        sys.executable, "scripts/replay_crossvenue_carry_shadow.py",
+        "--decisions", str(decisions), "--snapshots", str(snapshots),
+        "--artifact-root", str(tmp_path), "--decision-boundary", "2026-12-15T20:00:00Z",
+        "--end", "2026-12-15T21:00:00Z", "--out", str(out),
+    ], cwd=Path(__file__).resolve().parents[1], capture_output=True, text=True)
+    assert result.returncode == 0, result.stderr
+    assert json.loads(out.read_text())["decision_boundary"] == "2026-12-15T20:00:00"
