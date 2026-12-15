@@ -110,6 +110,14 @@ def collect_rows(symbols: list[str], ex_dates: set[str], year: int) -> list[dict
                 errors.append({"symbol": symbol, "source": source, "error": str(exc)[:300]})
     if errors:
         rows.append({"event_type": "distribution_recorder_errors", "captured_utc": captured, "errors": errors})
+    if not rows:
+        rows.append({
+            "event_type": "distribution_recorder_heartbeat",
+            "captured_utc": captured,
+            "symbols": list(symbols),
+            "ex_dates": sorted(ex_dates),
+            "amount_status": "no_target_distribution_amount_visible",
+        })
     return rows
 
 
