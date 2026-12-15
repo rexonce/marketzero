@@ -66,6 +66,22 @@ def hourly_files(directory: Path, prefix: str, start_ms: int, end_ms: int) -> li
     return out
 
 
+def hourly_files_preferring_compact(directory: Path, compact_prefix: str, fallback_prefix: str, start_ms: int, end_ms: int) -> list[Path]:
+    start = datetime.fromtimestamp(start_ms / 1000.0, tz=timezone.utc).replace(minute=0, second=0, microsecond=0)
+    end = datetime.fromtimestamp(end_ms / 1000.0, tz=timezone.utc).replace(minute=0, second=0, microsecond=0)
+    out = []
+    cursor = start
+    while cursor <= end:
+        compact = directory / f"{compact_prefix}_{cursor:%Y%m%d_%H}.jsonl"
+        fallback = directory / f"{fallback_prefix}_{cursor:%Y%m%d_%H}.jsonl"
+        if compact.exists():
+            out.append(compact)
+        elif fallback.exists():
+            out.append(fallback)
+        cursor += timedelta(hours=1)
+    return out
+
+
 def load_perp_quotes(directory: Path, symbol: str, start_ms: int, end_ms: int) -> list[dict]:
     rows = []
     for path in hourly_files(directory, "binance_execution_stream", start_ms - 3_600_000, end_ms + 3_600_000):
@@ -86,7 +102,7 @@ def load_perp_quotes(directory: Path, symbol: str, start_ms: int, end_ms: int) -
 
 def load_spot_quotes(directory: Path, symbol: str, start_ms: int, end_ms: int) -> list[dict]:
     rows = []
-    for path in hourly_files(directory, "binance_spot_execution_stream", start_ms - 3_600_000, end_ms + 3_600_000):
+    for path in hourly_files_preferring_compact(directory, "binance_spot_leveraged_stream", "binance_spot_execution_stream", start_ms - 3_600_000, end_ms + 3_600_000):
         for row in iter_jsonl(path):
             if row.get("type") != "spot_book_ticker":
                 continue
@@ -106,7 +122,7 @@ def load_spot_quotes(directory: Path, symbol: str, start_ms: int, end_ms: int) -
 
 def load_spot_depths(directory: Path, symbol: str, start_ms: int, end_ms: int) -> list[dict]:
     rows = []
-    for path in hourly_files(directory, "binance_spot_execution_stream", start_ms - 3_600_000, end_ms + 3_600_000):
+    for path in hourly_files_preferring_compact(directory, "binance_spot_leveraged_stream", "binance_spot_execution_stream", start_ms - 3_600_000, end_ms + 3_600_000):
         for row in iter_jsonl(path):
             if row.get("type") != "spot_depth20" or row.get("symbol") != symbol:
                 continue
