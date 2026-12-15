@@ -91,7 +91,8 @@ def test_exact_multiplier_credit_is_marked_from_exit_price():
     assert result["multiplier_evidence"]["status"] == "observed"
     assert result["credit_usd_scenarios"]["exact_multiplier_mark"] == pytest.approx(10.5)
     assert result["total_bp_scenarios"]["exact_multiplier_mark"] == pytest.approx(105.0)
-    assert result["credit_usd_scenarios"]["exact_multiplier_rebalanced"] == pytest.approx(10.2)
+    assert result["exact_multiplier_rebalanced_usd"] == pytest.approx(10.2)
+    assert "exact_multiplier_rebalanced" not in result["total_bp_scenarios"]
     assert result["exact_multiplier_credit_timing"] == "credited_before_exit"
 
 
@@ -371,3 +372,27 @@ def test_newer_freeze_revision_beats_older_calendar_amount():
     assert result["dividend_rate_usd_used"] == 0.0
     assert result["dividend_rate_source"] == "freeze"
     assert result["credit_usd_scenarios"]["gross"] == 0.0
+
+
+def test_pending_rebalance_uses_first_seen_not_backdated_effective_time():
+    freeze = freeze_row()
+    freeze["reference_time_utc"] = "1970-01-01T00:00:03+00:00"
+    decision = {"branch": "test", "decision_ms": 1_000}
+    spots = [quote(2_000, 9.9, 10.0), quote(3_600_000, 10.2, 10.3), quote(7_200_000, 11.0, 11.1), quote(7_203_000, 10.5, 10.6)]
+    perps = [quote(2_100, 10.0, 10.1), quote(7_203_100, 10.4, 10.5)]
+    row = mult(3_610_000, 1.0, pending=1.01)
+    row["pending_effective_at_utc"] = "1970-01-01T01:00:00+00:00"
+    result = evaluate_branch(freeze, decision, 2.0, spots, perps, [], [mult(0, 1.0), row])
+    # 3.61m is after the 3.6m effective time, so the sale cannot use the 10.2 quote.
+    assert result["exact_multiplier_rebalanced_usd"] == pytest.approx(11.0)
+
+
+def test_rebalance_rejects_insufficient_visible_liquidity():
+    freeze = freeze_row()
+    freeze["reference_time_utc"] = "1970-01-01T00:00:03+00:00"
+    decision = {"branch": "test", "decision_ms": 1_000}
+    spots = [quote(2_000, 9.9, 10.0, qty=100.0), quote(3_600_000, 10.2, 10.3, qty=0.5), quote(7_203_000, 10.5, 10.6, qty=100.0)]
+    perps = [quote(2_100, 10.0, 10.1), quote(7_203_100, 10.4, 10.5)]
+    result = evaluate_branch(freeze, decision, 2.0, spots, perps, [], [mult(0, 1.0), mult(3_600_000, 1.01)])
+    assert result["exact_multiplier_rebalanced_usd"] is None
+    assert result["exact_multiplier_rebalance_status"] == "insufficient_visible_liquidity"

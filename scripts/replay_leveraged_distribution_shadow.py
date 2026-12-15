@@ -493,6 +493,24 @@ def multiplier_effective_ms(evidence: dict) -> int | None:
     return None
 
 
+def multiplier_saleable_ms(evidence: dict) -> int | None:
+    """Earliest time the adjustment was both effective and knowable from the tape."""
+    if evidence.get("status") == "observed":
+        return multiplier_effective_ms(evidence)
+    effective = multiplier_effective_ms(evidence)
+    first_seen = None
+    if evidence.get("scheduled_first_seen_utc"):
+        try:
+            first_seen = parse_ms(evidence.get("scheduled_first_seen_utc"))
+        except Exception:
+            first_seen = None
+    if effective is None:
+        return first_seen
+    if first_seen is None:
+        return effective
+    return max(effective, first_seen)
+
+
 def frozen_amount_captured_ms(freeze: dict) -> int | None:
     latest = freeze.get("calendar_event_latest_at_freeze") or {}
     value = latest.get("dividend_amount_captured_utc")
@@ -609,20 +627,33 @@ def evaluate_branch(
     exact_rebalanced_credit = None
     exact_rebalance_time = None
     exact_credit_timing = "unavailable"
+    exact_rebalance_status = "unavailable"
     if ratio is not None and ratio > 1.0:
         exact_extra_units = spot_units * (ratio - 1.0)
         credits["exact_multiplier_mark"] = exact_extra_units * spot_exit["bid"]
-        effective_ms = multiplier_effective_ms(multiplier_evidence)
-        if effective_ms is not None:
-            exact_rebalance_time = effective_ms
-            exact_credit_timing = "credited_before_exit" if effective_ms <= exit_pair["execution_ms"] else "credited_after_exit"
-            rebalance_quote = first_quote_at_or_after(spots, effective_ms)
+        saleable_ms = multiplier_saleable_ms(multiplier_evidence)
+        if saleable_ms is not None:
+            exact_credit_timing = "credited_before_exit" if saleable_ms <= exit_pair["execution_ms"] else "credited_after_exit"
+            rebalance_quote = first_quote_at_or_after(spots, saleable_ms)
             if rebalance_quote is not None:
-                exact_rebalanced_credit = exact_extra_units * float(rebalance_quote["bid"])
                 exact_rebalance_time = int(rebalance_quote["recv_ms"])
+                rebalance_price = float(rebalance_quote["bid"])
+                visible_units = float(rebalance_quote.get("bid_qty") or 0.0)
+                if visible_units >= exact_extra_units:
+                    exact_rebalanced_credit = exact_extra_units * rebalance_price
+                    exact_rebalance_status = "complete_visible_top_liquidity"
+                else:
+                    rebalance_depth = nearest_depth(spot_depths or [], int(rebalance_quote["recv_ms"]))
+                    depth_sale = depth_vwap_units((rebalance_depth or {}).get("bids") or [], exact_extra_units)
+                    if depth_sale["complete"] and depth_sale["vwap"] is not None:
+                        exact_rebalanced_credit = exact_extra_units * float(depth_sale["vwap"])
+                        exact_rebalance_status = "complete_depth_liquidity"
+                    else:
+                        exact_rebalance_status = "insufficient_visible_liquidity"
+            else:
+                exact_rebalance_status = "missing_rebalance_quote"
     else:
         credits["exact_multiplier_mark"] = None
-    credits["exact_multiplier_rebalanced"] = exact_rebalanced_credit
     def total_bp(credit):
         if credit is None:
             return None
@@ -685,6 +716,9 @@ def evaluate_branch(
         "exact_multiplier_extra_units": exact_extra_units,
         "exact_multiplier_credit_timing": exact_credit_timing,
         "exact_multiplier_rebalance_execution_utc": None if exact_rebalance_time is None else iso_ms(int(exact_rebalance_time)),
+        "exact_multiplier_rebalanced_usd": exact_rebalanced_credit,
+        "exact_multiplier_rebalance_status": exact_rebalance_status,
+        "exact_multiplier_rebalance_note": "post-processing diagnostic horizon; intentionally excluded from total_bp_scenarios so short exits never use post-exit prices in branch returns",
         "total_bp_scenarios": {key: total_bp(value) for key, value in credits.items()},
         "accounting_caveat": "cash-equivalent dividend scenarios do not yet model exact multiplier reinvestment price, settlement timing, extra-unit hedge drift, explicit commissions, financing, taxes beyond net70, or queue/adverse-selection execution",
     }
