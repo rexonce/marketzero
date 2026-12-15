@@ -176,13 +176,17 @@ def evaluate_allocation(
 
 
 def load_full_history_panels(root: Path, symbols: list[str], data_start: pd.Timestamp,
-                             end: pd.Timestamp, min_rows: int = 1400) -> dict[str, pd.DataFrame]:
+                             end: pd.Timestamp, min_rows: int = 1) -> dict[str, pd.DataFrame]:
     split_events = load_split_events(root / "binance_corporate_actions_forward.jsonl")
     panels = {}
     for base in symbols:
         try:
             panel, _ = load_pair(root, base, split_events)
             panel = panel[(panel.index >= data_start) & (panel.index < end)]
+            # Do not gate membership on the number of rows available by the
+            # backtest end: that future coverage would change the universe
+            # retroactively. Causal trailing-history checks decide when a
+            # newly listed pair becomes eligible.
             if len(panel) >= int(min_rows):
                 panels[base] = panel
         except Exception:

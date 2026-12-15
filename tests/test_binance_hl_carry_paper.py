@@ -1098,3 +1098,29 @@ def test_walkforward_funding_forecast_uses_only_earlier_weeks():
     weekly, summary = walkforward_ridge_forecast(pd.DataFrame(rows), min_train_weeks=6)
     assert list(weekly["boundary"]) == [str(pd.Timestamp("2026-08-12").isoformat()), str(pd.Timestamp("2026-08-19").isoformat())]
     assert summary["weeks"] == 2
+
+
+def test_dynamic_allocation_panel_loading_does_not_use_future_row_count(tmp_path):
+    from scripts.validate_binance_dynamic_allocation import load_full_history_panels
+
+    idx = pd.date_range("2026-11-20", periods=30, freq="h")
+    spot_dir = tmp_path / "binance_bstock_candles"
+    futures_dir = tmp_path / "binance_equity_futures"
+    spot_dir.mkdir()
+    futures_dir.mkdir()
+    pd.DataFrame({
+        "date": idx,
+        "open": 100.0,
+        "close": 100.0,
+    }).to_csv(spot_dir / "abusdt_1h.csv", index=False)
+    pd.DataFrame({
+        "open_time": [int(x.timestamp() * 1000) for x in idx],
+        "open": 100.0,
+        "close": 100.0,
+    }).to_csv(futures_dir / "ausdt_1h.csv", index=False)
+    pd.DataFrame({
+        "calc_time": [int(x.timestamp() * 1000) for x in idx[::8]],
+        "last_funding_rate": 0.0,
+    }).to_csv(futures_dir / "ausdt_funding.csv", index=False)
+    panels = load_full_history_panels(tmp_path, ["A"], pd.Timestamp("2026-06-01"), pd.Timestamp("2026-12-01"))
+    assert list(panels) == ["A"]
