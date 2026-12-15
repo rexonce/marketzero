@@ -64,7 +64,7 @@ def download_bstock(base: str, start_ms: int, end_ms: int, out_dir: Path) -> tup
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--out-dir", default="artifacts/binance_bstock_candles")
-    ap.add_argument("--start", default="2026-10-01")
+    ap.add_argument("--start", default="2026-06-01")
     ap.add_argument("--workers", type=int, default=3)
     ap.add_argument("--symbols", default=",".join(DEFAULT_BASES))
     args = ap.parse_args()
