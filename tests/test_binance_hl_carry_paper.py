@@ -853,3 +853,20 @@ def test_basis_replay_models_samevenue_gross_dividend_payment():
     )
     assert cross["dividend_pnl"] == pytest.approx(0.007)
     assert same["dividend_pnl"] == pytest.approx(-0.003)
+
+
+def test_static_allocation_schedule_does_not_reselect_after_first_boundary(tmp_path):
+    from scripts.validate_binance_dynamic_allocation import build_allocation_schedule
+
+    idx = pd.date_range("2026-10-01", periods=24 * 40, freq="h")
+    panels = {
+        "A": pd.DataFrame({"spot": 100.0, "perp": 100.0, "fund": 0.001}, index=idx),
+        "B": pd.DataFrame({"spot": 100.0, "perp": 100.0, "fund": [0.002] * (24 * 20) + [0.01] * (24 * 20)}, index=idx),
+    }
+    desired, rows = build_allocation_schedule(
+        panels, tmp_path, pd.Timestamp("2026-10-15"), pd.Timestamp("2026-11-01"),
+        top_n=1, static=True,
+    )
+    assert rows[0]["selected"] == ["B"]
+    assert all(row["selected"] == ["B"] for row in rows)
+    assert desired["A"].abs().sum() == 0.0
