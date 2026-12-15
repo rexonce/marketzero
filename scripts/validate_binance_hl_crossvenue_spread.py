@@ -49,9 +49,9 @@ def _close_time_index(times: pd.Series) -> pd.Series:
 def load_crossvenue_pair(root: Path, base: str, coin: str) -> pd.DataFrame:
     """Load a continuous hourly close-time panel with event-based funding rates.
 
-    Missing price hours are forward-filled only for mark-to-market continuity;
-    funding coverage itself must be complete. Event-rate columns are zero except
-    at exact settlement timestamps, where the full settlement rate is stored.
+    Each venue is forward-filled independently only for mark-to-market continuity.
+    Observation/coverage flags are retained so entry-time and training eligibility
+    can be enforced causally instead of dropping a pair because of future gaps.
     """
     safe = coin.lower().replace(":", "_")
     bspot = root / "binance_equity_futures" / f"{base.lower()}usdt_1h.csv"
@@ -61,48 +61,65 @@ def load_crossvenue_pair(root: Path, base: str, coin: str) -> pd.DataFrame:
 
     binance = pd.read_csv(bspot, usecols=["open_time", "close"])
     binance["date"] = _close_time_index(binance["open_time"])
-    binance = binance.set_index("date")[["close"]].rename(columns={"close": "binance_close"})
+    bclose = binance.set_index("date")["close"].astype(float).sort_index()
     hl = pd.read_csv(hp, usecols=["t", "c"])
     hl["date"] = _close_time_index(hl["t"])
-    hl = hl.set_index("date")[["c"]].rename(columns={"c": "hl_close"})
-    observed = binance.join(hl, how="inner").dropna().sort_index()
-    if len(observed) < 100:
+    hclose = hl.set_index("date")["c"].astype(float).sort_index()
+    if bclose.empty or hclose.empty:
         raise ValueError(f"insufficient overlapping candles for {base}")
 
-    index = pd.date_range(observed.index.min(), observed.index.max(), freq="h")
-    panel = observed.reindex(index).ffill()
-    panel["price_forward_filled"] = (~observed.reindex(index).notna().all(axis=1)).astype(int)
+    start = max(bclose.index.min(), hclose.index.min())
+    end = min(bclose.index.max(), hclose.index.max())
+    index = pd.date_range(start, end, freq="h")
+    if len(index) < 100:
+        raise ValueError(f"insufficient continuous panel for {base}")
+    panel = pd.DataFrame(index=index)
+    panel["binance_close"] = bclose.reindex(index).ffill()
+    panel["hl_close"] = hclose.reindex(index).ffill()
+    panel["binance_observed"] = index.isin(set(bclose.index)).astype(int)
+    panel["hl_observed"] = index.isin(set(hclose.index)).astype(int)
+    panel["price_forward_filled"] = ((panel["binance_observed"] == 0) | (panel["hl_observed"] == 0)).astype(int)
+    if panel[["binance_close", "hl_close"]].isna().any().any():
+        raise ValueError(f"cannot construct entry marks for {base}")
 
     hl_funding = pd.read_csv(hf, usecols=["time", "funding_rate"])
     hl_funding["time"] = pd.to_datetime(hl_funding["time"]).dt.floor("h")
     hl_events = hl_funding.groupby("time")["funding_rate"].last().reindex(index)
-    if set(hl_events.dropna().index) != set(index):
-        raise ValueError(f"incomplete Hyperliquid funding coverage for {base}")
+    panel["hl_event_rate"] = hl_events.fillna(0.0).astype(float)
+    panel["hl_funding_observed"] = hl_events.notna().astype(int)
 
     bevents = pd.read_csv(bf, usecols=["calc_time", "last_funding_rate"])
     bevents["time"] = pd.to_datetime(pd.to_numeric(bevents["calc_time"]), unit="ms").dt.floor("h")
     binance_events = bevents.groupby("time")["last_funding_rate"].last().reindex(index)
-    # Binance equity-perp settlements in this sample occur at 00/08/16 UTC, not
-    # every eight hours counted from the arbitrary first hourly index value.
-    expected_mask = index.hour.isin([0, 8, 16])
-    actual_times = set(binance_events.dropna().index)
-    expected_times = set(index[expected_mask])
-    if actual_times != expected_times:
-        raise ValueError(
-            f"incomplete Binance funding coverage for {base}: {len(actual_times)}/{len(expected_times)}"
-        )
-
-    panel["hl_event_rate"] = hl_events.fillna(0.0).astype(float)
     panel["binance_event_rate"] = binance_events.fillna(0.0).astype(float)
-    if len(panel) < 100:
-        raise ValueError(f"insufficient continuous panel for {base}")
+    # Binance equity-perp settlements in this sample occur at 00/08/16 UTC.
+    panel["binance_funding_expected"] = index.hour.isin([0, 8, 16]).astype(int)
+    panel["binance_funding_observed"] = binance_events.notna().astype(int)
     return panel
+
+
+def funding_coverage_missing(panel: pd.DataFrame) -> pd.Series:
+    """True where a settlement required for replay is absent from public archives."""
+    index = panel.index
+    if "hl_funding_observed" in panel:
+        hl_missing = panel["hl_funding_observed"].astype(int) == 0
+    else:
+        hl_missing = pd.Series(False, index=index)
+    if "binance_funding_expected" in panel:
+        expected = panel["binance_funding_expected"].astype(int) == 1
+    else:
+        expected = pd.Series(index.hour.isin([0, 8, 16]), index=index)
+    if "binance_funding_observed" in panel:
+        binance_missing = expected & (panel["binance_funding_observed"].astype(int) == 0)
+    else:
+        binance_missing = pd.Series(False, index=index)
+    return hl_missing | binance_missing
 
 
 def causal_training_spread_annual(panel: pd.DataFrame, train_end: pd.Timestamp) -> float:
     """Mean realized HL-minus-Binance funding spread strictly before entry."""
     train = panel[panel.index < pd.Timestamp(train_end)]
-    if not len(train):
+    if not len(train) or bool(funding_coverage_missing(train).any()):
         return float("nan")
     return float((train["hl_event_rate"].sum() - train["binance_event_rate"].sum()) / len(train) * 24.0 * 365.0)
 
@@ -116,43 +133,64 @@ def simulate_spread_pair(
     binance_cost_bps: float = BINANCE_COST_BPS,
     hl_cost_bps: float = HL_COST_BPS,
     financing_annual_rate: float = FINANCING_ANNUAL_RATE,
+    forced_exit_before: pd.Timestamp | None = None,
 ) -> dict:
     """Fixed-quantity cross-venue perp spread replay per unit initial notional.
 
-    Signs are +1 for long and -1 for short. Positive funding costs longs and
-    pays shorts at the exact settlement timestamp and settlement price. Cost is
-    charged on actual entry and exit notionals. Financing accrues for elapsed
-    hours, including across any forward-filled no-trade hours. This is not a
+    The position is opened after the first close, so funding settling at that
+    boundary is not booked. If public funding coverage or a corporate-action
+    adjustment makes continuation impossible, the position is conservatively
+    closed at the last complete pre-censor bar and the remaining calendar is
+    held as cash. This is a measurement/corporate-action approximation, not a
     liquidation or margin-transfer model.
     """
     if len(panel) < 2:
         return {}
     if binance_sign not in (-1.0, 1.0) or hl_sign not in (-1.0, 1.0):
         raise ValueError("perp signs must be +/-1")
-    first = panel.iloc[0]
-    last = panel.iloc[-1]
+
+    censor_times = []
+    missing = funding_coverage_missing(panel)
+    if bool(missing.any()):
+        censor_times.append(pd.Timestamp(missing[missing].index[0]))
+        censor_reason = "missing_public_funding_coverage"
+    else:
+        censor_reason = None
+    if forced_exit_before is not None:
+        censor_times.append(pd.Timestamp(forced_exit_before))
+    censor_time = min(censor_times) if censor_times else None
+    active = panel if censor_time is None else panel[panel.index < censor_time]
+    if len(active) < 2:
+        return {}
+
+    first = active.iloc[0]
+    last = active.iloc[-1]
     qb = 1.0 / float(first["binance_close"])
     qh = 1.0 / float(first["hl_close"])
-    db = panel["binance_close"].diff().fillna(0.0)
-    dh = panel["hl_close"].diff().fillna(0.0)
-    price = float(binance_sign) * qb * db + float(hl_sign) * qh * dh
-    funding = -(
-        float(binance_sign) * qb * panel["binance_close"] * panel["binance_event_rate"]
-        + float(hl_sign) * qh * panel["hl_close"] * panel["hl_event_rate"]
+    db = active["binance_close"].diff().fillna(0.0)
+    dh = active["hl_close"].diff().fillna(0.0)
+    price_active = float(binance_sign) * qb * db + float(hl_sign) * qh * dh
+    funding_active = -(
+        float(binance_sign) * qb * active["binance_close"] * active["binance_event_rate"]
+        + float(hl_sign) * qh * active["hl_close"] * active["hl_event_rate"]
     )
-    elapsed_hours = panel.index.to_series().diff().dt.total_seconds().fillna(0.0) / 3600.0
+    funding_active = funding_active.copy()
+    funding_active.iloc[0] = 0.0
+    elapsed_active = active.index.to_series().diff().dt.total_seconds().fillna(0.0) / 3600.0
     margin_fraction = 2.0 / max(1.0, float(leverage))
-    financing = -float(financing_annual_rate) * margin_fraction * elapsed_hours / (24.0 * 365.0)
+    financing_active = -float(financing_annual_rate) * margin_fraction * elapsed_active / (24.0 * 365.0)
 
     entry_cost = (float(binance_cost_bps) + float(hl_cost_bps)) / 10_000.0
     exit_cost = (
         float(binance_cost_bps) * qb * float(last["binance_close"])
         + float(hl_cost_bps) * qh * float(last["hl_close"])
     ) / 10_000.0
-    step = (price + funding + financing).copy()
-    step.iloc[0] -= entry_cost
-    step.iloc[-1] -= exit_cost
+    step_active = (price_active + funding_active + financing_active).copy()
+    step_active.iloc[0] -= entry_cost
+    step_active.iloc[-1] -= exit_cost
 
+    step = pd.Series(0.0, index=panel.index, dtype=float)
+    step.loc[step_active.index] = step_active
     equity = 1.0 + step.cumsum()
     peak = equity.cummax().clip(lower=1.0)
     std = float(step.std())
@@ -163,12 +201,17 @@ def simulate_spread_pair(
         "annualized_simple_return": float(step.sum() * 365.0 / days),
         "sharpe": float(step.mean() / std * np.sqrt(24.0 * 365.0)) if std > 1e-12 else 0.0,
         "max_drawdown": float((peak - equity).max()),
-        "price_pnl": float(price.sum()),
-        "funding_pnl": float(funding.sum()),
-        "financing_pnl": float(financing.sum()),
+        "price_pnl": float(price_active.sum()),
+        "funding_pnl": float(funding_active.sum()),
+        "financing_pnl": float(financing_active.sum()),
         "cost_pnl": float(-entry_cost - exit_cost),
         "forward_filled_hours": int(panel.get("price_forward_filled", pd.Series(0, index=panel.index)).sum()),
         "bars": int(len(panel)),
+        "active_bars": int(len(active)),
+        "exit_time": active.index[-1],
+        "censored": bool(censor_time is not None),
+        "censor_time": censor_time,
+        "censor_reason": censor_reason if censor_time is not None else None,
     }
 
 
@@ -176,23 +219,36 @@ def performance_only(result: dict) -> dict:
     return {k: v for k, v in result.items() if k != "step"}
 
 
-def evaluate_window(panels: dict[str, pd.DataFrame], train_days: int, leverage: float = 5.0) -> dict:
+def evaluate_window(
+    panels: dict[str, pd.DataFrame],
+    train_days: int,
+    leverage: float = 5.0,
+    corporate_actions: dict[str, list[dict]] | None = None,
+) -> dict:
     rows = []
     steps = {}
     common_start = min((panel.index.min() for panel in panels.values()), default=None)
-    common_end = min((panel.index.max() for panel in panels.values()), default=None)
     train_end = common_start + pd.Timedelta(days=int(train_days)) if common_start is not None else None
-    for base, panel in panels.items():
+
+    # Eligibility is causal: enough pre-entry calendar/training funding coverage.
+    # Ineligible late listings do not determine the measurement end for eligible
+    # pairs, and post-entry archive gaps never change the ranking.
+    eligible: dict[str, tuple[pd.DataFrame, float]] = {}
+    if train_end is not None:
+        for base, panel in panels.items():
+            train = panel[panel.index < train_end]
+            if len(train) < int(train_days * 24 * 0.9):
+                continue
+            train_spread = causal_training_spread_annual(panel, train_end)
+            if np.isfinite(train_spread):
+                eligible[base] = (panel, train_spread)
+    common_end = min((panel.index.max() for panel, _ in eligible.values()), default=None)
+
+    for base, (panel, train_spread) in eligible.items():
         if train_end is None or common_end is None or train_end >= common_end:
             continue
-        train = panel[panel.index < train_end]
-        # Training coverage is causal: it uses only the elapsed pre-entry
-        # calendar and never asks whether the pair survives after entry.
-        if len(train) < int(train_days * 24 * 0.9):
-            continue
         test = panel[(panel.index >= train_end) & (panel.index <= common_end)]
-        train_spread = causal_training_spread_annual(panel, train_end)
-        if not np.isfinite(train_spread):
+        if len(test) < 2:
             continue
         if train_spread >= 0.0:
             signs = {"binance_sign": 1.0, "hl_sign": -1.0}
@@ -200,18 +256,32 @@ def evaluate_window(panels: dict[str, pd.DataFrame], train_days: int, leverage: 
         else:
             signs = {"binance_sign": -1.0, "hl_sign": 1.0}
             direction = "long_hl_short_binance"
-        result = simulate_spread_pair(test, leverage=leverage, **signs)
+
+        first = test.iloc[0]
+        entry_observed = bool(int(first.get("binance_observed", 1)) and int(first.get("hl_observed", 1)))
+        forced_exit = None
+        for event in (corporate_actions or {}).get(base, []):
+            boundary = event.get("adjustment_boundary")
+            if boundary:
+                ts = pd.Timestamp(boundary)
+                if ts > train_end and (forced_exit is None or ts < forced_exit):
+                    forced_exit = ts
+        result = simulate_spread_pair(test, leverage=leverage, forced_exit_before=forced_exit, **signs) if entry_observed else {}
         if not result:
             rows.append({
                 "base": base,
                 "direction": direction,
                 "train_spread_annual": train_spread,
                 "abs_train_spread_annual": abs(train_spread),
-                "error": "insufficient post-entry archive coverage for replay",
+                "error": "no observed entry price on both venues" if not entry_observed else "insufficient post-entry archive coverage for replay",
             })
             continue
-        realized = test["hl_event_rate"].sum() - test["binance_event_rate"].sum()
-        realized_spread = float(realized / len(test) * 24.0 * 365.0)
+        active_test = test.loc[:result["exit_time"]]
+        # The entry boundary settlement belongs to the prior holder, so realized
+        # spread is measured only after the position is open.
+        active_after_entry = active_test.iloc[1:]
+        realized = active_after_entry["hl_event_rate"].sum() - active_after_entry["binance_event_rate"].sum()
+        realized_spread = float(realized / len(active_test) * 24.0 * 365.0)
         row = {
             "base": base,
             "direction": direction,
@@ -219,6 +289,7 @@ def evaluate_window(panels: dict[str, pd.DataFrame], train_days: int, leverage: 
             "abs_train_spread_annual": abs(train_spread),
             "realized_spread_annual": realized_spread,
             "directional_realized_spread_annual": float(np.sign(train_spread) * realized_spread),
+            "forced_corporate_action_exit": forced_exit.isoformat() if forced_exit is not None else None,
             **performance_only(result),
         }
         rows.append(row)
@@ -284,20 +355,27 @@ def run_validation(root: Path) -> dict:
         except Exception as exc:  # noqa: BLE001 - report per-pair coverage failure
             errors[base] = str(exc)[:200]
     split_events = load_split_events(root / "binance_corporate_actions_forward.jsonl")
-    excluded = sorted(set(split_events) | set(LEVERAGED_OR_INVERSE_SYMBOLS))
-    evaluation_panels = {base: panel for base, panel in panels.items() if base not in excluded}
-    windows = {str(days): evaluate_window(evaluation_panels, days, leverage=5.0) for days in [7, 14, 21, 30]}
+    # Leveraged/inverse products are excluded because that product type is knowable
+    # ex ante. Split/rebase events are not used to filter the ranking; positions in
+    # affected names are conservatively forced to cash before the adjustment.
+    evaluation_panels = {base: panel for base, panel in panels.items() if base not in set(LEVERAGED_OR_INVERSE_SYMBOLS)}
+    windows = {
+        str(days): evaluate_window(evaluation_panels, days, leverage=5.0, corporate_actions=split_events)
+        for days in [7, 14, 21, 30]
+    }
     leverage_sensitivity = {
-        str(leverage): evaluate_window(evaluation_panels, 30, leverage=float(leverage)).get("portfolios", {})
+        str(leverage): evaluate_window(
+            evaluation_panels, 30, leverage=float(leverage), corporate_actions=split_events
+        ).get("portfolios", {})
         for leverage in [3, 5, 10]
     }
     return {
-        "caveat": "research-only delayed-archive validation; Binance funding after the public funding archive is reconstructed, sporadic missing price hours are forward-filled only as marks, margin transfer/liquidation/corporate-action risk is not simulated, and funding-spread nowcasts are not executable until current exchange data access exists",
+        "caveat": "research-only delayed-archive validation; Binance funding after the public funding archive is reconstructed, sporadic missing price hours are forward-filled only as marks, margin transfer/liquidation risk is not simulated, split/rebase positions are forced to cash before adjustment as a conservative approximation, and funding-spread nowcasts are not executable until current exchange data access exists",
         "pairs_loaded": sorted(panels),
         "excluded_pairs": {
-            "split_or_rebase_events": sorted(set(split_events) & set(panels)),
             "leveraged_or_inverse": sorted(set(LEVERAGED_OR_INVERSE_SYMBOLS) & set(panels)),
         },
+        "corporate_action_pairs": sorted(set(split_events) & set(panels)),
         "evaluation_pairs": sorted(evaluation_panels),
         "errors": errors,
         "cost_model": "4bps Binance perp taker + 4.5bps Hyperliquid taker on actual entry/exit notionals, fixed-quantity replay, exact settlement-time funding, elapsed-hour opportunity cost on isolated initial margin only",
