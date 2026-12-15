@@ -438,6 +438,7 @@ def replay_forward_carry(decisions: list[dict], data_dir: Path) -> dict:
             bar_seconds=3600.0,
             bars_per_year=24.0 * 365.0,
             dividend_amounts=dividend_amounts_on_grid(pair.index, dividend_events.get(base)),
+            detect_split_boundaries=True,
         )
         total_dividend_pnl += float(res.get("dividend_pnl", 0.0))
         step = res["step_pnl"]

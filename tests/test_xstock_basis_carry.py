@@ -113,3 +113,19 @@ def test_dividend_belongs_to_pre_boundary_position_not_new_fill():
     exiting_amounts = np.array([0.0, 0.0, 0.25, 0.0])
     out = replay_fixed_quantity_basis_carry(pair, exiting, cost_bps_per_leg=0.0, dividend_amounts=exiting_amounts)
     assert np.isclose(out["dividend_pnl"], dividend)
+
+
+def test_split_boundary_forces_episode_break_and_reentry_costs():
+    idx = pd.date_range("2026-01-01", periods=4, freq="4h")
+    pair = pd.DataFrame({
+        "close": [100.0, 100.0, 12.5, 12.5],
+        "close_spot": [100.0, 100.0, 12.5, 12.5],
+        "funding": [0.0] * 4,
+    }, index=idx)
+    desired = pd.Series(1.0, index=idx)
+    out = replay_fixed_quantity_basis_carry(
+        pair, desired, cost_bps_per_leg=10.0, detect_split_boundaries=True,
+    )
+    assert out["price_pnl"] == 0.0
+    # One initial entry, forced close at the split boundary, and one re-entry.
+    assert np.isclose(out["cost_pnl"], -3 * (10.0 + 10.0) / 10_000.0)
