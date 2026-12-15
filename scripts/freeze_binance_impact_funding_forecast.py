@@ -18,6 +18,7 @@ from scripts.analyze_binance_impact_premium import (
     load_depth_rows,
     load_mark_rows,
 )
+from scripts.download_binance_premium_index import us_equity_offhours_mask
 
 DEFAULT_SYMBOLS = "NVDA,MU,AMD,TSLA,CRCL,SNDK,GOOGL,INTC,MRVL,EWY"
 FUNDING_INTERVAL_MS = 8 * 60 * 60 * 1000
@@ -73,6 +74,38 @@ def triangular_weighted_mean(times_ms: pd.Series, values: pd.Series, start_ms: i
     return float(np.dot(pair.iloc[:, 1].astype(float), weights) / total)
 
 
+def offhours_coefficients(times_ms: pd.Series) -> pd.Series:
+    idx = pd.DatetimeIndex(pd.to_datetime(times_ms.astype(np.int64), unit="ms", utc=True)).tz_localize(None)
+    offhours = us_equity_offhours_mask(idx).astype(float).to_numpy()
+    return pd.Series(1.0 - 0.5 * offhours, index=times_ms.index)
+
+
+def segment_offhours_coefficient_mean(segment_start_ms: int, segment_end_ms: int, interval_start_ms: int, interval_ms: int) -> float | None:
+    if segment_end_ms <= segment_start_ms:
+        return None
+    times = pd.date_range(
+        pd.to_datetime(int(segment_start_ms), unit="ms", utc=True),
+        pd.to_datetime(int(segment_end_ms), unit="ms", utc=True),
+        freq="5min",
+        inclusive="both",
+    ).tz_localize(None)
+    if len(times) < 2:
+        times = pd.DatetimeIndex([pd.to_datetime(int(segment_end_ms), unit="ms", utc=True).tz_localize(None)])
+    interval_start = pd.to_datetime(int(interval_start_ms), unit="ms", utc=True).tz_localize(None)
+    elapsed = np.clip((times - interval_start).total_seconds() * 1000.0 / float(interval_ms), 0.0, None)
+    weights = pd.Series(elapsed, index=times)
+    if float(weights.sum()) <= 0.0:
+        weights = pd.Series(1.0, index=times)
+    coefficients = 1.0 - 0.5 * us_equity_offhours_mask(times).astype(float)
+    return float(np.dot(coefficients.to_numpy(dtype=float), weights.to_numpy(dtype=float)) / weights.sum())
+
+
+def future_offhours_coefficient_mean(cutoff_ms: int, next_funding_ms: int, interval_ms: int) -> float | None:
+    if next_funding_ms <= cutoff_ms:
+        return None
+    return segment_offhours_coefficient_mean(cutoff_ms, next_funding_ms, next_funding_ms - interval_ms, interval_ms)
+
+
 def summarize_symbol_forecast(frame: pd.DataFrame, symbol: str, cutoff_ms: int, interval_ms: int = FUNDING_INTERVAL_MS) -> dict:
     frame = frame.loc[frame["recv_ms"] <= int(cutoff_ms)].sort_values("recv_ms")
     if frame.empty:
@@ -81,6 +114,8 @@ def summarize_symbol_forecast(frame: pd.DataFrame, symbol: str, cutoff_ms: int, 
     next_funding_ms = int(latest.get("next_funding_ms") or 0)
     if next_funding_ms <= 0:
         return {"symbol": symbol, "error": "missing next funding timestamp"}
+    if next_funding_ms <= int(cutoff_ms):
+        return {"symbol": symbol, "error": "stale next funding target", "next_funding_ms": next_funding_ms}
     seconds_to_funding = (next_funding_ms - int(cutoff_ms)) / 1000.0
     elapsed_fraction = min(1.0, max(0.0, 1.0 - (next_funding_ms - int(cutoff_ms)) / float(interval_ms)))
     stream_rate = float(latest.get("funding_rate") or 0.0)
@@ -107,12 +142,31 @@ def summarize_symbol_forecast(frame: pd.DataFrame, symbol: str, cutoff_ms: int, 
     premium30 = window_values(frame, "premium_index", cutoff_ms, 30 * 60 * 1000)
     settlement_start_ms = next_funding_ms - int(interval_ms)
     interval_frame = frame.loc[frame["recv_ms"] >= settlement_start_ms]
-    observed_premium_tw = triangular_weighted_mean(interval_frame["recv_ms"], interval_frame["premium_index"], settlement_start_ms, interval_ms)
+    raw_observed_premium_tw = triangular_weighted_mean(interval_frame["recv_ms"], interval_frame["premium_index"], settlement_start_ms, interval_ms)
+    adjusted_interval_premium = interval_frame["premium_index"] * offhours_coefficients(interval_frame["recv_ms"])
+    observed_premium_tw = triangular_weighted_mean(interval_frame["recv_ms"], adjusted_interval_premium, settlement_start_ms, interval_ms)
+    first_observed_fraction = 1.0
+    if len(interval_frame):
+        first_observed_fraction = min(1.0, max(0.0, (float(interval_frame["recv_ms"].iloc[0]) - float(settlement_start_ms)) / float(interval_ms)))
+    # Only the actually captured segment receives observed-premium weight. Any
+    # missing pre-capture segment is assigned to the same future/missing estimate
+    # rather than silently treated as if it had the captured mean.
+    observed_capture_weight_fraction = max(0.0, elapsed_weight_fraction - first_observed_fraction * first_observed_fraction)
+    future_coefficient_mean = future_offhours_coefficient_mean(cutoff_ms, next_funding_ms, interval_ms)
+    first_observed_ms = int(interval_frame["recv_ms"].iloc[0]) if len(interval_frame) else int(cutoff_ms)
+    missing_coefficient_mean = segment_offhours_coefficient_mean(settlement_start_ms, first_observed_ms, settlement_start_ms, interval_ms)
+    missing_capture_weight_fraction = first_observed_fraction * first_observed_fraction
+    future_weight_fraction = max(0.0, 1.0 - elapsed_weight_fraction)
 
     def mechanism_forecast(future_premium: float | None) -> float | None:
-        if future_premium is None or observed_premium_tw is None:
+        if future_premium is None or observed_premium_tw is None or future_coefficient_mean is None:
             return None
-        combined_premium = weighted_forecast(observed_premium_tw, future_premium, elapsed_weight_fraction)
+        missing_coefficient = missing_coefficient_mean if missing_coefficient_mean is not None else future_coefficient_mean
+        combined_premium = (
+            observed_capture_weight_fraction * float(observed_premium_tw)
+            + missing_capture_weight_fraction * float(future_premium) * float(missing_coefficient)
+            + future_weight_fraction * float(future_premium) * float(future_coefficient_mean)
+        )
         return funding_scalar_after_deadband(combined_premium)
 
     forecasts_decimal = {
@@ -137,6 +191,11 @@ def summarize_symbol_forecast(frame: pd.DataFrame, symbol: str, cutoff_ms: int, 
         "elapsed_settlement_weight_fraction": finite_or_none(elapsed_weight_fraction),
         "stream_funding_bps": finite_or_none(stream_rate * 10_000.0),
         "observed_triangular_premium_bps": finite_or_none(observed_premium_tw * 10_000.0) if observed_premium_tw is not None else None,
+        "observed_raw_triangular_premium_bps": finite_or_none(raw_observed_premium_tw * 10_000.0) if raw_observed_premium_tw is not None else None,
+        "observed_capture_weight_fraction": finite_or_none(observed_capture_weight_fraction),
+        "future_weighted_offhours_coefficient": finite_or_none(future_coefficient_mean),
+        "missing_capture_weight_fraction": finite_or_none(missing_capture_weight_fraction),
+        "missing_weighted_offhours_coefficient": finite_or_none(missing_coefficient_mean),
         "impact_coverage_bid": finite_or_none(latest.get("impact_bid_coverage")),
         "impact_coverage_ask": finite_or_none(latest.get("impact_ask_coverage")),
         "impact_spread_bps": finite_or_none((float(latest["impact_ask"]) / float(latest["impact_bid"]) - 1.0) * 10_000.0) if latest.get("impact_bid") else None,
@@ -167,7 +226,7 @@ def freeze_forecasts(
         "cutoff_utc": str(pd.to_datetime(int(cutoff_ms), unit="ms", utc=True)),
         "imn_usd": float(imn_usd),
         "forecast_interval_ms": FUNDING_INTERVAL_MS,
-        "forecast_note": "weighted forecasts assume future instantaneous premium equals the frozen recent-window estimate; mechanism forecasts combine it with observed triangular-weighted premium and apply the funding deadband once, while legacy impact forecasts average after-deadband values diagnostically; they are not validated alpha",
+        "forecast_note": "weighted forecasts assume future instantaneous premium equals the frozen recent-window estimate; mechanism forecasts coefficient-adjust off-hours samples, weight only the actually captured interval segment as observed, impute missing and future segments with coefficient-adjusted forms of that estimate, and apply the funding deadband once, while legacy impact forecasts average after-deadband values diagnostically; they are not validated alpha",
         "causality_note": "depth and mark rows after cutoff_ms are excluded before alignment, so no later-arriving mark can enter the freeze",
         "symbols": {
             symbol: summarize_symbol_forecast(frame, symbol, cutoff_ms)

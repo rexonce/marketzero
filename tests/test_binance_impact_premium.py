@@ -3,6 +3,7 @@ import subprocess
 import sys
 
 import pytest
+import pandas as pd
 
 from scripts.analyze_binance_impact_premium import analyze_impact_premium, impact_price, instantaneous_premium
 
@@ -146,3 +147,69 @@ def test_impact_forecast_freeze_strict_empty(tmp_path):
     row = freeze_forecasts([empty], [empty], ["NVDA"], 1_000_000)
     assert row["symbols"] == {}
     jsonlib.dumps(row, allow_nan=False)
+
+
+def test_impact_forecast_rejects_expired_funding_target(tmp_path):
+    from scripts.freeze_binance_impact_funding_forecast import freeze_forecasts
+
+    depth = tmp_path / "depth.jsonl"
+    marks = tmp_path / "marks.jsonl"
+    depth.write_text(json.dumps({
+        "recv_unix": 999.0,
+        "event": "depthUpdate",
+        "symbol": "NVDAUSDT",
+        "data": {"E": 999_000, "b": [["100.06", "100"]], "a": [["100.08", "100"]]},
+    }) + "\n")
+    marks.write_text(json.dumps({
+        "recv_unix": 998.9,
+        "event": "markPriceUpdate",
+        "symbol": "NVDAUSDT",
+        "data": {"E": 998_900, "p": "100", "i": "100", "r": "0.0001", "T": "1000000"},
+    }) + "\n")
+    row = freeze_forecasts([depth], [marks], ["NVDA"], 1_000_000, imn_usd=100.0, tolerance_ms=500)
+    assert row["symbols"]["NVDA"]["error"] == "stale next funding target"
+
+
+def test_future_offhours_coefficient_means_track_tradfi_weekend():
+    from scripts.freeze_binance_impact_funding_forecast import FUNDING_INTERVAL_MS, future_offhours_coefficient_mean
+
+    saturday_cutoff = int(pd.Timestamp("2026-12-05 12:00", tz="UTC").timestamp() * 1000)
+    saturday_target = int(pd.Timestamp("2026-12-05 16:00", tz="UTC").timestamp() * 1000)
+    monday_cutoff = int(pd.Timestamp("2026-12-07 12:00", tz="UTC").timestamp() * 1000)
+    monday_target = int(pd.Timestamp("2026-12-07 16:00", tz="UTC").timestamp() * 1000)
+    assert future_offhours_coefficient_mean(saturday_cutoff, saturday_target, FUNDING_INTERVAL_MS) == pytest.approx(0.5)
+    assert future_offhours_coefficient_mean(monday_cutoff, monday_target, FUNDING_INTERVAL_MS) == pytest.approx(1.0)
+
+
+def test_mechanism_weight_excludes_missing_precapture_segment(tmp_path):
+    from scripts.freeze_binance_impact_funding_forecast import freeze_forecasts
+
+    start = pd.Timestamp("2026-12-15 16:00", tz="UTC")
+    cutoff = start + pd.Timedelta(hours=2)
+    first_depth = start + pd.Timedelta(hours=1)
+    next_funding = start + pd.Timedelta(hours=8)
+    depth = tmp_path / "depth.jsonl"
+    marks = tmp_path / "marks.jsonl"
+    depth_rows = []
+    for offset_minutes in [0, 10, 20]:
+        recv = first_depth + pd.Timedelta(minutes=offset_minutes)
+        depth_rows.append({
+            "recv_unix": recv.timestamp(),
+            "event": "depthUpdate",
+            "symbol": "NVDAUSDT",
+            "data": {"E": int(recv.timestamp() * 1000), "b": [["100.06", "100"]], "a": [["100.08", "100"]]},
+        })
+    depth.write_text("".join(json.dumps(row) + "\n" for row in depth_rows))
+    marks.write_text(json.dumps({
+        "recv_unix": first_depth.timestamp() - 1.0,
+        "event": "markPriceUpdate",
+        "symbol": "NVDAUSDT",
+        "data": {
+            "E": int((first_depth.timestamp() - 1.0) * 1000),
+            "p": "100", "i": "100", "r": "0.0001", "T": str(int(next_funding.timestamp() * 1000)),
+        },
+    }) + "\n")
+    row = freeze_forecasts([depth], [marks], ["NVDA"], int(cutoff.timestamp() * 1000), imn_usd=100.0, tolerance_ms=1500)
+    out = row["symbols"]["NVDA"]
+    assert out["elapsed_settlement_weight_fraction"] == pytest.approx(0.0625)
+    assert out["observed_capture_weight_fraction"] == pytest.approx(0.0625 - 0.015625)
