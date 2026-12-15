@@ -114,6 +114,9 @@ def select_symbols(panel: dict[str, pd.DataFrame], boundary: pd.Timestamp, trail
     diagnostics = {}
     scored = []
     for symbol, frame in panel.items():
+        if boundary not in frame.index:
+            diagnostics[symbol] = {"status": "missing_exact_entry_close"}
+            continue
         history = frame.loc[(frame.index < boundary) & (frame.index >= boundary - pd.Timedelta(days=trailing_days))]
         metrics = trailing_metrics(history, trailing_days)
         diagnostics[symbol] = metrics or {"status": "insufficient_history"}
@@ -145,6 +148,7 @@ def walk_forward(panel: dict[str, pd.DataFrame], start: pd.Timestamp, end: pd.Ti
             weight = 1.0 / len(selected)
             pieces = []
             position_details = {}
+            episode_index = pd.DatetimeIndex(sorted({idx for frame in panel.values() for idx in frame.loc[(frame.index > left) & (frame.index <= right)].index}))
             for symbol in selected:
                 frame = panel[symbol]
                 if left not in frame.index:
@@ -163,7 +167,7 @@ def walk_forward(panel: dict[str, pd.DataFrame], start: pd.Timestamp, end: pd.Ti
                 if active.empty:
                     position_details[symbol] = {"status": "missing_forward_bars"}
                     continue
-                piece = active["total_return"] * weight
+                piece = (active["total_return"] * weight).reindex(episode_index, fill_value=0.0)
                 pieces.append(piece)
                 position_details[symbol] = {
                     "status": exit_status,
