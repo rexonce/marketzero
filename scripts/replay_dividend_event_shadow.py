@@ -137,11 +137,11 @@ def last_before(series: list[dict], target_ms: int, tolerance_ms: int) -> dict |
 
 
 def load_funding_rows(paths: list[Path], coin: str) -> list[dict]:
-    rows = []
+    rows = {}
     for row in read_jsonl(paths):
         if row.get("coin") == coin and row.get("funding_rate") is not None:
-            rows.append({"time_ms": int(row["time_ms"]), "funding_rate": float(row["funding_rate"])})
-    return sorted(rows, key=lambda x: x["time_ms"])
+            rows[int(row["time_ms"])] = {"time_ms": int(row["time_ms"]), "funding_rate": float(row["funding_rate"])}
+    return [rows[key] for key in sorted(rows)]
 
 
 def load_liquidity_series(paths: list[Path], symbol: str) -> list[dict]:
@@ -159,13 +159,14 @@ def load_liquidity_series(paths: list[Path], symbol: str) -> list[dict]:
 
 
 def nearest_liquidity(series: list[dict], target_ms: int, tolerance_ms: int = 300_000) -> dict | None:
+    """Latest liquidity snapshot causally available at the scheduled fill time."""
     best = None
-    best_distance = None
     for row in series:
-        distance = abs(int(row["ts_ms"]) - int(target_ms))
-        if distance <= tolerance_ms and (best_distance is None or distance < best_distance):
+        ts = int(row["ts_ms"])
+        if ts > target_ms:
+            break
+        if target_ms - ts <= tolerance_ms:
             best = row
-            best_distance = distance
     return best
 
 
@@ -174,13 +175,28 @@ def liquidity_cost(row: dict | None, notional: float, key: str) -> float | None:
         return None
     choices = row.get("impact_by_target") or {}
     if str(float(notional)) in choices:
-        value = choices[str(float(notional))].get(key)
+        choice = choices[str(float(notional))]
     elif choices:
         nearest = min(choices, key=lambda x: abs(float(x) - float(notional)))
-        value = choices[nearest].get(key)
+        choice = choices[nearest]
     else:
-        value = None
+        return None
+    if choice.get("spot_complete") is False or choice.get("perp_complete") is False:
+        return None
+    value = choice.get(key)
     return None if value is None else float(value)
+
+
+def settlement_hour_ms(time_ms: int) -> int:
+    return int(time_ms) // 3_600_000 * 3_600_000
+
+
+def expected_settlement_hours(entry_exec_ms: int, exit_exec_ms: int) -> list[int]:
+    first = (int(entry_exec_ms) // 3_600_000 + 1) * 3_600_000
+    last = int(exit_exec_ms) // 3_600_000 * 3_600_000
+    if first > last:
+        return []
+    return list(range(first, last + 1, 3_600_000))
 
 
 def evaluate_event(
@@ -201,14 +217,16 @@ def evaluate_event(
             spot_exit = spot_quotes.get(exit_ms)
             hl_entry = first_after(hl_series, entry_ms, 300_000)
             hl_exit = first_after(hl_series, exit_ms, 300_000)
+            quotes_complete = bool(spot_entry and spot_exit and hl_entry and hl_exit)
             item = {
                 "entry_hours": float(entry_hours),
                 "exit_hours": float(exit_hours),
                 "entry_target_utc": str(pd.to_datetime(entry_ms, unit="ms", utc=True)),
                 "exit_target_utc": str(pd.to_datetime(exit_ms, unit="ms", utc=True)),
-                "complete": bool(spot_entry and spot_exit and hl_entry and hl_exit),
+                "complete": False,
+                "quotes_complete": quotes_complete,
             }
-            if not item["complete"]:
+            if not quotes_complete:
                 item["missing"] = {
                     "spot_entry": spot_entry is None,
                     "spot_exit": spot_exit is None,
@@ -221,17 +239,25 @@ def evaluate_event(
             spot_pnl = quantity * (float(spot_exit["mid"]) - float(spot_entry["mid"]))
             perp_pnl = quantity * (float(hl_exit["mid"]) - float(hl_entry["mid"]))
             price_pnl = spot_pnl - perp_pnl
+            entry_exec_ms = max(int(spot_entry["recv_ms"]), int(hl_entry["ts_ms"]))
+            exit_exec_ms = max(int(spot_exit["recv_ms"]), int(hl_exit["ts_ms"]))
             funding_cash = 0.0
             funding_events = []
+            observed_hours = set()
             for funding in funding_rows:
                 funding_ms = int(funding["time_ms"])
-                if not (entry_ms < funding_ms <= exit_ms):
+                if not (entry_exec_ms < funding_ms <= exit_exec_ms):
                     continue
+                observed_hours.add(settlement_hour_ms(funding_ms))
                 mark_row = last_before(hl_series, funding_ms, 300_000)
                 mark = float(mark_row.get("mark") or mark_row.get("mid")) if mark_row else float(hl_entry["mid"])
                 cash = float(funding["funding_rate"]) * quantity * mark
                 funding_cash += cash
                 funding_events.append({"time_ms": funding_ms, "rate_bps": float(funding["funding_rate"]) * 10_000.0, "cash": cash})
+            expected_hours = expected_settlement_hours(entry_exec_ms, exit_exec_ms)
+            missing_hours = [hour for hour in expected_hours if hour not in observed_hours]
+            funding_complete = not missing_hours
+            item["complete"] = funding_complete
             entry_liq = nearest_liquidity(liquidity_series, entry_ms)
             exit_liq = nearest_liquidity(liquidity_series, exit_ms)
             entry_cost = liquidity_cost(entry_liq, notional, "two_leg_impact_bps")
@@ -256,6 +282,11 @@ def evaluate_event(
                 "price_pnl_bps_before_dividend": price_pnl / notional * 10_000.0,
                 "funding_pnl_bps_approx": funding_cash / notional * 10_000.0,
                 "funding_events": funding_events,
+                "entry_execution_ms": entry_exec_ms,
+                "exit_execution_ms": exit_exec_ms,
+                "expected_settlement_count": len(expected_hours),
+                "missing_settlement_hours": [str(pd.to_datetime(hour, unit="ms", utc=True)) for hour in missing_hours],
+                "funding_coverage_complete": funding_complete,
                 "dividend_yield_at_entry_bps": dividend_bp,
                 "entry_visible_impact_bps": entry_cost,
                 "exit_visible_impact_bps": exit_cost,
@@ -311,7 +342,8 @@ def main() -> int:
         "caveat": "forward research replay only; incomplete rows are not evidence; visible costs exclude fees, adverse selection, financing, liquidation, transfer latency, and exact dividend-crediting mechanics",
     }
     out = Path(args.out)
-    if out.resolve() in {Path(x).resolve() for x in args.spot_paths + args.hl_metrics_paths + args.funding_paths + args.liquidity_paths}:
+    input_files = [Path(args.freeze_state)] + expand_paths(args.spot_paths) + expand_paths(args.hl_metrics_paths) + expand_paths(args.funding_paths) + expand_paths(args.liquidity_paths)
+    if out.resolve() in {path.resolve() for path in input_files}:
         raise ValueError("--out must not overwrite immutable input captures")
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(json.dumps(payload, indent=2))
