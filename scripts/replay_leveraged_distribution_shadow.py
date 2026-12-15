@@ -104,6 +104,53 @@ def load_spot_quotes(directory: Path, symbol: str, start_ms: int, end_ms: int) -
     return sorted((r for r in rows if start_ms - 10_000 <= r["recv_ms"] <= end_ms + 10_000), key=lambda x: x["recv_ms"])
 
 
+def load_spot_depths(directory: Path, symbol: str, start_ms: int, end_ms: int) -> list[dict]:
+    rows = []
+    for path in hourly_files(directory, "binance_spot_execution_stream", start_ms - 3_600_000, end_ms + 3_600_000):
+        for row in iter_jsonl(path):
+            if row.get("type") != "spot_depth20" or row.get("symbol") != symbol:
+                continue
+            try:
+                bids = [(float(price), float(qty)) for price, qty in row.get("bids") or []]
+                asks = [(float(price), float(qty)) for price, qty in row.get("asks") or []]
+                rows.append({"recv_ms": int(row["recv_ms"]), "bids": bids, "asks": asks})
+            except (KeyError, TypeError, ValueError):
+                continue
+    return sorted((r for r in rows if start_ms - 60_000 <= r["recv_ms"] <= end_ms + 60_000), key=lambda x: x["recv_ms"])
+
+
+def nearest_depth(depths: list[dict], target_ms: int, max_distance_ms: int = 15_000) -> dict | None:
+    if not depths:
+        return None
+    row = min(depths, key=lambda item: abs(int(item["recv_ms"]) - int(target_ms)))
+    return row if abs(int(row["recv_ms"]) - int(target_ms)) <= max_distance_ms else None
+
+
+def depth_vwap(levels: list[tuple[float, float]], notional: float) -> dict:
+    remaining = float(notional)
+    cost = 0.0
+    qty = 0.0
+    levels_used = 0
+    for price, level_qty in levels:
+        if price <= 0.0 or level_qty <= 0.0 or remaining <= 0.0:
+            continue
+        level_notional = price * level_qty
+        take_notional = min(remaining, level_notional)
+        take_qty = take_notional / price
+        cost += take_notional
+        qty += take_qty
+        remaining -= take_notional
+        levels_used += 1
+    complete = remaining <= 1e-9
+    return {
+        "complete": complete,
+        "vwap": cost / qty if qty > 0.0 else None,
+        "filled_notional_usd": cost,
+        "unfilled_notional_usd": max(0.0, remaining),
+        "levels_used": levels_used,
+    }
+
+
 def load_perp_marks(directory: Path, symbol: str, start_ms: int, end_ms: int) -> list[dict]:
     rows = []
     for path in hourly_files(directory, "binance_execution_stream", start_ms - 3_600_000, end_ms + 3_600_000):
@@ -318,6 +365,7 @@ def evaluate_branch(
     perps: list[dict],
     marks: list[dict],
     multiplier_series: list[dict] | None = None,
+    spot_depths: list[dict] | None = None,
 ) -> dict:
     reference_ms = parse_ms(freeze["reference_time_utc"])
     exit_target_ms = reference_ms + int(float(exit_hours) * 3_600_000)
@@ -339,9 +387,19 @@ def evaluate_branch(
     perp_entry = entry["perp"]
     spot_exit = exit_pair["spot"]
     perp_exit = exit_pair["perp"]
-    spot_units = notional / spot_entry["ask"]
+    entry_depth = nearest_depth(spot_depths or [], entry["execution_ms"])
+    exit_depth = nearest_depth(spot_depths or [], exit_pair["execution_ms"])
+    entry_depth_buy = depth_vwap((entry_depth or {}).get("asks") or [], notional)
+    exit_depth_sell = depth_vwap((exit_depth or {}).get("bids") or [], notional)
+    spot_entry_price = float(spot_entry["ask"])
+    if entry_depth_buy["complete"] and entry_depth_buy["vwap"] is not None:
+        spot_entry_price = max(spot_entry_price, float(entry_depth_buy["vwap"]))
+    spot_exit_price = float(spot_exit["bid"])
+    if exit_depth_sell["complete"] and exit_depth_sell["vwap"] is not None:
+        spot_exit_price = min(spot_exit_price, float(exit_depth_sell["vwap"]))
+    spot_units = notional / spot_entry_price
     perp_units = notional / perp_entry["bid"]
-    spot_pnl = spot_units * (spot_exit["bid"] - spot_entry["ask"])
+    spot_pnl = spot_units * (spot_exit_price - spot_entry_price)
     perp_pnl = perp_units * (perp_entry["bid"] - perp_exit["ask"])
     funding, funding_rows, funding_complete = funding_cash(marks, perp_units, entry["execution_ms"], exit_pair["execution_ms"])
     rate = freeze.get("dividend_rate_usd_at_freeze")
@@ -370,7 +428,10 @@ def evaluate_branch(
     perp_entry_visible = perp_entry["bid"] * perp_entry["bid_qty"]
     spot_exit_visible = spot_exit["bid"] * spot_exit["bid_qty"]
     perp_exit_visible = perp_exit["ask"] * perp_exit["ask_qty"]
-    visible_liquidity_complete = min(spot_entry_visible, perp_entry_visible, spot_exit_visible, perp_exit_visible) >= notional
+    spot_depth_complete = bool(entry_depth_buy["complete"] and exit_depth_sell["complete"])
+    spot_liquidity_complete = min(spot_entry_visible, spot_exit_visible) >= notional or spot_depth_complete
+    perp_liquidity_complete = min(perp_entry_visible, perp_exit_visible) >= notional
+    visible_liquidity_complete = bool(spot_liquidity_complete and perp_liquidity_complete)
     if not funding_complete:
         status = "incomplete_funding"
     elif not visible_liquidity_complete:
@@ -386,6 +447,13 @@ def evaluate_branch(
         "exit_sync_gap_ms": exit_pair["sync_gap_ms"],
         "spot_entry_ask": spot_entry["ask"], "perp_entry_bid": perp_entry["bid"],
         "spot_exit_bid": spot_exit["bid"], "perp_exit_ask": perp_exit["ask"],
+        "spot_entry_execution_price": spot_entry_price, "spot_exit_execution_price": spot_exit_price,
+        "spot_depth_entry": entry_depth_buy, "spot_depth_exit": exit_depth_sell,
+        "spot_depth_entry_age_ms": None if entry_depth is None else abs(int(entry_depth["recv_ms"]) - int(entry["execution_ms"])),
+        "spot_depth_exit_age_ms": None if exit_depth is None else abs(int(exit_depth["recv_ms"]) - int(exit_pair["execution_ms"])),
+        "spot_depth_complete": spot_depth_complete,
+        "spot_liquidity_complete": spot_liquidity_complete,
+        "perp_liquidity_complete": perp_liquidity_complete,
         "spot_entry_ask_qty": spot_entry["ask_qty"], "perp_entry_bid_qty": perp_entry["bid_qty"],
         "spot_exit_bid_qty": spot_exit["bid_qty"], "perp_exit_ask_qty": perp_exit["ask_qty"],
         "visible_notional_usd": {
@@ -415,10 +483,11 @@ def replay_freeze(freeze: dict, calendar_rows: list[dict], futures_dir: Path, sp
     perps = load_perp_quotes(futures_dir, str(freeze.get("perp_symbol") or f"{symbol}USDT"), earliest, latest)
     marks = load_perp_marks(futures_dir, str(freeze.get("perp_symbol") or f"{symbol}USDT"), earliest, latest)
     multipliers = load_multiplier_series(multiplier_path, symbol, earliest, latest)
+    depths = load_spot_depths(spot_dir, symbol, earliest, latest)
     out = []
     for decision in decision_times(freeze, calendar_rows):
         for exit_hours in freeze.get("exit_hours_relative_to_reference") or []:
-            out.append(evaluate_branch(freeze, decision, float(exit_hours), spots, perps, marks, multipliers))
+            out.append(evaluate_branch(freeze, decision, float(exit_hours), spots, perps, marks, multipliers, depths))
     return out
 
 

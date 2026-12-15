@@ -1,6 +1,6 @@
 import pytest
 
-from scripts.replay_leveraged_distribution_shadow import evaluate_branch, event_multiplier_evidence, funding_cash, pair_after
+from scripts.replay_leveraged_distribution_shadow import depth_vwap, evaluate_branch, event_multiplier_evidence, funding_cash, pair_after
 
 
 def quote(ms, bid, ask, qty=100.0):
@@ -88,3 +88,29 @@ def test_exact_multiplier_credit_is_marked_from_exit_price():
     assert result["multiplier_evidence"]["status"] == "observed"
     assert result["credit_usd_scenarios"]["exact_multiplier_mark"] == pytest.approx(10.5)
     assert result["total_bp_scenarios"]["exact_multiplier_mark"] == pytest.approx(105.0)
+
+
+def test_depth_vwap_walks_levels_and_marks_insufficient():
+    result = depth_vwap([(10.0, 50.0), (10.2, 100.0)], 1000.0)
+    assert result["complete"] is True
+    assert result["levels_used"] == 2
+    assert result["vwap"] == pytest.approx((500.0 + 500.0) / (50.0 + 500.0 / 10.2))
+    insufficient = depth_vwap([(10.0, 50.0)], 1000.0)
+    assert insufficient["complete"] is False
+    assert insufficient["unfilled_notional_usd"] == pytest.approx(500.0)
+
+
+def test_spot_depth_adjusts_execution_conservatively():
+    freeze = freeze_row()
+    freeze["reference_time_utc"] = "1970-01-01T00:00:00+00:00"
+    decision = {"branch": "test", "decision_ms": 1_000}
+    spots = [quote(2_000, 9.9, 10.0), quote(7_200_000, 10.5, 10.6)]
+    perps = [quote(2_100, 10.0, 10.1), quote(7_200_100, 10.4, 10.5)]
+    depths = [
+        {"recv_ms": 2_100, "bids": [], "asks": [(10.1, 100.0)]},
+        {"recv_ms": 7_200_100, "bids": [(10.4, 100.0)], "asks": []},
+    ]
+    result = evaluate_branch(freeze, decision, 2.0, spots, perps, [], [], depths)
+    assert result["spot_entry_execution_price"] == pytest.approx(10.1)
+    assert result["spot_exit_execution_price"] == pytest.approx(10.4)
+    assert result["spot_depth_complete"] is True
