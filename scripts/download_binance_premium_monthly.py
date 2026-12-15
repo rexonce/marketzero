@@ -76,7 +76,7 @@ def main() -> int:
     ap.add_argument("--start-month", default="2026-06")
     ap.add_argument("--end-month", default="2026-11")
     ap.add_argument("--interval", default="1h")
-    ap.add_argument("--symbols", required=True)
+    ap.add_argument("--symbols", default="")
     ap.add_argument("--universe", default=None)
     ap.add_argument("--workers", type=int, default=8)
     args = ap.parse_args()
@@ -84,6 +84,8 @@ def main() -> int:
         symbols = json.loads(Path(args.universe).read_text())["overlap_symbols"]
     else:
         symbols = [x.strip().upper() for x in args.symbols.split(",") if x.strip()]
+    if not symbols:
+        raise ValueError("provide --symbols or --universe")
     start = pd.Timestamp(args.start_month + "-01")
     end = pd.Timestamp(args.end_month + "-01")
     rows = []
