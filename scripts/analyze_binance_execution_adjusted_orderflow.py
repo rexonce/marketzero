@@ -51,14 +51,15 @@ def summarize_execution_adjustment(observations: pd.DataFrame, feature_columns: 
         if target not in observations.columns:
             continue
         for feature in feature_columns:
-            required = ["symbol", feature, target, "spread_bps"]
+            future_spread_column = f"{target}_spread_bps"
+            required = ["symbol", feature, target, "spread_bps", future_spread_column]
             data = observations[required + [f"{feature}_abs_q{q:g}" for q in quantiles]].replace([np.inf, -np.inf], np.nan).dropna(subset=required).copy()
             if data.empty:
                 continue
             signed = np.sign(data[feature].to_numpy(dtype=float)) * data[target].to_numpy(dtype=float) * 10_000.0
             data["signed_forward_bps"] = signed
-            half_spread = data["spread_bps"].to_numpy(dtype=float) / 2.0
-            data["taker_net_bps"] = data["signed_forward_bps"] - np.where(data[feature].to_numpy(dtype=float) == 0.0, 0.0, half_spread)
+            roundtrip_spread = (data["spread_bps"].to_numpy(dtype=float) + data[future_spread_column].to_numpy(dtype=float)) / 2.0
+            data["taker_net_bps"] = data["signed_forward_bps"] - np.where(data[feature].to_numpy(dtype=float) == 0.0, 0.0, roundtrip_spread)
             cohorts = [("all", data)]
             for quantile in quantiles:
                 threshold_column = f"{feature}_abs_q{quantile:g}"
@@ -96,7 +97,7 @@ def analyze_execution_adjusted_orderflow(paths: list[Path], horizon: int, quanti
         "observation_rows": int(len(observations)),
         "thinned_observation_rows": int(len(thinned)),
         "method": "receipt-time-causal features; observations thinned without using future labels; extreme-signal cohorts use trailing per-symbol absolute-feature quantiles shifted by one observation; labels overlap far less but statistics are still short-sample diagnostics, not executable PnL",
-        "cost_note": "taker_net_bps charges only half the contemporaneous top-of-book spread against signed future midpoint movement; it omits fees, visible depth impact, latency, queue/adverse-selection effects, inventory, and liquidation/margin costs",
+        "cost_note": "taker_net_bps charges half the contemporaneous plus half the horizon top-of-book spread against signed future midpoint movement; it omits fees, visible depth impact, latency, queue/adverse-selection effects, inventory, and liquidation/margin costs",
         "results": summarize_execution_adjustment(thinned, features, (int(horizon),), quantiles),
     }
 

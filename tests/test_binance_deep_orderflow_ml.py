@@ -98,11 +98,12 @@ def test_execution_adjusted_summary_uses_half_spread_and_trailing_quantile():
         "depth_imbalance": signal,
         "spread_bps": np.ones(rows) * 2.0,
         "fwd_30s": np.sign(signal) * 0.0002,
+        "fwd_30s_spread_bps": np.ones(rows) * 2.0,
     })
     result = summarize_execution_adjustment(obs, ["depth_imbalance"], (30,), (0.8,), rolling_window=100, rolling_min_periods=50)
     unconditional = next(row for row in result if row["cohort"] == "all")
     assert unconditional["mean_signed_forward_bps"] == pytest.approx(2.0, abs=0.05)
-    assert unconditional["mean_taker_net_bps"] == pytest.approx(1.0, abs=0.05)
+    assert unconditional["mean_taker_net_bps"] == pytest.approx(0.0, abs=0.05)
     assert any(row["cohort"] == "trailing_abs_q0.8" for row in result)
 
 
@@ -115,6 +116,7 @@ def test_execution_adjusted_neutral_signal_pays_no_spread():
         "depth_imbalance": np.zeros(rows),
         "spread_bps": np.ones(rows) * 2.0,
         "fwd_30s": np.ones(rows) * 0.0002,
+        "fwd_30s_spread_bps": np.ones(rows) * 2.0,
     })
     result = summarize_execution_adjustment(obs, ["depth_imbalance"], (30,), (0.8,), rolling_window=100, rolling_min_periods=50)
     unconditional = next(row for row in result if row["cohort"] == "all")
@@ -130,6 +132,7 @@ def test_execution_adjusted_reports_constant_one_sided_flow():
         "obi_60s": np.ones(rows),
         "spread_bps": np.ones(rows) * 2.0,
         "fwd_30s": np.ones(rows) * 0.0002,
+        "fwd_30s_spread_bps": np.ones(rows) * 2.0,
     })
     result = summarize_execution_adjustment(obs, ["obi_60s"], (30,), (0.8,), rolling_window=100, rolling_min_periods=50)
     unconditional = next(row for row in result if row["cohort"] == "all")

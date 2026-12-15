@@ -94,6 +94,14 @@ def build_order_flow_observations(
             out = np.full(len(quote_times), np.nan)
             out[valid] = future_mid[valid] / mids[valid] - 1.0
             base[f"fwd_{horizon}s"] = out
+            # Spreads are aligned through the same target positions before the
+            # delay filter so the executable round-trip cost uses the actual horizon quote.
+            raw_valid = pos < len(quote_times)
+            raw_positions = pos[raw_valid]
+            future_spread_raw = np.full(len(quote_times), np.nan)
+            future_spread_raw[raw_valid] = spread_bps[raw_positions]
+            future_spread = np.where(valid, future_spread_raw, np.nan)
+            base[f"fwd_{horizon}s_spread_bps"] = future_spread
         capture_candidates = [int(quote_times[0])] if len(quote_times) else []
         if len(trade_times):
             capture_candidates.append(int(trade_times[0]))
