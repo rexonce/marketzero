@@ -31,6 +31,7 @@ def test_quote_throttle_uses_per_symbol_interval():
 
 def test_stream_url_includes_trade_and_quote_streams():
     url = stream_url(["NVDAUSDT", "CRCLUSDT"])
+    assert url.startswith("wss://fstream.binancefuture.com/stream?streams=")
     assert "nvdausdt@bookTicker" in url
     assert "nvdausdt@aggTrade" in url
     assert "crclusdt@bookTicker" in url

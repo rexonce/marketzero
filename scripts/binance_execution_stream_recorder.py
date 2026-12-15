@@ -18,7 +18,7 @@ from pathlib import Path
 
 import websockets
 
-STREAM_BASE = "wss://fstream.binance.com/stream?streams="
+STREAM_BASE = "wss://fstream.binancefuture.com/stream?streams="
 
 
 def normalize_combined_row(payload: dict, recv_unix: float) -> dict | None:
