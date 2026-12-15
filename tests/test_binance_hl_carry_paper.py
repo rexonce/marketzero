@@ -637,3 +637,11 @@ def test_hl_book_cost_reports_filled_and_unfilled_depth():
     assert out["complete"] is False
     assert out["filled_notional"] == 99.0
     assert out["unfilled_notional"] == 51.0
+
+
+def test_liquidity_recorder_preserves_partial_depth_as_unknown_cost():
+    from scripts.binance_hl_liquidity_recorder import combined_two_leg_cost
+
+    assert combined_two_leg_cost(None, 3.0) is None
+    assert combined_two_leg_cost(2.0, None) is None
+    assert combined_two_leg_cost(2.0, 3.0) == 5.0

@@ -22,6 +22,16 @@ from scripts.binance_hl_carry_paper import (
 )
 
 
+def combined_two_leg_cost(spot_cost, perp_cost) -> float | None:
+    """Preserve partial-depth rows instead of treating an unavailable venue as free."""
+    if spot_cost is None or perp_cost is None:
+        return None
+    try:
+        return float(spot_cost) + float(perp_cost)
+    except (TypeError, ValueError):
+        return None
+
+
 def collect_binance_hl_liquidity(
     symbols: list[str],
     target_notionals: list[float],
@@ -45,7 +55,7 @@ def collect_binance_hl_liquidity(
                     "target_notional": float(target),
                     "spot_buy_cost_bps": spot.get("cost_bps"),
                     "perp_sell_cost_bps": perp.get("cost_bps"),
-                    "two_leg_impact_bps": float(spot.get("cost_bps", 0.0) + perp.get("cost_bps", 0.0)),
+                    "two_leg_impact_bps": combined_two_leg_cost(spot.get("cost_bps"), perp.get("cost_bps")),
                     "spot_complete": bool(spot.get("complete")),
                     "perp_complete": bool(perp.get("complete")),
                     "spot_filled_notional": spot.get("filled_notional"),
