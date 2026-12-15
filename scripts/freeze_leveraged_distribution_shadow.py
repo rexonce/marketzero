@@ -105,29 +105,39 @@ def first_rate_captures(rows: list[dict], candidates: set[str]) -> dict[str, dic
     return first
 
 def latest_event_rows(rows: list[dict], candidates: set[str]) -> dict[str, dict]:
-    """Latest capture per event, carrying forward the latest positive amount.
+    """Latest capture per event, merged with the latest explicit amount revision.
 
-    Binance support notices often arrive after Nasdaq/issuer amount rows and
-    omit the cash amount. They can still carry corrected venue snapshot timing,
-    so timing must advance with the notice while the amount is filled forward.
+    The latest row is the timing/metadata base because Binance notices can carry
+    corrected venue snapshot times. Independently, the latest explicit numeric
+    amount (including a zero revision) controls whether the event has a payout.
+    Null amounts in support notices never erase that numeric state; when copied,
+    amount provenance remains explicit instead of being attributed to the notice.
     """
     latest = {}
+    numeric = {}
     for row in rows:
         symbol = str(row.get("symbol") or "").upper()
         if symbol not in candidates or not row.get("ex_date"):
             continue
-        rate = parse_rate(row)
-        if rate is not None and rate <= 0.0:
-            continue
         key = event_key(row)
-        current = latest.get(key)
-        if current is not None and str(row.get("captured_utc", "")) < str(current.get("captured_utc", "")):
-            continue
-        merged = dict(row)
-        if rate is None and current is not None and parse_rate(current) is not None:
-            merged["dividend_rate_usd"] = current.get("dividend_rate_usd")
-        latest[key] = merged
-    return latest
+        captured = str(row.get("captured_utc", ""))
+        if key not in latest or captured >= str(latest[key].get("captured_utc", "")):
+            latest[key] = dict(row)
+        rate = parse_rate(row)
+        if rate is not None and (key not in numeric or captured >= str(numeric[key].get("captured_utc", ""))):
+            numeric[key] = dict(row)
+
+    out = {}
+    for key, base in latest.items():
+        merged = dict(base)
+        amount_row = numeric.get(key)
+        if amount_row is not None:
+            merged["dividend_rate_usd"] = amount_row.get("dividend_rate_usd")
+            merged["dividend_amount_captured_utc"] = amount_row.get("captured_utc")
+            merged["dividend_amount_source"] = amount_row.get("source") or "nasdaq_calendar"
+            merged["dividend_amount_source_announcement_id"] = amount_row.get("source_announcement_id")
+        out[key] = merged
+    return out
 
 def build_freeze_rows(
     first_events: dict[str, dict],

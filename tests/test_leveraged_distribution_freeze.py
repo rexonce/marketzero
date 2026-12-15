@@ -91,3 +91,27 @@ def test_positive_amount_revision_supersedes_earlier_amount():
     item = build_freeze_rows(first, latest, set(), "2026-12-15T19:20:00+00:00")[0]
     assert item["first_captured_dividend_rate_usd"] == 0.4
     assert item["dividend_rate_usd_at_freeze"] == 0.5
+
+
+
+def test_zero_amount_revision_excludes_event_instead_of_leaving_stale_positive():
+    positive = row(amount=0.5, captured="2026-12-15T19:00:00+00:00")
+    zero = row(amount=0.0, captured="2026-12-15T19:05:00+00:00")
+    first = first_rate_captures([positive], {"MUU"})
+    latest = latest_event_rows([positive, zero], {"MUU"})
+    assert build_freeze_rows(first, latest, set(), "2026-12-15T19:20:00+00:00") == []
+
+
+def test_amount_copied_into_later_notice_retains_source_and_capture_time():
+    positive = row(amount=0.5, captured="2026-12-15T19:00:00+00:00")
+    notice = {
+        "symbol": "MUU", "ex_date": "2026-12-29", "dividend_rate_usd": None,
+        "captured_utc": "2026-12-15T19:10:00+00:00", "reference_time_utc": "2026-12-29T01:00:00+00:00",
+        "source": "binance_bstock_support_notice", "source_announcement_id": 123,
+    }
+    latest = latest_event_rows([positive, notice], {"MUU"})["MUU|2026-12-29"]
+    assert latest["reference_time_utc"] == "2026-12-29T01:00:00+00:00"
+    assert latest["dividend_rate_usd"] == 0.5
+    assert latest["dividend_amount_captured_utc"] == "2026-12-15T19:00:00+00:00"
+    assert latest["dividend_amount_source"] == "nasdaq_calendar"
+    assert latest["dividend_amount_source_announcement_id"] is None
