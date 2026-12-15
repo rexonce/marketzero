@@ -57,6 +57,37 @@ def fetch_swap_instrument(symbol: str) -> dict:
     return rows[0]
 
 
+def fetch_position_tiers(symbol: str, td_mode: str = "cross") -> list[dict]:
+    """Fetch public margin tiers for one USDT-margined equity perpetual."""
+    base = symbol.upper().removesuffix("USDT")
+    return _get_json("/api/v5/public/position-tiers", {
+        "instType": "SWAP",
+        "instFamily": f"{base}-USDT",
+        "tdMode": td_mode,
+    })
+
+
+def fetch_discount_rate_schedule(asset: str) -> dict:
+    """Fetch the public collateral discount schedule for one asset/xstock."""
+    rows = _get_json("/api/v5/public/discount-rate-interest-free-quota", {
+        "ccy": asset.upper(),
+    })
+    return rows[0] if rows else {}
+
+
+def select_numeric_tier(tiers: list[dict], quantity: float) -> dict:
+    """Select the first public tier whose maximum size covers `quantity`."""
+    quantity = float(quantity)
+    ordered = sorted(tiers, key=lambda row: float(row.get("tier") or 0.0))
+    for row in ordered:
+        max_sz = row.get("maxSz", row.get("maxAmt"))
+        if max_sz in (None, ""):
+            continue
+        if quantity <= float(max_sz):
+            return row
+    return ordered[-1] if ordered else {}
+
+
 def fetch_order_book_inst(inst_id: str, depth: int = 20) -> dict:
     """Fetch one public OKX order-book snapshot for any instrument id."""
     rows = _get_json("/api/v5/market/books", {

@@ -374,3 +374,16 @@ def test_corporate_actions_for_symbol_matches_spot_and_perp():
     got = corporate_actions_for_symbol("NVDAUSDT", events)
     assert len(got) == 1
     assert got[0]["underlying"] == "NVDA"
+
+
+def test_select_numeric_tier_uses_covering_size():
+    from marketzero.okx_data import select_numeric_tier
+    tiers = [
+        {"tier": "2", "maxSz": "100", "imr": "0.05"},
+        {"tier": "1", "maxSz": "10", "imr": "0.02"},
+    ]
+    assert select_numeric_tier(tiers, 9.0)["tier"] == "1"
+    assert select_numeric_tier(tiers, 10.0)["tier"] == "1"
+    assert select_numeric_tier(tiers, 11.0)["tier"] == "2"
+    assert select_numeric_tier(tiers, 101.0)["tier"] == "2"
+    assert select_numeric_tier([], 1.0) == {}

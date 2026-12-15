@@ -25,7 +25,10 @@ from marketzero.okx_data import (
     corporate_actions_for_symbol,
     fetch_funding_rate_snapshot,
     fetch_order_book_inst,
+    fetch_position_tiers,
+    fetch_discount_rate_schedule,
     fetch_swap_instrument,
+    select_numeric_tier,
     swap_inst_id,
     update_okx_funding_cache,
     update_okx_klines_cache,
@@ -142,6 +145,10 @@ def entry_liquidity_snapshot(base: str, target_notional: float) -> dict:
     ct_val = float(fetch_swap_instrument(base).get("ctVal") or 1.0)
     spot_buy = estimate_book_cost(spot_book, "buy", target_notional, 1.0)
     perp_sell = estimate_book_cost(perp_book, "sell", target_notional, ct_val)
+    perp_qty = target_notional / max(float(perp_sell.get("mid") or 0.0) * ct_val, 1e-12)
+    margin_tier = select_numeric_tier(fetch_position_tiers(base, "cross"), perp_qty)
+    collateral = fetch_discount_rate_schedule(xstock_inst_id(base).split("-")[0])
+    collateral_tier = select_numeric_tier(collateral.get("details", []), perp_qty)
     return {
         "target_notional": float(target_notional),
         "spot_mid": spot_buy.get("mid"),
@@ -155,6 +162,9 @@ def entry_liquidity_snapshot(base: str, target_notional: float) -> dict:
         "perp_complete": bool(perp_sell.get("complete")),
         "spot_unfilled_notional": float(spot_buy.get("unfilled_notional", 0.0)),
         "perp_unfilled_notional": float(perp_sell.get("unfilled_notional", 0.0)),
+        "perp_margin_tier": margin_tier,
+        "xstock_collateral_tier": collateral_tier,
+        "xstock_collateral_restricted": collateral.get("collateralRestrict"),
     }
 
 
