@@ -21,6 +21,7 @@ from scripts.validate_binance_funding_forecast import (
     FEATURE_COLUMNS,
     build_weekly_funding_features,
     load_panels,
+    monthly_premium_frame,
     spot_volume_frame,
 )
 from scripts.validate_binance_samevenue_carry import LEVERAGED_OR_INVERSE_SYMBOLS
@@ -41,14 +42,19 @@ def train_funding_forecast_model(features: pd.DataFrame):
 def build_forecast_features(root: Path, symbols: list[str], data_end: pd.Timestamp, train_end: pd.Timestamp) -> tuple[pd.DataFrame, pd.DataFrame, dict[str, pd.DataFrame]]:
     panels = load_panels(root, symbols, pd.Timestamp("2026-06-01"), data_end)
     volume_frames = {}
+    premium_frames = {}
     for base in panels:
         try:
             volume_frames[base] = spot_volume_frame(root, base)
         except Exception:
             pass
+        try:
+            premium_frames[base] = monthly_premium_frame(root, base)
+        except Exception:
+            pass
     train_boundaries = list(pd.date_range(pd.Timestamp("2026-07-01"), train_end - pd.Timedelta(days=8), freq="7D"))
-    train_features = build_weekly_funding_features(panels, volume_frames, train_boundaries, include_target=True)
-    current = build_weekly_funding_features(panels, volume_frames, [data_end], include_target=False)
+    train_features = build_weekly_funding_features(panels, volume_frames, train_boundaries, premium_frames, include_target=True)
+    current = build_weekly_funding_features(panels, volume_frames, [data_end], premium_frames, include_target=False)
     return train_features, current, panels
 
 

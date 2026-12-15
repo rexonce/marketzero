@@ -1070,32 +1070,28 @@ def test_funding_forecast_features_are_strictly_causal():
 
 
 def test_walkforward_funding_forecast_uses_only_earlier_weeks():
-    from scripts.validate_binance_funding_forecast import walkforward_ridge_forecast
+    from scripts.validate_binance_funding_forecast import FEATURE_COLUMNS, walkforward_ridge_forecast
 
     rows = []
     for week in range(8):
         boundary = pd.Timestamp("2026-07-01") + pd.Timedelta(days=7 * week)
         for n in range(15):
             signal = (n + week) % 3
-            rows.append({
+            row = {col: 0.0 for col in FEATURE_COLUMNS}
+            row.update({
                 "boundary": boundary,
                 "symbol": f"S{n}",
                 "target": 0.01 * signal,
                 "fund7": 0.01 * signal,
                 "fund14": 0.01 * signal,
                 "fund28": 0.01 * signal,
-                "fundsd14": 0.0,
                 "fundpos14": 1.0,
-                "mom7": 0.0,
-                "mom14": 0.0,
                 "vol7": 0.1,
                 "vol14": 0.1,
-                "basis14": 0.0,
-                "basissd14": 0.0,
                 "medvol14": 1.0,
                 "age": 100.0,
-                "marketfund14": 0.0,
             })
+            rows.append(row)
     weekly, summary = walkforward_ridge_forecast(pd.DataFrame(rows), min_train_weeks=6)
     assert list(weekly["boundary"]) == [str(pd.Timestamp("2026-08-12").isoformat()), str(pd.Timestamp("2026-08-19").isoformat())]
     assert summary["weeks"] == 2
@@ -1265,7 +1261,7 @@ def test_funding_forecast_keeps_causal_rows_with_missing_outcomes():
 
 
 def test_walkforward_funding_forecast_handles_empty_and_constant_scores():
-    from scripts.validate_binance_funding_forecast import walkforward_ridge_forecast
+    from scripts.validate_binance_funding_forecast import FEATURE_COLUMNS, walkforward_ridge_forecast
 
     weekly, summary = walkforward_ridge_forecast(pd.DataFrame())
     assert weekly.empty and summary == {}
@@ -1273,10 +1269,7 @@ def test_walkforward_funding_forecast_handles_empty_and_constant_scores():
     for week in range(8):
         boundary = pd.Timestamp("2026-07-01") + pd.Timedelta(days=7 * week)
         for n in range(15):
-            row = {col: 0.0 for col in [
-                "fund7", "fund14", "fund28", "fundsd14", "fundpos14", "mom7", "mom14",
-                "vol7", "vol14", "basis14", "basissd14", "medvol14", "age", "marketfund14",
-            ]}
+            row = {col: 0.0 for col in FEATURE_COLUMNS}
             row.update({"boundary": boundary, "symbol": f"S{n}", "target": 0.0})
             rows.append(row)
     weekly, summary = walkforward_ridge_forecast(pd.DataFrame(rows), min_train_weeks=6)
@@ -1391,3 +1384,24 @@ def test_frozen_forecast_training_matches_validated_coverage_rule():
     _, train = train_funding_forecast_model(pd.DataFrame(rows))
     assert len(train) == 1
     assert train.iloc[0]["target_coverage"] == 1.0
+
+
+def test_monthly_premium_downloader_normalizes_base_symbols():
+    from scripts.download_binance_premium_monthly import normalize_usdt_symbol
+
+    assert normalize_usdt_symbol("nvda") == "NVDAUSDT"
+    assert normalize_usdt_symbol("NVDAUSDT") == "NVDAUSDT"
+
+
+def test_premium_mechanism_features_are_causal():
+    from scripts.validate_binance_funding_forecast import premium_feature_values
+
+    end = pd.Timestamp("2026-07-01")
+    idx = pd.date_range("2026-06-01", periods=40 * 24, freq="h")
+    close = pd.Series(0.001, index=idx)
+    close[idx >= end] = 10.0
+    premium = pd.DataFrame({"date": idx, "close": close, "count": 720})
+    out = premium_feature_values(premium, end)
+    assert out["prem14"] == pytest.approx(0.001 * 1095.0)
+    assert out["premend"] == pytest.approx(0.001 * 1095.0)
+    assert out["premavail"] == pytest.approx(1.0)

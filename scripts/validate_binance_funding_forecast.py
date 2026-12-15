@@ -17,6 +17,8 @@ FEATURE_COLUMNS = [
     "fund7", "fund14", "fund28", "fundsd14", "fundpos14",
     "mom7", "mom14", "vol7", "vol14", "basis14", "basissd14",
     "medvol14", "age", "marketfund14",
+    "prem7", "prem14", "prem28", "premend", "premw8",
+    "premsd14", "prempos14", "premclip14", "premavail",
 ]
 
 
@@ -26,6 +28,58 @@ def spot_volume_frame(root: Path, base: str) -> pd.DataFrame:
     df["date"] = pd.to_datetime(pd.to_numeric(df["open_time"]), unit="ms")
     df["quote_volume"] = pd.to_numeric(df["quote_volume"], errors="coerce")
     return df[["date", "quote_volume"]].dropna()
+
+
+def monthly_premium_frame(root: Path, base: str) -> pd.DataFrame:
+    path = root / "binance_premium_index_monthly" / f"{base.lower()}usdt_premium_1h.parquet"
+    df = pd.read_parquet(path)
+    df["date"] = pd.to_datetime(df["date"])
+    for col in ["open", "high", "low", "close", "count"]:
+        df[col] = pd.to_numeric(df[col], errors="coerce")
+    return df[["date", "close", "count"]].dropna().sort_values("date")
+
+
+def premium_feature_values(premium: pd.DataFrame | None, feature_end: pd.Timestamp) -> dict[str, float]:
+    """Causal mechanism features from hourly premium-index candles.
+
+    Premium is dimensionless per funding interval in Binance's formula. Multiply
+    means by 3*365 only to put eight-hour-equivalent values on an approximate
+    annual scale; ridge standardization makes the constant economically irrelevant
+    but keeps diagnostics interpretable.
+    """
+    keys = ["prem7", "prem14", "prem28", "premend", "premw8", "premsd14", "prempos14", "premclip14", "premavail"]
+    if premium is None or not len(premium):
+        return {key: 0.0 for key in keys}
+    hist = premium[premium["date"] < feature_end]
+    if not len(hist):
+        return {key: 0.0 for key in keys}
+
+    def window(days: int) -> pd.Series:
+        return hist[hist["date"] >= feature_end - pd.Timedelta(days=days)]["close"].dropna()
+
+    p7 = window(7)
+    p14 = window(14)
+    p28 = window(28)
+    last8 = hist.tail(8)["close"].dropna()
+    if len(last8):
+        weights = np.arange(1, len(last8) + 1, dtype=float)
+        weighted8 = float(np.dot(last8.to_numpy(dtype=float), weights) / weights.sum())
+    else:
+        weighted8 = np.nan
+    count14 = hist[hist["date"] >= feature_end - pd.Timedelta(days=14)]["count"].dropna()
+    hour_coverage = min(1.0, len(p14) / float(14 * 24))
+    sample_coverage = min(1.0, float(count14.mean()) / 720.0) if len(count14) else 0.0
+    return {
+        "prem7": float(p7.mean() * 1095.0) if len(p7) else 0.0,
+        "prem14": float(p14.mean() * 1095.0) if len(p14) else 0.0,
+        "prem28": float(p28.mean() * 1095.0) if len(p28) else 0.0,
+        "premend": float(hist["close"].iloc[-1] * 1095.0),
+        "premw8": float(weighted8 * 1095.0) if np.isfinite(weighted8) else 0.0,
+        "premsd14": float(p14.std() * 1095.0) if len(p14) > 1 else 0.0,
+        "prempos14": float((p14 > 0.0).mean()) if len(p14) else 0.0,
+        "premclip14": float((p14.abs() >= 0.0005).mean()) if len(p14) else 0.0,
+        "premavail": float(hour_coverage * sample_coverage),
+    }
 
 
 def funding_coverage_is_current(panel: pd.DataFrame, feature_end: pd.Timestamp, window: pd.Series) -> bool:
@@ -57,6 +111,7 @@ def build_weekly_funding_features(
     panels: dict[str, pd.DataFrame],
     volume_frames: dict[str, pd.DataFrame],
     boundaries: list[pd.Timestamp],
+    premium_frames: dict[str, pd.DataFrame] | None = None,
     *,
     forward_days: int = 7,
     include_target: bool = True,
@@ -123,9 +178,12 @@ def build_weekly_funding_features(
                 median_volume = float(vol_window.median() / 1000.0) if len(vol_window) else np.nan
             else:
                 median_volume = np.nan
+            premium = premium_frames.get(base) if premium_frames is not None else None
+            premium_features = premium_feature_values(premium, feature_end)
             rows.append({
                 "boundary": boundary,
                 "symbol": base,
+                **premium_features,
                 # Funding is sparse event cashflow on an hourly grid. Normalize
                 # by the full target week, not by however many candles happen to
                 # be archived; otherwise a partial week inflates the annual rate.
@@ -257,7 +315,13 @@ def run_validation(root: Path, universe_path: Path, start: pd.Timestamp, end: pd
             volume_frames[base] = spot_volume_frame(root, base)
         except Exception:
             pass
-    features = build_weekly_funding_features(panels, volume_frames, boundaries)
+    premium_frames = {}
+    for base in panels:
+        try:
+            premium_frames[base] = monthly_premium_frame(root, base)
+        except Exception:
+            pass
+    features = build_weekly_funding_features(panels, volume_frames, boundaries, premium_frames)
     weekly, summary = walkforward_ridge_forecast(features, FEATURE_COLUMNS)
     return json_safe({
         "start": str(start),
