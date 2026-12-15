@@ -69,6 +69,17 @@ NET_CAPACITY_SHADOW_CONFIG = {
     "leverage_cap": 5.0,
 }
 
+# Separate forward challenger, versioned away from net_capacity_shadow: keep
+# existing positions through transient input gaps, require a negative carry
+# floor before exiting, and cap leverage lower after isolated-margin stress
+# showed 5x liquidations in high-beta names.
+NET_MARGIN_HARDENED_SHADOW_CONFIG = {
+    **NET_CAPACITY_SHADOW_CONFIG,
+    "leverage_cap": 3.0,
+    "exit_floor_annual": -0.01,
+    "max_missing_data_rows": 6,
+}
+
 FROZEN_BINANCE_HL_CONFIG = {
     "selection_funding_hours": 336,
     "min_selection_funding_hours": 300,
@@ -430,6 +441,99 @@ def select_net_capacity_shadow_targets(
     return {base: weight for base in chosen}, scores
 
 
+def margin_metadata_state(meta: dict) -> str:
+    """Causal contract metadata state: missing is not the same as ineligible."""
+    if not meta or not meta.get("metadata_available"):
+        return "missing"
+    if meta.get("only_isolated") or meta.get("margin_mode") == "noCross":
+        return "ineligible"
+    return "eligible"
+
+
+def shadow_missing_input_streaks(decisions: list[dict], portfolio: str) -> dict[str, int]:
+    """Count consecutive rows in which each symbol's model inputs were missing."""
+    streaks = {}
+    for base in BINANCE_HL_UNIVERSE:
+        count = 0
+        for rec in sorted(decisions, key=lambda x: pd.Timestamp(x["decision_boundary"]), reverse=True):
+            shadow = rec.get(portfolio)
+            if shadow is None:
+                break
+            if base in set((shadow.get("diagnostics") or {}).get("missing_input_symbols") or []):
+                count += 1
+            else:
+                break
+        streaks[base] = count
+    return streaks
+
+
+def select_margin_hardened_shadow_targets(
+    trailing: dict[str, float],
+    scores: dict[str, dict],
+    forecasts: dict[str, dict],
+    previous_weights: dict[str, float],
+    missing_streaks: dict[str, int],
+    max_active: int,
+    *,
+    exit_floor_annual: float = -0.01,
+    max_missing_data_rows: int = 6,
+) -> tuple[dict[str, float], dict]:
+    """Low-turnover hysteresis overlay for net-carry scores.
+
+    New entries still require positive fully costed carry and complete visible
+    entry books. Existing positions are not exited merely because the latest
+    input snapshot or entry-depth snapshot is missing: a missing measurement is
+    not evidence that the position should be closed, and visible entry depth is
+    not the same as executable exit depth. Positions exit on contract
+    ineligibility, sufficiently negative net carry, nonpositive trailing
+    funding, or persistent inability to monitor inputs.
+    """
+    weight = 1.0 / float(max_active)
+    targets = {}
+    diagnostics = {
+        "missing_input_symbols": [],
+        "kept_with_incomplete_current_score": [],
+        "exited": {},
+        "entry_scores": scores,
+    }
+    for base, previous_weight in sorted(previous_weights.items()):
+        if previous_weight == 0.0:
+            continue
+        value = trailing.get(base, float("nan"))
+        meta_state = margin_metadata_state(forecasts.get(base) or {})
+        input_missing = not np.isfinite(value) or meta_state == "missing"
+        if input_missing:
+            diagnostics["missing_input_symbols"].append(base)
+        streak = int((missing_streaks or {}).get(base, 0)) + (1 if input_missing else 0)
+        score = scores.get(base)
+        if meta_state == "ineligible":
+            diagnostics["exited"][base] = "contract_ineligible"
+            continue
+        if input_missing and streak > int(max_missing_data_rows):
+            diagnostics["exited"][base] = "persistent_missing_inputs"
+            continue
+        if np.isfinite(value) and value <= 0.0:
+            diagnostics["exited"][base] = "nonpositive_trailing_funding"
+            continue
+        if score is not None and float(score.get("net_carry_annual", float("nan"))) < float(exit_floor_annual):
+            diagnostics["exited"][base] = "below_exit_floor"
+            continue
+        targets[base] = weight
+        if score is None:
+            diagnostics["kept_with_incomplete_current_score"].append(base)
+
+    positive = {
+        base: float(row["net_carry_annual"])
+        for base, row in scores.items()
+        if base not in targets and row.get("net_carry_annual") is not None and float(row["net_carry_annual"]) > 0.0
+    }
+    for base in sorted(positive, key=positive.get, reverse=True):
+        if len(targets) >= int(max_active):
+            break
+        targets[base] = weight
+    return targets, diagnostics
+
+
 def load_decisions(path: Path) -> list[dict]:
     if not path.exists():
         return []
@@ -443,6 +547,8 @@ def portfolio_weights(record: dict, portfolio: str = "primary") -> dict:
         return (record.get("liquidity_shadow", {}) or {}).get("weights", {}) or {}
     if portfolio == "net_capacity_shadow":
         return (record.get("net_capacity_shadow", {}) or {}).get("weights", {}) or {}
+    if portfolio == "net_margin_hardened_shadow":
+        return (record.get("net_margin_hardened_shadow", {}) or {}).get("weights", {}) or {}
     raise ValueError(f"unknown forward paper portfolio: {portfolio}")
 
 
@@ -548,6 +654,8 @@ def portfolio_recorded(record: dict, portfolio: str = "primary") -> bool:
         return "liquidity_shadow" in record
     if portfolio == "net_capacity_shadow":
         return "net_capacity_shadow" in record
+    if portfolio == "net_margin_hardened_shadow":
+        return "net_margin_hardened_shadow" in record
     raise ValueError(f"unknown forward paper portfolio: {portfolio}")
 
 
@@ -589,9 +697,10 @@ def entry_margin_fraction(decisions: list[dict], base: str, portfolio_name: str 
                 leverage = 1.0
             if not np.isfinite(leverage) or leverage < 1.0:
                 leverage = 1.0
-            if portfolio_name == "net_capacity_shadow":
-                shadow = rec.get("net_capacity_shadow", {}) or {}
+            if portfolio_name in {"net_capacity_shadow", "net_margin_hardened_shadow"}:
+                shadow = rec.get(portfolio_name, {}) or {}
                 score = (shadow.get("scores", {}) or {}).get(base, {}) or {}
+                config = NET_CAPACITY_SHADOW_CONFIG if portfolio_name == "net_capacity_shadow" else NET_MARGIN_HARDENED_SHADOW_CONFIG
                 try:
                     recorded_leverage = float(score.get("assumed_leverage"))
                 except (TypeError, ValueError):
@@ -599,7 +708,7 @@ def entry_margin_fraction(decisions: list[dict], base: str, portfolio_name: str 
                 if np.isfinite(recorded_leverage) and recorded_leverage >= 1.0:
                     leverage = recorded_leverage
                 else:
-                    leverage = min(leverage, float(NET_CAPACITY_SHADOW_CONFIG["leverage_cap"]))
+                    leverage = min(leverage, float(config["leverage_cap"]))
             return min(1.0, 1.0 / leverage)
         previous = weight
     return 0.0
@@ -908,6 +1017,26 @@ def paper_cycle(cfg: Config, out_dir: Path, verbose: bool = True) -> dict:
             safety_margin_annual=float(NET_CAPACITY_SHADOW_CONFIG["safety_margin_annual"]),
             leverage_cap=float(NET_CAPACITY_SHADOW_CONFIG["leverage_cap"]),
         )
+        _, margin_hardened_scores = select_net_capacity_shadow_targets(
+            trailing, liquidity, forecasts,
+            int(FROZEN_BINANCE_HL_CONFIG["max_active_pairs"]),
+            max_impact_bps=float(NET_MARGIN_HARDENED_SHADOW_CONFIG["max_entry_two_leg_impact_bps"]),
+            require_cross_margin=bool(NET_MARGIN_HARDENED_SHADOW_CONFIG["require_cross_margin_perp"]),
+            holding_horizon_days=float(NET_MARGIN_HARDENED_SHADOW_CONFIG["holding_horizon_days"]),
+            safety_margin_annual=float(NET_MARGIN_HARDENED_SHADOW_CONFIG["safety_margin_annual"]),
+            leverage_cap=float(NET_MARGIN_HARDENED_SHADOW_CONFIG["leverage_cap"]),
+        )
+        previous_margin_hardened = portfolio_weights(decisions[-1], "net_margin_hardened_shadow") if decisions and portfolio_recorded(decisions[-1], "net_margin_hardened_shadow") else {}
+        margin_hardened_targets, margin_hardened_diagnostics = select_margin_hardened_shadow_targets(
+            trailing,
+            margin_hardened_scores,
+            forecasts,
+            previous_margin_hardened,
+            shadow_missing_input_streaks(decisions, "net_margin_hardened_shadow"),
+            int(FROZEN_BINANCE_HL_CONFIG["max_active_pairs"]),
+            exit_floor_annual=float(NET_MARGIN_HARDENED_SHADOW_CONFIG["exit_floor_annual"]),
+            max_missing_data_rows=int(NET_MARGIN_HARDENED_SHADOW_CONFIG["max_missing_data_rows"]),
+        )
         observed_ts = datetime.now(timezone.utc)
         rec = {
             "decision_boundary": decision_key,
@@ -931,6 +1060,13 @@ def paper_cycle(cfg: Config, out_dir: Path, verbose: bool = True) -> dict:
                 "weights": {base: float(net_capacity_targets.get(base, 0.0)) for base in BINANCE_HL_UNIVERSE},
                 "scores": net_capacity_scores,
                 "caveat": "ex ante capacity/financing-adjusted shadow only; visible-book impact is a point-in-time capacity diagnostic, not guaranteed executable depth",
+            },
+            "net_margin_hardened_shadow": {
+                "config": dict(NET_MARGIN_HARDENED_SHADOW_CONFIG),
+                "weights": {base: float(margin_hardened_targets.get(base, 0.0)) for base in BINANCE_HL_UNIVERSE},
+                "scores": margin_hardened_scores,
+                "diagnostics": margin_hardened_diagnostics,
+                "caveat": "ex ante hysteresis/margin-hardened shadow only; missing inputs are carried for a limited number of rows, entry-book depth is not executable exit depth, and liquidation/top-up risk remains unresolved",
             },
             "corporate_action_warnings": corporate_action_warnings(
                 out_dir.parent / "binance_corporate_actions_forward.jsonl",
@@ -956,6 +1092,8 @@ def paper_cycle(cfg: Config, out_dir: Path, verbose: bool = True) -> dict:
     liquidity_shadow_replay_impact = replay_forward_carry(decisions, data_dir, "liquidity_shadow", include_book_impact=True) if decisions else {}
     net_capacity_replay = replay_forward_carry(decisions, data_dir, "net_capacity_shadow") if decisions else {}
     net_capacity_replay_impact = replay_forward_carry(decisions, data_dir, "net_capacity_shadow", include_book_impact=True) if decisions else {}
+    margin_hardened_replay = replay_forward_carry(decisions, data_dir, "net_margin_hardened_shadow") if decisions else {}
+    margin_hardened_replay_impact = replay_forward_carry(decisions, data_dir, "net_margin_hardened_shadow", include_book_impact=True) if decisions else {}
     status = {
         "as_of": decision_key,
         "data_fresh": bool(fresh),
@@ -969,6 +1107,8 @@ def paper_cycle(cfg: Config, out_dir: Path, verbose: bool = True) -> dict:
         "liquidity_shadow_forward_replay_with_entry_book_impact": liquidity_shadow_replay_impact,
         "net_capacity_shadow_forward_replay": net_capacity_replay,
         "net_capacity_shadow_forward_replay_with_entry_book_impact": net_capacity_replay_impact,
+        "net_margin_hardened_shadow_forward_replay": margin_hardened_replay,
+        "net_margin_hardened_shadow_forward_replay_with_entry_book_impact": margin_hardened_replay_impact,
         "dividend_archive": {
             "path": str(dividend_path),
             "refresh": dividend_refresh,

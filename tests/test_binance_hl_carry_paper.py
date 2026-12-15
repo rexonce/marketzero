@@ -1898,3 +1898,53 @@ def test_liquidation_summary_keeps_pre_censor_margin_low():
     assert summary["5"]["min_margin_ratio"] == pytest.approx(1.25)
     assert summary["5"]["censored_symbols"] == ["NVDA"]
     assert summary["5"]["liquidated_count"] == 0
+
+
+def test_margin_hardened_shadow_keeps_transient_missing_inputs():
+    from scripts.binance_hl_carry_paper import select_margin_hardened_shadow_targets
+
+    targets, diag = select_margin_hardened_shadow_targets(
+        {"NVDA": float("nan")}, {},
+        {"NVDA": {"metadata_available": True}},
+        {"NVDA": 0.125}, {"NVDA": 0}, 8,
+    )
+    assert targets["NVDA"] == pytest.approx(0.125)
+    assert diag["missing_input_symbols"] == ["NVDA"]
+    assert diag["kept_with_incomplete_current_score"] == ["NVDA"]
+
+
+def test_margin_hardened_shadow_exits_persistent_missing_inputs():
+    from scripts.binance_hl_carry_paper import select_margin_hardened_shadow_targets
+
+    targets, diag = select_margin_hardened_shadow_targets(
+        {"NVDA": float("nan")}, {},
+        {"NVDA": {"metadata_available": True}},
+        {"NVDA": 0.125}, {"NVDA": 6}, 8,
+        max_missing_data_rows=6,
+    )
+    assert targets == {}
+    assert diag["exited"]["NVDA"] == "persistent_missing_inputs"
+
+
+def test_margin_hardened_shadow_hysteresis_and_positive_entry():
+    from scripts.binance_hl_carry_paper import select_margin_hardened_shadow_targets
+
+    scores = {
+        "NVDA": {"net_carry_annual": -0.005},
+        "MU": {"net_carry_annual": 0.02},
+    }
+    targets, diag = select_margin_hardened_shadow_targets(
+        {"NVDA": 1e-6, "MU": 2e-6}, scores,
+        {"NVDA": {"metadata_available": True}, "MU": {"metadata_available": True}},
+        {"NVDA": 0.125}, {"NVDA": 0, "MU": 0}, 8,
+    )
+    assert targets["NVDA"] == pytest.approx(0.125)
+    assert targets["MU"] == pytest.approx(0.125)
+    scores["NVDA"]["net_carry_annual"] = -0.02
+    targets, diag = select_margin_hardened_shadow_targets(
+        {"NVDA": 1e-6, "MU": 2e-6}, scores,
+        {"NVDA": {"metadata_available": True}, "MU": {"metadata_available": True}},
+        {"NVDA": 0.125}, {"NVDA": 0, "MU": 0}, 8,
+    )
+    assert "NVDA" not in targets
+    assert diag["exited"]["NVDA"] == "below_exit_floor"
