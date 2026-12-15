@@ -103,23 +103,34 @@ def extract_forecast_settlement_events(frame: pd.DataFrame, max_forecast_age_hou
             ]
             if post.empty:
                 continue
-            first_post = post.iloc[0]
-            post_funding_time = int(first_post["funding_time_ms"])
-            post_prev = int(first_post.get("prev_funding_time_ms") or 0)
             pre_prev = int(last_pre.get("prev_funding_time_ms") or 0)
             pre_next = int(last_pre.get("next_funding_time_ms") or 0)
+            pre_interval = funding_time_ms - pre_prev if pre_prev > 0 else 0
+            pre_next_interval = pre_next - funding_time_ms if pre_next > funding_time_ms else 0
+            pre_schedule_consistent = pre_interval > 0 and pre_next_interval == pre_interval
+            first_post = None
+            post_funding_time = None
             pairing_evidence = None
-            if post_prev > 0:
-                if post_prev != funding_time_ms:
-                    continue
-                pairing_evidence = "post_prev_funding_time"
-            elif pre_prev > 0 and pre_next > funding_time_ms:
-                pre_interval = funding_time_ms - pre_prev
-                next_interval = pre_next - funding_time_ms
-                if pre_interval <= 0 or next_interval != pre_interval or post_funding_time != pre_next:
-                    continue
-                pairing_evidence = "pre_next_prev_funding_time"
-            else:
+            for _, candidate in post.iterrows():
+                candidate_funding_time = int(candidate["funding_time_ms"])
+                candidate_prev = int(candidate.get("prev_funding_time_ms") or 0)
+                if candidate_prev > 0:
+                    if candidate_prev != funding_time_ms:
+                        break
+                    first_post = candidate
+                    post_funding_time = candidate_funding_time
+                    pairing_evidence = "post_prev_funding_time"
+                    break
+                if (
+                    pre_schedule_consistent
+                    and candidate_funding_time == pre_next
+                    and int(candidate["snapshot_ms"]) < candidate_funding_time
+                ):
+                    first_post = candidate
+                    post_funding_time = candidate_funding_time
+                    pairing_evidence = "pre_next_prev_funding_time"
+                    break
+            if first_post is None:
                 continue
             predicted = numeric(last_pre["predicted"])
             realized = numeric(first_post["settled"])

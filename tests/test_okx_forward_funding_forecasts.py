@@ -79,6 +79,21 @@ def test_inserted_boundary_is_accepted_when_post_prev_confirms_target(tmp_path):
     assert events.iloc[0]["pairing_evidence"] == "post_prev_funding_time"
 
 
+def test_unconfirmed_snapshot_does_not_hide_later_verified_settlement(tmp_path):
+    path = tmp_path / "metrics.jsonl"
+    midnight = int(pd.Timestamp("2026-12-15T00:00:00Z").timestamp() * 1000)
+    four = midnight + 4 * 3600 * 1000
+    write_snapshot(path, "2026-12-14T23:00:00Z", [asset("XUSDT", 0.001, midnight, 0.0005)])
+    unconfirmed = asset("XUSDT", 0.0002, four, 0.0007, prev_time=0, next_time=0)
+    confirmed = asset("XUSDT", 0.0002, four, 0.0007, prev_time=midnight, next_time=four + 4 * 3600 * 1000)
+    write_snapshot(path, "2026-12-15T00:30:00Z", [unconfirmed])
+    write_snapshot(path, "2026-12-15T00:31:00Z", [confirmed])
+    frame = load_forward_metrics([path])
+    events = extract_forecast_settlement_events(frame)
+    assert len(events) == 1
+    assert events.iloc[0]["settlement_snapshot_ms"] == int(pd.Timestamp("2026-12-15T00:31:00Z").timestamp() * 1000)
+
+
 def test_summary_strict_json_and_empty_cli(tmp_path):
     path = tmp_path / "empty.jsonl"
     path.write_text("")
