@@ -5,7 +5,7 @@ import sys
 import numpy as np
 import pandas as pd
 
-from scripts.validate_binance_queue_execution import simulate_queue_execution, summarize_queue_execution
+from scripts.validate_binance_queue_execution import simulate_passive_episode, simulate_queue_execution, summarize_queue_execution
 
 
 def depth_frame(rows=80):
@@ -54,6 +54,14 @@ def test_trade_through_level_implies_fill_without_cancellation():
     first_buy = episodes[(episodes.start_ms == 0) & (episodes.side == "buy")].iloc[0]
     assert bool(first_buy["filled"])
     assert first_buy["fill_delay_seconds"] == 5.0
+
+
+def test_delayed_pre_entry_trade_does_not_fill_order():
+    depth = depth_frame()
+    trade = trade_frame([["X", 1500, 500, 1, 98.5, 1.0, True]])
+    episode = simulate_passive_episode(depth, trade, 1, "buy", 60.0, (30,))
+    assert episode is not None
+    assert not bool(episode["filled"])
 
 
 def test_sell_queue_uses_aggressive_buyer_side():

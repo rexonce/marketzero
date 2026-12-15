@@ -61,8 +61,10 @@ def simulate_passive_episode(
     fill_ms = None
     consumed = 0.0
     if not trade_group.empty:
+        trade_event_ms = trade_group["transact_time"] if "transact_time" in trade_group else trade_group["recv_ms"]
         future_trades = trade_group.loc[
             (trade_group["recv_ms"] > start_ms)
+            & (trade_event_ms > start_ms)
             & (trade_group["recv_ms"] <= end_ms)
             & (trade_group["is_buyer_maker"] == bool(spec["trade_maker"]))
         ]
