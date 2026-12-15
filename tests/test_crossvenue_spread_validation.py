@@ -238,3 +238,16 @@ def test_processing_okx_funding_is_not_recorded_as_settled(monkeypatch):
     assert oversized["assets"][0]["okx_cross_margin_tier"] is None
     assert oversized["assets"][0]["okx_cross_mmr"] is None
     assert "exceeds" in oversized["assets"][0]["okx_cross_tier_error"]
+
+
+def test_latest_hyperliquid_funding_is_embedded(monkeypatch):
+    import scripts.crossvenue_perp_recorder as rec
+
+    monkeypatch.setattr(rec, "_post", lambda payload: [
+        {"time": 1000, "fundingRate": "0.00001", "premium": "0.0002"},
+        {"time": 2000, "fundingRate": "0.00002", "premium": "0.0003"},
+    ] if payload.get("type") == "fundingHistory" else None)
+    out = rec._latest_hl_funding("xyz:NVDA")
+    assert out["hl_last_settled_funding_1h"] == pytest.approx(0.00002)
+    assert out["hl_last_funding_time_ms"] == 2000
+    assert out["hl_last_funding_premium"] == pytest.approx(0.0003)

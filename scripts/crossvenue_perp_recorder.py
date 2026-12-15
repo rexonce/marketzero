@@ -63,6 +63,39 @@ def cross_basis_bps(okx_mid: float | None, hl_mid: float | None) -> float | None
     return (float(hl_mid) / float(okx_mid) - 1.0) * 10_000.0
 
 
+def _latest_hl_funding(coin: str, lookback_ms: int = 6 * 3_600_000) -> dict:
+    """Latest realized Hyperliquid funding row, kept inside the forward tape.
+
+    The crossvenue replay otherwise depends on separately refreshed CSV archives;
+    embedding the latest settlement makes each immutable snapshot self-contained.
+    """
+    now_ms = int(time.time() * 1000)
+    try:
+        rows = _post({"type": "fundingHistory", "coin": coin, "startTime": now_ms - int(lookback_ms), "endTime": now_ms})
+        if not isinstance(rows, list):
+            return {"hl_last_funding_error": "unexpected fundingHistory response"}
+        valid = []
+        for row in rows:
+            try:
+                ts = int(row["time"])
+                rate = float(row["fundingRate"])
+            except (KeyError, TypeError, ValueError):
+                continue
+            if ts <= now_ms:
+                valid.append((ts, rate, row))
+        if not valid:
+            return {"hl_last_funding_error": "no realized funding rows in lookback"}
+        ts, rate, row = sorted(valid)[-1]
+        return {
+            "hl_last_settled_funding_1h": rate,
+            "hl_last_funding_time_ms": ts,
+            "hl_last_funding_age_ms": now_ms - ts,
+            "hl_last_funding_premium": None if row.get("premium") in (None, "") else float(row["premium"]),
+        }
+    except Exception as exc:  # noqa: BLE001 - realized-history failure must not erase market data
+        return {"hl_last_funding_error": str(exc)[:200]}
+
+
 def _hl_book_cost(book: dict, side: str, target_notional: float) -> dict:
     levels = book.get("levels", [[], []])
     rows = levels[1] if side == "buy" else levels[0]
@@ -121,6 +154,7 @@ def collect_crossvenue_snapshot(symbol_map: dict[str, str], target_notional: flo
             okx_funding = fetch_funding_rate_snapshot(okx_symbol)
             hl_book = _post({"type":"l2Book", "coin": hl_coin})
             hl = hl_ctx.get(hl_coin, {})
+            hl_last_funding = _latest_hl_funding(hl_coin)
             okx_buy = estimate_book_cost(okx_book, "buy", target_notional, ctval)
             okx_sell = estimate_book_cost(okx_book, "sell", target_notional, ctval)
             hl_buy = _hl_book_cost(hl_book, "buy", target_notional)
@@ -152,6 +186,7 @@ def collect_crossvenue_snapshot(symbol_map: dict[str, str], target_notional: flo
                 "okx_funding_time_ms": okx_funding.get("fundingTime"),
                 "okx_next_funding_time_ms": okx_funding.get("nextFundingTime"),
                 "hl_funding_1h": None if hl.get("funding") in (None, "") else float(hl["funding"]),
+                **hl_last_funding,
                 "okx_hl_instant_spread_ann": (
                     float(okx_funding["fundingRate"]) * 3 * 365 - float(hl["funding"]) * 24 * 365
                     if okx_funding.get("fundingRate") not in (None, "") and hl.get("funding") not in (None, "") else None
