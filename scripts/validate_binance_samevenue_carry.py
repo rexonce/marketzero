@@ -95,14 +95,30 @@ def adjust_for_splits(panel: pd.DataFrame, symbol: str, events: dict[str, list[d
     return out
 
 
+def merge_recorded_and_reconstructed_funding(recorded: pd.DataFrame, reconstructed: pd.DataFrame) -> pd.DataFrame:
+    """Use recorded settlements where available and estimates only outside them."""
+    if reconstructed is None or not len(reconstructed):
+        return recorded
+    if not len(recorded):
+        return reconstructed
+    cols = ["calc_time", "last_funding_rate"]
+    rec = recorded.copy()
+    est = reconstructed.copy()
+    rec_minutes = set((pd.to_numeric(rec["calc_time"], errors="coerce") // 60_000).dropna().astype(int))
+    keep = ~((pd.to_numeric(est["calc_time"], errors="coerce") // 60_000).astype("Int64").isin(rec_minutes))
+    return pd.concat([rec[cols], est.loc[keep.fillna(False), cols]], ignore_index=True)
+
+
 def load_pair(root: Path, base: str, split_events: dict[str, list[dict]] | None = None) -> tuple[pd.DataFrame, pd.DataFrame]:
     spot = pd.read_csv(
         root / "binance_bstock_candles" / f"{base.lower()}busdt_1h.csv",
         parse_dates=["date"],
     ).set_index("date")
-    reconstructed = root / "binance_equity_funding_reconstructed" / f"{base.lower()}usdt_funding_reconstructed.csv"
-    funding_path = reconstructed if reconstructed.exists() else root / "binance_equity_futures" / f"{base.lower()}usdt_funding.csv"
-    funding = pd.read_csv(funding_path)
+    recorded_path = root / "binance_equity_futures" / f"{base.lower()}usdt_funding.csv"
+    reconstructed_path = root / "binance_equity_funding_reconstructed" / f"{base.lower()}usdt_funding_reconstructed.csv"
+    recorded = pd.read_csv(recorded_path) if recorded_path.exists() else pd.DataFrame(columns=["calc_time", "last_funding_rate"])
+    estimated = pd.read_csv(reconstructed_path) if reconstructed_path.exists() else pd.DataFrame(columns=["calc_time", "last_funding_rate"])
+    funding = merge_recorded_and_reconstructed_funding(recorded, estimated)
     funding["time"] = pd.to_datetime(pd.to_numeric(funding["calc_time"]), unit="ms")
     funding["funding_rate"] = pd.to_numeric(funding["last_funding_rate"], errors="coerce")
     perp = pd.read_csv(root / "binance_equity_futures" / f"{base.lower()}usdt_1h.csv")
@@ -280,7 +296,7 @@ def run_validation(root: Path) -> dict:
         }
     return {
         "split_events": load_split_events(root / "binance_corporate_actions_forward.jsonl"),
-        "funding_source": "reconstructed linearly weighted premium when available, otherwise public monthly funding archive",
+        "funding_source": "recorded monthly settlements where available; reconstructed linearly weighted premium only outside recorded coverage",
         "caveat": "fixed-quantity price/funding accounting with observed split unit rebasing and conservative roundtrip cost, but dividend leakage, pauses, exact fill prices, margin liquidations, collateral haircuts, portfolio-margin eligibility, and transfer latency are not modelled",
         "train_end": str(train_end),
         "holdout_start": str(start),

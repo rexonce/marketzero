@@ -325,3 +325,15 @@ def test_continuing_carry_preserves_original_hedge_quantities():
     # absolute dollar PnL relative to initial pair notional (0.10+0.11+0.121),
     # rather than being divided by a reset month-start notional.
     assert np.isclose(out["pairs"]["NVDA"]["price"], 0.331)
+
+
+def test_recorded_funding_takes_precedence_over_overlap_estimates():
+    from scripts.validate_binance_samevenue_carry import merge_recorded_and_reconstructed_funding
+
+    recorded = pd.DataFrame({"calc_time": [1_700_000_000_000], "last_funding_rate": [0.001]})
+    estimated = pd.DataFrame({
+        "calc_time": [1_700_000_000_000, 1_700_000_028_800_000],
+        "last_funding_rate": [0.002, 0.003],
+    })
+    merged = merge_recorded_and_reconstructed_funding(recorded, estimated).sort_values("calc_time")
+    assert merged["last_funding_rate"].tolist() == [0.001, 0.003]
