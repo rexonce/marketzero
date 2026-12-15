@@ -1,0 +1,341 @@
+"""Replay frozen leveraged-ETF distribution shadows against live quote tapes."""
+from __future__ import annotations
+
+import argparse
+import bisect
+import json
+import sys
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+
+import pandas as pd
+
+
+def read_jsonl(path: Path) -> list[dict]:
+    if not path.exists():
+        return []
+    rows = []
+    with open(path, encoding="utf-8") as handle:
+        for line in handle:
+            if line.strip():
+                try:
+                    rows.append(json.loads(line))
+                except json.JSONDecodeError:
+                    continue
+    return rows
+
+
+def parse_ms(value) -> int:
+    ts = pd.Timestamp(value)
+    if ts.tzinfo is None:
+        ts = ts.tz_localize("UTC")
+    return int(ts.tz_convert("UTC").timestamp() * 1000)
+
+
+def iso_ms(ms: int) -> str:
+    return datetime.fromtimestamp(ms / 1000.0, tz=timezone.utc).isoformat()
+
+
+def hourly_files(directory: Path, prefix: str, start_ms: int, end_ms: int) -> list[Path]:
+    start = datetime.fromtimestamp(start_ms / 1000.0, tz=timezone.utc).replace(minute=0, second=0, microsecond=0)
+    end = datetime.fromtimestamp(end_ms / 1000.0, tz=timezone.utc).replace(minute=0, second=0, microsecond=0)
+    out = []
+    cursor = start
+    while cursor <= end:
+        path = directory / f"{prefix}_{cursor:%Y%m%d_%H}.jsonl"
+        if path.exists():
+            out.append(path)
+        cursor += timedelta(hours=1)
+    return out
+
+
+def load_perp_quotes(directory: Path, symbol: str, start_ms: int, end_ms: int) -> list[dict]:
+    rows = []
+    for path in hourly_files(directory, "binance_execution_stream", start_ms - 3_600_000, end_ms + 3_600_000):
+        for row in read_jsonl(path):
+            if row.get("event") != "bookTicker" or row.get("symbol") != symbol:
+                continue
+            data = row.get("data") or {}
+            try:
+                rows.append({
+                    "recv_ms": int(row.get("recv_ms") or parse_ms(row.get("recv_utc"))),
+                    "bid": float(data["b"]), "ask": float(data["a"]),
+                    "bid_qty": float(data.get("B") or 0.0), "ask_qty": float(data.get("A") or 0.0),
+                })
+            except (KeyError, TypeError, ValueError):
+                continue
+    return sorted((r for r in rows if start_ms - 10_000 <= r["recv_ms"] <= end_ms + 10_000), key=lambda x: x["recv_ms"])
+
+
+def load_spot_quotes(directory: Path, symbol: str, start_ms: int, end_ms: int) -> list[dict]:
+    rows = []
+    for path in hourly_files(directory, "binance_spot_execution_stream", start_ms - 3_600_000, end_ms + 3_600_000):
+        for row in read_jsonl(path):
+            if row.get("type") != "spot_book_ticker":
+                continue
+            quote = (row.get("symbols") or {}).get(symbol)
+            if not quote:
+                continue
+            try:
+                rows.append({
+                    "recv_ms": int(row["recv_ms"]),
+                    "bid": float(quote["bid"]), "ask": float(quote["ask"]),
+                    "bid_qty": float(quote.get("bid_qty") or 0.0), "ask_qty": float(quote.get("ask_qty") or 0.0),
+                })
+            except (KeyError, TypeError, ValueError):
+                continue
+    return sorted((r for r in rows if start_ms - 10_000 <= r["recv_ms"] <= end_ms + 10_000), key=lambda x: x["recv_ms"])
+
+
+def load_perp_marks(directory: Path, symbol: str, start_ms: int, end_ms: int) -> list[dict]:
+    rows = []
+    for path in hourly_files(directory, "binance_execution_stream", start_ms - 3_600_000, end_ms + 3_600_000):
+        for row in read_jsonl(path):
+            if row.get("event") != "markPriceUpdate" or row.get("symbol") != symbol:
+                continue
+            data = row.get("data") or {}
+            try:
+                rows.append({
+                    "recv_ms": int(row.get("recv_ms") or parse_ms(row.get("recv_utc"))),
+                    "mark": float(data["p"]),
+                    "rate": float(data.get("r") or 0.0),
+                    "next_funding_ms": int(data.get("T") or 0),
+                })
+            except (KeyError, TypeError, ValueError):
+                continue
+    return sorted((r for r in rows if start_ms - 10_000 <= r["recv_ms"] <= end_ms + 10_000), key=lambda x: x["recv_ms"])
+
+
+def pair_after(spots: list[dict], perps: list[dict], target_ms: int, tolerance_ms: int = 2_000, timeout_ms: int = 600_000) -> dict | None:
+    """First quote pair whose two receive times are at/after target and nearby."""
+    spot_times = [x["recv_ms"] for x in spots]
+    perp_times = [x["recv_ms"] for x in perps]
+    si = bisect.bisect_left(spot_times, target_ms)
+    pi0 = bisect.bisect_left(perp_times, target_ms)
+    while si < len(spots) and spots[si]["recv_ms"] <= target_ms + timeout_ms:
+        spot = spots[si]
+        pi = bisect.bisect_left(perp_times, spot["recv_ms"], pi0)
+        candidates = []
+        for idx in (pi - 1, pi, pi + 1):
+            if pi0 <= idx < len(perps):
+                candidates.append(perps[idx])
+        valid = [p for p in candidates if p["recv_ms"] >= target_ms and abs(p["recv_ms"] - spot["recv_ms"]) <= tolerance_ms]
+        if valid:
+            perp = min(valid, key=lambda p: abs(p["recv_ms"] - spot["recv_ms"]))
+            return {
+                "target_ms": target_ms,
+                "execution_ms": max(spot["recv_ms"], perp["recv_ms"]),
+                "spot": spot,
+                "perp": perp,
+                "sync_gap_ms": abs(spot["recv_ms"] - perp["recv_ms"]),
+            }
+        si += 1
+    return None
+
+
+def expected_funding_settlements(perp_marks: list[dict], entry_ms: int, exit_ms: int) -> list[int]:
+    anchors = sorted({int(x["next_funding_ms"]) for x in perp_marks if int(x.get("next_funding_ms") or 0) > 0})
+    if not anchors:
+        return []
+    gaps = [b - a for a, b in zip(anchors, anchors[1:]) if 0 < b - a <= 12 * 3_600_000]
+    interval = min(gaps) if gaps else 8 * 3_600_000
+    first = anchors[0]
+    while first - interval > entry_ms:
+        first -= interval
+    out = []
+    cursor = first
+    while cursor <= exit_ms + interval:
+        if entry_ms < cursor <= exit_ms:
+            out.append(cursor)
+        cursor += interval
+    return out
+
+
+def funding_cash(perp_marks: list[dict], qty_perp: float, entry_ms: int, exit_ms: int, tolerance_ms: int = 10_000) -> tuple[float, list[dict], bool]:
+    """Exact positive-rate convention for a short perpetual: positive rate is received."""
+    times = [x["recv_ms"] for x in perp_marks]
+    settlement_times = expected_funding_settlements(perp_marks, entry_ms, exit_ms)
+    total = 0.0
+    rows = []
+    complete = True
+    for settlement in settlement_times:
+        if not (entry_ms < settlement <= exit_ms):
+            continue
+        pos = bisect.bisect_left(times, settlement) - 1
+        if pos < 0 or settlement - perp_marks[pos]["recv_ms"] > tolerance_ms:
+            rows.append({"settlement_ms": settlement, "missing": True})
+            complete = False
+            continue
+        mark = perp_marks[pos]
+        cash = qty_perp * mark["mark"] * mark["rate"]
+        total += cash
+        rows.append({
+            "settlement_ms": settlement,
+            "rate": mark["rate"],
+            "mark": mark["mark"],
+            "cash_usd": cash,
+            "quote_age_ms": settlement - mark["recv_ms"],
+        })
+    return total, rows, complete
+
+
+def first_positive_amount_ms(calendar_rows: list[dict], symbol: str, ex_date: str) -> int | None:
+    best = None
+    for row in calendar_rows:
+        if str(row.get("symbol") or "").upper() != symbol or str(row.get("ex_date")) != ex_date:
+            continue
+        try:
+            rate = float(row.get("dividend_rate_usd"))
+        except (TypeError, ValueError):
+            continue
+        if rate <= 0.0:
+            continue
+        ms = parse_ms(row.get("captured_utc"))
+        if best is None or ms < best:
+            best = ms
+    return best
+
+
+def decision_times(freeze: dict, calendar_rows: list[dict]) -> list[dict]:
+    out = []
+    effective_ms = parse_ms(freeze["effective_discovery_utc"])
+    freeze_ms = parse_ms(freeze["freeze_utc"])
+    reference_ms = parse_ms(freeze["reference_time_utc"])
+    for delay in freeze.get("entry_delays_after_effective_discovery_secs") or []:
+        out.append({"branch": "early_confirmation", "delay_secs": int(delay), "decision_ms": effective_ms + int(delay) * 1000})
+    amount_ms = first_positive_amount_ms(calendar_rows, str(freeze["symbol"]).upper(), str(freeze["ex_date"]))
+    if amount_ms is not None:
+        operational_amount_ms = max(amount_ms, freeze_ms)
+        for delay in freeze.get("post_amount_entry_delays_secs") or []:
+            out.append({"branch": "post_amount", "delay_secs": int(delay), "decision_ms": operational_amount_ms + int(delay) * 1000, "amount_captured_ms": amount_ms})
+    for hours in freeze.get("reference_entry_offsets_hours") or []:
+        out.append({"branch": "reference_offset", "offset_hours": float(hours), "decision_ms": reference_ms + int(float(hours) * 3_600_000)})
+    return out
+
+
+def evaluate_branch(
+    freeze: dict,
+    decision: dict,
+    exit_hours: float,
+    spots: list[dict],
+    perps: list[dict],
+    marks: list[dict],
+) -> dict:
+    reference_ms = parse_ms(freeze["reference_time_utc"])
+    exit_target_ms = reference_ms + int(float(exit_hours) * 3_600_000)
+    entry = pair_after(spots, perps, int(decision["decision_ms"]))
+    base = {
+        "event_key": freeze.get("event_key"), "symbol": freeze.get("symbol"), "ex_date": freeze.get("ex_date"),
+        "branch": decision["branch"], "decision_target_utc": iso_ms(int(decision["decision_ms"])),
+        "exit_hours": float(exit_hours), "exit_target_utc": iso_ms(exit_target_ms),
+    }
+    if entry is None:
+        return {**base, "status": "missing_entry_quotes"}
+    if entry["execution_ms"] >= exit_target_ms:
+        return {**base, "status": "entry_after_exit"}
+    exit_pair = pair_after(spots, perps, exit_target_ms)
+    if exit_pair is None:
+        return {**base, "status": "missing_exit_quotes", "entry_execution_utc": iso_ms(entry["execution_ms"])}
+    notional = float(freeze.get("notional_usd_per_leg") or 1000.0)
+    spot_entry = entry["spot"]
+    perp_entry = entry["perp"]
+    spot_exit = exit_pair["spot"]
+    perp_exit = exit_pair["perp"]
+    spot_units = notional / spot_entry["ask"]
+    perp_units = notional / perp_entry["bid"]
+    spot_pnl = spot_units * (spot_exit["bid"] - spot_entry["ask"])
+    perp_pnl = perp_units * (perp_entry["bid"] - perp_exit["ask"])
+    funding, funding_rows, funding_complete = funding_cash(marks, perp_units, entry["execution_ms"], exit_pair["execution_ms"])
+    rate = freeze.get("dividend_rate_usd_at_freeze")
+    try:
+        rate = float(rate)
+    except (TypeError, ValueError):
+        rate = None
+    credits = {"none": 0.0, "net70": None, "gross": None}
+    if rate is not None:
+        credits["net70"] = spot_units * rate * 0.7
+        credits["gross"] = spot_units * rate
+    def total_bp(credit):
+        if credit is None:
+            return None
+        return (spot_pnl + perp_pnl + funding + credit) / notional * 10_000.0
+    spot_entry_visible = spot_entry["ask"] * spot_entry["ask_qty"]
+    perp_entry_visible = perp_entry["bid"] * perp_entry["bid_qty"]
+    spot_exit_visible = spot_exit["bid"] * spot_exit["bid_qty"]
+    perp_exit_visible = perp_exit["ask"] * perp_exit["ask_qty"]
+    visible_liquidity_complete = min(spot_entry_visible, perp_entry_visible, spot_exit_visible, perp_exit_visible) >= notional
+    if not funding_complete:
+        status = "incomplete_funding"
+    elif not visible_liquidity_complete:
+        status = "insufficient_visible_top_liquidity"
+    else:
+        status = "complete"
+    return {
+        **base,
+        "status": status,
+        "entry_execution_utc": iso_ms(entry["execution_ms"]),
+        "exit_execution_utc": iso_ms(exit_pair["execution_ms"]),
+        "entry_sync_gap_ms": entry["sync_gap_ms"],
+        "exit_sync_gap_ms": exit_pair["sync_gap_ms"],
+        "spot_entry_ask": spot_entry["ask"], "perp_entry_bid": perp_entry["bid"],
+        "spot_exit_bid": spot_exit["bid"], "perp_exit_ask": perp_exit["ask"],
+        "spot_entry_ask_qty": spot_entry["ask_qty"], "perp_entry_bid_qty": perp_entry["bid_qty"],
+        "spot_exit_bid_qty": spot_exit["bid_qty"], "perp_exit_ask_qty": perp_exit["ask_qty"],
+        "visible_notional_usd": {
+            "spot_entry": spot_entry_visible, "perp_entry": perp_entry_visible,
+            "spot_exit": spot_exit_visible, "perp_exit": perp_exit_visible,
+        },
+        "visible_liquidity_complete": visible_liquidity_complete,
+        "entry_basis_bps": (perp_entry["bid"] / spot_entry["ask"] - 1.0) * 10_000.0,
+        "spot_units": spot_units, "perp_units": perp_units,
+        "spot_pnl_usd": spot_pnl, "perp_pnl_usd": perp_pnl,
+        "funding_usd": funding, "funding_rows": funding_rows, "funding_complete": funding_complete,
+        "price_funding_bp": (spot_pnl + perp_pnl + funding) / notional * 10_000.0,
+        "dividend_rate_usd_at_freeze": rate,
+        "credit_usd_scenarios": credits,
+        "total_bp_scenarios": {key: total_bp(value) for key, value in credits.items()},
+        "accounting_caveat": "cash-equivalent dividend scenarios do not yet model exact multiplier reinvestment price, adjustment time, extra-unit hedge drift, explicit commissions, financing, taxes beyond net70, or queue/adverse-selection execution",
+    }
+
+
+def replay_freeze(freeze: dict, calendar_rows: list[dict], futures_dir: Path, spot_dir: Path) -> list[dict]:
+    reference_ms = parse_ms(freeze["reference_time_utc"])
+    earliest = min(x["decision_ms"] for x in decision_times(freeze, calendar_rows)) if decision_times(freeze, calendar_rows) else reference_ms - 2 * 3_600_000
+    latest = reference_ms + int(max(freeze.get("exit_hours_relative_to_reference") or [24.0]) * 3_600_000) + 600_000
+    symbol = str(freeze["symbol"]).upper()
+    spots = load_spot_quotes(spot_dir, symbol, earliest, latest)
+    perps = load_perp_quotes(futures_dir, str(freeze.get("perp_symbol") or f"{symbol}USDT"), earliest, latest)
+    marks = load_perp_marks(futures_dir, str(freeze.get("perp_symbol") or f"{symbol}USDT"), earliest, latest)
+    out = []
+    for decision in decision_times(freeze, calendar_rows):
+        for exit_hours in freeze.get("exit_hours_relative_to_reference") or []:
+            out.append(evaluate_branch(freeze, decision, float(exit_hours), spots, perps, marks))
+    return out
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--freeze-path", type=Path, required=True)
+    parser.add_argument("--calendar-paths", nargs="+", required=True)
+    parser.add_argument("--futures-dir", type=Path, default=Path("artifacts/binance_execution_stream"))
+    parser.add_argument("--spot-dir", type=Path, default=Path("artifacts/binance_spot_execution_stream"))
+    parser.add_argument("--out", type=Path, required=True)
+    args = parser.parse_args()
+    calendar_rows = []
+    for path in args.calendar_paths:
+        calendar_rows.extend(read_jsonl(Path(path)))
+    rows = []
+    for freeze in read_jsonl(args.freeze_path):
+        rows.extend(replay_freeze(freeze, calendar_rows, args.futures_dir, args.spot_dir))
+    args.out.parent.mkdir(parents=True, exist_ok=True)
+    tmp = args.out.with_suffix(args.out.suffix + ".tmp")
+    tmp.write_text("".join(json.dumps(row) + "\n" for row in rows))
+    tmp.replace(args.out)
+    print(json.dumps({"rows": len(rows), "out": str(args.out)}))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

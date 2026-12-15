@@ -1,0 +1,66 @@
+import pytest
+
+from scripts.replay_leveraged_distribution_shadow import evaluate_branch, funding_cash, pair_after
+
+
+def quote(ms, bid, ask, qty=100.0):
+    return {"recv_ms": ms, "bid": bid, "ask": ask, "bid_qty": qty, "ask_qty": qty}
+
+
+def freeze_row():
+    return {
+        "event_key": "MUU|2026-12-29",
+        "symbol": "MUU",
+        "ex_date": "2026-12-29",
+        "reference_time_utc": "2026-12-29T01:00:00+00:00",
+        "notional_usd_per_leg": 1000.0,
+        "dividend_rate_usd_at_freeze": 0.5,
+    }
+
+
+def test_pair_after_requires_causal_nearby_quotes():
+    spots = [quote(1000, 9.9, 10.0), quote(3000, 10.0, 10.1)]
+    perps = [quote(500, 9.8, 9.9)]
+    assert pair_after(spots, perps, 2000) is None
+    perps.extend([quote(3500, 9.95, 10.0), quote(4000, 10.0, 10.05)])
+    pair = pair_after(spots, perps, 2000, tolerance_ms=1200)
+    assert pair is not None
+    assert pair["execution_ms"] == 3500
+    assert pair["sync_gap_ms"] == 500
+
+
+def test_funding_cash_positive_rate_pays_short_and_missing_is_incomplete():
+    marks = [
+        {"recv_ms": 3_599_000, "mark": 10.0, "rate": 0.001, "next_funding_ms": 3_600_000},
+        {"recv_ms": 3_600_100, "mark": 10.0, "rate": 0.0, "next_funding_ms": 7_200_000},
+    ]
+    cash, rows, complete = funding_cash(marks, 100.0, 1_000_000, 4_000_000)
+    assert cash == pytest.approx(1.0)
+    assert complete is True
+    sparse = [{"recv_ms": 3_000_000, "mark": 10.0, "rate": 0.001, "next_funding_ms": 3_600_000}]
+    cash2, rows2, complete2 = funding_cash(sparse, 100.0, 1_000_000, 4_000_000)
+    assert complete2 is False
+    assert rows2[0]["missing"] is True
+
+
+def test_evaluate_branch_price_funding_and_dividend_math():
+    freeze = freeze_row()
+    decision = {"branch": "test", "decision_ms": 1_000}
+    spots = [quote(2_000, 9.9, 10.0), quote(7_200_000, 10.5, 10.6)]
+    perps = [quote(2_100, 10.0, 10.1), quote(7_200_100, 10.4, 10.5)]
+    # Reference is 01:00 and +2h exit target is 03:00 in absolute milliseconds.
+    marks = []
+    result = evaluate_branch(freeze, decision, 2.0, spots, perps, marks)
+    assert result["status"] == "missing_exit_quotes"
+
+    # Use a small absolute target by moving reference back to epoch for arithmetic coverage.
+    freeze["reference_time_utc"] = "1970-01-01T00:00:00+00:00"
+    result = evaluate_branch(freeze, decision, 2.0, spots, perps, marks)
+    assert result["status"] == "complete"
+    assert result["spot_units"] == pytest.approx(100.0)
+    assert result["perp_units"] == pytest.approx(100.0)
+    assert result["spot_pnl_usd"] == pytest.approx(50.0)
+    assert result["perp_pnl_usd"] == pytest.approx(-50.0)
+    assert result["price_funding_bp"] == pytest.approx(0.0)
+    assert result["total_bp_scenarios"]["net70"] == pytest.approx(350.0)
+    assert result["total_bp_scenarios"]["gross"] == pytest.approx(500.0)
