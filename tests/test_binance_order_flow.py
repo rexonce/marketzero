@@ -74,3 +74,13 @@ def test_opening_partial_windows_are_excluded():
     quotes, trades = frames()
     out = build_order_flow_observations(quotes, trades, feature_windows_seconds=(5, 10), horizons_seconds=(5,))
     assert min(out["observation_ms"]) == 10000
+
+
+def test_same_receipt_millisecond_trade_is_conservatively_excluded():
+    quotes, trades = frames()
+    quotes["recv_ms"] = quotes["time_ms"]
+    trades["recv_ms"] = [5000, 5000]
+    out = build_order_flow_observations(quotes, trades, feature_windows_seconds=(5,), horizons_seconds=(5,))
+    row = out.loc[out.observation_ms == 5000].iloc[0]
+    assert row["trade_count_5s"] == 0
+    assert np.isnan(row["obi_5s"])

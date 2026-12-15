@@ -62,7 +62,7 @@ def build_order_flow_observations(
         })
         for window in feature_windows_seconds:
             width_ms = int(window) * 1000
-            end = np.searchsorted(trade_times, quote_times, side="right")
+            end = np.searchsorted(trade_times, quote_times, side="left")
             start = np.searchsorted(trade_times, quote_times - width_ms, side="left")
             counts = end - start
             cum_q = np.concatenate([[0.0], np.cumsum(qty)])
