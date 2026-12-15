@@ -13,13 +13,16 @@ import pandas as pd
 
 from scripts.validate_binance_samevenue_carry import load_pair, load_split_events
 
-FEATURE_COLUMNS = [
+BASE_FEATURE_COLUMNS = [
     "fund7", "fund14", "fund28", "fundsd14", "fundpos14",
     "mom7", "mom14", "vol7", "vol14", "basis14", "basissd14",
     "medvol14", "age", "marketfund14",
+]
+MECHANISM_FEATURE_COLUMNS = [
     "prem7", "prem14", "prem28", "premend", "premw8",
     "premsd14", "prempos14", "premclip14", "premavail",
 ]
+FEATURE_COLUMNS = BASE_FEATURE_COLUMNS + MECHANISM_FEATURE_COLUMNS
 
 
 def spot_volume_frame(root: Path, base: str) -> pd.DataFrame:
@@ -30,13 +33,33 @@ def spot_volume_frame(root: Path, base: str) -> pd.DataFrame:
     return df[["date", "quote_volume"]].dropna()
 
 
-def monthly_premium_frame(root: Path, base: str) -> pd.DataFrame:
-    path = root / "binance_premium_index_monthly" / f"{base.lower()}usdt_premium_1h.parquet"
-    df = pd.read_parquet(path)
-    df["date"] = pd.to_datetime(df["date"])
-    for col in ["open", "high", "low", "close", "count"]:
+def aggregate_minute_premium_to_hourly(frame: pd.DataFrame) -> pd.DataFrame:
+    df = frame.copy()
+    df["date"] = pd.to_datetime(df["date"]).dt.floor("h")
+    for col in ["close", "count"]:
         df[col] = pd.to_numeric(df[col], errors="coerce")
-    return df[["date", "close", "count"]].dropna().sort_values("date")
+    df = df.dropna(subset=["date", "close"]).sort_values("date")
+    return df.groupby("date", as_index=False).agg({"close": "last", "count": "sum"})
+
+
+def monthly_premium_frame(root: Path, base: str) -> pd.DataFrame:
+    """Hourly premium panel, backfilled by monthly archives and extended by daily minutes."""
+    frames = []
+    monthly_path = root / "binance_premium_index_monthly" / f"{base.lower()}usdt_premium_1h.parquet"
+    if monthly_path.exists():
+        monthly = pd.read_parquet(monthly_path)
+        monthly["date"] = pd.to_datetime(monthly["date"])
+        for col in ["close", "count"]:
+            monthly[col] = pd.to_numeric(monthly[col], errors="coerce")
+        frames.append(monthly[["date", "close", "count"]].dropna())
+    daily_path = root / "binance_premium_index" / f"{base.lower()}usdt_premium_1m.parquet"
+    if daily_path.exists():
+        minute = pd.read_parquet(daily_path)
+        frames.append(aggregate_minute_premium_to_hourly(minute))
+    if not frames:
+        raise RuntimeError(f"no premium-index history for {base}")
+    df = pd.concat(frames, ignore_index=True)
+    return df.drop_duplicates("date", keep="last").sort_values("date")
 
 
 def premium_feature_values(premium: pd.DataFrame | None, feature_end: pd.Timestamp) -> dict[str, float]:
@@ -340,6 +363,7 @@ def run_validation(root: Path, universe_path: Path, start: pd.Timestamp, end: pd
             pass
     features = build_weekly_funding_features(panels, volume_frames, boundaries, premium_frames)
     weekly, summary = walkforward_ridge_forecast(features, FEATURE_COLUMNS)
+    base_weekly, base_summary = walkforward_ridge_forecast(features, BASE_FEATURE_COLUMNS)
     return json_safe({
         "start": str(start),
         "end": str(end),
@@ -348,6 +372,12 @@ def run_validation(root: Path, universe_path: Path, start: pd.Timestamp, end: pd
         "feature_columns": FEATURE_COLUMNS,
         "weekly": weekly.to_dict("records"),
         "summary": summary,
+        "base_model_weekly": base_weekly.to_dict("records"),
+        "base_model_summary": base_summary,
+        "mechanism_increment": {
+            "rank_ic": summary.get("mean_rank_ic_model", np.nan) - base_summary.get("mean_rank_ic_model", np.nan) if summary and base_summary else np.nan,
+            "top5_future_funding": summary.get("mean_top5_future_funding_model", np.nan) - base_summary.get("mean_top5_future_funding_model", np.nan) if summary and base_summary else np.nan,
+        },
     })
 
 

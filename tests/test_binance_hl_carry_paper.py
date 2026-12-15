@@ -1422,3 +1422,14 @@ def test_funding_forecast_target_coverage_counts_settlements_not_price_candles()
     row = out.iloc[0]
     assert not np.isfinite(row["target"])
     assert row["target_coverage"] == 0.0
+
+
+def test_minute_premium_aggregation_uses_last_close_and_sample_count():
+    from scripts.validate_binance_funding_forecast import aggregate_minute_premium_to_hourly
+
+    idx = pd.date_range("2026-12-01 00:00", periods=3, freq="min")
+    minute = pd.DataFrame({"date": idx, "close": [1.0, 2.0, 3.0], "count": [12, 12, 12]})
+    out = aggregate_minute_premium_to_hourly(minute)
+    assert len(out) == 1
+    assert out.iloc[0]["close"] == 3.0
+    assert out.iloc[0]["count"] == 36
