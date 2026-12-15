@@ -3,7 +3,10 @@ from __future__ import annotations
 
 import argparse
 import json
+import sys
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 import numpy as np
 import pandas as pd
@@ -29,6 +32,36 @@ def full_history_cohort(panels: dict[str, pd.DataFrame], required_start: pd.Time
         if len(panel) >= int(min_rows) and panel.index.min() <= required_start:
             out.append(base)
     return sorted(out)
+
+
+def funding_persistence_summary(panels: dict[str, pd.DataFrame], train_end: pd.Timestamp,
+                                start: pd.Timestamp, end: pd.Timestamp) -> dict:
+    rows = []
+    for base, panel in panels.items():
+        train = panel[panel.index < train_end]["fund"].mean()
+        holdout = panel[(panel.index >= start) & (panel.index < end)]["fund"].mean()
+        if np.isfinite(train) and np.isfinite(holdout):
+            rows.append({"symbol": base, "train": float(train), "holdout": float(holdout)})
+    df = pd.DataFrame(rows)
+    if not len(df):
+        return {}
+    out = {
+        "symbols": int(len(df)),
+        "pearson": float(df["train"].corr(df["holdout"])),
+        "spearman": float(df["train"].rank().corr(df["holdout"].rank())),
+        "holdout_positive_fraction": float((df["holdout"] > 0.0).mean()),
+        "holdout_mean_bp_per_hour": float(df["holdout"].mean() * 1e4),
+    }
+    for n in [8, 16, 24]:
+        top = df.nlargest(min(n, len(df)), "train")
+        rest = df.drop(top.index)
+        out[f"top{n}"] = {
+            "train_mean_bp_per_hour": float(top["train"].mean() * 1e4),
+            "holdout_mean_bp_per_hour": float(top["holdout"].mean() * 1e4),
+            "rest_holdout_mean_bp_per_hour": float(rest["holdout"].mean() * 1e4) if len(rest) else None,
+            "holdout_positive_fraction": float((top["holdout"] > 0.0).mean()),
+        }
+    return out
 
 
 def run_validation(root: Path, universe_path: Path, dividend_path: Path) -> dict:
@@ -96,6 +129,7 @@ def run_validation(root: Path, universe_path: Path, dividend_path: Path) -> dict
         "selected_top24": selected,
         "original16_selected": original_selected,
         "dividend_event_symbol_count": len(dividend_events),
+        "funding_persistence": funding_persistence_summary(cohort_panels, train_end, start, end),
         "errors": errors,
         "scenarios": scenarios,
     }
