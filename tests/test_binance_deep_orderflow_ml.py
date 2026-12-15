@@ -49,6 +49,17 @@ def test_thinning_ignores_incomplete_rows_as_blockers():
     assert out["observation_ms"].tolist() == [2000]
 
 
+def test_thinning_does_not_use_future_label_validity():
+    obs = pd.DataFrame({
+        "symbol": ["X"] * 3,
+        "observation_ms": [0, 1000, 1500],
+        "depth_imbalance": [1.0, 1.0, 1.0],
+        "fwd_30s": [np.nan, 0.0, 0.0],
+    })
+    out = thin_observations(obs, 2.0, required_columns=["observation_ms", "symbol", "depth_imbalance"])
+    assert out["observation_ms"].tolist() == [0]
+
+
 def test_walkforward_ml_recovers_simple_causal_signal():
     result = walkforward_ml_validation(
         synthetic_observations(),

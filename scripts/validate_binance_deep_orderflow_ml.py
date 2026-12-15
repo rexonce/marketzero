@@ -156,8 +156,11 @@ def analyze_deep_orderflow_ml(paths: list[Path], horizon: int, feature_windows: 
     observations = build_deep_order_flow_observations(depth, trades, feature_windows, (horizon,))
     target = f"fwd_{int(horizon)}s"
     features = signed_feature_columns(observations)
-    required = ["observation_ms", "symbol", target] + features
-    thinned = thin_observations(observations, float(horizon), required_columns=required)
+    # Labels are future outcomes used only for evaluation. Thinning must not
+    # depend on label validity, or sample spacing would use information unknown
+    # at prediction time; walkforward validation drops unscored rows afterward.
+    causal_required = ["observation_ms", "symbol"] + features
+    thinned = thin_observations(observations, float(horizon), required_columns=causal_required)
     result = walkforward_ml_validation(
         thinned,
         target_column=target,
