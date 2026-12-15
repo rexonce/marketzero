@@ -1,4 +1,6 @@
 import json
+import subprocess
+import sys
 
 import pandas as pd
 import pytest
@@ -76,3 +78,16 @@ def test_exact_summary_includes_capture_and_adverse():
     summary = summarize_exact_markouts(out)[0]
     assert summary["capture_mean_bps"] == pytest.approx(10.0)
     assert summary["adverse_mean_bps"] < 0.0
+
+
+def test_cli_writes_empty_report_when_no_markouts(tmp_path):
+    path = tmp_path / "rows.jsonl"
+    path.write_text(json.dumps({"event": "bookTicker", "symbol": "X", "data": {"e": "bookTicker", "s": "X", "T": 1, "b": "99.9", "a": "100.1", "B": "1", "A": "2"}}) + "\n")
+    out = tmp_path / "out.json"
+    completed = subprocess.run(
+        [sys.executable, "scripts/analyze_binance_execution_stream.py", str(path), "--out", str(out)],
+        check=False, capture_output=True, text=True,
+    )
+    assert completed.returncode == 0, completed.stderr
+    report = json.loads(out.read_text())
+    assert report["results"] == []

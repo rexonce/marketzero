@@ -10,6 +10,8 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+
 from scripts.validate_binance_maker_execution import passive_side, summarize_markouts
 
 
@@ -147,8 +149,9 @@ def main() -> int:
     horizons = tuple(int(x) for x in args.horizons.split(",") if x.strip())
     markouts = exact_best_touch_markouts(trades, quotes, horizons)
     results = []
-    for symbol, group in markouts.groupby("symbol"):
-        results.append({"symbol": symbol, "markouts": summarize_exact_markouts(group)})
+    if not markouts.empty:
+        for symbol, group in markouts.groupby("symbol"):
+            results.append({"symbol": symbol, "markouts": summarize_exact_markouts(group)})
     result = {
         "research_only": True,
         "quote_rows": int(len(quotes)),
