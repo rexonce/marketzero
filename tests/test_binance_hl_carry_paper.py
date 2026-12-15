@@ -1323,3 +1323,21 @@ def test_funding_forecast_preserves_observed_partial_week_funding():
     row = out.iloc[0]
     assert row["target"] == pytest.approx((1.0 / 24.0) * 8760.0)
     assert row["target_coverage"] == pytest.approx(1.0 / 7.0)
+
+
+def test_funding_forecast_shadow_records_cash_when_current_universe_empty(tmp_path):
+    from scripts.freeze_binance_funding_forecast_shadow import select_forecast_gated_carry
+    from scripts.validate_binance_funding_forecast import FEATURE_COLUMNS
+
+    rows = []
+    for week in range(8):
+        boundary = pd.Timestamp("2026-07-01") + pd.Timedelta(days=7 * week)
+        for level in [0.02, 0.08]:
+            row = {col: 0.0 for col in FEATURE_COLUMNS}
+            row.update({"boundary": boundary, "symbol": "T", "fund7": level, "fund14": level, "fund28": level, "target": level})
+            rows.append(row)
+    current = pd.DataFrame(columns=["boundary", "symbol", "target"] + FEATURE_COLUMNS)
+    weights, selected, meta = select_forecast_gated_carry(pd.DataFrame(rows), current, tmp_path, pd.Timestamp("2026-12-15"))
+    assert weights == {}
+    assert selected == []
+    assert meta["cash_weight"] == 1.0

@@ -68,7 +68,10 @@ def select_forecast_gated_carry(
 ) -> tuple[dict[str, float], list[dict], dict]:
     model, train = train_funding_forecast_model(train_features)
     current = current_features.dropna(subset=FEATURE_COLUMNS).copy()
-    current["predicted_funding_annual"] = model.predict(current[FEATURE_COLUMNS])
+    if len(current):
+        current["predicted_funding_annual"] = model.predict(current[FEATURE_COLUMNS])
+    else:
+        current["predicted_funding_annual"] = []
     cost_annual = float(roundtrip_cost_bps) / 10_000.0 * 365.0 / float(horizon_days)
     required_annual = float(financing_annual_rate) + cost_annual + float(safety_margin_annual)
     rows = []
