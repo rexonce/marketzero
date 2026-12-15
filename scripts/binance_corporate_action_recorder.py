@@ -17,6 +17,8 @@ from pathlib import Path
 
 import requests
 
+from scripts.parse_binance_special_dividends import parse_special_dividend_notices
+
 CATALOG_URL = "https://www.binance.com/bapi/composite/v1/public/cms/article/catalog/list/query"
 ARTICLE_URL = "https://www.binance.com/bapi/composite/v1/public/cms/article/detail/query"
 CATALOG_ID = 49  # Latest Binance News; corporate-action notices are published here.
@@ -151,12 +153,26 @@ def append_new_versions(path: Path, rows: list[dict]) -> int:
     return written
 
 
+def refresh_special_dividend_events(source_path: Path, out_path: Path) -> int:
+    rows = []
+    if source_path.exists():
+        rows = [json.loads(line) for line in source_path.read_text().splitlines() if line.strip()]
+    events = parse_special_dividend_notices(rows)
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = out_path.with_suffix(out_path.suffix + ".tmp")
+    tmp.write_text("".join(json.dumps(row) + "
+" for row in events))
+    tmp.replace(out_path)
+    return len(events)
+
+
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--out", default="artifacts/binance_corporate_actions_forward.jsonl")
     ap.add_argument("--pages", type=int, default=3)
     ap.add_argument("--interval-secs", type=float, default=900.0)
     ap.add_argument("--once", action="store_true")
+    ap.add_argument("--special-out", default="artifacts/binance_special_dividend_events.jsonl")
     args = ap.parse_args()
     out = Path(args.out)
     while True:
@@ -164,8 +180,10 @@ def main() -> int:
         try:
             rows = fetch_article_versions(pages=args.pages)
             written = append_new_versions(out, rows)
+            special_events = refresh_special_dividend_events(out, Path(args.special_out))
             print(json.dumps({
-                "ts": datetime.now(timezone.utc).isoformat(), "articles": len(rows), "new_versions": written,
+                "ts": datetime.now(timezone.utc).isoformat(), "articles": len(rows),
+                "new_versions": written, "special_dividend_events": special_events,
             }), flush=True)
         except Exception as exc:  # noqa: BLE001 - surveillance must survive transient CMS failures
             print(json.dumps({
