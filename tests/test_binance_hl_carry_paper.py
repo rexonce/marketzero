@@ -933,6 +933,20 @@ def test_dynamic_allocation_trailing_funding_can_be_deliberately_delayed():
     assert trailing_funding(panel, boundary, days=14, lag_days=30.0) == pytest.approx(0.0)
 
 
+def test_dynamic_allocation_excludes_pairs_stale_at_decision_boundary(tmp_path):
+    from scripts.validate_binance_dynamic_allocation import causal_scores
+
+    boundary = pd.Timestamp("2026-12-01")
+    stale_idx = pd.date_range("2026-10-17", "2026-11-20 23:00", freq="h")
+    current_idx = pd.date_range("2026-10-17", "2026-12-01 00:00", freq="h")
+    panels = {
+        "STALE": pd.DataFrame({"fund": 0.001}, index=stale_idx),
+        "CURRENT": pd.DataFrame({"fund": 0.001}, index=current_idx),
+    }
+    scores = causal_scores(panels, tmp_path, boundary, funding_lag_days=30.0)
+    assert list(scores.index) == ["CURRENT"]
+
+
 def test_allocation_evaluation_drops_warmup_bars_from_metrics():
     from scripts.validate_binance_dynamic_allocation import evaluate_allocation
 
