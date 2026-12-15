@@ -142,6 +142,8 @@ def main() -> int:
     parser.add_argument("path", type=Path)
     parser.add_argument("--out", type=Path, default=None)
     args = parser.parse_args()
+    if args.out is not None and args.out.resolve() == args.path.resolve():
+        raise ValueError("--out must not overwrite the immutable snapshot input")
     result = analyze_crossvenue_snapshots(args.path)
     text = json.dumps(result, indent=2, allow_nan=False)
     if args.out:

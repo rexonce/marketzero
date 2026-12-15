@@ -66,3 +66,15 @@ def test_margin_tiers_use_last_valid_values(tmp_path):
     row = analyze_crossvenue_snapshots(path)["symbols"][0]
     assert row["okx_cross_mmr"] == 0.01
     assert row["okx_cross_tier_max_size"] == 100.0
+
+
+def test_cli_refuses_to_overwrite_snapshot_input(tmp_path):
+    path = tmp_path / "rows.jsonl"
+    original = json.dumps({"ts": "2026-01-01T00:00:00+00:00", "assets": [asset("X", -0.05)]}) + "\n"
+    path.write_text(original)
+    completed = subprocess.run(
+        [sys.executable, "scripts/analyze_crossvenue_forward_snapshots.py", str(path), "--out", str(path)],
+        check=False, capture_output=True, text=True,
+    )
+    assert completed.returncode != 0
+    assert path.read_text() == original
