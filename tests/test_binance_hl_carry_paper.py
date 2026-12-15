@@ -168,3 +168,21 @@ def test_desired_panel_uses_immutable_observation_time_not_grid_lag():
     desired = desired_panel_from_decisions([exact], idx, "NVDA")
     assert desired.loc[pd.Timestamp("2026-12-15 01:00")] == 0.0
     assert desired.loc[pd.Timestamp("2026-12-15 02:00")] == 0.125
+
+
+def test_binance_split_events_adjust_prices_as_unit_rebase(tmp_path):
+    import numpy as np
+    from scripts.validate_binance_samevenue_carry import adjust_for_splits, load_split_events
+
+    path = tmp_path / "actions.jsonl"
+    path.write_text(json.dumps({
+        "code": "x", "title": "Binance Will Support Sandisk Corporation (SNDK) 8-for-1 Forward Stock Split via bStocks",
+        "text": "Users with SNDKB holdings at the time of the snapshot at 2026-11-20 01:00 (UTC) will be eligible.",
+    }) + "\n")
+    events = load_split_events(path)
+    assert events["SNDK"][0]["ratio_new_per_old"] == 8.0
+    idx = pd.date_range("2026-11-20 00:00", periods=3, freq="h")
+    panel = pd.DataFrame({"spot": [800.0, 800.0, 100.0], "perp": [800.0, 800.0, 100.0], "fund": [0.0, 0.0, 0.0]}, index=idx)
+    adjusted = adjust_for_splits(panel, "SNDK", events)
+    assert np.isclose(adjusted["spot"].iloc[0], 100.0)
+    assert np.isclose(adjusted["spot"].iloc[2], 100.0)

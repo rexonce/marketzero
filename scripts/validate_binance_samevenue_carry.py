@@ -4,13 +4,15 @@ Position +1 is long one unit of initial spot notional and short the same initial
 perpetual notional. Unlike a continuously rebalanced return difference, quantities
 are fixed at entry; this avoids confusing hourly basis rebalancing PnL with a
 static carry trade. Costs are charged once as a conservative full round trip at
-entry. Corporate-action cash/unit adjustments are not yet modelled, so positive
-results remain research leads rather than production authorization.
+entry. Observed stock-split unit rebasing is adjusted mechanically; dividend cash
+leakage, trading pauses, exact margin treatment, and other corporate-action costs
+remain unresolved, so positive results remain research leads.
 """
 from __future__ import annotations
 
 import argparse
 import json
+import re
 from pathlib import Path
 
 import numpy as np
@@ -22,7 +24,71 @@ SYMBOLS = [
 ]
 
 
-def load_pair(root: Path, base: str) -> tuple[pd.DataFrame, pd.DataFrame]:
+_SPLIT_RE = re.compile(
+    r"\(([A-Z0-9]+)\)\s+(\d+(?:\.\d+)?)-for-(\d+(?:\.\d+)?)\s+(?:forward|reverse)\s+stock split",
+    re.IGNORECASE,
+)
+
+
+def load_split_events(path: Path) -> dict[str, list[dict]]:
+    """Parse observed Binance split notices into coarse price-adjustment events.
+
+    Binance's perpetual oracle generally rebased after the 01:00 UTC eligibility
+    snapshot in the observed SNDK case, so the effective boundary is snapshot+1h.
+    This is adequate for mechanical unit-rebase accounting but does not model the
+    spot trading suspension or any real pause/liquidity cost around the event.
+    """
+    events: dict[str, list[dict]] = {}
+    if not path.exists():
+        return events
+    for line in path.read_text().splitlines():
+        if not line.strip():
+            continue
+        try:
+            row = json.loads(line)
+        except json.JSONDecodeError:
+            continue
+        title = row.get("title") or ""
+        match = _SPLIT_RE.search(title)
+        if not match:
+            continue
+        symbol = match.group(1).upper()
+        ratio = float(match.group(2)) / float(match.group(3))
+        text = row.get("text") or ""
+        snap = re.search(
+            rf"snapshot\s+at\s+(\d{{4}}-\d{{2}}-\d{{2}} \d{{2}}:\d{{2}})",
+            text,
+            flags=re.IGNORECASE,
+        )
+        if not snap:
+            continue
+        snapshot = pd.Timestamp(snap.group(1), tz="UTC").tz_localize(None)
+        events.setdefault(symbol, []).append({
+            "type": "split",
+            "symbol": symbol,
+            "ratio_new_per_old": ratio,
+            "snapshot_ts": snapshot.isoformat(),
+            "adjustment_boundary": (snapshot + pd.Timedelta(hours=1)).isoformat(),
+            "source_article": row.get("code"),
+            "caveat": "mechanical unit rebase only; pauses, rounding, margin liquidation, and trading resumption risk are excluded",
+        })
+    return events
+
+
+def adjust_for_splits(panel: pd.DataFrame, symbol: str, events: dict[str, list[dict]]) -> pd.DataFrame:
+    out = panel.copy()
+    for event in events.get(symbol, []):
+        ratio = float(event["ratio_new_per_old"])
+        boundary = pd.Timestamp(event["adjustment_boundary"])
+        pre = out.index < boundary
+        # A split is a unit rebase, not economic PnL. Dividing pre-event prices
+        # by new-units-per-old-unit makes the series approximately continuous;
+        # reverse splits are handled by the same formula because ratio < 1.
+        out.loc[pre, ["spot", "perp"]] = out.loc[pre, ["spot", "perp"]] / ratio
+    return out
+
+
+def load_pair(root: Path, base: str, split_events: dict[str, list[dict]] | None = None) -> tuple[pd.DataFrame, pd.DataFrame]:
     spot = pd.read_csv(
         root / "binance_bstock_candles" / f"{base.lower()}busdt_1h.csv",
         parse_dates=["date"],
@@ -39,6 +105,7 @@ def load_pair(root: Path, base: str) -> tuple[pd.DataFrame, pd.DataFrame]:
     out["spot"] = pd.to_numeric(spot["close"].reindex(idx), errors="coerce")
     out["perp"] = pd.to_numeric(perp["close"].reindex(idx), errors="coerce")
     out = out.dropna()
+    out = adjust_for_splits(out, base, split_events or {})
     out["fund"] = 0.0
     funding = funding.dropna(subset=["funding_rate"]).sort_values("time")
     for ts, rate in zip(funding["time"], funding["funding_rate"]):
@@ -52,9 +119,10 @@ def load_pair(root: Path, base: str) -> tuple[pd.DataFrame, pd.DataFrame]:
 
 def load_panels(root: Path, symbols: list[str]) -> tuple[dict[str, pd.DataFrame], pd.DatetimeIndex | None]:
     panels = {}
+    split_events = load_split_events(root / "binance_corporate_actions_forward.jsonl")
     for base in symbols:
         try:
-            panels[base], _ = load_pair(root, base)
+            panels[base], _ = load_pair(root, base, split_events)
         except Exception as exc:
             print(f"skip {base}: {exc}")
     common = None
@@ -190,7 +258,8 @@ def run_validation(root: Path) -> dict:
             for buffer in [0.2, 0.5, 1.0]
         }
     return {
-        "caveat": "fixed-quantity price/funding accounting with conservative roundtrip cost, but corporate actions, exact fill prices, margin liquidations, collateral haircuts, portfolio-margin eligibility, and transfer latency are not modelled",
+        "split_events": load_split_events(root / "binance_corporate_actions_forward.jsonl"),
+        "caveat": "fixed-quantity price/funding accounting with observed split unit rebasing and conservative roundtrip cost, but dividend leakage, pauses, exact fill prices, margin liquidations, collateral haircuts, portfolio-margin eligibility, and transfer latency are not modelled",
         "train_end": str(train_end),
         "holdout_start": str(start),
         "common_rows": int(len(common)),
