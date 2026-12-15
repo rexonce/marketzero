@@ -100,9 +100,14 @@ def negative_balance_diagnostics(
     assessments. Exact collateral-index composition and intraday transfer/repay
     behavior are still outside this scenario diagnostic.
     """
-    perp_ret = steps["perp"] / float(steps["perp"].iloc[0]) - 1.0
+    perp_close_ret = steps["perp"] / float(steps["perp"].iloc[0]) - 1.0
+    # Candle rows are indexed by open time but their close is not knowable until
+    # the end of that hour. The 00:00 balance assessment can use the prior
+    # candle close plus the funding settlement at the 00:00 boundary; it cannot
+    # use price movement inside the candle that starts at midnight.
+    perp_start_ret = perp_close_ret.shift(1).fillna(0.0)
     funding_cash = steps["funding_ret"].cumsum()
-    base_cash = cash_buffer + funding_cash - perp_ret
+    base_cash = cash_buffer + funding_cash - perp_start_ret
     midnight = steps.index.hour == 0
     interest = pd.Series(0.0, index=steps.index)
     chargeable = pd.Series(0.0, index=steps.index)

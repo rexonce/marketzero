@@ -71,3 +71,12 @@ def test_upward_liquidation_threshold_depends_on_haircut_and_mmr():
     assert upward_liquidation_return(0.6, 0.05) == pytest.approx(0.55 / 0.45)
     assert upward_liquidation_return(1.0, 0.05) == pytest.approx(0.95 / 0.05)
     assert upward_liquidation_return(0.4, 0.10) == pytest.approx(0.30 / 0.70)
+
+
+def test_midnight_interest_uses_balance_at_start_of_midnight_candle():
+    perp = [100.0] * 24 + [200.0] * 48
+    panel = synthetic_panel(perp)
+    steps = fixed_quantity_step_returns(panel)
+    interest, _detail = negative_balance_diagnostics(steps, annual_interest_rate=0.0365)
+    assert interest.iloc[24] == 0.0
+    assert interest.iloc[48] > 0.0
