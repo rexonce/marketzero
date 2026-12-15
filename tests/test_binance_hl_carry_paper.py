@@ -2072,3 +2072,38 @@ def test_default_dividend_mode_remains_immediate_sell_rebalance():
     assert out["spot_qty"].iloc[-1] == pytest.approx(0.01)
     assert out["hedge_unit_mismatch"].iloc[-1] == pytest.approx(0.0)
     assert out["price_ret"].iloc[-1] == pytest.approx(0.0)
+
+
+def test_hold_reinvested_units_participate_in_settlement_candle():
+    from scripts.validate_binance_samevenue_carry import fixed_quantity_step_returns
+
+    idx = pd.date_range("2026-12-06 23:00", periods=4, freq="h")
+    panel = pd.DataFrame({
+        "spot": [100.0, 100.0, 110.0, 110.0],
+        "perp": [100.0, 100.0, 110.0, 110.0],
+        "spot_open": [100.0, 100.0, 100.0, 110.0],
+        "perp_open": [100.0, 100.0, 100.0, 110.0],
+        "fund": [0.0, 0.0, 0.0, 0.0],
+    }, index=idx)
+    event = {"symbol": "NVDA", "cash_amount_usd": 1.0, "special_funding_time": "2026-12-07 01:00:00"}
+    out = fixed_quantity_step_returns(panel, dividend_events=[event], dividend_mode="hold_reinvested")
+    assert out["price_ret"].iloc[2] == pytest.approx(0.0007)
+    assert out["price_ret"].iloc[3] == pytest.approx(0.0)
+
+
+def test_short_rebalance_cancels_matching_settlement_candle_moves():
+    from scripts.validate_binance_samevenue_carry import fixed_quantity_step_returns
+
+    idx = pd.date_range("2026-12-06 23:00", periods=4, freq="h")
+    panel = pd.DataFrame({
+        "spot": [100.0, 100.0, 110.0, 110.0],
+        "perp": [100.0, 100.0, 105.0, 105.0],
+        "spot_open": [100.0, 100.0, 100.0, 110.0],
+        "perp_open": [100.0, 100.0, 100.0, 105.0],
+        "fund": [0.0, 0.0, 0.0, 0.0],
+    }, index=idx)
+    event = {"symbol": "NVDA", "cash_amount_usd": 1.0, "special_funding_time": "2026-12-07 01:00:00"}
+    out = fixed_quantity_step_returns(panel, dividend_events=[event], dividend_mode="short_rebalance")
+    baseline = fixed_quantity_step_returns(panel, dividend_events=[event])
+    assert out["price_ret"].iloc[2] - baseline["price_ret"].iloc[2] == pytest.approx(0.00035)
+    assert out["price_ret"].iloc[3] - baseline["price_ret"].iloc[3] == pytest.approx(0.0)

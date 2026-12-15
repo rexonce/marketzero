@@ -316,6 +316,7 @@ def fixed_quantity_step_returns(
     spot_qtys = pd.Series(initial_spot_qty, index=out.index, dtype=float)
     perp_qtys = pd.Series(initial_perp_qty, index=out.index, dtype=float)
     out["dividend_ret"] = 0.0
+    rebalance_price_ret = pd.Series(0.0, index=out.index, dtype=float)
 
     def event_time(event: dict) -> pd.Timestamp:
         try:
@@ -365,9 +366,19 @@ def fixed_quantity_step_returns(
         added_units = net_spot_receipt / reinvest_price
         if not np.isfinite(added_units) or added_units <= 0.0:
             continue
-        spot_qtys.iloc[loc:] += added_units
+        spot_close = float(out["spot"].iloc[loc])
+        if np.isfinite(spot_close):
+            # Reinvestment at the candle open creates exposure inside that same
+            # candle. The lagged quantity series below only begins at the next
+            # close-to-close step, so book this open-to-close component once here.
+            rebalance_price_ret.iloc[loc] += added_units * (spot_close - reinvest_price)
         if dividend_mode == "short_rebalance":
+            perp_close = float(out["perp"].iloc[loc])
+            perp_open = float(out["perp_open"].iloc[loc]) if "perp_open" in out and np.isfinite(out["perp_open"].iloc[loc]) else perp_close
+            if np.isfinite(perp_open) and np.isfinite(perp_close):
+                rebalance_price_ret.iloc[loc] -= added_units * (perp_close - perp_open)
             perp_qtys.iloc[loc:] += added_units
+        spot_qtys.iloc[loc:] += added_units
 
     out["spot_qty"] = spot_qtys
     out["perp_qty"] = perp_qtys
@@ -381,7 +392,7 @@ def fixed_quantity_step_returns(
     perp_qty_start = perp_qtys.shift(1)
     out["price_ret"] = (
         spot_qty_start * out["spot"].diff() - perp_qty_start * out["perp"].diff()
-    ).fillna(0.0)
+    ).fillna(0.0) + rebalance_price_ret
     # When an explicit prior-boundary entry price is supplied, the first row's
     # close-to-close diff is undefined but economically real: include the move
     # from that executable boundary price to the first available candle close.
