@@ -85,6 +85,36 @@ def align_steps_for_margin_account(
     return aligned
 
 
+def exact_funding_cash_events(
+    entry_panel: pd.DataFrame,
+    funding: pd.DataFrame | None,
+    entry_time: pd.Timestamp,
+    perp_entry_price: float,
+) -> pd.Series:
+    """Funding cash per initial pair notional at exact settlement timestamps.
+
+    Candle-grid cash is needed for price alignment, but wallet assessments follow
+    the settlement clock. Funding is valued at the last available perpetual close
+    strictly before its settlement boundary, matching the cash model used when
+    the payment is later represented on the candle grid.
+    """
+    if funding is None or not len(funding) or "time" not in funding:
+        return pd.Series(dtype=float)
+    events = {}
+    perp_qty = 1.0 / float(perp_entry_price)
+    end = pd.Timestamp(entry_panel.index[-1])
+    for ts_raw, rate in zip(funding.get("time", []), funding.get("funding_rate", [])):
+        ts = pd.Timestamp(ts_raw)
+        if ts <= pd.Timestamp(entry_time) or ts > end or pd.isna(rate):
+            continue
+        loc = int(entry_panel.index.searchsorted(ts, side="left")) - 1
+        if loc < 0:
+            continue
+        boundary_price = float(entry_panel["perp"].iloc[loc])
+        events[ts] = events.get(ts, 0.0) + float(rate) * perp_qty * boundary_price
+    return pd.Series(events, dtype=float).sort_index()
+
+
 def replay_static_portfolio(
     panels: dict[str, pd.DataFrame],
     weights: dict[str, float],
@@ -94,6 +124,7 @@ def replay_static_portfolio(
     roundtrip_cost_bps: float = ROUNDTRIP_COST_BPS,
     financing_annual_rate: float = FINANCING_ANNUAL_RATE,
     negative_balance_annual_rate: float = 0.035,
+    funding_map: dict[str, pd.DataFrame] | None = None,
 ) -> dict:
     """Replay a frozen fixed-quantity portfolio once public archives become available."""
     details = {}
@@ -148,11 +179,18 @@ def replay_static_portfolio(
         cost = float(roundtrip_cost_bps) / 10_000.0 * abs(weight)
         elapsed_hours = z.index.to_series().diff().dt.total_seconds().fillna(3600.0) / 3600.0
         financing_step = -abs(weight) * float(financing_annual_rate) * elapsed_hours / (365.0 * 24.0)
+        exact_funding = exact_funding_cash_events(
+            entry_panel,
+            (funding_map or {}).get(base),
+            entry,
+            float(reference["perp_open"]),
+        )
         legs[base] = {
             "steps": z,
             "weight": weight,
             "cost": cost,
             "financing_step": financing_step,
+            "exact_funding": exact_funding,
         }
         entry_times[base] = entry.isoformat()
     if unreplayed:
@@ -162,19 +200,29 @@ def replay_static_portfolio(
 
     union_index = sorted(set().union(*(state["steps"].index for state in legs.values())))
     union_index = pd.DatetimeIndex(union_index)
-    cash_paths = pd.DataFrame(index=union_index)
+    cash_union_index = union_index
+    exact_cash_by_leg = {}
     for base, state in sorted(legs.items()):
         z = state["steps"]
         weight = float(state["weight"])
-        cash = z["funding_ret"].cumsum()
+        nonfunding_cash = pd.Series(0.0, index=z.index)
         if "dividend_cash_ret" in z:
-            cash = cash + z["dividend_cash_ret"].fillna(0.0).cumsum()
-        cash = cash * weight
+            nonfunding_cash = z["dividend_cash_ret"].fillna(0.0).cumsum()
+        nonfunding_cash = nonfunding_cash * weight - float(state["cost"])
+        exact_funding = state["exact_funding"] * weight
+        if len(exact_funding):
+            exact_funding = exact_funding.groupby(level=0).sum().sort_index().cumsum()
+            cash_union_index = cash_union_index.union(exact_funding.index)
+        exact_cash_by_leg[base] = (nonfunding_cash, exact_funding)
+    cash_union_index = pd.DatetimeIndex(cash_union_index).sort_values()
+    cash_paths = pd.DataFrame(index=cash_union_index)
+    for base, (nonfunding_cash, exact_funding) in exact_cash_by_leg.items():
+        nonfunding = nonfunding_cash.reindex(cash_union_index).ffill().fillna(0.0)
+        funding_cash = exact_funding.reindex(cash_union_index).ffill().fillna(0.0) if len(exact_funding) else 0.0
         # The economic model conservatively charges the full round trip at
-        # entry. That overstates immediate wallet outflow if the exit half is
-        # not yet paid, but avoids understating negative-balance interest.
-        cash = cash - float(state["cost"])
-        cash_paths[base] = cash.reindex(union_index).ffill().fillna(0.0)
+        # entry. Funding, however, is credited at exact settlement time even
+        # when the candle needed for price reconstruction is missing.
+        cash_paths[base] = nonfunding + funding_cash
     cash_weight = max(0.0, 1.0 - sum(abs(float(weight)) for weight in weights.values()))
     interest, negative_detail = aggregate_negative_balance_diagnostics(
         cash_paths,
@@ -292,10 +340,12 @@ def run_replay(root: Path, decision_path: Path, out_path: Path) -> dict:
         for symbol in portfolio.get("weights", {})
     })
     panels = {}
+    funding_map = {}
     errors = {}
     for base in symbols:
         try:
             panel, funding = load_pair(root, base, split_events)
+            funding_map[base] = funding
             panel = trim_panel_to_funding_coverage(panel, funding)
             if len(panel) < 2:
                 raise RuntimeError("insufficient funding-covered price history")
@@ -307,7 +357,8 @@ def run_replay(root: Path, decision_path: Path, out_path: Path) -> dict:
         item_portfolios = {}
         for name, spec in item.get("portfolios", {}).items():
             item_portfolios[name] = replay_static_portfolio(
-                panels, spec.get("weights", {}), item, dividend_events, split_events
+                panels, spec.get("weights", {}), item, dividend_events, split_events,
+                funding_map=funding_map,
             )
         decision_replays.append({
             "experiment": item.get("experiment"),

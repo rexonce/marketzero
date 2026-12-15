@@ -1098,6 +1098,50 @@ def test_samevenue_forward_assigns_missing_midnight_interest_to_next_available_r
     assert result["total_return"] < result["cost_pnl"]
 
 
+
+
+def test_samevenue_forward_midnight_interest_uses_exact_funding_settlement_time():
+    from scripts.replay_binance_samevenue_forward import replay_static_portfolio
+
+    idx = pd.date_range("2026-01-01 22:00", periods=5, freq="h")
+    midnight = pd.Timestamp("2026-01-02 00:00")
+    idx = idx.delete(idx.get_loc(midnight))
+    fund = [0.0] * len(idx)
+    post_gap = pd.Timestamp("2026-01-02 01:00")
+    fund[list(idx).index(post_gap)] = 0.01
+    panel = pd.DataFrame({
+        "spot": 100.0, "perp": 100.0, "spot_open": 100.0, "perp_open": 100.0, "fund": fund,
+    }, index=idx)
+    funding = pd.DataFrame({"time": [midnight], "funding_rate": [0.01]})
+    result = replay_static_portfolio(
+        {"A": panel}, {"A": 1.0}, {"created_utc": "2026-01-01T21:30:00"}, {}, {},
+        roundtrip_cost_bps=28.0, financing_annual_rate=0.0,
+        funding_map={"A": funding},
+    )
+    assert result["negative_balance_interest_pnl"] == 0.0
+
+
+def test_samevenue_forward_midnight_interest_includes_negative_funding_before_assessment():
+    from scripts.replay_binance_samevenue_forward import replay_static_portfolio
+
+    idx = pd.date_range("2026-01-01 22:00", periods=5, freq="h")
+    midnight = pd.Timestamp("2026-01-02 00:00")
+    idx = idx.delete(idx.get_loc(midnight))
+    fund = [0.0] * len(idx)
+    post_gap = pd.Timestamp("2026-01-02 01:00")
+    fund[list(idx).index(post_gap)] = -0.01
+    panel = pd.DataFrame({
+        "spot": 100.0, "perp": 100.0, "spot_open": 100.0, "perp_open": 100.0, "fund": fund,
+    }, index=idx)
+    funding = pd.DataFrame({"time": [midnight], "funding_rate": [-0.01]})
+    result = replay_static_portfolio(
+        {"A": panel}, {"A": 1.0}, {"created_utc": "2026-01-01T21:30:00"}, {}, {},
+        roundtrip_cost_bps=0.0, financing_annual_rate=0.0,
+        funding_map={"A": funding},
+    )
+    assert result["negative_balance_interest_pnl"] < 0.0
+
+
 def test_basis_replay_charges_financing_only_while_position_open():
     import pytest
 
