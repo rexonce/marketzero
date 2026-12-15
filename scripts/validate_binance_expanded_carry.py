@@ -139,7 +139,7 @@ def run_validation(root: Path, universe_path: Path, dividend_path: Path) -> dict
     liquidity_selected = {}
     for threshold in [50_000.0, 100_000.0, 500_000.0]:
         liquid = {base for base, value in spot_volume.items() if value >= threshold}
-        liquid_ranked = [base for base in selected if base in liquid]
+        liquid_ranked = [base for _, base in ranking if base in liquid]
         liquidity_selected[str(int(threshold))] = liquid_ranked[:24]
         scenarios[f"expanded_liquid{int(threshold / 1000)}k_top24"] = evaluate_static_carry(
             cohort_panels, scenario_common(liquid_ranked[:24]), liquid_ranked[:24], start, end, 28.0, **kwargs
