@@ -387,24 +387,29 @@ def simulate_cross_margin_account(
                 active.remove(ep)
 
         # Open episodes, subtract entry fees, and deposit only the collateral
-        # deficit required after existing cross collateral is netted.
+        # deficit required after existing cross collateral is netted. Deposits
+        # are entry-time financing only: losses later in the episode do not
+        # automatically top up the account.
+        entered = False
         for ep in episodes:
             if ep["start_time"] != ts:
                 continue
             cash -= float(ep["entry_fee"])
             active.append(ep)
+            entered = True
         if active:
             equity, maintenance, notional, _ = account_values(price_rows)
-            initial_required = sum(
-                ep["initial_margin_rate"] * ep["quantity"] * float(price_rows[ep["symbol"]]["close"])
-                for ep in active
-            )
-            transfer_required = max(initial_required, 0.1 * notional)
-            deficit = transfer_required - equity
-            if deficit > 0.0:
-                cash += deficit
-                deposits += deficit
-            equity, maintenance, notional, _ = account_values(price_rows)
+            if entered:
+                initial_required = sum(
+                    ep["initial_margin_rate"] * ep["quantity"] * float(price_rows[ep["symbol"]]["close"])
+                    for ep in active
+                )
+                transfer_required = max(initial_required, 0.1 * notional)
+                deficit = transfer_required - equity
+                if deficit > 0.0:
+                    cash += deficit
+                    deposits += deficit
+                equity, maintenance, notional, _ = account_values(price_rows)
             if collateral_policy == "capital_efficient":
                 initial_required = sum(
                     ep["initial_margin_rate"] * ep["quantity"] * float(price_rows[ep["symbol"]]["close"])

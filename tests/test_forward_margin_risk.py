@@ -264,3 +264,15 @@ def test_isolated_margin_uses_oracle_price_for_funding_notional():
     }, index=idx)
     result = simulate_isolated_short_margin(panel, leverage=3.0, max_leverage=10.0, taker_fee_bps=0.0)
     assert result["funding_cash_per_notional"] == pytest.approx(0.002)
+
+
+def test_cross_margin_does_not_auto_top_up_after_adverse_move():
+    from scripts.forward_margin_risk import simulate_cross_margin_account
+
+    contexts = _cross_context({
+        "A": [100.0, 110.0, 110.0, 110.0, 110.0],
+        "B": [100.0, 110.0, 110.0, 110.0, 110.0],
+    })
+    result = simulate_cross_margin_account(contexts)
+    initial_entry_financing = 2 * (0.5 / 3.0 + 0.5 * 4.5 / 10_000.0)
+    assert result["external_margin_deposited_per_paper_equity"] == pytest.approx(initial_entry_financing)
