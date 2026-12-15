@@ -92,6 +92,21 @@ def extract_spot_quotes(paths: list[Path], symbol: str, targets_ms: list[int], t
     return out
 
 
+def load_multiplier_series(paths: list[Path], symbol: str) -> list[dict]:
+    rows = []
+    for snap in read_jsonl(paths):
+        item = (snap.get("symbols") or {}).get(symbol)
+        if not item or item.get("ui_multiplier") is None:
+            continue
+        rows.append({
+            "captured_ms": int(snap["captured_ms"]),
+            "ui_multiplier": float(item["ui_multiplier"]),
+            "pending_multiplier": item.get("pending_multiplier"),
+            "pending_effective_at_utc": item.get("pending_effective_at_utc"),
+        })
+    return sorted(rows, key=lambda x: x["captured_ms"])
+
+
 def load_hl_series(paths: list[Path], coin: str) -> list[dict]:
     rows = []
     for path in paths:
@@ -214,9 +229,16 @@ def evaluate_event(
     hl_series: list[dict],
     funding_rows: list[dict],
     liquidity_series: list[dict],
+    multiplier_series: list[dict] | None = None,
 ) -> dict:
     reference = int(pd.Timestamp(freeze["reference_time_utc"]).timestamp() * 1000)
     notional = float(freeze.get("notional_usd_per_leg") or 1000.0)
+    multiplier_evidence = {"status": "not_requested"}
+    if multiplier_series is not None:
+        from scripts.replay_leveraged_distribution_shadow import event_multiplier_evidence
+
+        multiplier_evidence = event_multiplier_evidence(multiplier_series, reference)
+    multiplier_ratio = multiplier_evidence.get("multiplier_ratio")
     evaluations = []
     for entry_hours in freeze.get("entry_hours") or []:
         for exit_hours in freeze.get("exit_hours") or []:
@@ -281,6 +303,14 @@ def evaluate_event(
                     "residual_before_cost_bps": gross,
                     "residual_after_visible_cost_bps": None if visible_cost is None else gross - visible_cost,
                 }
+            exact_multiplier_bp = None
+            if multiplier_ratio is not None and float(multiplier_ratio) > 1.0:
+                exact_multiplier_bp = (float(multiplier_ratio) - 1.0) * quantity * float(spot_exit["mid"]) / notional * 10_000.0
+                gross = before_cost_bp + exact_multiplier_bp
+                scenarios["exact_multiplier_mark"] = {
+                    "residual_before_cost_bps": gross,
+                    "residual_after_visible_cost_bps": None if visible_cost is None else gross - visible_cost,
+                }
             item.update({
                 "spot_entry": spot_entry,
                 "spot_exit": spot_exit,
@@ -297,6 +327,9 @@ def evaluate_event(
                 "missing_settlement_hours": [str(pd.to_datetime(hour, unit="ms", utc=True)) for hour in missing_hours],
                 "funding_coverage_complete": funding_complete,
                 "dividend_yield_at_entry_bps": dividend_bp,
+                "exact_multiplier_credit_bps_at_exit_mark": exact_multiplier_bp,
+                "multiplier_evidence_status": multiplier_evidence.get("status"),
+                "multiplier_ratio": multiplier_ratio,
                 "entry_visible_impact_bps": entry_cost,
                 "exit_visible_impact_bps": exit_cost,
                 "roundtrip_visible_impact_bps": visible_cost,
@@ -314,7 +347,8 @@ def evaluate_event(
         "primary_test": freeze.get("primary_test"),
         "primary_result": primary,
         "evaluations": evaluations,
-        "method_note": "long bStock/short Hyperliquid unit hedge; positive xyz funding accrues to the short perp leg; dividend scenarios are explicit because bStock reinvestment timing/tax is not publicly exact",
+        "multiplier_evidence": multiplier_evidence,
+        "method_note": "long bStock/short Hyperliquid unit hedge; positive xyz funding accrues to the short perp leg; cash dividend scenarios are explicit fallbacks, while exact_multiplier_mark uses the on-chain ERC-8056 ratio marked at exit and does not yet model extra-unit hedge drift or rebalance liquidity",
     }
 
 
@@ -325,6 +359,7 @@ def main() -> int:
     parser.add_argument("--hl-metrics-paths", nargs="+", required=True)
     parser.add_argument("--funding-paths", nargs="+", required=True)
     parser.add_argument("--liquidity-paths", nargs="*", default=[])
+    parser.add_argument("--multiplier-paths", nargs="*", default=[])
     parser.add_argument("--out", required=True)
     args = parser.parse_args()
     freezes = read_jsonl([Path(args.freeze_state)])
@@ -343,7 +378,8 @@ def main() -> int:
         hl_series = load_hl_series(expand_paths(args.hl_metrics_paths), str(freeze["hl_coin"]))
         funding_rows = load_funding_rows(expand_paths(args.funding_paths), str(freeze["hl_coin"]))
         liquidity_series = load_liquidity_series(liquidity_paths, str(freeze["symbol"]))
-        results.append(evaluate_event(freeze, spot_quotes, hl_series, funding_rows, liquidity_series))
+        multiplier_series = load_multiplier_series(expand_paths(args.multiplier_paths), str(freeze.get("symbol"))) if args.multiplier_paths else None
+        results.append(evaluate_event(freeze, spot_quotes, hl_series, funding_rows, liquidity_series, multiplier_series))
     payload = {
         "research_only": True,
         "live_trading_authorized": False,
@@ -351,7 +387,7 @@ def main() -> int:
         "caveat": "forward research replay only; incomplete rows are not evidence; visible costs exclude fees, adverse selection, financing, liquidation, transfer latency, and exact dividend-crediting mechanics",
     }
     out = Path(args.out)
-    input_files = [Path(args.freeze_state)] + expand_paths(args.spot_paths) + expand_paths(args.hl_metrics_paths) + expand_paths(args.funding_paths) + expand_paths(args.liquidity_paths)
+    input_files = [Path(args.freeze_state)] + expand_paths(args.spot_paths) + expand_paths(args.hl_metrics_paths) + expand_paths(args.funding_paths) + expand_paths(args.liquidity_paths) + expand_paths(args.multiplier_paths)
     if out.resolve() in {path.resolve() for path in input_files}:
         raise ValueError("--out must not overwrite immutable input captures")
     out.parent.mkdir(parents=True, exist_ok=True)

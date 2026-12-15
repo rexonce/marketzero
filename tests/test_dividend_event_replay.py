@@ -174,3 +174,20 @@ def test_liquidity_cost_checks_only_the_relevant_book_side():
     }}}
     assert liquidity_cost(choice, 1000.0, "two_leg_impact_bps") == 2.0
     assert liquidity_cost(choice, 1000.0, "exit_two_leg_impact_bps") is None
+
+
+def test_exact_multiplier_scenario_uses_exit_mark(tmp_path):
+    freeze, spot_path, hl_path, funding_path, liq_path, entry, exit, reference = synthetic_inputs(tmp_path)
+    series = [
+        {"captured_ms": reference - 60_000, "ui_multiplier": 1.0, "pending_multiplier": None, "pending_effective_at_utc": None},
+        {"captured_ms": reference + 60_000, "ui_multiplier": 1.002, "pending_multiplier": None, "pending_effective_at_utc": None},
+    ]
+    spot = extract_spot_quotes([spot_path], "AVGO", [entry, exit])
+    hl = load_hl_series([hl_path], "xyz:AVGO")
+    funding = load_funding_rows([funding_path], "xyz:AVGO")
+    result = evaluate_event(freeze, spot, hl, funding, load_liq(liq_path), series)
+    item = result["evaluations"][0]
+    # 0.2% extra units on $1000 marked at 101 is about 20.2bp of the original leg.
+    assert item["exact_multiplier_credit_bps_at_exit_mark"] == pytest.approx(20.2)
+    assert item["scenarios"]["exact_multiplier_mark"]["residual_before_cost_bps"] == pytest.approx(51.002 + 20.2)
+    assert result["multiplier_evidence"]["status"] == "observed"
