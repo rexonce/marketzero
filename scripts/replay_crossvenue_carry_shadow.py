@@ -109,15 +109,19 @@ def load_embedded_okx_funding(frame: pd.DataFrame) -> pd.DataFrame:
     rows = frame.dropna(subset=["okx_funding_time_ms"]).sort_values("ts").copy()
     events = {}
     previous_target = None
+    pending_settlement_target = None
     for row in rows.itertuples():
         target = int(row.okx_funding_time_ms)
         if previous_target is not None and target > previous_target:
+            pending_settlement_target = previous_target
+        if pending_settlement_target is not None and target > pending_settlement_target:
             try:
                 rate = float(row.okx_settled_funding_8h)
             except (TypeError, ValueError):
                 rate = np.nan
             if np.isfinite(rate) and str(row.okx_settlement_state) == "settled":
-                events[pd.to_datetime(previous_target, unit="ms", utc=True)] = rate
+                events[pd.to_datetime(pending_settlement_target, unit="ms", utc=True)] = rate
+                pending_settlement_target = None
         previous_target = target
     return pd.DataFrame({"time": list(events), "funding_rate": list(events.values())}).sort_values("time") if events else pd.DataFrame(columns=["time", "funding_rate"])
 

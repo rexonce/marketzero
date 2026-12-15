@@ -163,7 +163,8 @@ def test_embedded_okx_funding_infers_settlement_from_clock_transition():
     from scripts.replay_crossvenue_carry_shadow import load_embedded_okx_funding
     frame = pd.DataFrame([
         {"ts": pd.Timestamp("2026-12-16 07:59", tz="UTC"), "okx_funding_time_ms": 1797379200000, "okx_settled_funding_8h": 0.001, "okx_settlement_state": "settled"},
-        {"ts": pd.Timestamp("2026-12-16 08:01", tz="UTC"), "okx_funding_time_ms": 1797408000000, "okx_settled_funding_8h": 0.002, "okx_settlement_state": "settled"},
+        {"ts": pd.Timestamp("2026-12-16 08:01", tz="UTC"), "okx_funding_time_ms": 1797408000000, "okx_settled_funding_8h": None, "okx_settlement_state": "processing"},
+        {"ts": pd.Timestamp("2026-12-16 08:06", tz="UTC"), "okx_funding_time_ms": 1797408000000, "okx_settled_funding_8h": 0.002, "okx_settlement_state": "settled"},
     ])
     out = load_embedded_okx_funding(frame)
     assert len(out) == 1
