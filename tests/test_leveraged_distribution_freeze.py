@@ -115,3 +115,14 @@ def test_amount_copied_into_later_notice_retains_source_and_capture_time():
     assert latest["dividend_amount_captured_utc"] == "2026-12-15T19:00:00+00:00"
     assert latest["dividend_amount_source"] == "nasdaq_calendar"
     assert latest["dividend_amount_source_announcement_id"] is None
+
+
+def test_issuer_schedule_rows_create_amount_unknown_controls():
+    from scripts.freeze_leveraged_distribution_shadow import issuer_schedule_rows
+
+    rows = issuer_schedule_rows("2026-12-15T20:00:00+00:00")
+    by_symbol = {row["symbol"]: row for row in rows}
+    assert by_symbol["TQQQ"]["ex_date"] == "2026-12-23"
+    assert by_symbol["SQQQ"]["dividend_rate_usd"] is None
+    assert by_symbol["SOXS"]["ex_date"] == "2026-12-29"
+    assert by_symbol["MUU"]["amount_status"] == "unknown_until_issuer_amount_notice"

@@ -211,15 +211,44 @@ def build_freeze_rows(
     return rows
 
 
+def issuer_schedule_rows(now_utc: str) -> list[dict]:
+    """Public issuer distribution schedules that select ETFs may pay on.
+
+    These rows deliberately leave the amount null: the issuer says not every ETF
+    pays on every scheduled date. They create forward controls and ensure the
+    immutable tape is running before the later amount announcement rather than
+    depending on incomplete third-party dividend calendars.
+    """
+    schedules = {
+        "proshares_quarterly_2026q4": ({"SQQQ", "TQQQ", "UVXY"}, "2026-12-23"),
+        "direxion_income_2026q4": ({"KORU", "MUU", "SOXL", "SOXS", "TMF"}, "2026-12-29"),
+    }
+    rows = []
+    for source, (symbols, ex_date) in schedules.items():
+        for symbol in sorted(symbols):
+            rows.append({
+                "symbol": symbol,
+                "ex_date": ex_date,
+                "dividend_rate_usd": None,
+                "captured_utc": now_utc,
+                "company_name": f"issuer-scheduled potential distribution for {symbol}",
+                "source": source,
+                "source_announcement_id": source,
+                "amount_status": "unknown_until_issuer_amount_notice",
+            })
+    return rows
+
+
 def freeze_once(calendar_paths: list[Path], state_path: Path, symbols: set[str]) -> dict:
     existing = read_jsonl(state_path)
     frozen_keys = {str(row.get("event_key")) for row in existing if row.get("event_key")}
     calendar_rows = []
+    freeze_utc = datetime.now(timezone.utc).isoformat()
+    calendar_rows.extend(issuer_schedule_rows(freeze_utc))
     for path in calendar_paths:
         raw_rows = read_jsonl(path)
         calendar_rows.extend(raw_rows)
         calendar_rows.extend(binance_distribution_calendar_rows(raw_rows))
-    freeze_utc = datetime.now(timezone.utc).isoformat()
     rows = build_freeze_rows(
         first_rate_captures(calendar_rows, symbols),
         latest_event_rows(calendar_rows, symbols),
