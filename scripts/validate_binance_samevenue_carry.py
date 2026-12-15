@@ -39,6 +39,7 @@ def load_split_events(path: Path) -> dict[str, list[dict]]:
     spot trading suspension or any real pause/liquidity cost around the event.
     """
     events: dict[str, list[dict]] = {}
+    seen_versions = set()
     if not path.exists():
         return events
     for line in path.read_text().splitlines():
@@ -63,6 +64,12 @@ def load_split_events(path: Path) -> dict[str, list[dict]]:
         if not snap:
             continue
         snapshot = pd.Timestamp(snap.group(1), tz="UTC").tz_localize(None)
+        # Revised CMS notices are immutable new versions, but identical split
+        # terms must still represent one economic unit rebase.
+        version_key = (symbol, snapshot.isoformat(), round(ratio, 12))
+        if version_key in seen_versions:
+            continue
+        seen_versions.add(version_key)
         events.setdefault(symbol, []).append({
             "type": "split",
             "symbol": symbol,

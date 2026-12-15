@@ -186,3 +186,16 @@ def test_binance_split_events_adjust_prices_as_unit_rebase(tmp_path):
     adjusted = adjust_for_splits(panel, "SNDK", events)
     assert np.isclose(adjusted["spot"].iloc[0], 100.0)
     assert np.isclose(adjusted["spot"].iloc[2], 100.0)
+
+
+def test_revised_split_notice_dedupes_same_economic_event(tmp_path):
+    from scripts.validate_binance_samevenue_carry import load_split_events
+
+    row = {
+        "code": "x", "title": "Binance Will Support Sandisk Corporation (SNDK) 8-for-1 Forward Stock Split via bStocks",
+        "text": "Users with SNDKB holdings at the time of the snapshot at 2026-11-20 01:00 (UTC) will be eligible.",
+    }
+    path = tmp_path / "actions.jsonl"
+    path.write_text(json.dumps(row) + "\n" + json.dumps(dict(row, code="revised")) + "\n")
+    events = load_split_events(path)
+    assert len(events["SNDK"]) == 1
