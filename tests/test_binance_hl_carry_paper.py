@@ -700,3 +700,14 @@ def test_us_equity_offhours_mask_covers_friday_close_to_sunday_open_et():
         "2026-12-14 01:00",  # Sunday 20:00 ET, weekly cycle resumes
     ])
     assert list(us_equity_offhours_mask(idx)) == [False, True, True, True, False]
+
+
+def test_premium_reconstruction_does_not_apply_equity_weekend_rule_by_default():
+    from scripts.download_binance_premium_index import reconstruct_funding_from_premium
+
+    idx = pd.date_range("2026-12-05 16:00", periods=8 * 60, freq="min")  # Saturday UTC
+    premium = pd.DataFrame({"open": 0.001, "high": 0.001, "low": 0.001, "close": 0.001, "count": 1}, index=idx)
+    generic = reconstruct_funding_from_premium(premium)
+    equity = reconstruct_funding_from_premium(premium, apply_tradfi_offhours_coefficient=True)
+    assert float(generic["average_premium_index"].iloc[0]) == 0.001
+    assert float(equity["average_premium_index"].iloc[0]) == 0.0005
