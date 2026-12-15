@@ -76,16 +76,23 @@ def build_diagnostics(panel: dict[str, pd.DataFrame], basis_series_by_symbol: di
             metrics = None
         mean, std = candle_basis_stats(basis_series_by_symbol.get(symbol, pd.Series(dtype=float)).loc[lambda x: x.index < asof], asof)
         latest_basis = live_row.get("latest_basis_bps")
-        z = np.nan if latest_basis is None or not np.isfinite(std) or std == 0.0 else (float(latest_basis) - mean) / std
+        live_mean = live_row.get("mean_basis_bps")
+        live_std = live_row.get("basis_std_bps")
+        z = np.nan if latest_basis is None or live_mean is None or live_std in (None, 0.0) else (float(latest_basis) - float(live_mean)) / float(live_std)
         rows.append({
             "symbol": symbol,
             "live_basis_bps": latest_basis,
             "candle_basis_mean_bps": mean if np.isfinite(mean) else None,
             "candle_basis_std_bps": std if np.isfinite(std) else None,
             "live_basis_z": float(z) if np.isfinite(z) else None,
+            "live_basis_mean_bps": live_mean,
+            "live_basis_std_bps": live_std,
+            "candle_basis_z_diagnostic": None if latest_basis is None or not np.isfinite(std) or std == 0.0 else float((float(latest_basis) - mean) / std),
             "trailing_funding_annual": None if not metrics else metrics["annualized_funding"],
             "trailing_funding_positive_fraction": None if not metrics else metrics["positive_fraction"],
             "funding_history_current": funding_current,
+            "latest_instant_spread_ann": live_row.get("latest_spread_ann"),
+            "fresh_instant_spread": live_row.get("fresh_spread"),
             "visible_roundtrip_cost_bps": live_row.get("selected_roundtrip_cost_bps"),
             "visible_book_complete": live_row.get("visible_book_complete"),
             "history_end_utc": str(frame.index.max()),
@@ -95,7 +102,7 @@ def build_diagnostics(panel: dict[str, pd.DataFrame], basis_series_by_symbol: di
     return rows
 
 
-def freeze_basis_z_decision(snapshot_path: Path, artifact_root: Path, decisions_path: Path, boundary: pd.Timestamp, created: pd.Timestamp, threshold: float, trailing_days: int, max_positions: int, max_cost_bps: float) -> dict:
+def freeze_basis_z_decision(snapshot_path: Path, artifact_root: Path, decisions_path: Path, boundary: pd.Timestamp, created: pd.Timestamp, threshold: float, trailing_days: int, max_positions: int, max_cost_bps: float, funding_mode: str = "trailing", min_instant_net_carry_annual: float = 0.01) -> dict:
     analysis = analyze_crossvenue_snapshots(snapshot_path, asof=created)
     symbols = [symbol for symbol in CORE_SYMBOLS if (artifact_root / "okx_equity_commodity_candles" / f"{symbol.lower()}usdt_4h.csv").exists()]
     if not symbols:
@@ -110,10 +117,16 @@ def freeze_basis_z_decision(snapshot_path: Path, artifact_root: Path, decisions_
             reasons.append("live basis z below gate")
         if row["snapshot_age_seconds"] is None or row["snapshot_age_seconds"] > 15 * 60:
             reasons.append("stale live order-book snapshot")
-        if row["trailing_funding_annual"] is None or row["trailing_funding_annual"] <= 0.0:
-            reasons.append("trailing funding not positive")
-        if row["trailing_funding_positive_fraction"] is None or row["trailing_funding_positive_fraction"] < 0.7:
-            reasons.append("trailing funding sign unstable")
+        if funding_mode in {"trailing", "both"}:
+            if row["trailing_funding_annual"] is None or row["trailing_funding_annual"] <= 0.0:
+                reasons.append("trailing funding not positive")
+            if row["trailing_funding_positive_fraction"] is None or row["trailing_funding_positive_fraction"] < 0.7:
+                reasons.append("trailing funding sign unstable")
+        # The recorder defines instant spread as OKX minus Hyperliquid annualized
+        # funding. For the frozen long-OKX/short-HL carry direction this must be
+        # negative; otherwise the newest venue forecast already contradicts the trade.
+        if funding_mode in {"instant", "both"} and (not row["fresh_instant_spread"] or row["latest_instant_spread_ann"] is None or row["latest_instant_spread_ann"] > -float(min_instant_net_carry_annual)):
+            reasons.append("latest instant funding spread not supportive")
         if not row["visible_book_complete"]:
             reasons.append("incomplete visible book")
         if row["visible_roundtrip_cost_bps"] is None or row["visible_roundtrip_cost_bps"] > max_cost_bps:
@@ -129,14 +142,14 @@ def freeze_basis_z_decision(snapshot_path: Path, artifact_root: Path, decisions_
         row["symbol"]: {
             "weight": weight,
             "direction": "long_okx_short_hl",
-            "entry_reason": "positive trailing cross-venue funding with live order-book basis z above the ex ante risk gate and visible cost below threshold",
+            "entry_reason": f"{funding_mode} cross-venue funding evidence with live order-book basis z above the ex ante risk gate and visible cost below threshold",
         }
         for row in selected
     }
     record = {
         "decision_boundary": boundary.isoformat(),
         "created_utc": created.replace(tzinfo=timezone.utc).isoformat(),
-        "experiment": "okx_hyperliquid_basis_z_gated_carry_shadow",
+        "experiment": f"okx_hyperliquid_basis_z_gated_{funding_mode}_carry_shadow",
         "research_only": True,
         "live_trading_authorized": False,
         "positions": positions,
@@ -146,6 +159,8 @@ def freeze_basis_z_decision(snapshot_path: Path, artifact_root: Path, decisions_
             "trailing_days": trailing_days,
             "max_positions": max_positions,
             "max_cost_bps": max_cost_bps,
+            "funding_mode": funding_mode,
+            "min_instant_net_carry_annual": min_instant_net_carry_annual,
             "diagnostics": diagnostics,
             "input_snapshot_rows": analysis.get("rows"),
             "selection_data_window": {"start_utc": analysis.get("start_utc"), "end_utc": analysis.get("end_utc")},
@@ -178,12 +193,14 @@ def main() -> int:
     parser.add_argument("--trailing-days", type=int, default=14)
     parser.add_argument("--max-positions", type=int, default=3)
     parser.add_argument("--max-cost-bps", type=float, default=8.0)
+    parser.add_argument("--funding-mode", choices=["trailing", "instant", "both"], default="trailing")
+    parser.add_argument("--min-instant-net-carry-annual", type=float, default=0.01)
     args = parser.parse_args()
     created = as_naive_utc(pd.Timestamp.utcnow())
     boundary = as_naive_utc(args.boundary) if args.boundary else next_boundary(created)
     if boundary <= created:
         raise ValueError("decision boundary must be in the future")
-    record = freeze_basis_z_decision(args.snapshots, args.artifact_root, args.decisions, boundary, created, args.threshold, args.trailing_days, args.max_positions, args.max_cost_bps)
+    record = freeze_basis_z_decision(args.snapshots, args.artifact_root, args.decisions, boundary, created, args.threshold, args.trailing_days, args.max_positions, args.max_cost_bps, args.funding_mode, args.min_instant_net_carry_annual)
     print(json.dumps({"boundary": record["decision_boundary"], "positions": record["positions"], "cash_weight": record["cash_weight"]}, indent=2))
     return 0
 
