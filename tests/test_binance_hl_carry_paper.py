@@ -711,3 +711,10 @@ def test_premium_reconstruction_does_not_apply_equity_weekend_rule_by_default():
     equity = reconstruct_funding_from_premium(premium, apply_tradfi_offhours_coefficient=True)
     assert float(generic["average_premium_index"].iloc[0]) == 0.001
     assert float(equity["average_premium_index"].iloc[0]) == 0.0005
+
+
+def test_known_tradfi_equity_defaults_to_offhours_but_crypto_does_not():
+    from scripts.download_binance_premium_index import default_us_equity_tradfi
+
+    assert default_us_equity_tradfi("NVDAUSDT")
+    assert not default_us_equity_tradfi("BTCUSDT")

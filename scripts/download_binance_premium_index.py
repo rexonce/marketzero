@@ -64,6 +64,17 @@ def update_premium_cache(symbol: str, out_dir: Path, start: pd.Timestamp, end: p
     existing.to_parquet(path, index=False)
     return existing.set_index("date").sort_index()
 
+US_EQUITY_TRADFI_SYMBOLS = {
+    "AMDUSDT", "CRCLUSDT", "GOOGLUSDT", "INTCUSDT", "LITEUSDT",
+    "MRVLUSDT", "MSTRUSDT", "MUUSDT", "NVDAUSDT", "QQQUSDT",
+    "SKHYUSDT", "SNDKUSDT", "SOXLUSDT", "SOXSUSDT", "SPCXUSDT",
+    "TSLAUSDT",
+}
+
+
+def default_us_equity_tradfi(symbol: str) -> bool:
+    return symbol.upper() in US_EQUITY_TRADFI_SYMBOLS
+
 
 def us_equity_offhours_mask(index: pd.DatetimeIndex, effective_start: pd.Timestamp | None = None) -> pd.Series:
     """Approximate Binance's US-equity weekend Orderbook-EWMA off-hours window.
@@ -158,7 +169,7 @@ def main() -> int:
     ap.add_argument("--premium-dir", default="artifacts/binance_premium_index")
     ap.add_argument("--funding-dir", default="artifacts/binance_equity_funding_reconstructed")
     ap.add_argument("--workers", type=int, default=6)
-    ap.add_argument("--us-equity-tradfi", action="store_true", help="apply Binance's US-equity weekend off-hours premium coefficient")
+    ap.add_argument("--us-equity-tradfi", action="store_true", help="force Binance's US-equity weekend off-hours premium coefficient for an unlisted/new TradFi symbol")
     args = ap.parse_args()
     end = pd.Timestamp(args.end) if args.end else pd.Timestamp.utcnow().normalize() - pd.Timedelta(days=1)
     if end.tzinfo is not None:
@@ -168,7 +179,7 @@ def main() -> int:
         premium = update_premium_cache(symbol, Path(args.premium_dir), pd.Timestamp(args.start), end, workers=args.workers)
         funding = write_reconstructed_funding(
             symbol, premium, Path(args.funding_dir),
-            apply_tradfi_offhours_coefficient=bool(args.us_equity_tradfi),
+            apply_tradfi_offhours_coefficient=bool(args.us_equity_tradfi) or default_us_equity_tradfi(symbol),
         )
         summary[symbol] = {"premium_rows": int(len(premium)), "funding_rows": int(len(funding))}
         print(json.dumps({symbol: summary[symbol]}), flush=True)
