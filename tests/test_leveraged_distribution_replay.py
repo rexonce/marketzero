@@ -160,3 +160,17 @@ def test_entry_after_snapshot_is_ineligible_for_distribution_credit():
     perps = [quote(2_100, 10.0, 10.1)]
     result = evaluate_branch(freeze, decision, 2.0, spots, perps, [])
     assert result["status"] == "entry_after_snapshot"
+
+
+def test_reference_controls_before_operational_freeze_are_omitted():
+    from scripts.replay_leveraged_distribution_shadow import decision_times
+
+    freeze = {
+        "symbol": "MUU", "ex_date": "2026-12-29",
+        "effective_discovery_utc": "2026-12-28T23:30:00+00:00",
+        "freeze_utc": "2026-12-28T23:30:00+00:00",
+        "reference_time_utc": "2026-12-29T01:00:00+00:00",
+        "reference_entry_offsets_hours": [-2.0, -1.0],
+    }
+    branches = [row["branch"] for row in decision_times(freeze, [])]
+    assert branches == ["reference_offset"]

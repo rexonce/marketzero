@@ -355,7 +355,9 @@ def decision_times(freeze: dict, calendar_rows: list[dict]) -> list[dict]:
         for delay in freeze.get("post_amount_entry_delays_secs") or []:
             out.append({"branch": "post_amount", "delay_secs": int(delay), "decision_ms": operational_amount_ms + int(delay) * 1000, "amount_captured_ms": amount_ms})
     for hours in freeze.get("reference_entry_offsets_hours") or []:
-        out.append({"branch": "reference_offset", "offset_hours": float(hours), "decision_ms": reference_ms + int(float(hours) * 3_600_000)})
+        decision_ms = reference_ms + int(float(hours) * 3_600_000)
+        if decision_ms >= freeze_ms:
+            out.append({"branch": "reference_offset", "offset_hours": float(hours), "decision_ms": decision_ms})
     return out
 
 
