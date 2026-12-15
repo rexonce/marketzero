@@ -141,3 +141,19 @@ def test_output_cannot_overwrite_funding_history(tmp_path, monkeypatch):
     with pytest.raises(ValueError, match="must not overwrite"):
         replay.main()
     assert funding_path.read_bytes() == original
+
+
+def test_embedded_hyperliquid_funding_supplements_csv(tmp_path):
+    write_frame(tmp_path)
+    rows = [json.loads(line) for line in (tmp_path / "snapshots.jsonl").read_text().splitlines()]
+    for i, row in enumerate(rows):
+        settlement = pd.Timestamp("2026-12-16 01:00", tz="UTC") + pd.Timedelta(hours=i)
+        row["assets"][0]["hl_last_settled_funding_1h"] = 0.0002
+        row["assets"][0]["hl_last_funding_time_ms"] = int(settlement.timestamp() * 1000)
+    (tmp_path / "snapshots.jsonl").write_text("".join(json.dumps(row) + "\n" for row in rows))
+    from scripts.replay_crossvenue_carry_shadow import load_embedded_hl_funding, load_snapshots
+
+    frame = load_snapshots(tmp_path / "snapshots.jsonl")
+    embedded = load_embedded_hl_funding(frame)
+    assert len(embedded) == 12
+    assert embedded["funding_rate"].iloc[0] == pytest.approx(0.0002)

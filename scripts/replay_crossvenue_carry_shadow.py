@@ -39,7 +39,7 @@ def load_snapshots(path: Path) -> pd.DataFrame:
         ts = as_utc(payload.get("ts"))
         for asset in payload.get("assets", []):
             row = {"ts": ts, "symbol": asset.get("symbol")}
-            for key in ["okx_mid", "hl_mid", "cross_basis_bps"]:
+            for key in ["okx_mid", "hl_mid", "cross_basis_bps", "hl_last_settled_funding_1h", "hl_last_funding_time_ms"]:
                 row[key] = pd.to_numeric(asset.get(key), errors="coerce")
             rows.append(row)
     frame = pd.DataFrame(rows)
@@ -77,6 +77,26 @@ def load_okx_funding(root: Path, symbol: str) -> pd.DataFrame:
             frame["funding_rate"] = pd.to_numeric(frame["last_funding_rate"], errors="coerce")
             return frame.dropna(subset=["time", "funding_rate"]).drop_duplicates("time", keep="last").sort_values("time")
     return pd.DataFrame(columns=["time", "funding_rate"])
+
+
+def load_embedded_hl_funding(frame: pd.DataFrame) -> pd.DataFrame:
+    """Realized Hyperliquid settlements embedded in forward snapshots."""
+    required = {"hl_last_funding_time_ms", "hl_last_settled_funding_1h"}
+    if frame.empty or not required.issubset(frame.columns):
+        return pd.DataFrame(columns=["time", "funding_rate"])
+    rows = frame.dropna(subset=["hl_last_funding_time_ms", "hl_last_settled_funding_1h"]).copy()
+    if rows.empty:
+        return pd.DataFrame(columns=["time", "funding_rate"])
+    rows["time"] = pd.to_datetime(rows["hl_last_funding_time_ms"], unit="ms", utc=True)
+    rows["funding_rate"] = pd.to_numeric(rows["hl_last_settled_funding_1h"], errors="coerce")
+    return rows.dropna(subset=["time", "funding_rate"]).drop_duplicates("time", keep="last").sort_values("time")[["time", "funding_rate"]]
+
+
+def merge_funding_frames(primary: pd.DataFrame, fallback: pd.DataFrame) -> pd.DataFrame:
+    rows = pd.concat([fallback, primary], ignore_index=True)
+    if rows.empty:
+        return pd.DataFrame(columns=["time", "funding_rate"])
+    return rows.dropna(subset=["time", "funding_rate"]).drop_duplicates("time", keep="last").sort_values("time")
 
 
 def load_hl_funding(root: Path, base: str) -> pd.DataFrame:
@@ -201,7 +221,7 @@ def replay_decision(decision: dict, snapshots: pd.DataFrame, root: Path, end: pd
             price_cash = quantity * (entry_okx - final_okx) + quantity * (final_hl - entry_hl)
             okx_sign, hl_sign = -1.0, 1.0
         okx_funding = load_okx_funding(root, okx_symbol)
-        hl_funding = load_hl_funding(root, symbol)
+        hl_funding = merge_funding_frames(load_embedded_hl_funding(frame), load_hl_funding(root, symbol))
         okx_cash, okx_events, okx_missing = funding_events(frame, okx_funding, "okx", entry_ts, end_ts, quantity, okx_sign, 8)
         hl_cash, hl_events, hl_missing = funding_events(frame, hl_funding, "hl", entry_ts, end_ts, quantity, hl_sign, 1)
         funding_cash = okx_cash + hl_cash
