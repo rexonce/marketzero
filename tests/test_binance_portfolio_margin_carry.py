@@ -147,3 +147,31 @@ def test_portfolio_margin_account_offsets_opposing_fixed_quantity_legs():
     )
     assert path["adjusted_equity"].iloc[-1] == pytest.approx(path["adjusted_equity"].iloc[0])
     assert path["unimmr"].min() > 1.05
+
+
+def test_portfolio_margin_account_uses_entry_open_for_first_hour_move():
+    idx = pd.date_range("2026-01-01", periods=2, freq="h")
+    panel = pd.DataFrame({
+        "spot": [110.0, 121.0],
+        "perp": [110.0, 121.0],
+        "spot_open": [100.0, 110.0],
+        "perp_open": [100.0, 110.0],
+        "fund": 0.0,
+    }, index=idx)
+    steps = {"A": fixed_quantity_step_returns(panel)}
+    path = portfolio_margin_account_path(
+        steps, {"A": 1.0}, collateral_rates={"A": 1.0}, mmr=0.05
+    )
+    assert path["maintenance_margin"].iloc[0] == pytest.approx(0.05 * 1.1)
+    assert path["adjusted_equity"].iloc[0] == pytest.approx(1.0)
+
+
+def test_aggregate_negative_balance_inserts_missing_midnight_assessment():
+    idx = pd.date_range("2026-01-01 22:00", periods=5, freq="h")
+    midnight = pd.Timestamp("2026-01-02 00:00")
+    idx = idx.delete(idx.get_loc(midnight))
+    cash_paths = pd.DataFrame({"A": -0.01}, index=idx)
+    interest, detail = aggregate_negative_balance_diagnostics(cash_paths, annual_interest_rate=0.0365)
+    assert midnight in interest.index
+    assert interest.loc[midnight] > 0.0
+    assert detail["interest_drag_total"] > 0.0

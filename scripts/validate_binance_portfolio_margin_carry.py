@@ -87,6 +87,72 @@ def basis_diagnostics(panel: pd.DataFrame) -> dict:
     return out
 
 
+def daily_negative_balance_interest(
+    total_cash: pd.Series,
+    annual_interest_rate: float,
+    negative_threshold: float,
+) -> tuple[pd.Series, pd.Series]:
+    """Charge 00:00 UTC negative-balance interest, inserting missing assessments.
+
+    Input cash is a cumulative wallet-balance path. Market-data gaps do not stop
+    the venue's daily assessment clock, so midnight timestamps missing from the
+    candle grid are inserted and cash is carried forward from the last observable
+    balance. Returned series use the union of observation and assessment times.
+    """
+    if total_cash.empty:
+        empty = pd.Series(dtype=float)
+        return empty, empty
+    first = pd.Timestamp(total_cash.index[0])
+    last = pd.Timestamp(total_cash.index[-1])
+    first_midnight = first.normalize()
+    if first_midnight < first:
+        first_midnight += pd.Timedelta(days=1)
+    midnights = pd.date_range(first_midnight, last, freq="D")
+    assessment_index = total_cash.index.union(midnights).sort_values()
+    cash = total_cash.reindex(assessment_index).ffill()
+    interest = pd.Series(0.0, index=assessment_index)
+    chargeable = pd.Series(0.0, index=assessment_index)
+    cumulative_interest = 0.0
+    midnight_mask = (
+        (assessment_index.hour == 0)
+        & (assessment_index.minute == 0)
+        & (assessment_index.second == 0)
+        & (assessment_index.microsecond == 0)
+    )
+    for pos in np.flatnonzero(midnight_mask):
+        cash_now = float(cash.iloc[pos]) - cumulative_interest
+        chargeable_now = max(-cash_now - float(negative_threshold), 0.0)
+        chargeable.iloc[pos] = chargeable_now
+        if chargeable_now > 0.0:
+            charge = chargeable_now * float(annual_interest_rate) / 365.0
+            interest.iloc[pos] = charge
+            cumulative_interest += charge
+    return interest, chargeable
+
+
+def cumulative_events_through_index(events: pd.Series, index: pd.DatetimeIndex) -> pd.Series:
+    """Cumulative event total through each output timestamp, including events in gaps."""
+    if events.empty:
+        return pd.Series(0.0, index=index)
+    cumulative = events.sort_index().cumsum()
+    combined = cumulative.index.union(index).sort_values()
+    aligned = cumulative.reindex(combined).ffill().fillna(0.0)
+    return aligned.reindex(index).fillna(0.0)
+
+
+def distribute_events_to_index(events: pd.Series, index: pd.DatetimeIndex) -> pd.Series:
+    """Assign discrete event amounts to the first output row at/after each event."""
+    out = pd.Series(0.0, index=index)
+    if events.empty or not len(index):
+        return out
+    nonzero = events[events != 0.0].sort_index()
+    for ts, amount in nonzero.items():
+        loc = int(index.searchsorted(pd.Timestamp(ts), side="left"))
+        if loc < len(index):
+            out.iloc[loc] += float(amount)
+    return out
+
+
 def negative_balance_diagnostics(
     steps: pd.DataFrame,
     annual_interest_rate: float = 0.035,
@@ -109,19 +175,10 @@ def negative_balance_diagnostics(
     for column in ["funding_ret", "dividend_cash_ret", "fee_cash_ret", "realized_cash_ret"]:
         if column in steps:
             base_cash = base_cash + steps[column].fillna(0.0).cumsum()
-    midnight = steps.index.hour == 0
-    interest = pd.Series(0.0, index=steps.index)
-    chargeable = pd.Series(0.0, index=steps.index)
-    cumulative_interest = 0.0
-    midnight_positions = np.flatnonzero(midnight)
-    for pos in midnight_positions:
-        cash_now = float(base_cash.iloc[pos]) - cumulative_interest
-        chargeable_now = max(-cash_now - float(negative_threshold), 0.0)
-        chargeable.iloc[pos] = chargeable_now
-        if chargeable_now > 0.0:
-            charge = chargeable_now * float(annual_interest_rate) / 365.0
-            interest.iloc[pos] = charge
-            cumulative_interest += charge
+    interest, chargeable = daily_negative_balance_interest(
+        base_cash, annual_interest_rate, negative_threshold
+    )
+    midnight = chargeable.index.to_series().dt.time == pd.Timestamp("00:00").time()
     detail = {
         "annual_interest_rate": float(annual_interest_rate),
         "cash_buffer_fraction": float(cash_buffer),
@@ -174,8 +231,10 @@ def portfolio_margin_account_path(
         weight = float(weights.get(base, 0.0))
         if weight == 0.0:
             continue
-        spot_ratio = steps["spot"] / float(steps["spot"].iloc[0])
-        perp_ratio = steps["perp"] / float(steps["perp"].iloc[0])
+        spot0 = float(steps["spot_open"].iloc[0]) if "spot_open" in steps else float(steps["spot"].iloc[0])
+        perp0 = float(steps["perp_open"].iloc[0]) if "perp_open" in steps else float(steps["perp"].iloc[0])
+        spot_ratio = steps["spot"] / spot0
+        perp_ratio = steps["perp"] / perp0
         funding_cash = steps["funding_ret"].cumsum()
         dividend_cash = (
             steps["dividend_cash_ret"].fillna(0.0).cumsum()
@@ -195,8 +254,7 @@ def portfolio_margin_account_path(
         maintenance = maintenance + abs(weight) * float(mmr) * perp_ratio
         adjusted = adjusted - float(entry_costs.get(base, 0.0))
     if interest is not None:
-        aligned_interest = interest.reindex(index).fillna(0.0)
-        adjusted = adjusted - aligned_interest.cumsum()
+        adjusted = adjusted - cumulative_events_through_index(interest, index)
     out["adjusted_equity"] = adjusted
     out["maintenance_margin"] = maintenance
     out["unimmr"] = adjusted / maintenance.replace(0.0, np.nan)
@@ -235,19 +293,10 @@ def aggregate_negative_balance_diagnostics(
         total_cash = pd.Series(float(cash_buffer), index=cash_paths.index)
     else:
         total_cash = float(cash_buffer) + cash_paths.fillna(0.0).sum(axis=1)
-    interest = pd.Series(0.0, index=cash_paths.index)
-    chargeable = pd.Series(0.0, index=cash_paths.index)
-    cumulative_interest = 0.0
-    midnight_positions = np.flatnonzero(cash_paths.index.hour == 0)
-    for pos in midnight_positions:
-        cash_now = float(total_cash.iloc[pos]) - cumulative_interest
-        chargeable_now = max(-cash_now - float(negative_threshold), 0.0)
-        chargeable.iloc[pos] = chargeable_now
-        if chargeable_now > 0.0:
-            charge = chargeable_now * float(annual_interest_rate) / 365.0
-            interest.iloc[pos] = charge
-            cumulative_interest += charge
-    midnight_mask = cash_paths.index.hour == 0
+    interest, chargeable = daily_negative_balance_interest(
+        total_cash, annual_interest_rate, negative_threshold
+    )
+    midnight_mask = chargeable.index.to_series().dt.time == pd.Timestamp("00:00").time()
     midnight_chargeable = chargeable.loc[midnight_mask]
     detail = {
         "interest_drag_total": float(interest.sum()),
@@ -287,7 +336,7 @@ def portfolio_margin_path(
         steps["dividend_collateral_ret"].fillna(0.0).cumsum()
         if "dividend_collateral_ret" in steps else 0.0
     )
-    interest_cash = interest.cumsum() if interest is not None else 0.0
+    interest_cash = cumulative_events_through_index(interest, steps.index) if interest is not None else 0.0
     futures_cash = funding_cash + dividend_cash - (perp_ratio - 1.0) - interest_cash
     collateral_value = (
         float(collateral_rate)

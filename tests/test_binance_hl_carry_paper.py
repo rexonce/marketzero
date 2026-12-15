@@ -1056,6 +1056,48 @@ def test_samevenue_forward_negative_balance_uses_realized_wallet_cashflows():
     assert cash_buffered["negative_balance"]["interest_drag_total"] > 0.0
 
 
+
+
+def test_samevenue_forward_margin_preserves_cashflows_across_candle_gaps():
+    import pytest
+
+    from scripts.replay_binance_samevenue_forward import replay_static_portfolio
+
+    idx_a = pd.date_range("2026-01-01 22:00", periods=4, freq="h")
+    idx_b = idx_a.delete(idx_a.get_loc(pd.Timestamp("2026-01-02 00:00")))
+    def panel(idx, funding=0.0):
+        fund = [0.0] * len(idx)
+        if funding and pd.Timestamp("2026-01-02 00:00") in idx:
+            fund[list(idx).index(pd.Timestamp("2026-01-02 00:00"))] = funding
+        return pd.DataFrame({
+            "spot": 100.0, "perp": 100.0, "spot_open": 100.0, "perp_open": 100.0, "fund": fund,
+        }, index=idx)
+
+    result = replay_static_portfolio(
+        {"A": panel(idx_a, funding=0.01), "B": panel(idx_b)}, {"A": 0.5, "B": 0.5},
+        {"created_utc": "2026-01-01T21:30:00"}, {}, {},
+        roundtrip_cost_bps=0.0, financing_annual_rate=0.0,
+    )
+    assert result["portfolio_margin"]["end_unimmr"] == pytest.approx(10.1)
+
+
+def test_samevenue_forward_assigns_missing_midnight_interest_to_next_available_row():
+    from scripts.replay_binance_samevenue_forward import replay_static_portfolio
+
+    idx = pd.date_range("2026-01-01 22:00", periods=5, freq="h")
+    midnight = pd.Timestamp("2026-01-02 00:00")
+    idx = idx.delete(idx.get_loc(midnight))
+    panel = pd.DataFrame({
+        "spot": 100.0, "perp": 100.0, "spot_open": 100.0, "perp_open": 100.0, "fund": 0.0,
+    }, index=idx)
+    result = replay_static_portfolio(
+        {"A": panel}, {"A": 1.0}, {"created_utc": "2026-01-01T21:30:00"}, {}, {},
+        roundtrip_cost_bps=28.0, financing_annual_rate=0.0,
+    )
+    assert result["negative_balance_interest_pnl"] < 0.0
+    assert result["total_return"] < result["cost_pnl"]
+
+
 def test_basis_replay_charges_financing_only_while_position_open():
     import pytest
 

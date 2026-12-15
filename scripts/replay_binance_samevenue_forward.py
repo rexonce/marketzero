@@ -14,6 +14,7 @@ import pandas as pd
 from scripts.validate_binance_portfolio_margin_carry import (
     ORDINARY_PM_COLLATERAL_RATES,
     aggregate_negative_balance_diagnostics,
+    distribute_events_to_index,
     portfolio_margin_account_path,
 )
 from scripts.validate_binance_samevenue_carry import (
@@ -56,6 +57,32 @@ def first_executable_boundary(index: pd.DatetimeIndex, decision: dict) -> pd.Tim
     if loc >= len(index):
         return None
     return pd.Timestamp(index[loc])
+
+
+def align_steps_for_margin_account(
+    legs: dict[str, dict], union_index: pd.DatetimeIndex
+) -> dict[str, pd.DataFrame]:
+    """Align simultaneous legs to the union calendar without dropping cashflows.
+
+    Price-like columns are forward-filled across missing candles while discrete
+    flow columns are zero-filled. Funding settlements are already assigned by
+    ``load_pair`` to the first available candle, so a missing candle in one leg
+    must not erase another leg's settlement row or a daily interest assessment.
+    """
+    flow_columns = {
+        "fund", "fund_event", "price_ret", "funding_ret", "dividend_ret",
+        "dividend_cash_ret", "dividend_collateral_ret", "fee_cash_ret", "realized_cash_ret",
+    }
+    aligned = {}
+    for base, state in legs.items():
+        z = state["steps"].reindex(union_index)
+        for column in z.columns:
+            if column in flow_columns:
+                z[column] = z[column].fillna(0.0)
+            else:
+                z[column] = z[column].ffill()
+        aligned[base] = z
+    return aligned
 
 
 def replay_static_portfolio(
@@ -156,14 +183,10 @@ def replay_static_portfolio(
         negative_threshold=0.0,
     )
 
-    common_index = None
-    for state in legs.values():
-        idx = state["steps"].index
-        common_index = idx if common_index is None else common_index.intersection(idx)
     margin_output = {}
     simultaneous_entries = len(set(entry_times.values())) == 1
-    if common_index is not None and len(common_index) and simultaneous_entries:
-        aligned = {base: state["steps"].loc[common_index] for base, state in legs.items()}
+    if len(union_index) and simultaneous_entries:
+        aligned = align_steps_for_margin_account(legs, union_index)
         margin_path = portfolio_margin_account_path(
             aligned,
             weights,
@@ -206,7 +229,7 @@ def replay_static_portfolio(
             totals[key] += details[base][key]
     if portfolio is None or not len(portfolio):
         return {}
-    interest_step = interest.reindex(portfolio.index).fillna(0.0)
+    interest_step = distribute_events_to_index(interest, portfolio.index)
     portfolio = portfolio - interest_step
     negative_interest_pnl = -float(interest.sum())
     std = float(portfolio.std())
