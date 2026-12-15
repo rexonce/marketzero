@@ -1377,3 +1377,17 @@ def test_funding_forecast_rejects_stale_event_coverage_without_using_future():
     panel["fund_event"] = complete_event
     out = build_weekly_funding_features({"AAA": panel}, {"AAA": vol}, [boundary], forward_days=1)
     assert not out.empty
+
+
+def test_frozen_forecast_training_matches_validated_coverage_rule():
+    from scripts.freeze_binance_funding_forecast_shadow import train_funding_forecast_model
+    from scripts.validate_binance_funding_forecast import FEATURE_COLUMNS
+
+    rows = []
+    for coverage in [1.0, 0.2]:
+        row = {col: 0.0 for col in FEATURE_COLUMNS}
+        row.update({"boundary": pd.Timestamp("2026-07-01"), "symbol": "A", "target": 0.1, "target_coverage": coverage})
+        rows.append(row)
+    _, train = train_funding_forecast_model(pd.DataFrame(rows))
+    assert len(train) == 1
+    assert train.iloc[0]["target_coverage"] == 1.0

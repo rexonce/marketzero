@@ -31,7 +31,8 @@ def train_funding_forecast_model(features: pd.DataFrame):
     from sklearn.pipeline import make_pipeline
     from sklearn.preprocessing import StandardScaler
 
-    train = features.dropna(subset=FEATURE_COLUMNS + ["target"]).copy()
+    coverage = features["target_coverage"] if "target_coverage" in features else pd.Series(1.0, index=features.index)
+    train = features.dropna(subset=FEATURE_COLUMNS + ["target"]).loc[coverage >= 0.60].copy()
     model = make_pipeline(StandardScaler(), RidgeCV(alphas=np.logspace(-3.0, 3.0, 13)))
     model.fit(train[FEATURE_COLUMNS], train["target"])
     return model, train
