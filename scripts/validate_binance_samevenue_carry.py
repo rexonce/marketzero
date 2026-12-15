@@ -1,0 +1,221 @@
+"""Validate fixed-quantity Binance bStock spot / Binance equity-perp carry.
+
+Position +1 is long one unit of initial spot notional and short the same initial
+perpetual notional. Unlike a continuously rebalanced return difference, quantities
+are fixed at entry; this avoids confusing hourly basis rebalancing PnL with a
+static carry trade. Costs are charged once as a conservative full round trip at
+entry. Corporate-action cash/unit adjustments are not yet modelled, so positive
+results remain research leads rather than production authorization.
+"""
+from __future__ import annotations
+
+import argparse
+import json
+from pathlib import Path
+
+import numpy as np
+import pandas as pd
+
+SYMBOLS = [
+    "AMD", "CRCL", "GOOGL", "INTC", "LITE", "MRVL", "MSTR", "MU",
+    "NVDA", "SKHY", "SNDK", "SOXL", "SOXS", "SPCX", "TSLA", "QQQ",
+]
+
+
+def load_pair(root: Path, base: str) -> tuple[pd.DataFrame, pd.DataFrame]:
+    spot = pd.read_csv(
+        root / "binance_bstock_candles" / f"{base.lower()}busdt_1h.csv",
+        parse_dates=["date"],
+    ).set_index("date")
+    funding = pd.read_csv(root / "binance_equity_futures" / f"{base.lower()}usdt_funding.csv")
+    funding["time"] = pd.to_datetime(pd.to_numeric(funding["calc_time"]), unit="ms")
+    funding["funding_rate"] = pd.to_numeric(funding["last_funding_rate"], errors="coerce")
+    perp = pd.read_csv(root / "binance_equity_futures" / f"{base.lower()}usdt_1h.csv")
+    perp["date"] = pd.to_datetime(pd.to_numeric(perp["open_time"]), unit="ms")
+    perp = perp.set_index("date")
+
+    idx = spot.index.intersection(perp.index)
+    out = pd.DataFrame(index=idx)
+    out["spot"] = pd.to_numeric(spot["close"].reindex(idx), errors="coerce")
+    out["perp"] = pd.to_numeric(perp["close"].reindex(idx), errors="coerce")
+    out = out.dropna()
+    out["fund"] = 0.0
+    funding = funding.dropna(subset=["funding_rate"]).sort_values("time")
+    for ts, rate in zip(funding["time"], funding["funding_rate"]):
+        # The payment is only knowable at its settlement timestamp. Assign it to
+        # the first available candle boundary at/after that timestamp.
+        loc = out.index.searchsorted(ts, side="left")
+        if loc < len(out):
+            out.iloc[loc, out.columns.get_loc("fund")] += float(rate)
+    return out, funding
+
+
+def load_panels(root: Path, symbols: list[str]) -> tuple[dict[str, pd.DataFrame], pd.DatetimeIndex | None]:
+    panels = {}
+    for base in symbols:
+        try:
+            panels[base], _ = load_pair(root, base)
+        except Exception as exc:
+            print(f"skip {base}: {exc}")
+    common = None
+    for panel in panels.values():
+        common = panel.index if common is None else common.intersection(panel.index)
+    if common is not None:
+        common = common.sort_values()
+    return panels, common
+
+
+def select_by_training_funding(
+    panels: dict[str, pd.DataFrame], train_end: pd.Timestamp, top_n: int
+) -> tuple[list[str], list[tuple[float, str]]]:
+    means = []
+    for base, panel in panels.items():
+        train = panel[panel.index < train_end]
+        if len(train):
+            # Ranking by mean over the same hourly grid is equivalent to total
+            # training funding; zero non-settlement hours only rescale all names.
+            means.append((float(train["fund"].mean()), base))
+    return [base for _, base in sorted(means, reverse=True)[:top_n]], sorted(means, reverse=True)
+
+
+def fixed_quantity_step_returns(panel: pd.DataFrame) -> pd.DataFrame:
+    """Exact linear fixed-quantity price and funding cash per initial pair notional."""
+    out = panel.copy()
+    spot0 = float(out["spot"].iloc[0])
+    perp0 = float(out["perp"].iloc[0])
+    spot_qty = 1.0 / spot0
+    perp_qty = 1.0 / perp0
+    out["price_ret"] = (
+        spot_qty * out["spot"].diff() - perp_qty * out["perp"].diff()
+    ).fillna(0.0)
+    # Positive funding is received by the short-perp leg. Settlement notional
+    # moves with the event-time mark/close while contract quantity is fixed.
+    out["funding_ret"] = out["fund"] * perp_qty * out["perp"]
+    return out
+
+
+def evaluate_static_carry(
+    panels: dict[str, pd.DataFrame],
+    common: pd.DatetimeIndex,
+    selected: list[str],
+    start: pd.Timestamp,
+    end: pd.Timestamp | None,
+    roundtrip_cost_bps: float,
+    verbose: bool = False,
+) -> dict:
+    rows = []
+    pair_details = {}
+    for base in selected:
+        panel = panels[base].reindex(common).dropna()
+        if end is None:
+            panel = panel[panel.index >= start]
+        else:
+            panel = panel[(panel.index >= start) & (panel.index < end)]
+        if len(panel) < 3:
+            continue
+        z = fixed_quantity_step_returns(panel)
+        step = z["price_ret"] + z["funding_ret"]
+        step = step.copy()
+        step.iloc[0] -= float(roundtrip_cost_bps) / 10_000.0
+        equity = step.cumsum()
+        detail = {
+            "total": float(step.sum()),
+            "price": float(z["price_ret"].sum()),
+            "funding": float(z["funding_ret"].sum()),
+            "max_drawdown": float((equity.cummax() - equity).max()),
+        }
+        pair_details[base] = detail
+        rows.append(step)
+        if verbose:
+            print(base, {k: round(v * 100.0, 3) for k, v in detail.items()})
+    if not rows:
+        return {}
+    portfolio = pd.concat(rows, axis=1).mean(axis=1)
+    std = float(portfolio.std())
+    days = max((portfolio.index[-1] - portfolio.index[0]).total_seconds() / 86400.0, 1e-9)
+    return {
+        "total_return": float(portfolio.sum()),
+        "annualized_simple_return": float(portfolio.sum() * 365.0 / days),
+        "sharpe": float(portfolio.mean() / std * np.sqrt(24.0 * 365.0)) if std > 1e-12 else 0.0,
+        "mean_price_pnl": float(np.mean([x["price"] for x in pair_details.values()])),
+        "mean_funding_pnl": float(np.mean([x["funding"] for x in pair_details.values()])),
+        "max_pair_drawdown": float(max(x["max_drawdown"] for x in pair_details.values())),
+        "n_pairs": len(rows),
+        "days": float(days),
+        "pairs": pair_details,
+    }
+
+
+def run_validation(root: Path) -> dict:
+    panels, common = load_panels(root, SYMBOLS)
+    if common is None or not len(common):
+        raise RuntimeError("no overlapping Binance spot/perp panels")
+    train_end = pd.Timestamp("2026-10-15")
+    start = pd.Timestamp("2026-10-16")
+    selected, ranking = select_by_training_funding(panels, train_end, 8)
+    scenarios = {}
+    for label, cost in [("taker_roundtrip", 28.0), ("makerpromo_roundtrip", 4.0)]:
+        scenarios[f"{label}_all16"] = evaluate_static_carry(
+            panels, common, list(panels), start, None, cost
+        )
+        scenarios[f"{label}_top8train14"] = evaluate_static_carry(
+            panels, common, selected, start, None, cost
+        )
+        scenarios[f"{label}_top8train14_noSNDK"] = evaluate_static_carry(
+            panels, common, [x for x in selected if x != "SNDK"], start, None, cost
+        )
+    scenarios["taker_top8_oct16_31"] = evaluate_static_carry(
+        panels, common, selected, start, pd.Timestamp("2026-11-01"), 28.0
+    )
+    scenarios["taker_top8_november"] = evaluate_static_carry(
+        panels, common, selected, pd.Timestamp("2026-11-01"), pd.Timestamp("2026-12-01"), 28.0
+    )
+    for scenario in scenarios.values():
+        if not scenario:
+            continue
+        # Returns elsewhere are per unit of one-side pair notional. Because the
+        # spot leg is fully paid for, even a perfect hedge consumes at least
+        # 1x capital before perp margin. These scenarios are simple capital
+        # denominators, not claims about Binance portfolio-margin eligibility.
+        scenario["capital_adjusted"] = {
+            f"spot_plus_{int(buffer * 100)}pct_perp_margin_buffer": {
+                "total_return_on_capital": scenario["total_return"] / (1.0 + buffer),
+                "annualized_simple_return_on_capital": scenario["annualized_simple_return"] / (1.0 + buffer),
+            }
+            for buffer in [0.2, 0.5, 1.0]
+        }
+    return {
+        "caveat": "fixed-quantity price/funding accounting with conservative roundtrip cost, but corporate actions, exact fill prices, margin liquidations, collateral haircuts, portfolio-margin eligibility, and transfer latency are not modelled",
+        "train_end": str(train_end),
+        "holdout_start": str(start),
+        "common_rows": int(len(common)),
+        "common_start": str(common[0]),
+        "common_end": str(common[-1]),
+        "selected_top8": selected,
+        "training_ranking": [{"symbol": b, "mean_hourly_grid_funding": float(v)} for v, b in ranking],
+        "scenarios": scenarios,
+    }
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--artifact-root", default="artifacts")
+    ap.add_argument("--out", default="artifacts/research_loop/binance_samevenue_carry_validation.json")
+    args = ap.parse_args()
+    result = run_validation(Path(args.artifact_root))
+    out = Path(args.out)
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(json.dumps(result, indent=2))
+    top = result["scenarios"]["taker_roundtrip_top8train14"]
+    print(json.dumps({
+        "selected": result["selected_top8"],
+        "taker_top8_total_pct": round(100.0 * top["total_return"], 3),
+        "taker_top8_ann_pct": round(100.0 * top["annualized_simple_return"], 2),
+        "taker_top8_sharpe": round(top["sharpe"], 2),
+        "mean_funding_pct": round(100.0 * top["mean_funding_pnl"], 3),
+        "mean_price_pct": round(100.0 * top["mean_price_pnl"], 3),
+    }, indent=2))
+
+
+if __name__ == "__main__":
+    main()

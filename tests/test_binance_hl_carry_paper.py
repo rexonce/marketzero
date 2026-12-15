@@ -1,0 +1,136 @@
+import json
+
+import pandas as pd
+
+from scripts.binance_hl_carry_paper import (
+    _binance_book_cost,
+    frozen_selection_model_compatible,
+    select_carry_targets,
+    trailing_settled_funding_mean,
+    update_binance_bstock_candles,
+)
+
+
+def test_trailing_funding_is_strictly_causal_at_boundary():
+    ts = pd.date_range("2026-12-01", periods=4, freq="h")
+    funding = pd.DataFrame({
+        "time": list(ts) + [pd.Timestamp("2026-12-01 04:00:00.053")],
+        "funding_rate": [1.0, 2.0, 3.0, 4.0, 100.0],
+    })
+    boundary = pd.Timestamp("2026-12-01 04:00:00")
+    assert trailing_settled_funding_mean(funding, boundary, events=4, min_events=4) == 2.5
+    assert trailing_settled_funding_mean(
+        funding, pd.Timestamp("2026-12-01 04:00:01"), events=1, min_events=1
+    ) == 100.0
+
+
+def test_frozen_selection_reuses_initial_weights():
+    model = {
+        "selection_funding_hours": 336,
+        "min_selection_funding_hours": 300,
+        "max_active_pairs": 2,
+        "freeze_after_initial_selection": True,
+    }
+    assert frozen_selection_model_compatible(dict(model), model)
+    previous = {"AAA": 0.5, "BBB": 0.5}
+    trailing = {"AAA": 0.001, "BBB": -0.001, "CCC": 0.01}
+    assert select_carry_targets(
+        trailing, 2, previous_weights=previous, freeze_existing=True
+    ) == previous
+    assert select_carry_targets(
+        trailing, 2, previous_weights={}, freeze_existing=False
+    ) == {"AAA": 0.5, "CCC": 0.5}
+
+
+def test_binance_book_cost_uses_mid_and_reports_incomplete_depth():
+    book = {
+        "bids": [["99.0", "1.0"]],
+        "asks": [["101.0", "0.5"], ["103.0", "0.5"]],
+    }
+    # Mid is 100. A $100 buy fills half at 101 and half at 103, VWAP 102.
+    complete = _binance_book_cost(book, "buy", 100.0)
+    assert complete["complete"] is True
+    assert abs(complete["cost_bps"] - 198.0198019801982) < 1e-9
+    incomplete = _binance_book_cost(book, "buy", 200.0)
+    assert incomplete["complete"] is False
+    assert incomplete["unfilled_notional"] > 0.0
+
+
+def test_binance_cache_drops_incomplete_candle_and_does_not_persist_it(tmp_path, monkeypatch):
+    base_time = pd.Timestamp("2026-12-15 00:00", tz="UTC")
+    hour_ms = 3_600_000
+    complete_open = int(base_time.timestamp() * 1000)
+    incomplete_open = complete_open + hour_ms
+    now_ms = incomplete_open + 30 * 60 * 1000
+    existing = pd.DataFrame([
+        [complete_open, "1", "1", "1", "1", "1", complete_open + hour_ms - 1, "1", 1, "1", "1", "0"],
+        [incomplete_open, "2", "2", "2", "2", "1", incomplete_open + hour_ms - 1, "1", 1, "1", "1", "0"],
+    ], columns=[
+        "open_time", "open", "high", "low", "close", "volume", "close_time",
+        "quote_volume", "trades", "taker_base", "taker_quote", "ignore",
+    ])
+    cache = tmp_path / "binance"
+    cache.mkdir()
+    existing.to_csv(cache / "nvda_binance_1h.csv", index=False)
+    calls = []
+
+    class Response:
+        def raise_for_status(self):
+            pass
+
+        def json(self):
+            return [[
+                incomplete_open, "2", "2", "2", "2", "1", incomplete_open + hour_ms - 1,
+                "1", 1, "1", "1", "0",
+            ]]
+
+    def fake_get(url, params=None, timeout=None):
+        calls.append(params)
+        return Response()
+
+    monkeypatch.setattr("scripts.binance_hl_carry_paper.requests.get", fake_get)
+    monkeypatch.setattr("scripts.binance_hl_carry_paper._now_ms", lambda: now_ms)
+    out = update_binance_bstock_candles("NVDA", cache)
+    assert len(out) == 1
+    assert calls[0]["startTime"] == incomplete_open
+    persisted = pd.read_csv(cache / "nvda_binance_1h.csv")
+    assert set(persisted["open_time"]) == {complete_open}
+    assert all(pd.to_numeric(persisted["close_time"]) < now_ms)
+
+
+def test_binance_equity_ticker_recorder_filters_universe(monkeypatch):
+    from scripts.binance_equity_metrics_recorder import fetch_binance_equity_tickers
+
+    class Response:
+        def raise_for_status(self):
+            pass
+
+        def json(self):
+            return {"tickers": [
+                {
+                    "symbol": "NVDAUSDT", "contract_type": "perpetual", "last": 1.0,
+                    "index": 1.0, "index_basis_percentage": 0.0, "bid_ask_spread": 0.001,
+                    "funding_rate": 0.006, "open_interest_usd": 10.0, "h24_volume": 2.0,
+                    "last_traded": 1, "converted_volume": {"usd": 20.0}, "extra": "drop",
+                },
+                {"symbol": "BTCUSDT", "contract_type": "perpetual"},
+            ]}
+
+    monkeypatch.setattr("scripts.binance_equity_metrics_recorder.requests.get", lambda *a, **k: Response())
+    snap = fetch_binance_equity_tickers(["NVDAUSDT"])
+    assert len(snap["assets"]) == 1
+    row = snap["assets"][0]
+    assert row["symbol"] == "NVDAUSDT"
+    assert row["h24_volume_usd"] == 20.0
+    assert "extra" not in row
+
+
+def test_samevenue_fixed_quantity_accounting_and_funding_notional():
+    import numpy as np
+    from scripts.validate_binance_samevenue_carry import fixed_quantity_step_returns
+
+    idx = pd.date_range("2026-10-01", periods=2, freq="h")
+    panel = pd.DataFrame({"spot": [100.0, 110.0], "perp": [100.0, 102.0], "fund": [0.0, 0.01]}, index=idx)
+    out = fixed_quantity_step_returns(panel)
+    assert np.isclose(out["price_ret"].iloc[1], 0.08)
+    assert np.isclose(out["funding_ret"].iloc[1], 0.0102)
