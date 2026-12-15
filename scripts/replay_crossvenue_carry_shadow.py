@@ -191,7 +191,7 @@ def load_hl_funding(root: Path, base: str) -> pd.DataFrame:
     if not path.exists():
         return pd.DataFrame(columns=["time", "funding_rate"])
     frame = pd.read_csv(path)
-    frame["time"] = pd.to_datetime(frame["time"], utc=True)
+    frame["time"] = pd.to_datetime(frame["time"], format="mixed", utc=True, errors="coerce")
     frame["funding_rate"] = pd.to_numeric(frame.get("funding_rate", frame.get("fundingRate")), errors="coerce")
     return frame.dropna(subset=["time", "funding_rate"]).drop_duplicates("time", keep="last").sort_values("time")
 

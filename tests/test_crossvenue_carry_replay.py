@@ -257,3 +257,16 @@ def test_funding_spread_exit_skips_unpriced_snapshot_for_later_priced_row(tmp_pa
     assert row["exit_policy"]["triggered"] is True
     assert row["end_ts"] == str(pd.Timestamp("2026-12-16 00:20", tz="UTC"))
     assert row["final_okx_mid"] == pytest.approx(104.0)
+
+
+def test_hyperliquid_funding_history_accepts_mixed_timestamp_precision(tmp_path):
+    (tmp_path / "hyperliquid_funding").mkdir()
+    pd.DataFrame({
+        "time": ["2026-12-16 01:00:00.000", "2026-12-16 02:00:00"],
+        "funding_rate": [0.0001, 0.0002],
+    }).to_csv(tmp_path / "hyperliquid_funding" / "xyz_mu_funding.csv", index=False)
+    from scripts.replay_crossvenue_carry_shadow import load_hl_funding
+
+    frame = load_hl_funding(tmp_path, "MU")
+    assert len(frame) == 2
+    assert frame.iloc[-1]["funding_rate"] == pytest.approx(0.0002)
