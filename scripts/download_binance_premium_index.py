@@ -180,6 +180,13 @@ def write_reconstructed_funding(symbol: str, premium: pd.DataFrame, out_dir: Pat
     return funding
 
 
+def normalize_usdt_symbol(symbol: str) -> str:
+    symbol = str(symbol).strip().upper()
+    if not symbol:
+        return symbol
+    return symbol if symbol.endswith("USDT") else f"{symbol}USDT"
+
+
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("symbols", nargs="*", default=["NVDAUSDT"])
@@ -199,16 +206,22 @@ def main() -> int:
     except Exception as exc:  # noqa: BLE001 - static registry is only a degraded fallback
         print(json.dumps({"warning": f"live RWA classification failed, using incomplete static registry: {exc}"}), flush=True)
         rwa_symbols = set(US_EQUITY_TRADFI_SYMBOLS)
-    for symbol in args.symbols:
-        premium = update_premium_cache(symbol, Path(args.premium_dir), pd.Timestamp(args.start), end, workers=args.workers)
-        is_tradfi = bool(args.us_equity_tradfi) or symbol.upper() in rwa_symbols
-        funding = write_reconstructed_funding(
-            symbol, premium, Path(args.funding_dir),
-            apply_tradfi_offhours_coefficient=is_tradfi,
-        )
-        summary[symbol] = {"premium_rows": int(len(premium)), "funding_rows": int(len(funding)), "us_equity_tradfi": is_tradfi}
-        print(json.dumps({symbol: summary[symbol]}), flush=True)
-    return 0
+    errors = {}
+    for raw_symbol in args.symbols:
+        symbol = normalize_usdt_symbol(raw_symbol)
+        try:
+            premium = update_premium_cache(symbol, Path(args.premium_dir), pd.Timestamp(args.start), end, workers=args.workers)
+            is_tradfi = bool(args.us_equity_tradfi) or symbol.upper() in rwa_symbols
+            funding = write_reconstructed_funding(
+                symbol, premium, Path(args.funding_dir),
+                apply_tradfi_offhours_coefficient=is_tradfi,
+            )
+            summary[symbol] = {"premium_rows": int(len(premium)), "funding_rows": int(len(funding)), "us_equity_tradfi": is_tradfi}
+            print(json.dumps({symbol: summary[symbol]}), flush=True)
+        except Exception as exc:  # noqa: BLE001 - one missing contract must not erase the batch
+            errors[symbol] = str(exc)[:200]
+            print(json.dumps({symbol: {"error": errors[symbol]}}), flush=True)
+    return 0 if summary else 1
 
 
 if __name__ == "__main__":
