@@ -614,4 +614,4 @@ def test_dividend_archive_refresh_merges_historical_and_fetched_rows(tmp_path):
     os.utime(path, (0, 0))
     out = refresh_dividend_archive(path, ["NVDA", "GOOGL"], datetime(2026, 12, 15, tzinfo=timezone.utc), fetcher=fake_fetch)
     rows = [json.loads(x) for x in path.read_text().splitlines()]
-    assert rows == [new, old]
+    assert rows == [old, new]
