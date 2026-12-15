@@ -1,6 +1,6 @@
 import pytest
 
-from scripts.replay_leveraged_distribution_shadow import evaluate_branch, funding_cash, pair_after
+from scripts.replay_leveraged_distribution_shadow import evaluate_branch, event_multiplier_evidence, funding_cash, pair_after
 
 
 def quote(ms, bid, ask, qty=100.0):
@@ -64,3 +64,27 @@ def test_evaluate_branch_price_funding_and_dividend_math():
     assert result["price_funding_bp"] == pytest.approx(0.0)
     assert result["total_bp_scenarios"]["net70"] == pytest.approx(350.0)
     assert result["total_bp_scenarios"]["gross"] == pytest.approx(500.0)
+
+
+def mult(ms, value, pending=None):
+    return {"captured_ms": ms, "ui_multiplier": value, "pending_multiplier": pending, "pending_effective_at_utc": None}
+
+
+def test_event_multiplier_evidence_observed_ratio():
+    series = [mult(0, 1.0), mult(1000, 1.01)]
+    evidence = event_multiplier_evidence(series, 500)
+    assert evidence["status"] == "observed"
+    assert evidence["multiplier_ratio"] == pytest.approx(1.01)
+
+
+def test_exact_multiplier_credit_is_marked_from_exit_price():
+    freeze = freeze_row()
+    freeze["reference_time_utc"] = "1970-01-01T00:00:00+00:00"
+    decision = {"branch": "test", "decision_ms": 1_000}
+    spots = [quote(2_000, 9.9, 10.0), quote(7_200_000, 10.5, 10.6)]
+    perps = [quote(2_100, 10.0, 10.1), quote(7_200_100, 10.4, 10.5)]
+    series = [mult(0, 1.0), mult(3_600_000, 1.01)]
+    result = evaluate_branch(freeze, decision, 2.0, spots, perps, [], series)
+    assert result["multiplier_evidence"]["status"] == "observed"
+    assert result["credit_usd_scenarios"]["exact_multiplier_mark"] == pytest.approx(10.5)
+    assert result["total_bp_scenarios"]["exact_multiplier_mark"] == pytest.approx(105.0)

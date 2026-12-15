@@ -213,6 +213,86 @@ def first_positive_amount_ms(calendar_rows: list[dict], symbol: str, ex_date: st
     return best
 
 
+def load_multiplier_series(path: Path | None, symbol: str, start_ms: int, end_ms: int) -> list[dict]:
+    if path is None or not path.exists():
+        return []
+    rows = []
+    for row in iter_jsonl(path):
+        if row.get("event_type") != "bstock_multiplier_snapshot":
+            continue
+        item = (row.get("symbols") or {}).get(symbol)
+        if not item:
+            continue
+        try:
+            captured_ms = int(row.get("captured_ms") or parse_ms(row.get("captured_utc")))
+            ui = float(item.get("ui_multiplier"))
+        except (TypeError, ValueError):
+            continue
+        if start_ms - 3_600_000 <= captured_ms <= end_ms + 3_600_000:
+            rows.append({
+                "captured_ms": captured_ms,
+                "ui_multiplier": ui,
+                "pending_multiplier": item.get("pending_multiplier"),
+                "pending_effective_at_unix": item.get("pending_effective_at_unix"),
+                "pending_effective_at_utc": item.get("pending_effective_at_utc"),
+            })
+    return sorted(rows, key=lambda x: x["captured_ms"])
+
+
+def latest_multiplier_before(series: list[dict], target_ms: int) -> dict | None:
+    before = [row for row in series if int(row["captured_ms"]) <= int(target_ms)]
+    return before[-1] if before else None
+
+
+def event_multiplier_evidence(series: list[dict], reference_ms: int, window_ms: int = 72 * 3_600_000) -> dict:
+    """First post-reference multiplier increase, with scheduled fallback evidence.
+
+    The ratio is relative to the latest multiplier before the venue snapshot.
+    It is event evidence, not proof by itself that a particular increase came
+    from the intended distribution; symbol/date matching is still required.
+    """
+    base = latest_multiplier_before(series, reference_ms)
+    if base is None:
+        return {"status": "no_pre_reference_multiplier"}
+    base_value = float(base["ui_multiplier"])
+    out = {
+        "status": "missing_post_reference_increase",
+        "pre_reference_multiplier": base_value,
+        "pre_reference_captured_utc": iso_ms(int(base["captured_ms"])),
+    }
+    scheduled = None
+    for row in series:
+        captured = int(row["captured_ms"])
+        if captured < reference_ms or captured > reference_ms + window_ms:
+            continue
+        ui = float(row["ui_multiplier"])
+        if ui > base_value * (1.0 + 1e-12):
+            out.update({
+                "status": "observed",
+                "post_event_multiplier": ui,
+                "multiplier_ratio": ui / base_value,
+                "increase_captured_utc": iso_ms(captured),
+            })
+            return out
+        try:
+            pending = float(row.get("pending_multiplier"))
+        except (TypeError, ValueError):
+            pending = None
+        if pending is not None and pending > base_value * (1.0 + 1e-12):
+            scheduled = {
+                "status": "scheduled",
+                "post_event_multiplier": pending,
+                "multiplier_ratio": pending / base_value,
+                "pending_effective_at_utc": row.get("pending_effective_at_utc"),
+                "scheduled_first_seen_utc": iso_ms(captured),
+            }
+        else:
+            scheduled = None
+    if scheduled is not None:
+        out.update(scheduled)
+    return out
+
+
 def decision_times(freeze: dict, calendar_rows: list[dict]) -> list[dict]:
     out = []
     effective_ms = parse_ms(freeze["effective_discovery_utc"])
@@ -237,6 +317,7 @@ def evaluate_branch(
     spots: list[dict],
     perps: list[dict],
     marks: list[dict],
+    multiplier_series: list[dict] | None = None,
 ) -> dict:
     reference_ms = parse_ms(freeze["reference_time_utc"])
     exit_target_ms = reference_ms + int(float(exit_hours) * 3_600_000)
@@ -272,6 +353,15 @@ def evaluate_branch(
     if rate is not None:
         credits["net70"] = spot_units * rate * 0.7
         credits["gross"] = spot_units * rate
+    multiplier_evidence = event_multiplier_evidence(multiplier_series or [], reference_ms) if multiplier_series else {"status": "not_provided"}
+    try:
+        ratio = float(multiplier_evidence.get("multiplier_ratio"))
+    except (TypeError, ValueError):
+        ratio = None
+    if ratio is not None and ratio > 1.0:
+        credits["exact_multiplier_mark"] = spot_units * (ratio - 1.0) * spot_exit["bid"]
+    else:
+        credits["exact_multiplier_mark"] = None
     def total_bp(credit):
         if credit is None:
             return None
@@ -310,12 +400,13 @@ def evaluate_branch(
         "price_funding_bp": (spot_pnl + perp_pnl + funding) / notional * 10_000.0,
         "dividend_rate_usd_at_freeze": rate,
         "credit_usd_scenarios": credits,
+        "multiplier_evidence": multiplier_evidence,
         "total_bp_scenarios": {key: total_bp(value) for key, value in credits.items()},
         "accounting_caveat": "cash-equivalent dividend scenarios do not yet model exact multiplier reinvestment price, adjustment time, extra-unit hedge drift, explicit commissions, financing, taxes beyond net70, or queue/adverse-selection execution",
     }
 
 
-def replay_freeze(freeze: dict, calendar_rows: list[dict], futures_dir: Path, spot_dir: Path) -> list[dict]:
+def replay_freeze(freeze: dict, calendar_rows: list[dict], futures_dir: Path, spot_dir: Path, multiplier_path: Path | None = None) -> list[dict]:
     reference_ms = parse_ms(freeze["reference_time_utc"])
     earliest = min(x["decision_ms"] for x in decision_times(freeze, calendar_rows)) if decision_times(freeze, calendar_rows) else reference_ms - 2 * 3_600_000
     latest = reference_ms + int(max(freeze.get("exit_hours_relative_to_reference") or [24.0]) * 3_600_000) + 600_000
@@ -323,10 +414,11 @@ def replay_freeze(freeze: dict, calendar_rows: list[dict], futures_dir: Path, sp
     spots = load_spot_quotes(spot_dir, symbol, earliest, latest)
     perps = load_perp_quotes(futures_dir, str(freeze.get("perp_symbol") or f"{symbol}USDT"), earliest, latest)
     marks = load_perp_marks(futures_dir, str(freeze.get("perp_symbol") or f"{symbol}USDT"), earliest, latest)
+    multipliers = load_multiplier_series(multiplier_path, symbol, earliest, latest)
     out = []
     for decision in decision_times(freeze, calendar_rows):
         for exit_hours in freeze.get("exit_hours_relative_to_reference") or []:
-            out.append(evaluate_branch(freeze, decision, float(exit_hours), spots, perps, marks))
+            out.append(evaluate_branch(freeze, decision, float(exit_hours), spots, perps, marks, multipliers))
     return out
 
 
@@ -336,6 +428,7 @@ def main() -> int:
     parser.add_argument("--calendar-paths", nargs="+", required=True)
     parser.add_argument("--futures-dir", type=Path, default=Path("artifacts/binance_execution_stream"))
     parser.add_argument("--spot-dir", type=Path, default=Path("artifacts/binance_spot_execution_stream"))
+    parser.add_argument("--multiplier-path", type=Path, default=None)
     parser.add_argument("--out", type=Path, required=True)
     args = parser.parse_args()
     calendar_rows = []
@@ -343,7 +436,7 @@ def main() -> int:
         calendar_rows.extend(read_jsonl(Path(path)))
     rows = []
     for freeze in read_jsonl(args.freeze_path):
-        rows.extend(replay_freeze(freeze, calendar_rows, args.futures_dir, args.spot_dir))
+        rows.extend(replay_freeze(freeze, calendar_rows, args.futures_dir, args.spot_dir, args.multiplier_path))
     args.out.parent.mkdir(parents=True, exist_ok=True)
     tmp = args.out.with_suffix(args.out.suffix + ".tmp")
     tmp.write_text("".join(json.dumps(row) + "\n" for row in rows))
