@@ -1,0 +1,149 @@
+"""Forward-record public Binance futures bookTicker and aggTrade streams.
+
+This recorder is research-only market-data capture. It uses the public futures
+websocket so later maker-execution validation can use exact best bid/ask quotes
+rather than the coarse daily bookDepth midpoint proxy. Quote updates are
+throttled per symbol because best-touch updates are otherwise extremely frequent.
+"""
+
+from __future__ import annotations
+
+import argparse
+import asyncio
+import json
+import sys
+import time
+from datetime import datetime, timezone
+from pathlib import Path
+
+import websockets
+
+STREAM_BASE = "wss://fstream.binance.com/stream?streams="
+
+
+def normalize_combined_row(payload: dict, recv_unix: float) -> dict | None:
+    stream = payload.get("stream")
+    data = payload.get("data")
+    if not stream or not isinstance(data, dict):
+        return None
+    event = data.get("e")
+    symbol = data.get("s")
+    if event not in {"bookTicker", "aggTrade"} or not symbol:
+        return None
+    return {
+        "recv_unix": float(recv_unix),
+        "recv_utc": datetime.fromtimestamp(recv_unix, tz=timezone.utc).isoformat(),
+        "stream": str(stream),
+        "event": str(event),
+        "symbol": str(symbol),
+        "data": data,
+    }
+
+
+def should_record_quote(last_quote_unix: float | None, recv_unix: float, quote_interval_secs: float) -> bool:
+    return last_quote_unix is None or float(recv_unix) - float(last_quote_unix) >= float(quote_interval_secs)
+
+
+def stream_url(symbols: list[str]) -> str:
+    streams = []
+    for symbol in symbols:
+        lower = symbol.lower()
+        streams.extend([f"{lower}@bookTicker", f"{lower}@aggTrade"])
+    return STREAM_BASE + "/".join(streams)
+
+
+class HourlyJsonlWriter:
+    def __init__(self, out_dir: Path, prefix: str = "binance_execution_stream") -> None:
+        self.out_dir = out_dir
+        self.prefix = prefix
+        self.current_key = None
+        self.handle = None
+
+    def _path_for(self, now: datetime) -> Path:
+        key = now.strftime("%Y%m%d_%H")
+        return self.out_dir / f"{self.prefix}_{key}.jsonl"
+
+    def write(self, row: dict) -> None:
+        now = datetime.now(timezone.utc)
+        key = now.strftime("%Y%m%d_%H")
+        if key != self.current_key:
+            self.close()
+            self.out_dir.mkdir(parents=True, exist_ok=True)
+            self.handle = open(self._path_for(now), "a", encoding="utf-8", buffering=1)
+            self.current_key = key
+        assert self.handle is not None
+        self.handle.write(json.dumps(row, separators=(",", ":"), allow_nan=False) + "\n")
+
+    def flush(self) -> None:
+        if self.handle is not None:
+            self.handle.flush()
+
+    def close(self) -> None:
+        if self.handle is not None:
+            self.handle.close()
+            self.handle = None
+            self.current_key = None
+
+
+async def record_streams(
+    symbols: list[str],
+    out_dir: Path,
+    quote_interval_secs: float = 1.0,
+    reconnect_delay_secs: float = 5.0,
+) -> None:
+    writer = HourlyJsonlWriter(out_dir)
+    last_quote = {}
+    rows_since_flush = 0
+    last_flush_unix = time.time()
+    try:
+        while True:
+            try:
+                async with websockets.connect(
+                    stream_url(symbols), ping_interval=20, ping_timeout=20, max_queue=1000
+                ) as websocket:
+                    async for raw in websocket:
+                        recv_unix = time.time()
+                        try:
+                            payload = json.loads(raw)
+                        except json.JSONDecodeError:
+                            continue
+                        row = normalize_combined_row(payload, recv_unix)
+                        if row is None:
+                            continue
+                        if row["event"] == "bookTicker":
+                            if not should_record_quote(last_quote.get(row["symbol"]), recv_unix, quote_interval_secs):
+                                continue
+                            last_quote[row["symbol"]] = recv_unix
+                        writer.write(row)
+                        rows_since_flush += 1
+                        if rows_since_flush >= 100 or recv_unix - last_flush_unix >= 1.0:
+                            writer.flush()
+                            rows_since_flush = 0
+                            last_flush_unix = recv_unix
+            except asyncio.CancelledError:
+                raise
+            except Exception as exc:  # noqa: BLE001 - long-running recorder must reconnect
+                print(f"websocket reconnect after {type(exc).__name__}: {exc}", file=sys.stderr, flush=True)
+                await asyncio.sleep(float(reconnect_delay_secs))
+    finally:
+        writer.close()
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("symbols", nargs="+")
+    parser.add_argument("--out-dir", type=Path, default=Path("artifacts/binance_execution_stream"))
+    parser.add_argument("--quote-interval-secs", type=float, default=1.0)
+    parser.add_argument("--reconnect-delay-secs", type=float, default=5.0)
+    args = parser.parse_args()
+    asyncio.run(record_streams(
+        [symbol.upper() for symbol in args.symbols],
+        args.out_dir,
+        quote_interval_secs=args.quote_interval_secs,
+        reconnect_delay_secs=args.reconnect_delay_secs,
+    ))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
