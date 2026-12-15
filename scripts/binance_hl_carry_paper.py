@@ -486,6 +486,25 @@ def entry_book_impact_bps(decisions: list[dict], base: str, portfolio_name: str 
     return 0.0, 0.0
 
 
+def entry_margin_fraction(decisions: list[dict], base: str, portfolio_name: str = "primary") -> float:
+    """Initial margin fraction implied by the first causal activation leverage."""
+    previous = 0.0
+    ordered = sorted(decisions, key=lambda rec: (pd.Timestamp(rec["decision_boundary"]), str(rec.get("ts") or "")))
+    for rec in ordered:
+        weight = float(portfolio_weights(rec, portfolio_name).get(base, 0.0))
+        if previous == 0.0 and weight != 0.0:
+            meta = (rec.get("funding_forecasts", {}) or {}).get(base, {}) or {}
+            try:
+                leverage = float(meta.get("max_leverage") or 1.0)
+            except (TypeError, ValueError):
+                leverage = 1.0
+            if not np.isfinite(leverage) or leverage < 1.0:
+                leverage = 1.0
+            return min(1.0, 1.0 / leverage)
+        previous = weight
+    return 0.0
+
+
 def replay_forward_carry(decisions: list[dict], data_dir: Path, portfolio_name: str = "primary", include_book_impact: bool = False) -> dict:
     if not decisions:
         return {}
@@ -537,7 +556,9 @@ def replay_forward_carry(decisions: list[dict], data_dir: Path, portfolio_name: 
             bars_per_year=24.0 * 365.0,
             dividend_amounts=dividend_amounts_on_grid(pair.index, dividend_events.get(base)),
             halt_intervals=CORPORATE_ACTION_HALT_INTERVALS.get(base),
-            financing_annual_rate=float(FROZEN_BINANCE_HL_CONFIG["financing_annual_rate"]),
+            financing_annual_rate=float(FROZEN_BINANCE_HL_CONFIG["financing_annual_rate"]) * (
+                1.0 + entry_margin_fraction(decisions, base, portfolio_name)
+            ),
         )
         total_dividend_pnl += float(res.get("dividend_pnl", 0.0))
         total_price_pnl += float(res.get("price_pnl", 0.0))
@@ -563,7 +584,7 @@ def replay_forward_carry(decisions: list[dict], data_dir: Path, portfolio_name: 
         "cost_pnl": float(total_cost_pnl),
         "financing_pnl": float(total_financing_pnl),
         "impact_pricing_complete": True,
-        "cost_model": "10bps Binance spot taker fee + 4.5bps Hyperliquid taker fee per entry/exit leg, optionally plus first-entry displayed-book impact symmetrically on exit; 3.5% annual financing/opportunity cost; 70% net bStock dividends credited approximately",
+        "cost_model": "10bps Binance spot taker fee + 4.5bps Hyperliquid taker fee per entry/exit leg, optionally plus first-entry displayed-book impact symmetrically on exit; 3.5% annual financing/opportunity cost scaled by spot notional plus minimum activation-time initial margin, with no safety buffer; 70% net bStock dividends credited approximately",
     }
 
 

@@ -1674,3 +1674,22 @@ def test_binance_hl_margin_risk_reports_liquidation_buffer(tmp_path):
     assert rows[0]["estimated_maintenance_margin_rate"] == pytest.approx(0.05)
     assert rows[0]["max_adverse_basis_move_24h"] > 0.0
     assert "5" in rows[0]["leverage_scenarios"]
+
+
+def test_entry_margin_fraction_uses_first_causal_activation_leverage():
+    from scripts.binance_hl_carry_paper import entry_margin_fraction
+
+    rows = [
+        {
+            "decision_boundary": "2026-12-15T00:00:00", "ts": "2026-12-15T00:05:00+00:00",
+            "weights": {"NVDA": 0.0},
+            "funding_forecasts": {"NVDA": {"max_leverage": 20}},
+        },
+        {
+            "decision_boundary": "2026-12-15T01:00:00", "ts": "2026-12-15T01:05:00+00:00",
+            "weights": {"NVDA": 0.125},
+            "funding_forecasts": {"NVDA": {"max_leverage": 10}},
+        },
+    ]
+    assert entry_margin_fraction(rows, "NVDA") == pytest.approx(0.1)
+    assert entry_margin_fraction(rows, "NVDA", "liquidity_shadow") == pytest.approx(0.0)
