@@ -47,6 +47,7 @@ def load_crossvenue_snapshots(path: Path) -> pd.DataFrame:
                     "okx_hl_instant_spread_ann", "cross_basis_bps",
                     "okx_buy_cost_bps", "okx_sell_cost_bps", "hl_buy_cost_bps", "hl_sell_cost_bps",
                     "okx_cross_imr", "okx_cross_mmr", "okx_cross_max_leverage", "okx_cross_tier_max_size",
+                    "okx_buy_complete", "okx_sell_complete", "hl_buy_complete", "hl_sell_complete",
                     "okx_settlement_state", "okx_funding_method", "hl_day_notional_volume",
                 ]:
                     row[key] = asset.get(key)
@@ -67,9 +68,12 @@ def summarize_symbol(group: pd.DataFrame) -> dict:
     spread = pd.to_numeric(valid["okx_hl_instant_spread_ann"], errors="coerce")
     latest = valid.iloc[-1]
     latest_spread = float(spread.iloc[-1])
+    complete_columns = ["okx_buy_complete", "okx_sell_complete", "hl_buy_complete", "hl_sell_complete"]
+    visible_book_complete = all(bool(latest.get(column)) for column in complete_columns)
     positive_entry_bps = numeric(latest.get("okx_sell_cost_bps")) + numeric(latest.get("hl_buy_cost_bps"))
     reverse_entry_bps = numeric(latest.get("okx_buy_cost_bps")) + numeric(latest.get("hl_sell_cost_bps"))
-    visible_roundtrip_bps = positive_entry_bps + reverse_entry_bps
+    partial_visible_roundtrip_bps = positive_entry_bps + reverse_entry_bps
+    visible_roundtrip_bps = partial_visible_roundtrip_bps if visible_book_complete else np.nan
     basis_bps = numeric(latest.get("cross_basis_bps"))
     positive_basis_convergence_bps = max(basis_bps, 0.0) if np.isfinite(basis_bps) else np.nan
     reverse_basis_convergence_bps = max(-basis_bps, 0.0) if np.isfinite(basis_bps) else np.nan
@@ -106,6 +110,8 @@ def summarize_symbol(group: pd.DataFrame) -> dict:
         "basis_std_bps": finite_or_none(pd.to_numeric(valid["cross_basis_bps"], errors="coerce").std()),
         "positive_entry_cost_bps": finite_or_none(positive_entry_bps),
         "reverse_entry_cost_bps": finite_or_none(reverse_entry_bps),
+        "visible_book_complete": bool(visible_book_complete),
+        "partial_visible_roundtrip_cost_bps": finite_or_none(partial_visible_roundtrip_bps),
         "selected_roundtrip_cost_bps": finite_or_none(selected_roundtrip_bps),
         "positive_basis_convergence_cost_bps": finite_or_none(positive_basis_convergence_bps),
         "reverse_basis_convergence_cost_bps": finite_or_none(reverse_basis_convergence_bps),
@@ -132,7 +138,7 @@ def analyze_crossvenue_snapshots(path: Path) -> dict:
         "rows": int(len(frame)),
         "start_utc": str(frame["ts"].min()),
         "end_utc": str(frame["ts"].max()),
-        "cost_note": "roundtrip cost is the sum of visible-book entry and exit costs on both venues; fees, transfer latency, funding settlement timing, liquidation reserves are not included; the convergence-adjusted column conservatively assumes adverse current basis fully converges",
+        "cost_note": "roundtrip cost is the sum of visible-book entry and exit costs on both venues when all four target-size fills are complete; incomplete books do not produce breakeven estimates; fees, transfer latency, funding settlement timing, liquidation reserves are not included; the convergence-adjusted column conservatively assumes adverse current basis fully converges",
         "symbols": sorted(symbols, key=lambda row: row.get("breakeven_days_latest_cost") if row.get("breakeven_days_latest_cost") is not None else float("inf")),
     }
 

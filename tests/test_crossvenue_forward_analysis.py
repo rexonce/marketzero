@@ -21,6 +21,10 @@ def asset(symbol, spread, **updates):
         "hl_buy_cost_bps": 3.0,
         "hl_sell_cost_bps": 4.0,
         "okx_settlement_state": "settled",
+        "okx_buy_complete": True,
+        "okx_sell_complete": True,
+        "hl_buy_complete": True,
+        "hl_sell_complete": True,
     }
     row.update(updates)
     return row
@@ -78,3 +82,13 @@ def test_cli_refuses_to_overwrite_snapshot_input(tmp_path):
     )
     assert completed.returncode != 0
     assert path.read_text() == original
+
+
+def test_incomplete_visible_book_suppresses_breakeven(tmp_path):
+    path = tmp_path / "rows.jsonl"
+    write_rows(path, [("2026-01-01T00:00:00+00:00", [asset("X", -0.05, hl_buy_complete=False)])])
+    row = analyze_crossvenue_snapshots(path)["symbols"][0]
+    assert row["visible_book_complete"] is False
+    assert row["partial_visible_roundtrip_cost_bps"] == 10.0
+    assert row["selected_roundtrip_cost_bps"] is None
+    assert row["breakeven_days_latest_cost"] is None
