@@ -1,0 +1,323 @@
+"""Replay frozen dividend-event shadows against forward spot/xyz captures."""
+from __future__ import annotations
+
+import argparse
+import json
+import re
+import sys
+from pathlib import Path
+
+import pandas as pd
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+
+
+def read_jsonl(paths: list[Path]) -> list[dict]:
+    rows = []
+    for path in paths:
+        if not path.exists():
+            continue
+        with path.open(encoding="utf-8") as handle:
+            for line in handle:
+                try:
+                    rows.append(json.loads(line))
+                except json.JSONDecodeError:
+                    continue
+    return rows
+
+
+def expand_paths(values: list[str]) -> list[Path]:
+    out = []
+    for value in values:
+        path = Path(value)
+        if path.is_dir():
+            out.extend(sorted(path.glob("*.jsonl")))
+        else:
+            out.append(path)
+    return out
+
+
+def path_hour_ms(path: Path) -> int | None:
+    match = re.search(r"(20\d{6})_(\d{2})\.jsonl$", path.name)
+    if not match:
+        return None
+    return int(pd.Timestamp(f"{match.group(1)} {match.group(2)}:00:00", tz="UTC").timestamp() * 1000)
+
+
+def relevant_files(paths: list[Path], targets_ms: list[int], slack_hours: int = 1) -> list[Path]:
+    if not targets_ms:
+        return paths
+    selected = []
+    minimum = min(targets_ms) - slack_hours * 3_600_000
+    maximum = max(targets_ms) + slack_hours * 3_600_000
+    for path in paths:
+        hour = path_hour_ms(path)
+        if hour is None or minimum <= hour <= maximum:
+            selected.append(path)
+    return selected
+
+
+def extract_spot_quotes(paths: list[Path], symbol: str, targets_ms: list[int], tolerance_ms: int = 120_000) -> dict[int, dict]:
+    """First causally executable spot quote at or after each target."""
+    out = {}
+    pending = sorted(set(int(x) for x in targets_ms))
+    for path in relevant_files(paths, pending):
+        if not path.exists():
+            continue
+        with path.open(encoding="utf-8") as handle:
+            for line in handle:
+                try:
+                    row = json.loads(line)
+                except json.JSONDecodeError:
+                    continue
+                if row.get("type") != "spot_book_ticker":
+                    continue
+                quote = (row.get("symbols") or {}).get(symbol)
+                if not quote:
+                    continue
+                recv_ms = int(row.get("recv_ms") or 0)
+                for target in pending:
+                    if target in out or not (target <= recv_ms <= target + tolerance_ms):
+                        continue
+                    out[target] = {
+                        "recv_ms": recv_ms,
+                        "mid": float(quote["mid"]),
+                        "bid": float(quote["bid"]),
+                        "ask": float(quote["ask"]),
+                        "bid_qty": float(quote.get("bid_qty") or 0.0),
+                        "ask_qty": float(quote.get("ask_qty") or 0.0),
+                        "spread_bps": float(quote.get("spread_bps") or 0.0),
+                        "latency_ms": recv_ms - target,
+                    }
+    return out
+
+
+def load_hl_series(paths: list[Path], coin: str) -> list[dict]:
+    rows = []
+    for path in paths:
+        for snap in read_jsonl([path]):
+            try:
+                ts = int(pd.Timestamp(snap["ts"]).timestamp() * 1000)
+            except (KeyError, ValueError, TypeError):
+                continue
+            for asset in snap.get("assets") or []:
+                if asset.get("coin") != coin:
+                    continue
+                if asset.get("mid_price") in (None, 0.0):
+                    continue
+                rows.append({
+                    "ts_ms": ts,
+                    "mid": float(asset["mid_price"]),
+                    "mark": asset.get("mark_price"),
+                    "oracle": asset.get("oracle_price"),
+                    "funding_1h": asset.get("funding_1h"),
+                    "premium": asset.get("premium"),
+                    "open_interest": asset.get("open_interest"),
+                    "day_notional_volume": asset.get("day_notional_volume"),
+                })
+    return sorted(rows, key=lambda x: x["ts_ms"])
+
+
+def first_after(series: list[dict], target_ms: int, tolerance_ms: int) -> dict | None:
+    for row in series:
+        if target_ms <= int(row["ts_ms"]) <= target_ms + tolerance_ms:
+            return {**row, "latency_ms": int(row["ts_ms"]) - target_ms}
+    return None
+
+
+def last_before(series: list[dict], target_ms: int, tolerance_ms: int) -> dict | None:
+    best = None
+    for row in series:
+        ts = int(row["ts_ms"])
+        if ts > target_ms:
+            break
+        if target_ms - ts <= tolerance_ms:
+            best = row
+    return best
+
+
+def load_funding_rows(paths: list[Path], coin: str) -> list[dict]:
+    rows = []
+    for row in read_jsonl(paths):
+        if row.get("coin") == coin and row.get("funding_rate") is not None:
+            rows.append({"time_ms": int(row["time_ms"]), "funding_rate": float(row["funding_rate"])})
+    return sorted(rows, key=lambda x: x["time_ms"])
+
+
+def load_liquidity_series(paths: list[Path], symbol: str) -> list[dict]:
+    rows = []
+    for snap in read_jsonl(paths):
+        try:
+            ts = int(pd.Timestamp(snap["ts"]).timestamp() * 1000)
+        except (KeyError, TypeError, ValueError):
+            continue
+        for asset in snap.get("assets") or []:
+            if asset.get("symbol") != symbol:
+                continue
+            rows.append({"ts_ms": ts, "impact_by_target": asset.get("impact_by_target") or {}})
+    return sorted(rows, key=lambda x: x["ts_ms"])
+
+
+def nearest_liquidity(series: list[dict], target_ms: int, tolerance_ms: int = 300_000) -> dict | None:
+    best = None
+    best_distance = None
+    for row in series:
+        distance = abs(int(row["ts_ms"]) - int(target_ms))
+        if distance <= tolerance_ms and (best_distance is None or distance < best_distance):
+            best = row
+            best_distance = distance
+    return best
+
+
+def liquidity_cost(row: dict | None, notional: float, key: str) -> float | None:
+    if not row:
+        return None
+    choices = row.get("impact_by_target") or {}
+    if str(float(notional)) in choices:
+        value = choices[str(float(notional))].get(key)
+    elif choices:
+        nearest = min(choices, key=lambda x: abs(float(x) - float(notional)))
+        value = choices[nearest].get(key)
+    else:
+        value = None
+    return None if value is None else float(value)
+
+
+def evaluate_event(
+    freeze: dict,
+    spot_quotes: dict[int, dict],
+    hl_series: list[dict],
+    funding_rows: list[dict],
+    liquidity_series: list[dict],
+) -> dict:
+    reference = int(pd.Timestamp(freeze["reference_time_utc"]).timestamp() * 1000)
+    notional = float(freeze.get("notional_usd_per_leg") or 1000.0)
+    evaluations = []
+    for entry_hours in freeze.get("entry_hours") or []:
+        for exit_hours in freeze.get("exit_hours") or []:
+            entry_ms = reference + int(float(entry_hours) * 3_600_000)
+            exit_ms = reference + int(float(exit_hours) * 3_600_000)
+            spot_entry = spot_quotes.get(entry_ms)
+            spot_exit = spot_quotes.get(exit_ms)
+            hl_entry = first_after(hl_series, entry_ms, 300_000)
+            hl_exit = first_after(hl_series, exit_ms, 300_000)
+            item = {
+                "entry_hours": float(entry_hours),
+                "exit_hours": float(exit_hours),
+                "entry_target_utc": str(pd.to_datetime(entry_ms, unit="ms", utc=True)),
+                "exit_target_utc": str(pd.to_datetime(exit_ms, unit="ms", utc=True)),
+                "complete": bool(spot_entry and spot_exit and hl_entry and hl_exit),
+            }
+            if not item["complete"]:
+                item["missing"] = {
+                    "spot_entry": spot_entry is None,
+                    "spot_exit": spot_exit is None,
+                    "hl_entry": hl_entry is None,
+                    "hl_exit": hl_exit is None,
+                }
+                evaluations.append(item)
+                continue
+            quantity = notional / float(spot_entry["mid"])
+            spot_pnl = quantity * (float(spot_exit["mid"]) - float(spot_entry["mid"]))
+            perp_pnl = quantity * (float(hl_exit["mid"]) - float(hl_entry["mid"]))
+            price_pnl = spot_pnl - perp_pnl
+            funding_cash = 0.0
+            funding_events = []
+            for funding in funding_rows:
+                funding_ms = int(funding["time_ms"])
+                if not (entry_ms < funding_ms <= exit_ms):
+                    continue
+                mark_row = last_before(hl_series, funding_ms, 300_000)
+                mark = float(mark_row.get("mark") or mark_row.get("mid")) if mark_row else float(hl_entry["mid"])
+                cash = float(funding["funding_rate"]) * quantity * mark
+                funding_cash += cash
+                funding_events.append({"time_ms": funding_ms, "rate_bps": float(funding["funding_rate"]) * 10_000.0, "cash": cash})
+            entry_liq = nearest_liquidity(liquidity_series, entry_ms)
+            exit_liq = nearest_liquidity(liquidity_series, exit_ms)
+            entry_cost = liquidity_cost(entry_liq, notional, "two_leg_impact_bps")
+            exit_cost = liquidity_cost(exit_liq, notional, "exit_two_leg_impact_bps")
+            visible_cost = (entry_cost or 0.0) + (exit_cost or 0.0) if entry_cost is not None and exit_cost is not None else None
+            before_cost_bp = (price_pnl + funding_cash) / notional * 10_000.0
+            dividend_bp = float(freeze["dividend_rate_usd"]) * quantity / notional * 10_000.0
+            scenarios = {}
+            for name, fraction in (freeze.get("dividend_capture_scenarios") or {}).items():
+                gross = before_cost_bp + float(fraction) * dividend_bp
+                scenarios[name] = {
+                    "residual_before_cost_bps": gross,
+                    "residual_after_visible_cost_bps": None if visible_cost is None else gross - visible_cost,
+                }
+            item.update({
+                "spot_entry": spot_entry,
+                "spot_exit": spot_exit,
+                "hl_entry": hl_entry,
+                "hl_exit": hl_exit,
+                "entry_basis_bps": (float(hl_entry["mid"]) / float(spot_entry["mid"]) - 1.0) * 10_000.0,
+                "exit_basis_bps": (float(hl_exit["mid"]) / float(spot_exit["mid"]) - 1.0) * 10_000.0,
+                "price_pnl_bps_before_dividend": price_pnl / notional * 10_000.0,
+                "funding_pnl_bps_approx": funding_cash / notional * 10_000.0,
+                "funding_events": funding_events,
+                "dividend_yield_at_entry_bps": dividend_bp,
+                "entry_visible_impact_bps": entry_cost,
+                "exit_visible_impact_bps": exit_cost,
+                "roundtrip_visible_impact_bps": visible_cost,
+                "scenarios": scenarios,
+                "cost_note": "visible impact excludes taker/maker fees, adverse selection, financing, transfer latency, liquidation losses, and dividend-crediting uncertainty",
+            })
+            evaluations.append(item)
+    primary = next((x for x in evaluations if x["entry_hours"] == -24.0 and x["exit_hours"] == 24.0), None)
+    return {
+        "research_only": True,
+        "live_trading_authorized": False,
+        "event_key": freeze.get("event_key"),
+        "symbol": freeze.get("symbol"),
+        "reference_time_utc": freeze.get("reference_time_utc"),
+        "primary_test": freeze.get("primary_test"),
+        "primary_result": primary,
+        "evaluations": evaluations,
+        "method_note": "long bStock/short Hyperliquid unit hedge; positive xyz funding accrues to the short perp leg; dividend scenarios are explicit because bStock reinvestment timing/tax is not publicly exact",
+    }
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--freeze-state", required=True)
+    parser.add_argument("--spot-paths", nargs="+", required=True)
+    parser.add_argument("--hl-metrics-paths", nargs="+", required=True)
+    parser.add_argument("--funding-paths", nargs="+", required=True)
+    parser.add_argument("--liquidity-paths", nargs="*", default=[])
+    parser.add_argument("--out", required=True)
+    args = parser.parse_args()
+    freezes = read_jsonl([Path(args.freeze_state)])
+    liquidity_paths = expand_paths(args.liquidity_paths)
+    results = []
+    for freeze in freezes:
+        reference = int(pd.Timestamp(freeze["reference_time_utc"]).timestamp() * 1000)
+        targets = []
+        for entry_hours in freeze.get("entry_hours") or []:
+            for exit_hours in freeze.get("exit_hours") or []:
+                targets.extend([
+                    reference + int(float(entry_hours) * 3_600_000),
+                    reference + int(float(exit_hours) * 3_600_000),
+                ])
+        spot_quotes = extract_spot_quotes(expand_paths(args.spot_paths), str(freeze["symbol"]), targets)
+        hl_series = load_hl_series(expand_paths(args.hl_metrics_paths), str(freeze["hl_coin"]))
+        funding_rows = load_funding_rows(expand_paths(args.funding_paths), str(freeze["hl_coin"]))
+        liquidity_series = load_liquidity_series(liquidity_paths, str(freeze["symbol"]))
+        results.append(evaluate_event(freeze, spot_quotes, hl_series, funding_rows, liquidity_series))
+    payload = {
+        "research_only": True,
+        "live_trading_authorized": False,
+        "events": results,
+        "caveat": "forward research replay only; incomplete rows are not evidence; visible costs exclude fees, adverse selection, financing, liquidation, transfer latency, and exact dividend-crediting mechanics",
+    }
+    out = Path(args.out)
+    if out.resolve() in {Path(x).resolve() for x in args.spot_paths + args.hl_metrics_paths + args.funding_paths + args.liquidity_paths}:
+        raise ValueError("--out must not overwrite immutable input captures")
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(json.dumps(payload, indent=2))
+    print(json.dumps({"events": len(results), "out": str(out)}, indent=2))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
