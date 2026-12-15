@@ -507,3 +507,17 @@ def test_dynamic_validation_uses_pre_start_funding_for_initial_signal():
     )
     assert out["pairs"]["NVDA"]["active_fraction"] > 0.95
     assert out["pairs"]["NVDA"]["roundtrips"] == 1
+
+
+def test_funding_persistence_rows_are_causal():
+    from scripts.validate_binance_funding_persistence import event_prediction_rows
+
+    idx = pd.date_range("2026-10-01", periods=20 * 8, freq="h")
+    fund = np.zeros(len(idx))
+    rates = np.arange(1, 21, dtype=float) * 0.0001
+    fund[::8] = rates
+    panel = pd.DataFrame({"fund": fund, "spot": 100.0, "perp": 100.0}, index=idx)
+    rows = event_prediction_rows({"NVDA": panel}, panel.index)
+    first = rows.iloc[0]
+    assert np.isclose(first["past_72h_ann"], rates[:9].mean() * 3.0 * 365.0)
+    assert np.isclose(first["future_24h_ann"], rates[9:12].mean() * 3.0 * 365.0)
