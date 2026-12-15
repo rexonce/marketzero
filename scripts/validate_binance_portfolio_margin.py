@@ -52,7 +52,7 @@ def simulate_portfolio_margin_controls(
     rate = float(collateral_rate)
     series = []
     for base in selected:
-        panel = panels[base].reindex(common).dropna()
+        panel = panels[base].reindex(common).dropna(subset=["spot", "perp"])
         panel = panel[panel.index >= start]
         if end is not None:
             panel = panel[panel.index < end]

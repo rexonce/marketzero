@@ -521,3 +521,15 @@ def test_funding_persistence_rows_are_causal():
     first = rows.iloc[0]
     assert np.isclose(first["past_72h_ann"], rates[:9].mean() * 3.0 * 365.0)
     assert np.isclose(first["future_24h_ann"], rates[9:12].mean() * 3.0 * 365.0)
+
+
+def test_static_carry_reindex_keeps_non_settlement_price_candles():
+    from scripts.validate_binance_samevenue_carry import evaluate_static_carry
+
+    idx = pd.date_range("2026-10-16", periods=3, freq="h")
+    panel = pd.DataFrame({
+        "spot": [100.0, 101.0, 102.0], "perp": [100.0, 100.0, 100.0],
+        "fund": [0.0, 0.0, 0.0], "fund_event": [np.nan, np.nan, np.nan],
+    }, index=idx)
+    out = evaluate_static_carry({"NVDA": panel}, idx, ["NVDA"], idx[0], None, 0.0, charge_cost=False)
+    assert np.isclose(out["pairs"]["NVDA"]["price"], 0.02)

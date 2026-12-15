@@ -22,7 +22,7 @@ def settlement_rates(panel: pd.DataFrame) -> pd.Series:
 def event_prediction_rows(panels: dict[str, pd.DataFrame], common: pd.DatetimeIndex) -> pd.DataFrame:
     rows = []
     for base, full in panels.items():
-        panel = full.reindex(common).dropna()
+        panel = full.reindex(common).dropna(subset=["spot", "perp"])
         rates = settlement_rates(panel)
         for i in range(8, len(rates) - 3):
             rows.append({
@@ -37,7 +37,7 @@ def event_prediction_rows(panels: dict[str, pd.DataFrame], common: pd.DatetimeIn
 def cross_sectional_rows(panels: dict[str, pd.DataFrame], common: pd.DatetimeIndex, window_events: int = 42) -> pd.DataFrame:
     rows = []
     for base, full in panels.items():
-        panel = full.reindex(common).dropna()
+        panel = full.reindex(common).dropna(subset=["spot", "perp"])
         rates = settlement_rates(panel)
         for i in range(window_events, len(rates) - window_events):
             rows.append({

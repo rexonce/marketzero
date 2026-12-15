@@ -213,7 +213,7 @@ def evaluate_static_carry(
     rows = []
     pair_details = {}
     for base in selected:
-        full_panel = panels[base].reindex(common).dropna()
+        full_panel = panels[base].reindex(common).dropna(subset=["spot", "perp"])
         entry_start = quantity_start if quantity_start is not None else start
         entry_panel = full_panel[full_panel.index >= entry_start]
         if len(entry_panel) < 3:
