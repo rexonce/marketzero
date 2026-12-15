@@ -422,3 +422,34 @@ def test_rising_carry_window_has_zero_not_negative_drawdown():
     panel = pd.DataFrame({"spot": [100.0, 101.0, 102.01], "perp": [100.0, 100.0, 100.0], "fund": [0.0, 0.0, 0.0]}, index=idx)
     out = evaluate_static_carry({"NVDA": panel}, idx, ["NVDA"], idx[0], None, 0.0, charge_cost=False)
     assert out["pairs"]["NVDA"]["max_drawdown"] == 0.0
+
+
+def test_dynamic_carry_trailing_funding_uses_only_settlement_events():
+    from scripts.validate_binance_dynamic_carry import causal_trailing_funding_ann
+
+    idx = pd.date_range("2026-10-01", periods=73, freq="h")
+    fund = np.zeros(len(idx))
+    fund[::8] = 0.0001
+    panel = pd.DataFrame({"fund": fund}, index=idx)
+    trailing = causal_trailing_funding_ann(panel, window_hours=72, min_events=6)
+    assert np.isclose(trailing.iloc[-1], 0.0001 * 3.0 * 365.0)
+
+
+def test_dynamic_carry_hysteresis_enters_next_bar_and_respects_min_hold():
+    from scripts.validate_binance_dynamic_carry import gated_active_mask
+
+    idx = pd.date_range("2026-10-01", periods=8, freq="h")
+    trailing = pd.Series([np.nan, 0.20, 0.20, 0.20, 0.01, 0.01, 0.01, 0.01], index=idx)
+    active = gated_active_mask(trailing, enter_ann=0.15, exit_ann=0.05, min_hold_hours=3)
+    assert active.tolist() == [False, False, True, True, True, False, False, False]
+
+
+def test_dynamic_segments_use_pre_entry_close_as_quantity_baseline():
+    from scripts.validate_binance_dynamic_carry import segment_step_returns
+
+    idx = pd.date_range("2026-10-16", periods=3, freq="h")
+    panel = pd.DataFrame({"spot": [100.0, 110.0, 121.0], "perp": [100.0, 100.0, 100.0], "fund": [0.0, 0.0, 0.0]}, index=idx)
+    active = pd.Series([False, True, True], index=idx)
+    step, detail = segment_step_returns(panel, active, 0.0)
+    assert np.isclose(detail["price"], 0.21)
+    assert np.isclose(step.sum(), 0.21)
