@@ -126,3 +126,13 @@ def test_issuer_schedule_rows_create_amount_unknown_controls():
     assert by_symbol["SQQQ"]["dividend_rate_usd"] is None
     assert by_symbol["SOXS"]["ex_date"] == "2026-12-29"
     assert by_symbol["MUU"]["amount_status"] == "unknown_until_issuer_amount_notice"
+
+
+def test_exact_binance_timing_survives_generic_schedule_row():
+    from scripts.freeze_leveraged_distribution_shadow import latest_event_rows
+
+    rows = [
+        {"symbol": "TQQQ", "ex_date": "2026-12-23", "captured_utc": "2026-12-15T20:00:00+00:00", "dividend_rate_usd": None, "source": "proshares_quarterly_2026q4"},
+        {"symbol": "TQQQ", "ex_date": "2026-12-23", "captured_utc": "2026-12-15T19:00:00+00:00", "dividend_rate_usd": None, "reference_time_utc": "2026-12-23T01:00:00+00:00", "source": "binance_bstock_support_notice"},
+    ]
+    assert latest_event_rows(rows, {"TQQQ"})["TQQQ|2026-12-23"]["reference_time_utc"] == "2026-12-23T01:00:00+00:00"

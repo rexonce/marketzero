@@ -101,8 +101,16 @@ def hourly_files_preferring_compact(directory: Path, compact_prefix: str, fallba
 
 
 def dedupe_by_recv_ms(rows: list[dict]) -> list[dict]:
-    deduped = {int(row["recv_ms"]): row for row in rows}
-    return [deduped[key] for key in sorted(deduped)]
+    """Remove byte-equivalent duplicate tape rows without discarding distinct same-ms updates."""
+    seen = set()
+    deduped = []
+    for row in rows:
+        key = json.dumps(row, sort_keys=True, separators=(",", ":"), default=str)
+        if key in seen:
+            continue
+        seen.add(key)
+        deduped.append(row)
+    return sorted(deduped, key=lambda x: int(x["recv_ms"]))
 
 
 def load_perp_quotes(directory: Path, symbol: str, start_ms: int, end_ms: int) -> list[dict]:
@@ -284,8 +292,9 @@ def funding_cash(perp_marks: list[dict], qty_perp: float, entry_ms: int, exit_ms
     return total, rows, complete
 
 
-def first_positive_amount_ms(calendar_rows: list[dict], symbol: str, ex_date: str) -> int | None:
+def first_positive_amount_row(calendar_rows: list[dict], symbol: str, ex_date: str) -> dict | None:
     best = None
+    best_ms = None
     for row in calendar_rows:
         if str(row.get("symbol") or "").upper() != symbol or str(row.get("ex_date")) != ex_date:
             continue
@@ -296,9 +305,15 @@ def first_positive_amount_ms(calendar_rows: list[dict], symbol: str, ex_date: st
         if rate <= 0.0:
             continue
         ms = parse_ms(row.get("captured_utc"))
-        if best is None or ms < best:
-            best = ms
+        if best is None or ms < best_ms:
+            best = row
+            best_ms = ms
     return best
+
+
+def first_positive_amount_ms(calendar_rows: list[dict], symbol: str, ex_date: str) -> int | None:
+    row = first_positive_amount_row(calendar_rows, symbol, ex_date)
+    return None if row is None else parse_ms(row.get("captured_utc"))
 
 
 def depth_vwap_units(levels: list[tuple[float, float]], target_units: float) -> dict:
@@ -412,15 +427,25 @@ def decision_times(freeze: dict, calendar_rows: list[dict]) -> list[dict]:
     reference_ms = parse_ms(freeze["reference_time_utc"])
     for delay in freeze.get("entry_delays_after_effective_discovery_secs") or []:
         out.append({"branch": "early_confirmation", "delay_secs": int(delay), "decision_ms": effective_ms + int(delay) * 1000})
-    amount_ms = first_positive_amount_ms(calendar_rows, str(freeze["symbol"]).upper(), str(freeze["ex_date"]))
+    amount_row = first_positive_amount_row(calendar_rows, str(freeze["symbol"]).upper(), str(freeze["ex_date"]))
+    amount_ms = None if amount_row is None else parse_ms(amount_row.get("captured_utc"))
     if amount_ms is not None:
         operational_amount_ms = max(amount_ms, freeze_ms)
         for delay in freeze.get("post_amount_entry_delays_secs") or []:
-            out.append({"branch": "post_amount", "delay_secs": int(delay), "decision_ms": operational_amount_ms + int(delay) * 1000, "amount_captured_ms": amount_ms})
+            out.append({
+                "branch": "post_amount",
+                "delay_secs": int(delay),
+                "decision_ms": operational_amount_ms + int(delay) * 1000,
+                "amount_captured_ms": amount_ms,
+                "event_amount_row": amount_row,
+            })
     for hours in freeze.get("reference_entry_offsets_hours") or []:
         decision_ms = reference_ms + int(float(hours) * 3_600_000)
         if decision_ms >= freeze_ms:
             out.append({"branch": "reference_offset", "offset_hours": float(hours), "decision_ms": decision_ms})
+    if amount_row is not None:
+        for decision in out:
+            decision.setdefault("event_amount_row", amount_row)
     return out
 
 
@@ -478,6 +503,12 @@ def evaluate_branch(
         rate = float(rate)
     except (TypeError, ValueError):
         rate = None
+    amount_row = decision.get("event_amount_row") or {}
+    if rate is None:
+        try:
+            rate = float(amount_row.get("dividend_rate_usd"))
+        except (TypeError, ValueError):
+            rate = None
     credits = {"none": 0.0, "net70": None, "gross": None}
     if rate is not None:
         credits["net70"] = spot_units * rate * 0.7
@@ -546,6 +577,7 @@ def evaluate_branch(
         "funding_usd": funding, "funding_rows": funding_rows, "funding_complete": funding_complete,
         "price_funding_bp": (spot_pnl + perp_pnl + funding) / notional * 10_000.0,
         "dividend_rate_usd_at_freeze": rate,
+        "dividend_rate_source": "freeze" if freeze.get("dividend_rate_usd_at_freeze") is not None else ("calendar_forward_capture" if amount_row else "unavailable"),
         "credit_usd_scenarios": credits,
         "multiplier_evidence": multiplier_evidence,
         "total_bp_scenarios": {key: total_bp(value) for key, value in credits.items()},

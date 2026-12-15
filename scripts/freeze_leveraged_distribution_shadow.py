@@ -121,8 +121,13 @@ def latest_event_rows(rows: list[dict], candidates: set[str]) -> dict[str, dict]
             continue
         key = event_key(row)
         captured = str(row.get("captured_utc", ""))
-        if key not in latest or captured >= str(latest[key].get("captured_utc", "")):
+        priority = 1 if row.get("reference_time_utc") else 0
+        if key not in latest:
             latest[key] = dict(row)
+        else:
+            existing_priority = 1 if latest[key].get("reference_time_utc") else 0
+            if (priority, captured) >= (existing_priority, str(latest[key].get("captured_utc", ""))):
+                latest[key] = dict(row)
         rate = parse_rate(row)
         if rate is not None and (key not in numeric or captured >= str(numeric[key].get("captured_utc", ""))):
             numeric[key] = dict(row)

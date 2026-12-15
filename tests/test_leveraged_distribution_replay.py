@@ -296,3 +296,28 @@ def test_replay_freeze_skips_event_before_first_exit(tmp_path):
     freeze["effective_discovery_utc"] = pd.Timestamp.now(tz="UTC").isoformat()
     freeze["freeze_utc"] = freeze["effective_discovery_utc"]
     assert replay_freeze(freeze, [], tmp_path, tmp_path) == []
+
+
+def test_later_calendar_amount_populates_credit_scenarios():
+    freeze = freeze_row()
+    freeze["dividend_rate_usd_at_freeze"] = None
+    freeze["reference_time_utc"] = "1970-01-01T00:00:03+00:00"
+    decision = {"branch": "post_amount", "decision_ms": 1000, "event_amount_row": {"dividend_rate_usd": 0.5, "captured_utc": "1970-01-01T00:00:00+00:00"}}
+    result = evaluate_branch(
+        freeze, decision, 2.0,
+        [quote(1000, 10.0, 10.1), quote(7_203_000, 10.5, 10.6)],
+        [quote(1050, 10.0, 10.1), quote(7_203_050, 10.4, 10.5)],
+        [{"recv_ms": 900, "mark": 10.0, "rate": 0.0, "next_funding_ms": 10_800_000}],
+    )
+    assert result["credit_usd_scenarios"]["gross"] is not None
+    assert result["dividend_rate_source"] == "calendar_forward_capture"
+
+
+def test_same_millisecond_distinct_quotes_are_not_discarded():
+    from scripts.replay_leveraged_distribution_shadow import dedupe_by_recv_ms
+
+    rows = [quote(1000, 10.0, 10.1), quote(1000, 10.2, 10.3), quote(1000, 10.0, 10.1)]
+    out = dedupe_by_recv_ms(rows)
+    assert len(out) == 2
+    assert out[0]["bid"] == 10.0
+    assert out[1]["bid"] == 10.2
