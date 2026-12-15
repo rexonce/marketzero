@@ -19,7 +19,7 @@ BASE_FEATURE_COLUMNS = [
     "medvol14", "age", "marketfund14",
 ]
 MECHANISM_FEATURE_COLUMNS = [
-    "prem7", "prem14", "prem28", "premend", "premw8",
+    "prem7", "prem14", "prem28", "premend", "premw8", "premewma8", "premewma24",
     "premsd14", "prempos14", "premclip14", "premavail",
 ]
 FEATURE_COLUMNS = BASE_FEATURE_COLUMNS + MECHANISM_FEATURE_COLUMNS
@@ -35,10 +35,13 @@ def spot_volume_frame(root: Path, base: str) -> pd.DataFrame:
 
 def aggregate_minute_premium_to_hourly(frame: pd.DataFrame) -> pd.DataFrame:
     df = frame.copy()
-    df["date"] = pd.to_datetime(df["date"]).dt.floor("h")
+    df["minute_date"] = pd.to_datetime(df["date"])
     for col in ["close", "count"]:
         df[col] = pd.to_numeric(df[col], errors="coerce")
-    df = df.dropna(subset=["date", "close"]).sort_values("date")
+    # Preserve true minute ordering before collapsing to the hour label. Sorting
+    # only after rounding would make same-hour order depend on input ordering.
+    df = df.dropna(subset=["minute_date", "close"]).sort_values("minute_date")
+    df["date"] = df["minute_date"].dt.floor("h")
     return df.groupby("date", as_index=False).agg({"close": "last", "count": "sum"})
 
 
@@ -70,7 +73,7 @@ def premium_feature_values(premium: pd.DataFrame | None, feature_end: pd.Timesta
     annual scale; ridge standardization makes the constant economically irrelevant
     but keeps diagnostics interpretable.
     """
-    keys = ["prem7", "prem14", "prem28", "premend", "premw8", "premsd14", "prempos14", "premclip14", "premavail"]
+    keys = ["prem7", "prem14", "prem28", "premend", "premw8", "premewma8", "premewma24", "premsd14", "prempos14", "premclip14", "premavail"]
     if premium is None or not len(premium):
         return {key: 0.0 for key in keys}
     hist = premium[premium["date"] < feature_end]
@@ -94,6 +97,9 @@ def premium_feature_values(premium: pd.DataFrame | None, feature_end: pd.Timesta
         weighted8 = float(np.dot(last8.to_numpy(dtype=float), weights) / weights.sum())
     else:
         weighted8 = np.nan
+    close_all = hist["close"].dropna()
+    ewma8 = float(close_all.tail(8).ewm(span=4, adjust=False).mean().iloc[-1]) if len(close_all) else np.nan
+    ewma24 = float(close_all.tail(24).ewm(span=12, adjust=False).mean().iloc[-1]) if len(close_all) else np.nan
     count14 = hist[hist["date"] >= feature_end - pd.Timedelta(days=14)]["count"].dropna()
     hour_coverage = min(1.0, len(p14) / float(14 * 24))
     sample_coverage = min(1.0, float(count14.mean()) / 720.0) if len(count14) else 0.0
@@ -103,6 +109,8 @@ def premium_feature_values(premium: pd.DataFrame | None, feature_end: pd.Timesta
         "prem28": float(p28.mean() * 1095.0) if len(p28) else 0.0,
         "premend": float(hist["close"].iloc[-1] * 1095.0),
         "premw8": float(weighted8 * 1095.0) if np.isfinite(weighted8) else 0.0,
+        "premewma8": float(ewma8 * 1095.0) if np.isfinite(ewma8) else 0.0,
+        "premewma24": float(ewma24 * 1095.0) if np.isfinite(ewma24) else 0.0,
         "premsd14": float(p14.std() * 1095.0) if len(p14) > 1 else 0.0,
         "prempos14": float((p14 > 0.0).mean()) if len(p14) else 0.0,
         "premclip14": float((p14.abs() >= 0.0005).mean()) if len(p14) else 0.0,
