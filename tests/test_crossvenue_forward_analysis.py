@@ -210,3 +210,15 @@ def test_analysis_preserves_snapshot_target_notional_provenance(tmp_path):
     payload = {"ts": "2026-01-01T00:00:00+00:00", "target_notional": 5000.0, "assets": [asset("X", -0.05)]}
     path.write_text(json.dumps(payload) + "\n")
     assert analyze_crossvenue_snapshots(path)["target_notional"] == 5000.0
+
+
+def test_analysis_flags_mixed_symbol_target_notional(tmp_path):
+    path = tmp_path / "rows.jsonl"
+    rows = [
+        {"ts": "2026-01-01T00:00:00+00:00", "target_notional": 5000.0, "assets": [asset("X", -0.05)]},
+        {"ts": "2026-01-01T00:00:00+00:00", "target_notional": 10000.0, "assets": [asset("Y", -0.05)]},
+    ]
+    path.write_text("".join(json.dumps(row) + "\n" for row in rows))
+    out = analyze_crossvenue_snapshots(path)
+    assert out["target_notional"] is None
+    assert out["target_notional_mismatch"] == {"X": 5000.0, "Y": 10000.0}
