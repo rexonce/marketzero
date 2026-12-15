@@ -144,6 +144,12 @@ def summarize_events(events: pd.DataFrame) -> dict:
     out["sign_accuracy_nonzero"] = finite_or_none((np.sign(nonzero["predicted"]) == np.sign(nonzero["realized"])).mean()) if len(nonzero) else None
     out["mean_realized_when_predicted_positive_bps"] = finite_or_none(valid.loc[valid["predicted"] > 0.0, "realized"].mean() * 10_000.0)
     out["mean_realized_when_predicted_negative_bps"] = finite_or_none(valid.loc[valid["predicted"] < 0.0, "realized"].mean() * 10_000.0)
+    signed_carry = np.sign(valid["predicted"]) * valid["realized"] * 10_000.0
+    out["mean_signed_carry_per_event_bps"] = finite_or_none(signed_carry.mean())
+    out["median_signed_carry_per_event_bps"] = finite_or_none(signed_carry.median())
+    out["positive_signed_carry_fraction"] = finite_or_none((signed_carry > 0.0).mean())
+    prior_carry = np.sign(prior_valid["prior_settled"]) * prior_valid["realized"] * 10_000.0
+    out["prior_mean_signed_carry_per_event_bps"] = finite_or_none(prior_carry.mean())
     rows = []
     for symbol, group in events.groupby("symbol"):
         err = group["error"].dropna() * 10_000.0
