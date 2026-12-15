@@ -933,6 +933,21 @@ def test_allocation_evaluation_drops_warmup_bars_from_metrics():
     assert result["bars"] == 24
 
 
+def test_allocation_evaluation_reports_valid_all_cash_schedule():
+    from scripts.validate_binance_dynamic_allocation import evaluate_allocation
+
+    idx = pd.date_range("2026-10-01", periods=48, freq="h")
+    panel = pd.DataFrame({"spot": 100.0, "perp": 100.0, "fund": 0.001}, index=idx)
+    desired = {"A": pd.Series(0.0, index=idx)}
+    result = evaluate_allocation(
+        {"A": panel}, desired, {}, evaluation_start=pd.Timestamp("2026-10-02")
+    )
+    assert result["bars"] == 24
+    assert result["total_return"] == 0.0
+    assert result["funding_pnl"] == 0.0
+    assert result["pair_count"] == 0
+
+
 def test_weekly_allocation_includes_final_partial_week_rebalance(tmp_path):
     from scripts.validate_binance_dynamic_allocation import build_allocation_schedule
 

@@ -152,8 +152,15 @@ def evaluate_allocation(
         totals["dividend"] += float(result["dividend_pnl"])
         totals["financing"] += float(result["financing_pnl"])
         used += 1
-    if portfolio is None or not len(portfolio):
-        return {}
+    if portfolio is None:
+        if not panels:
+            return {}
+        # An all-cash schedule is a valid allocation decision, not missing data.
+        # Score it as a zero-return portfolio over the union of observable bars.
+        calendar = sorted(set().union(*(set(panel.index) for panel in panels.values())))
+        if not calendar:
+            return {}
+        portfolio = pd.Series(0.0, index=pd.DatetimeIndex(calendar))
     if evaluation_start is not None:
         portfolio = portfolio[portfolio.index >= evaluation_start]
     if not len(portfolio):
