@@ -17,6 +17,7 @@ from scripts.validate_binance_samevenue_carry import (
     load_pair,
     load_split_events,
     merge_dividend_event_maps,
+    trim_panel_to_funding_coverage,
 )
 
 ROUNDTRIP_COST_BPS = 28.0
@@ -50,14 +51,6 @@ def first_executable_boundary(index: pd.DatetimeIndex, decision: dict) -> pd.Tim
     if loc >= len(index):
         return None
     return pd.Timestamp(index[loc])
-
-
-def trim_panel_to_funding_coverage(panel: pd.DataFrame, funding: pd.DataFrame) -> pd.DataFrame:
-    """Drop price-only tail rows whose funding cashflows are not yet measurable."""
-    if not len(funding) or "time" not in funding:
-        return panel.iloc[:0]
-    coverage_end = pd.Timestamp(funding["time"].max()).floor("min")
-    return panel[panel.index <= coverage_end]
 
 
 def replay_static_portfolio(
