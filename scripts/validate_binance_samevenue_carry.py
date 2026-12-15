@@ -88,9 +88,14 @@ def fixed_quantity_step_returns(panel: pd.DataFrame) -> pd.DataFrame:
     out["price_ret"] = (
         spot_qty * out["spot"].diff() - perp_qty * out["perp"].diff()
     ).fillna(0.0)
-    # Positive funding is received by the short-perp leg. Settlement notional
-    # moves with the event-time mark/close while contract quantity is fixed.
-    out["funding_ret"] = out["fund"] * perp_qty * out["perp"]
+    # Positive funding is received by the short-perp leg. Funding rows are
+    # aligned to candle-open boundaries, so the prior candle close is the price
+    # at that boundary; using the same row's close would value cash one hour late.
+    # The first boundary in a sliced holdout is before the hedge can exist.
+    boundary_perp = out["perp"].shift(1)
+    out["funding_ret"] = out["fund"] * perp_qty * boundary_perp
+    out.loc[out.index[0], "funding_ret"] = 0.0
+    out["funding_ret"] = out["funding_ret"].fillna(0.0)
     return out
 
 

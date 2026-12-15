@@ -133,4 +133,5 @@ def test_samevenue_fixed_quantity_accounting_and_funding_notional():
     panel = pd.DataFrame({"spot": [100.0, 110.0], "perp": [100.0, 102.0], "fund": [0.0, 0.01]}, index=idx)
     out = fixed_quantity_step_returns(panel)
     assert np.isclose(out["price_ret"].iloc[1], 0.08)
-    assert np.isclose(out["funding_ret"].iloc[1], 0.0102)
+    assert np.isclose(out["funding_ret"].iloc[1], 0.01)
+    assert out["funding_ret"].iloc[0] == 0.0
