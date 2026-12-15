@@ -276,3 +276,34 @@ def test_cross_margin_does_not_auto_top_up_after_adverse_move():
     result = simulate_cross_margin_account(contexts)
     initial_entry_financing = 2 * (0.5 / 3.0 + 0.5 * 4.5 / 10_000.0)
     assert result["external_margin_deposited_per_paper_equity"] == pytest.approx(initial_entry_financing)
+
+
+def test_margin_episode_marks_sample_end_open_ended_and_explicit_exit_closed():
+    index = pd.date_range("2026-01-01 01:00:00", periods=3, freq="h")
+    ctx = pd.DataFrame({
+        "weight": [0.125, 0.125, 0.0],
+        "leverage": 3.0,
+        "max_leverage": 10.0,
+        "perp_impact_bps": 0.0,
+    }, index=index)
+    episodes = margin_episodes(ctx, index)
+    assert episodes[0]["open_ended"] is False
+    ctx.loc[:, "weight"] = 0.125
+    episodes = margin_episodes(ctx, index)
+    assert episodes[0]["open_ended"] is True
+
+
+def test_cross_margin_censors_open_ended_symbol_when_coverage_stops():
+    from scripts.forward_margin_risk import simulate_cross_margin_account
+
+    contexts = _cross_context({
+        "A": [100.0, 100.0, 100.0, 100.0, 100.0],
+        "B": [100.0, 100.0, 100.0, 100.0, 100.0],
+    })
+    contexts["A"]["panel"] = contexts["A"]["panel"].iloc[:3].copy()
+    for data in contexts.values():
+        data["episodes"][0]["open_ended"] = True
+    result = simulate_cross_margin_account(contexts)
+    assert result["liquidated"] is None
+    assert result["coverage_censored"] is True
+    assert result["censor_time"] == pd.Timestamp("2026-01-01 04:00:00")

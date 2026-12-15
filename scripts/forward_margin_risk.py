@@ -207,6 +207,7 @@ def margin_episodes(
         target = float(row["weight"]) if np.isfinite(float(row["weight"])) else 0.0
         if active_weight != 0.0 and target != active_weight and int(row["price_observed"]) == 1:
             active["end_time"] = ts
+            active["open_ended"] = False
             episodes.append(active)
             active = None
             active_weight = 0.0
@@ -218,6 +219,7 @@ def margin_episodes(
                 "leverage": row["leverage"],
                 "max_leverage": row["max_leverage"],
                 "perp_impact_bps": row.get("perp_impact_bps", float("nan")),
+                "open_ended": True,
             }
             active_weight = target
     if active is not None:
@@ -381,9 +383,10 @@ def simulate_cross_margin_account(
 
         # Close episodes after their final settlement at this boundary.
         for ep in list(active):
-            if ep["end_time"] == ts:
+            if ep["end_time"] == ts and not ep.get("open_ended", False):
                 row = price_rows[ep["symbol"]]
-                cash += ep["quantity"] * (ep["entry_price"] - float(row["close"]))
+                exit_price = float(row["execution_price"]) if "execution_price" in row else float(row["close"])
+                cash += ep["quantity"] * (ep["entry_price"] - exit_price)
                 active.remove(ep)
 
         # Open episodes, subtract entry fees, and deposit only the collateral
