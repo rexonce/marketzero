@@ -185,18 +185,23 @@ def evaluate_static_carry(
     roundtrip_cost_bps: float,
     verbose: bool = False,
     charge_cost: bool = True,
+    quantity_start: pd.Timestamp | None = None,
 ) -> dict:
     rows = []
     pair_details = {}
     for base in selected:
-        panel = panels[base].reindex(common).dropna()
-        if end is None:
-            panel = panel[panel.index >= start]
-        else:
-            panel = panel[(panel.index >= start) & (panel.index < end)]
-        if len(panel) < 3:
+        full_panel = panels[base].reindex(common).dropna()
+        entry_start = quantity_start if quantity_start is not None else start
+        entry_panel = full_panel[full_panel.index >= entry_start]
+        if len(entry_panel) < 3:
             continue
-        z = fixed_quantity_step_returns(panel)
+        z_full = fixed_quantity_step_returns(entry_panel)
+        if end is None:
+            z = z_full[z_full.index >= start].copy()
+        else:
+            z = z_full[(z_full.index >= start) & (z_full.index < end)].copy()
+        if len(z) < 2:
+            continue
         step = z["price_ret"] + z["funding_ret"]
         step = step.copy()
         if charge_cost:
@@ -253,11 +258,11 @@ def run_validation(root: Path) -> dict:
     )
     scenarios["taker_top8_november_continuing"] = evaluate_static_carry(
         panels, common, selected, pd.Timestamp("2026-11-01"), pd.Timestamp("2026-12-01"), 28.0,
-        charge_cost=False,
+        charge_cost=False, quantity_start=start,
     )
     scenarios["taker_top8_december_continuing_reconstructed_unverified"] = evaluate_static_carry(
         panels, common, selected, pd.Timestamp("2026-12-01"), pd.Timestamp("2026-12-14"), 28.0,
-        charge_cost=False,
+        charge_cost=False, quantity_start=start,
     )
     for scenario in scenarios.values():
         if not scenario:

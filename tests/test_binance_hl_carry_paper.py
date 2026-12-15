@@ -310,3 +310,18 @@ def test_binance_funding_reconstruction_uses_linear_time_weights():
     expected = float(np.dot(x, w) / w.sum())
     assert np.isclose(row["average_premium_index"], expected)
     assert row["coverage"] == 1.0
+
+
+def test_continuing_carry_preserves_original_hedge_quantities():
+    from scripts.validate_binance_samevenue_carry import evaluate_static_carry
+
+    idx = pd.date_range("2026-10-16", periods=4, freq="h")
+    panel = pd.DataFrame({"spot": [100.0, 110.0, 121.0, 133.1], "perp": [100.0, 100.0, 100.0, 100.0], "fund": [0.0, 0.0, 0.0, 0.0]}, index=idx)
+    out = evaluate_static_carry(
+        {"NVDA": panel}, idx, ["NVDA"], idx[1], None, 0.0,
+        charge_cost=False, quantity_start=idx[0],
+    )
+    # Original quantity is 1/100. All post-entry hourly moves contribute their
+    # absolute dollar PnL relative to initial pair notional (0.10+0.11+0.121),
+    # rather than being divided by a reset month-start notional.
+    assert np.isclose(out["pairs"]["NVDA"]["price"], 0.331)
