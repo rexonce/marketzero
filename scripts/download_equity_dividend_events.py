@@ -46,13 +46,19 @@ def main() -> int:
     ap.add_argument("--end", required=True)
     ap.add_argument("--out", default="artifacts/binance_equity_dividend_events.jsonl")
     args = ap.parse_args()
+    start = dt.date.fromisoformat(args.start)
+    end = dt.date.fromisoformat(args.end)
+    symbols = [x.strip().upper() for x in args.symbols.split(",") if x.strip()]
     rows = []
     errors = {}
-    for symbol in [x.strip().upper() for x in args.symbols.split(",") if x.strip()]:
+    for symbol in symbols:
         try:
-            rows.extend(fetch_dividends(symbol, dt.date.fromisoformat(args.start), dt.date.fromisoformat(args.end)))
+            rows.extend(fetch_dividends(symbol, start, end))
         except Exception as exc:  # noqa: BLE001 - unavailable/foreign tickers must not erase the batch
             errors[symbol] = str(exc)[:200]
+    if symbols and len(errors) == len(symbols):
+        print(json.dumps({"rows": len(rows), "symbols": [], "errors": errors, "fatal": "all dividend downloads failed"}, indent=2))
+        return 1
     out = Path(args.out)
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text("".join(json.dumps(row) + "\n" for row in rows))
