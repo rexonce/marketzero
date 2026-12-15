@@ -16,6 +16,7 @@ from scripts.validate_binance_samevenue_carry import (
     load_dividend_events,
     load_pair,
     load_split_events,
+    merge_dividend_event_maps,
     select_by_training_funding,
 )
 
@@ -117,7 +118,10 @@ def run_validation(root: Path, universe_path: Path, dividend_path: Path) -> dict
             common = panel.index if common is None else common.intersection(panel.index)
         return common.sort_values() if common is not None else pd.DatetimeIndex([])
 
-    dividend_events = load_dividend_events(dividend_path)
+    dividend_events = merge_dividend_event_maps(
+        load_dividend_events(dividend_path),
+        load_dividend_events(root / "binance_special_dividend_events.jsonl"),
+    )
     kwargs = {"dividend_events": dividend_events, "split_events": split_events}
 
     selected, ranking = select_by_training_funding(cohort_panels, train_end, 24)

@@ -184,6 +184,14 @@ def select_by_training_funding(
     return [base for _, base in sorted(means, reverse=True)[:top_n]], sorted(means, reverse=True)
 
 
+def merge_dividend_event_maps(*event_maps: dict[str, list[dict]]) -> dict[str, list[dict]]:
+    merged: dict[str, list[dict]] = {}
+    for event_map in event_maps:
+        for symbol, rows in event_map.items():
+            merged.setdefault(symbol, []).extend(rows)
+    return merged
+
+
 def load_dividend_events(path: Path) -> dict[str, list[dict]]:
     """Load external cash dividends and convert them to Binance US-equity special-funding times."""
     events: dict[str, list[dict]] = {}
@@ -342,7 +350,10 @@ def run_validation(root: Path) -> dict:
     train_end = pd.Timestamp("2026-10-15")
     start = pd.Timestamp("2026-10-16")
     selected, ranking = select_by_training_funding(panels, train_end, 8)
-    dividend_events = load_dividend_events(root / "binance_equity_dividend_events.jsonl")
+    dividend_events = merge_dividend_event_maps(
+        load_dividend_events(root / "binance_equity_dividend_events.jsonl"),
+        load_dividend_events(root / "binance_special_dividend_events.jsonl"),
+    )
     split_events = load_split_events(root / "binance_corporate_actions_forward.jsonl")
     carry_kwargs = {"dividend_events": dividend_events, "split_events": split_events}
     scenarios = {}
