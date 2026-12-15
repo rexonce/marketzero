@@ -85,7 +85,13 @@ def summarize_symbol(group: pd.DataFrame) -> dict:
     basis_series = pd.to_numeric(group.set_index("ts")["cross_basis_bps"], errors="coerce").dropna()
     basis_values = basis_series.to_numpy(dtype=float)
     basis_mean = float(np.mean(basis_values)) if len(basis_values) else np.nan
-    regular_basis = basis_series.resample("5min").median()
+    if len(basis_series):
+        rounded = basis_series.copy()
+        rounded.index = rounded.index.round("5min")
+        slotted = rounded.groupby(level=0).median().sort_index()
+        regular_basis = slotted.reindex(pd.date_range(slotted.index[0], slotted.index[-1], freq="5min"))
+    else:
+        regular_basis = pd.Series(dtype=float)
     smooth_basis = regular_basis.rolling(3, min_periods=3).median()
     smooth_mean_series = smooth_basis.rolling(72, min_periods=24).mean().shift(1)
     smooth_std_series = smooth_basis.rolling(72, min_periods=24).std().shift(1)

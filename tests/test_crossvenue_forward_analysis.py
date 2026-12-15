@@ -192,3 +192,14 @@ def test_smoothed_basis_history_does_not_cross_large_recording_gap(tmp_path):
     assert row["smooth3_basis_bps"] == -8.0
     assert row["smooth3_basis_window_mean_bps"] is None
     assert row["smooth3_basis_window_std_bps"] is None
+
+
+def test_smoothed_basis_tolerates_normal_recorder_jitter(tmp_path):
+    path = tmp_path / "rows.jsonl"
+    write_rows(path, [
+        ("2026-01-01T00:04:59+00:00", [asset("X", -0.05, cross_basis_bps=-12.0)]),
+        ("2026-01-01T00:09:01+00:00", [asset("X", -0.05, cross_basis_bps=-11.0)]),
+        ("2026-01-01T00:14:59+00:00", [asset("X", -0.05, cross_basis_bps=-10.0)]),
+    ])
+    row = analyze_crossvenue_snapshots(path)["symbols"][0]
+    assert row["smooth3_basis_bps"] == -11.0
