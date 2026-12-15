@@ -310,12 +310,28 @@ def load_decisions(path: Path) -> list[dict]:
 def desired_panel_from_decisions(decisions: list[dict], index: pd.DatetimeIndex, base: str) -> pd.Series:
     out = pd.Series(0.0, index=index)
     rows = sorted(
-        (pd.Timestamp(rec["decision_boundary"]), float(rec.get("weights", {}).get(base, 0.0)))
+        (
+            pd.Timestamp(rec["decision_boundary"]),
+            rec.get("ts"),
+            float(rec.get("weights", {}).get(base, 0.0)),
+        )
         for rec in decisions
     )
     lag = int(FROZEN_BINANCE_HL_CONFIG["execution_lag_bars"])
-    for boundary, weight in rows:
-        loc = index.searchsorted(boundary, side="left") + lag
+    for boundary, observed_raw, weight in rows:
+        if observed_raw:
+            # The immutable decision is only knowable when it is written, not at
+            # the idealized candle boundary. The first possible replay fill is
+            # therefore the first candle boundary after that observation. This
+            # also makes old decisions robust when the replay bar length changes.
+            observed = pd.Timestamp(observed_raw)
+            if observed.tzinfo is not None:
+                observed = observed.tz_convert(None)
+            loc = index.searchsorted(observed, side="right")
+        else:
+            # Fallback for externally constructed rows without an observation
+            # timestamp: preserve the conservative configured whole-bar delay.
+            loc = index.searchsorted(boundary, side="left") + lag
         if loc < len(out):
             out.iloc[loc:] = weight
     return out

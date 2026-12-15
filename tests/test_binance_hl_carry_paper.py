@@ -135,3 +135,36 @@ def test_samevenue_fixed_quantity_accounting_and_funding_notional():
     assert np.isclose(out["price_ret"].iloc[1], 0.08)
     assert np.isclose(out["funding_ret"].iloc[1], 0.01)
     assert out["funding_ret"].iloc[0] == 0.0
+
+
+def test_binance_corporate_action_text_and_symbol_extraction():
+    from scripts.binance_corporate_action_recorder import extract_rich_text, relevant_title, tracked_symbols
+
+    body = {"node": "root", "child": [
+        {"node": "element", "child": [{"node": "text", "text": "SNDKB holders receive a dividend."}]},
+        {"node": "element", "child": [{"node": "text", "text": "GOOGLUSDT funding is adjusted."}]},
+    ]}
+    text = extract_rich_text(body)
+    assert "SNDKB holders" in text
+    assert relevant_title("Binance Will Support Sandisk 8-for-1 Forward Stock Split via bStocks")
+    assert tracked_symbols(text) == ["GOOGL", "SNDK"]
+
+
+def test_desired_panel_uses_immutable_observation_time_not_grid_lag():
+    from scripts.binance_hl_carry_paper import desired_panel_from_decisions
+
+    idx = pd.date_range("2026-12-15 00:00", periods=4, freq="h")
+    rec = {
+        "decision_boundary": "2026-12-15T00:00:00",
+        "ts": "2026-12-15T00:28:00+00:00",
+        "weights": {"NVDA": 0.125},
+    }
+    desired = desired_panel_from_decisions([rec], idx, "NVDA")
+    assert desired.iloc[0] == 0.0
+    assert desired.loc[pd.Timestamp("2026-12-15 01:00")] == 0.125
+
+    exact = dict(rec)
+    exact["ts"] = "2026-12-15T01:00:00+00:00"
+    desired = desired_panel_from_decisions([exact], idx, "NVDA")
+    assert desired.loc[pd.Timestamp("2026-12-15 01:00")] == 0.0
+    assert desired.loc[pd.Timestamp("2026-12-15 02:00")] == 0.125
