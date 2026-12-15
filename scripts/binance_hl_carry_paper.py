@@ -598,7 +598,10 @@ def replay_forward_carry(decisions: list[dict], data_dir: Path, portfolio_name: 
     decisions = [rec for rec in decisions if portfolio_recorded(rec, portfolio_name)]
     if not decisions:
         return {}
-    first = min(pd.Timestamp(x["decision_boundary"]) for x in decisions) - pd.Timedelta(hours=4)
+    first_decision = min(pd.Timestamp(x["decision_boundary"]) for x in decisions)
+    # Keep exactly one pre-boundary candle so the replay can execute at the
+    # first decision boundary, then trim that warm-up row out of performance.
+    first = first_decision - pd.Timedelta(hours=1)
     portfolio = None
     gross = None
     total_dividend_pnl = 0.0
@@ -656,9 +659,14 @@ def replay_forward_carry(decisions: list[dict], data_dir: Path, portfolio_name: 
         total_cost_pnl += float(res.get("cost_pnl", 0.0))
         total_financing_pnl += float(res.get("financing_pnl", 0.0))
         step = res["step_pnl"]
+        step = step[step.index >= first_decision]
+        active = desired.abs()
+        active = active[active.index >= first_decision]
         portfolio = step if portfolio is None else portfolio.add(step, fill_value=0.0)
-        gross = desired.abs() if gross is None else gross.add(desired.abs(), fill_value=0.0)
+        gross = active if gross is None else gross.add(active, fill_value=0.0)
     if portfolio is None or not len(portfolio):
+        return {}
+    if not len(portfolio):
         return {}
     equity = 1.0 + portfolio.cumsum()
     std = float(portfolio.std())
