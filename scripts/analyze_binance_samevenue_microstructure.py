@@ -263,6 +263,7 @@ def summarize_symbol(frame: pd.DataFrame, symbol: str, horizons: list[int]) -> d
     funding_bps = frame["funding_rate"] * 10_000.0
     valid_funding = funding_bps.dropna()
     entry_halfspread = (frame["spot_ask"] - frame["spot_mid"] + frame["perp_mid"] - frame["perp_bid"]) / frame["spot_mid"] * 10_000.0
+    executable_entry_basis = (frame["perp_bid"] / frame["spot_ask"] - 1.0) * 10_000.0
     out.update({
         "mean_perp_spot_basis_bps": finite_or_none(basis.mean()),
         "median_perp_spot_basis_bps": finite_or_none(basis.median()),
@@ -277,6 +278,9 @@ def summarize_symbol(frame: pd.DataFrame, symbol: str, horizons: list[int]) -> d
         "median_perp_spread_bps": finite_or_none(frame["perp_spread_bps"].median()),
         "median_topbook_entry_halfspread_bps": finite_or_none(entry_halfspread.median()),
         "estimated_topbook_roundtrip_cost_bps": finite_or_none(2.0 * entry_halfspread.median()),
+        "median_executable_entry_basis_bps": finite_or_none(executable_entry_basis.median()),
+        "p90_executable_entry_basis_bps": finite_or_none(executable_entry_basis.quantile(0.9)),
+        "p99_executable_entry_basis_bps": finite_or_none(executable_entry_basis.quantile(0.99)),
         "p10_spot_ask_visible_usd": finite_or_none(frame["spot_ask_usd"].quantile(0.1)),
         "p10_spot_bid_visible_usd": finite_or_none(frame["spot_bid_usd"].quantile(0.1)),
         "p10_perp_ask_visible_usd": finite_or_none(frame["perp_ask_usd"].quantile(0.1)),
@@ -288,6 +292,18 @@ def summarize_symbol(frame: pd.DataFrame, symbol: str, horizons: list[int]) -> d
         out[f"basis_corr_spot_fwd_{horizon}s"] = corr_or_none(basis, spot_fwd)
         out[f"basis_corr_perp_fwd_{horizon}s"] = corr_or_none(basis, perp_fwd)
         out[f"spot_perp_return_corr_{horizon}s"] = corr_or_none(spot_fwd, perp_fwd)
+        # Fixed-unit conservative round trip: buy spot at ask and short perp at bid,
+        # then later sell spot at bid and buy back perp at ask. This deliberately
+        # includes crossing both top-of-book spreads but not depth impact.
+        roundtrip = (
+            frame["spot_bid"].shift(-horizon) - frame["spot_ask"]
+            + frame["perp_bid"] - frame["perp_ask"].shift(-horizon)
+        ) / frame["spot_ask"] * 10_000.0
+        valid_roundtrip = roundtrip.dropna()
+        out[f"conservative_roundtrip_mean_{horizon}s_bps"] = finite_or_none(valid_roundtrip.mean() if len(valid_roundtrip) else np.nan)
+        out[f"conservative_roundtrip_median_{horizon}s_bps"] = finite_or_none(valid_roundtrip.median() if len(valid_roundtrip) else np.nan)
+        out[f"conservative_roundtrip_positive_fraction_{horizon}s"] = finite_or_none((valid_roundtrip > 0.0).mean() if len(valid_roundtrip) else np.nan)
+        out[f"executable_entry_basis_corr_roundtrip_{horizon}s"] = corr_or_none(executable_entry_basis, roundtrip)
     return out
 
 
@@ -326,7 +342,7 @@ def analyze_samevenue_microstructure(futures_paths: list[Path], spot_paths: list
     return {
         "research_only": True,
         "alignment_note": "rows are paired by integer receipt second; spot mirror rows lack exchange timestamps, so subsecond lead-lag and small basis values are alignment-contaminated",
-        "execution_note": "top-book cost is a lower bound and excludes queue position, adverse selection, depth impact, fees, funding uncertainty, corporate actions, and margin risk",
+        "execution_note": "top-book and conservative round-trip costs exclude queue position, adverse selection, depth impact, fees, funding uncertainty, corporate actions, and margin risk; fixed-unit round trips are exploratory because spot and futures rows are only paired by integer receipt second",
         "symbols": out,
     }
 

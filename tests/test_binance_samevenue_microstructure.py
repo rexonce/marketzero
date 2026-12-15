@@ -53,6 +53,9 @@ def test_microstructure_summary_pairs_and_computes_statistics(tmp_path):
     assert out["median_perp_spot_basis_bps"] is not None
     assert out["estimated_topbook_roundtrip_cost_bps"] is not None
     assert "basis_corr_spot_fwd_2s" in out
+    assert "median_executable_entry_basis_bps" in out
+    assert "conservative_roundtrip_mean_2s_bps" in out
+    assert "executable_entry_basis_corr_roundtrip_2s" in out
 
 
 def test_missing_inputs_and_strict_empty_cli(tmp_path):
