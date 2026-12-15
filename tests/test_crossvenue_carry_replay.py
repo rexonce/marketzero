@@ -170,3 +170,28 @@ def test_embedded_okx_funding_infers_settlement_from_clock_transition():
     assert len(out) == 1
     assert out.iloc[0]["time"] == pd.Timestamp(1797379200000, unit="ms", tz="UTC")
     assert out.iloc[0]["funding_rate"] == pytest.approx(0.002)
+
+
+def test_embedded_okx_funding_rejects_multi_settlement_gap():
+    from scripts.replay_crossvenue_carry_shadow import load_embedded_okx_funding
+    frame = pd.DataFrame([
+        {"ts": pd.Timestamp("2026-12-16 07:59", tz="UTC"), "okx_funding_time_ms": 1_000_000, "okx_settled_funding_8h": 0.001, "okx_settlement_state": "settled"},
+        {"ts": pd.Timestamp("2026-12-17 00:01", tz="UTC"), "okx_funding_time_ms": 1_000_000 + 16 * 3_600_000, "okx_settled_funding_8h": 0.002, "okx_settlement_state": "settled"},
+    ])
+    assert load_embedded_okx_funding(frame).empty
+
+
+def test_official_okx_history_wins_over_inferred_snapshot_rate(tmp_path):
+    write_frame(tmp_path)
+    write_funding(tmp_path, okx_rate=0.001)
+    rows = [json.loads(line) for line in (tmp_path / "snapshots.jsonl").read_text().splitlines()]
+    rows[7]["assets"][0]["okx_funding_time_ms"] = int(pd.Timestamp("2026-12-16 08:00", tz="UTC").timestamp() * 1000)
+    rows[8]["assets"][0]["okx_funding_time_ms"] = int(pd.Timestamp("2026-12-16 16:00", tz="UTC").timestamp() * 1000)
+    rows[8]["assets"][0]["okx_settled_funding_8h"] = 0.009
+    rows[8]["assets"][0]["okx_settlement_state"] = "settled"
+    (tmp_path / "snapshots.jsonl").write_text("".join(json.dumps(row) + "\n" for row in rows))
+    from scripts.replay_crossvenue_carry_shadow import load_snapshots
+
+    result = replay_decision(decision_row(), load_snapshots(tmp_path / "snapshots.jsonl"), tmp_path, pd.Timestamp("2026-12-16 11:00", tz="UTC"))
+    okx_event = next(row for row in result["positions"][0]["funding_events"] if row["venue"] == "okx")
+    assert okx_event["rate"] == pytest.approx(0.001)

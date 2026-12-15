@@ -113,7 +113,12 @@ def load_embedded_okx_funding(frame: pd.DataFrame) -> pd.DataFrame:
     for row in rows.itertuples():
         target = int(row.okx_funding_time_ms)
         if previous_target is not None and target > previous_target:
-            pending_settlement_target = previous_target
+            # The live endpoint exposes only the latest settled rate. A jump of
+            # one normal funding interval can be attributed causally to the
+            # preceding target; larger recorder gaps may skip settlements and
+            # would misdate that latest rate if we inferred anything at all.
+            if target - previous_target <= 8 * 3_600_000 + 60_000:
+                pending_settlement_target = previous_target
         if pending_settlement_target is not None and target > pending_settlement_target:
             try:
                 rate = float(row.okx_settled_funding_8h)
@@ -254,7 +259,9 @@ def replay_decision(decision: dict, snapshots: pd.DataFrame, root: Path, end: pd
         else:
             price_cash = quantity * (entry_okx - final_okx) + quantity * (final_hl - entry_hl)
             okx_sign, hl_sign = -1.0, 1.0
-        okx_funding = merge_funding_frames(load_embedded_okx_funding(frame), load_okx_funding(root, okx_symbol))
+        # Archived official funding history is stronger evidence than the
+        # inferred live-endpoint mapping, so it wins on timestamp conflicts.
+        okx_funding = merge_funding_frames(load_okx_funding(root, okx_symbol), load_embedded_okx_funding(frame))
         hl_funding = merge_funding_frames(load_embedded_hl_funding(frame), load_hl_funding(root, symbol))
         okx_cash, okx_events, okx_missing = funding_events(frame, okx_funding, "okx", entry_ts, end_ts, quantity, okx_sign, 8)
         hl_cash, hl_events, hl_missing = funding_events(frame, hl_funding, "hl", entry_ts, end_ts, quantity, hl_sign, 1)
