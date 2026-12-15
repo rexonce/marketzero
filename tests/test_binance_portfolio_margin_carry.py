@@ -100,3 +100,16 @@ def test_basis_horizons_require_exact_elapsed_hours_across_gaps():
     }, index=idx)
     out = basis_diagnostics(panel)
     assert out["adverse_1h_max_bps"] == pytest.approx(100.0)
+
+
+def test_midnight_interest_uses_midnight_open_when_prior_candle_is_missing():
+    idx = pd.to_datetime(["2026-01-01 22:00", "2026-01-02 00:00"])
+    panel = pd.DataFrame({
+        "spot": 100.0,
+        "perp": [100.0, 200.0],
+        "perp_open": [100.0, 200.0],
+        "fund": 0.0,
+    }, index=idx)
+    steps = fixed_quantity_step_returns(panel)
+    interest, _detail = negative_balance_diagnostics(steps, annual_interest_rate=0.0365)
+    assert interest.iloc[1] > 0.0
