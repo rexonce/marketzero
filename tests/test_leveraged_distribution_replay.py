@@ -194,3 +194,35 @@ def test_funding_settlements_are_only_targets_explicitly_present_in_tape():
         {"recv_ms": 7_200_100, "mark": 10.0, "rate": 0.0, "next_funding_ms": 7_800_000},
     ]
     assert expected_funding_settlements(marks, 1_000_000, 20_000_000) == [3_600_000, 7_200_000, 7_800_000]
+
+
+def valid_marks():
+    return [{"recv_ms": 1_500, "mark": 10.0, "rate": 0.0, "next_funding_ms": 10_800_000}]
+
+
+def epoch_frozen_row():
+    freeze = freeze_row()
+    freeze["reference_time_utc"] = "1970-01-01T00:00:03+00:00"
+    return freeze
+
+
+def test_exit_liquidity_is_checked_in_units_not_entry_dollars():
+    freeze = epoch_frozen_row()
+    decision = {"branch": "test", "decision_ms": 1_000}
+    spots = [quote(2_000, 9.9, 10.0), quote(7_203_000, 20.0, 20.1, qty=75.0)]
+    perps = [quote(2_100, 10.0, 10.1), quote(7_203_100, 10.4, 10.5)]
+    result = evaluate_branch(freeze, decision, 2.0, spots, perps, valid_marks())
+    assert result["spot_exit_liquidity_complete"] is False
+    assert result["status"] == "insufficient_visible_top_liquidity"
+
+
+def test_mixed_top_entry_and_depth_exit_liquidity_is_accepted():
+    freeze = epoch_frozen_row()
+    decision = {"branch": "test", "decision_ms": 1_000}
+    spots = [quote(2_000, 9.9, 10.0), quote(7_203_000, 10.5, 10.6, qty=0.0)]
+    perps = [quote(2_100, 10.0, 10.1), quote(7_203_100, 10.4, 10.5)]
+    depths = [{"recv_ms": 7_203_000, "bids": [(10.4, 100.0)], "asks": []}]
+    result = evaluate_branch(freeze, decision, 2.0, spots, perps, valid_marks(), [], depths)
+    assert result["spot_entry_liquidity_complete"] is True
+    assert result["spot_exit_liquidity_complete"] is True
+    assert result["status"] == "complete"

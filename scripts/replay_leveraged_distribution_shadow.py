@@ -262,6 +262,30 @@ def first_positive_amount_ms(calendar_rows: list[dict], symbol: str, ex_date: st
     return best
 
 
+def depth_vwap_units(levels: list[tuple[float, float]], target_units: float) -> dict:
+    remaining = float(target_units)
+    gross_notional = 0.0
+    qty = 0.0
+    levels_used = 0
+    for price, level_qty in levels:
+        if price <= 0.0 or level_qty <= 0.0 or remaining <= 0.0:
+            continue
+        take_qty = min(remaining, level_qty)
+        gross_notional += take_qty * price
+        qty += take_qty
+        remaining -= take_qty
+        levels_used += 1
+    complete = remaining <= 1e-9
+    return {
+        "complete": complete,
+        "vwap": gross_notional / qty if qty > 0.0 else None,
+        "filled_units": qty,
+        "unfilled_units": max(0.0, remaining),
+        "gross_notional_usd": gross_notional,
+        "levels_used": levels_used,
+    }
+
+
 def load_multiplier_series(path: Path | None, symbol: str, start_ms: int, end_ms: int) -> list[dict]:
     if path is None or not path.exists():
         return []
@@ -396,17 +420,17 @@ def evaluate_branch(
     entry_depth = nearest_depth(spot_depths or [], entry["execution_ms"])
     exit_depth = nearest_depth(spot_depths or [], exit_pair["execution_ms"])
     entry_depth_buy = depth_vwap((entry_depth or {}).get("asks") or [], notional)
-    exit_depth_sell = depth_vwap((exit_depth or {}).get("bids") or [], notional)
     spot_entry_price = float(spot_entry["ask"])
     spot_entry_top_visible = spot_entry_price * float(spot_entry.get("ask_qty") or 0.0)
     if spot_entry_top_visible < notional and entry_depth_buy["complete"] and entry_depth_buy["vwap"] is not None:
         spot_entry_price = max(spot_entry_price, float(entry_depth_buy["vwap"]))
-    spot_exit_price = float(spot_exit["bid"])
-    spot_exit_top_visible = spot_exit_price * float(spot_exit.get("bid_qty") or 0.0)
-    if spot_exit_top_visible < notional and exit_depth_sell["complete"] and exit_depth_sell["vwap"] is not None:
-        spot_exit_price = min(spot_exit_price, float(exit_depth_sell["vwap"]))
     spot_units = notional / spot_entry_price
     perp_units = notional / perp_entry["bid"]
+    exit_depth_sell = depth_vwap_units((exit_depth or {}).get("bids") or [], spot_units)
+    spot_exit_price = float(spot_exit["bid"])
+    spot_exit_top_visible_units = float(spot_exit.get("bid_qty") or 0.0)
+    if spot_exit_top_visible_units < spot_units and exit_depth_sell["complete"] and exit_depth_sell["vwap"] is not None:
+        spot_exit_price = min(spot_exit_price, float(exit_depth_sell["vwap"]))
     spot_pnl = spot_units * (spot_exit_price - spot_entry_price)
     perp_pnl = perp_units * (perp_entry["bid"] - perp_exit["ask"])
     funding, funding_rows, funding_complete = funding_cash(marks, perp_units, entry["execution_ms"], exit_pair["execution_ms"])
@@ -436,9 +460,13 @@ def evaluate_branch(
     perp_entry_visible = perp_entry["bid"] * perp_entry["bid_qty"]
     spot_exit_visible = spot_exit["bid"] * spot_exit["bid_qty"]
     perp_exit_visible = perp_exit["ask"] * perp_exit["ask_qty"]
+    spot_entry_liquidity_complete = bool(spot_entry_visible >= notional or entry_depth_buy["complete"])
+    spot_exit_liquidity_complete = bool(float(spot_exit.get("bid_qty") or 0.0) >= spot_units or exit_depth_sell["complete"])
     spot_depth_complete = bool(entry_depth_buy["complete"] and exit_depth_sell["complete"])
-    spot_liquidity_complete = min(spot_entry_visible, spot_exit_visible) >= notional or spot_depth_complete
-    perp_liquidity_complete = min(perp_entry_visible, perp_exit_visible) >= notional
+    spot_liquidity_complete = bool(spot_entry_liquidity_complete and spot_exit_liquidity_complete)
+    perp_entry_liquidity_complete = bool(float(perp_entry.get("bid_qty") or 0.0) >= perp_units)
+    perp_exit_liquidity_complete = bool(float(perp_exit.get("ask_qty") or 0.0) >= perp_units)
+    perp_liquidity_complete = bool(perp_entry_liquidity_complete and perp_exit_liquidity_complete)
     visible_liquidity_complete = bool(spot_liquidity_complete and perp_liquidity_complete)
     if not funding_complete:
         status = "incomplete_funding"
@@ -460,7 +488,11 @@ def evaluate_branch(
         "spot_depth_entry_offset_ms": None if entry_depth is None else int(entry_depth["recv_ms"]) - int(entry["execution_ms"]),
         "spot_depth_exit_offset_ms": None if exit_depth is None else int(exit_depth["recv_ms"]) - int(exit_pair["execution_ms"]),
         "spot_depth_complete": spot_depth_complete,
+        "spot_entry_liquidity_complete": spot_entry_liquidity_complete,
+        "spot_exit_liquidity_complete": spot_exit_liquidity_complete,
         "spot_liquidity_complete": spot_liquidity_complete,
+        "perp_entry_liquidity_complete": perp_entry_liquidity_complete,
+        "perp_exit_liquidity_complete": perp_exit_liquidity_complete,
         "perp_liquidity_complete": perp_liquidity_complete,
         "spot_entry_ask_qty": spot_entry["ask_qty"], "perp_entry_bid_qty": perp_entry["bid_qty"],
         "spot_exit_bid_qty": spot_exit["bid_qty"], "perp_exit_ask_qty": perp_exit["ask_qty"],
