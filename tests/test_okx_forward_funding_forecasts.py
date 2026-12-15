@@ -49,6 +49,20 @@ def test_boundary_row_and_processing_state_are_not_accepted(tmp_path):
     assert extract_forecast_settlement_events(frame).empty
 
 
+def test_recording_gap_does_not_pair_with_later_settlement(tmp_path):
+    path = tmp_path / "metrics.jsonl"
+    midnight = int(pd.Timestamp("2026-12-15T00:00:00Z").timestamp() * 1000)
+    eight = midnight + 8 * 3600 * 1000
+    sixteen = midnight + 16 * 3600 * 1000
+    write_snapshot(path, "2026-12-14T23:00:00Z", [asset("XUSDT", 0.001, midnight, 0.0005)])
+    write_snapshot(path, "2026-12-15T15:30:00Z", [asset("XUSDT", 0.0002, sixteen, 0.0007)])
+    frame = load_forward_metrics([path])
+    assert extract_forecast_settlement_events(frame).empty
+    write_snapshot(path, "2026-12-15T00:30:00Z", [asset("XUSDT", 0.0002, eight, 0.0007)])
+    frame = load_forward_metrics([path])
+    assert len(extract_forecast_settlement_events(frame)) == 1
+
+
 def test_summary_strict_json_and_empty_cli(tmp_path):
     path = tmp_path / "empty.jsonl"
     path.write_text("")

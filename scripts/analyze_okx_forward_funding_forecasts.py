@@ -55,6 +55,8 @@ def load_forward_metrics(paths: list[Path]) -> pd.DataFrame:
                         "snapshot_ms": snapshot_ms,
                         "predicted": numeric(asset.get("next_funding_rate")),
                         "funding_time_ms": funding_time_ms,
+                        "prev_funding_time_ms": int(asset.get("prev_funding_time") or 0) if str(asset.get("prev_funding_time") or "0").isdigit() else 0,
+                        "next_funding_time_ms": int(asset.get("next_funding_time") or 0) if str(asset.get("next_funding_time") or "0").isdigit() else 0,
                         "settled": numeric(asset.get("settled_funding_rate")),
                         "settlement_state": asset.get("settlement_state"),
                     })
@@ -77,6 +79,11 @@ def extract_forecast_settlement_events(frame: pd.DataFrame, max_forecast_age_hou
     max_age_ms = int(float(max_forecast_age_hours) * 3600.0 * 1000.0)
     for symbol, group in frame.groupby("symbol"):
         group = group.sort_values("snapshot_ms")
+        unique_times = sorted(int(value) for value in group["funding_time_ms"].unique())
+        positive_gaps = [right - left for left, right in zip(unique_times, unique_times[1:]) if right > left]
+        # OKX perpetual funding intervals are normally hourly/four-hourly/eight-hourly.
+        # A larger observed gap is evidence of missing recorder coverage, not a valid interval.
+        inferred_interval_ms = min((gap for gap in positive_gaps if gap <= 8 * 3600 * 1000), default=None)
         for funding_time_ms, pre_group in group.groupby("funding_time_ms"):
             funding_time_ms = int(funding_time_ms)
             pre = pre_group.loc[
@@ -86,15 +93,22 @@ def extract_forecast_settlement_events(frame: pd.DataFrame, max_forecast_age_hou
             if pre.empty:
                 continue
             last_pre = pre.iloc[-1]
+            explicit_next = int(last_pre.get("next_funding_time_ms") or 0)
+            funding_interval_ms = explicit_next - funding_time_ms if explicit_next > funding_time_ms else inferred_interval_ms
             forecast_age_ms = funding_time_ms - int(last_pre["snapshot_ms"])
+            if funding_interval_ms is None or funding_interval_ms <= 0:
+                continue
             if forecast_age_ms < 0 or forecast_age_ms > max_age_ms:
                 continue
+            expected_next_time = funding_time_ms + funding_interval_ms if funding_interval_ms is not None else None
             post = group.loc[
                 (group["snapshot_ms"] > funding_time_ms)
                 & (group["funding_time_ms"] > funding_time_ms)
                 & (group["settlement_state"] == "settled")
                 & group["settled"].notna()
             ]
+            if expected_next_time is not None:
+                post = post.loc[post["funding_time_ms"] == expected_next_time]
             if post.empty:
                 continue
             first_post = post.iloc[0]
@@ -114,6 +128,7 @@ def extract_forecast_settlement_events(frame: pd.DataFrame, max_forecast_age_hou
                 "prior_settled": prior,
                 "error": realized - predicted,
                 "prior_error": realized - prior if np.isfinite(prior) else np.nan,
+                "funding_interval_hours": funding_interval_ms / 3600.0 / 1000.0 if funding_interval_ms is not None else None,
             })
     return pd.DataFrame(events).sort_values(["funding_time_ms", "symbol"]).reset_index(drop=True) if events else pd.DataFrame()
 
