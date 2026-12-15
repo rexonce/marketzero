@@ -95,8 +95,19 @@ def funding_spread_exit_row(frame: pd.DataFrame, direction: str, entry_ts: pd.Ti
         else:
             adverse_count = 0
         if adverse_count >= confirmations:
-            exit_index = min(int(index) + delay, len(rows) - 1)
-            exit_row = rows.iloc[exit_index]
+            first_exit_index = min(int(index) + delay, len(rows) - 1)
+            exit_row = None
+            for exit_index in range(first_exit_index, len(rows)):
+                candidate = rows.iloc[exit_index]
+                try:
+                    priced = float(candidate.get("okx_mid")) > 0.0 and float(candidate.get("hl_mid")) > 0.0
+                except (TypeError, ValueError):
+                    priced = False
+                if priced:
+                    exit_row = candidate
+                    break
+            if exit_row is None:
+                return None, {"applied": True, "triggered": True, "unpriced_exit": True, "trigger_ts": str(row["ts"]), "trigger_spread_ann": float(spread)}
             info = {
                 "applied": True,
                 "triggered": True,

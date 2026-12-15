@@ -238,3 +238,22 @@ def test_without_frozen_exit_policy_positions_remain_static(tmp_path):
 
     result = replay_decision(decision_row(), load_snapshots(tmp_path / "snapshots.jsonl"), tmp_path, pd.Timestamp("2026-12-16 11:00", tz="UTC"))
     assert result["positions"][0]["exit_policy"]["applied"] is False
+
+
+def test_funding_spread_exit_skips_unpriced_snapshot_for_later_priced_row(tmp_path):
+    times = pd.date_range("2026-12-16 00:00", periods=8, freq="5min", tz="UTC")
+    rows = []
+    for i, ts in enumerate(times):
+        rows.append({"ts": str(ts), "assets": [{"symbol": "MUUSDT", "okx_mid": 100.0 + i, "hl_mid": 100.0, "okx_hl_instant_spread_ann": 0.01}]})
+    rows[3]["assets"][0]["hl_mid"] = None
+    path = tmp_path / "snapshots.jsonl"
+    path.write_text("".join(json.dumps(row) + "\n" for row in rows))
+    decision = decision_row()
+    decision["exit_policy"] = {"type": "instant_funding_spread_sign", "exit_spread_threshold_ann": 0.0, "confirmations": 2, "execution_delay_snapshots": 1}
+    from scripts.replay_crossvenue_carry_shadow import load_snapshots
+
+    result = replay_decision(decision, load_snapshots(path), tmp_path, pd.Timestamp("2026-12-16 00:40", tz="UTC"))
+    row = result["positions"][0]
+    assert row["exit_policy"]["triggered"] is True
+    assert row["end_ts"] == str(pd.Timestamp("2026-12-16 00:20", tz="UTC"))
+    assert row["final_okx_mid"] == pytest.approx(104.0)
