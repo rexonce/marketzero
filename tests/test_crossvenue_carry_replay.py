@@ -3,7 +3,7 @@ import json
 import pandas as pd
 import pytest
 
-from scripts.replay_crossvenue_carry_shadow import replay_decision
+from scripts.replay_crossvenue_carry_shadow import load_okx_funding, replay_decision
 
 
 def write_frame(tmp_path):
@@ -64,3 +64,80 @@ def test_missing_funding_makes_replay_incomplete():
         result = replay_decision(decision, load_snapshots(root / "snapshots.jsonl"), root, pd.Timestamp("2026-12-16 01:30", tz="UTC"))
         assert result["positions"][0]["complete"] is False
         assert result["portfolio"]["complete"] is False
+
+
+
+def decision_row():
+    return {"decision_boundary": "2026-12-16T00:00:00", "positions": {"MU": {"weight": 0.25, "direction": "long_okx_short_hl"}}}
+
+
+def test_cutoff_before_entry_rejects_position_and_marks_incomplete(tmp_path):
+    write_frame(tmp_path)
+    from scripts.replay_crossvenue_carry_shadow import load_snapshots
+
+    result = replay_decision(
+        decision_row(), load_snapshots(tmp_path / "snapshots.jsonl"), tmp_path,
+        pd.Timestamp("2026-12-15 23:00", tz="UTC"),
+    )
+    assert result["positions"][0]["error"] == "entry after replay cutoff"
+    assert result["portfolio"]["complete"] is False
+    assert result["portfolio"]["position_errors"]
+
+
+def test_no_causal_entry_marks_portfolio_incomplete(tmp_path):
+    write_frame(tmp_path)
+    decision = decision_row()
+    decision["decision_boundary"] = "2026-12-15T22:00:00"
+    from scripts.replay_crossvenue_carry_shadow import load_snapshots
+
+    result = replay_decision(decision, load_snapshots(tmp_path / "snapshots.jsonl"), tmp_path)
+    assert result["positions"][0]["error"] == "no causal entry snapshot"
+    assert result["portfolio"]["complete"] is False
+
+
+def test_missing_mid_rejects_position_instead_of_nan(tmp_path):
+    write_frame(tmp_path)
+    rows = [json.loads(line) for line in (tmp_path / "snapshots.jsonl").read_text().splitlines()]
+    rows[0]["assets"][0]["okx_mid"] = None
+    (tmp_path / "snapshots.jsonl").write_text("".join(json.dumps(row) + "\n" for row in rows))
+    from scripts.replay_crossvenue_carry_shadow import load_snapshots
+
+    result = replay_decision(decision_row(), load_snapshots(tmp_path / "snapshots.jsonl"), tmp_path)
+    assert "invalid entry/exit prices" in result["positions"][0]["error"]
+    assert result["portfolio"]["complete"] is False
+
+
+def test_okx_funding_default_download_directory_is_used(tmp_path):
+    (tmp_path / "okx_funding").mkdir()
+    pd.DataFrame({"calc_time": ["2026-12-16 08:00:00"], "last_funding_rate": [0.001]}).to_csv(
+        tmp_path / "okx_funding" / "muusdt_funding.csv", index=False
+    )
+    frame = load_okx_funding(tmp_path, "MUUSDT")
+    assert len(frame) == 1
+    assert frame.iloc[0]["funding_rate"] == 0.001
+
+
+def test_output_cannot_overwrite_funding_history(tmp_path, monkeypatch):
+    write_frame(tmp_path)
+    write_funding(tmp_path)
+    decisions = tmp_path / "decisions.jsonl"
+    row = decision_row()
+    row["experiment"] = "okx_hyperliquid_crossvenue_structural_funding_carry_shadow"
+    decisions.write_text(json.dumps(row) + "\n")
+    funding_path = tmp_path / "okx_equity_commodity_funding_full" / "muusdt_funding.csv"
+    original = funding_path.read_bytes()
+    import scripts.replay_crossvenue_carry_shadow as replay
+
+    monkeypatch.setattr(
+        "sys.argv",
+        [
+            "replay",
+            "--decisions", str(decisions),
+            "--snapshots", str(tmp_path / "snapshots.jsonl"),
+            "--artifact-root", str(tmp_path),
+            "--out", str(funding_path),
+        ],
+    )
+    with pytest.raises(ValueError, match="must not overwrite"):
+        replay.main()
+    assert funding_path.read_bytes() == original

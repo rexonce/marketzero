@@ -69,7 +69,7 @@ def latest_at_or_before(frame: pd.DataFrame, target: pd.Timestamp, tolerance: pd
 
 
 def load_okx_funding(root: Path, symbol: str) -> pd.DataFrame:
-    for directory in ["okx_equity_commodity_funding_full", "okx_equity_commodity_funding"]:
+    for directory in ["okx_equity_commodity_funding_full", "okx_equity_commodity_funding", "okx_funding"]:
         path = root / directory / f"{symbol.lower()}_funding.csv"
         if path.exists():
             frame = pd.read_csv(path)
@@ -148,37 +148,52 @@ def funding_events(
 def replay_decision(decision: dict, snapshots: pd.DataFrame, root: Path, end: pd.Timestamp | None = None) -> dict:
     boundary = as_utc(decision["decision_boundary"])
     positions = decision.get("positions") or {}
+    requested_end = as_utc(end) if end else None
     rows_out = []
+    position_errors = []
     portfolio_price = 0.0
     portfolio_funding = 0.0
     all_missing = []
+
+    def reject_position(symbol: str, reason: str) -> None:
+        rows_out.append({"symbol": symbol, "error": reason})
+        position_errors.append(f"{symbol}:{reason}")
+
     for symbol, position in sorted(positions.items()):
         okx_symbol = f"{symbol.upper()}USDT"
         frame = snapshots.loc[snapshots["symbol"] == okx_symbol].copy()
         if frame.empty:
-            rows_out.append({"symbol": symbol, "error": "no snapshots"})
+            reject_position(symbol, "no snapshots")
             continue
         entry_row = first_after(frame, boundary)
         if entry_row is None:
-            rows_out.append({"symbol": symbol, "error": "no causal entry snapshot"})
+            reject_position(symbol, "no causal entry snapshot")
             continue
-        entry_ts = pd.Timestamp(entry_row["ts"])
-        end_ts = min(as_utc(end), as_utc(frame["ts"].max())) if end else as_utc(frame["ts"].max())
+        entry_ts = as_utc(entry_row["ts"])
+        if requested_end is not None and entry_ts > requested_end:
+            reject_position(symbol, "entry after replay cutoff")
+            continue
+        end_ts = min(requested_end, as_utc(frame["ts"].max())) if requested_end is not None else as_utc(frame["ts"].max())
         final_row = latest_at_or_before(frame, end_ts, tolerance=pd.Timedelta(days=3650))
         if final_row is None:
-            rows_out.append({"symbol": symbol, "error": "no final snapshot"})
+            reject_position(symbol, "no final snapshot")
             continue
         end_ts = pd.Timestamp(final_row["ts"])
         weight = float(position.get("weight") or 0.0)
         direction = str(position.get("direction") or "")
         entry_okx = float(entry_row["okx_mid"])
         entry_hl = float(entry_row["hl_mid"])
-        if weight <= 0.0 or entry_okx <= 0.0 or entry_hl <= 0.0 or direction not in {"long_okx_short_hl", "short_okx_long_hl"}:
-            rows_out.append({"symbol": symbol, "error": "unsupported position or invalid entry prices"})
-            continue
-        quantity = weight / ((entry_okx + entry_hl) / 2.0)
         final_okx = float(final_row["okx_mid"])
         final_hl = float(final_row["hl_mid"])
+        prices = [entry_okx, entry_hl, final_okx, final_hl]
+        if (
+            weight <= 0.0
+            or any(not np.isfinite(value) or value <= 0.0 for value in prices)
+            or direction not in {"long_okx_short_hl", "short_okx_long_hl"}
+        ):
+            reject_position(symbol, "unsupported position or invalid entry/exit prices")
+            continue
+        quantity = weight / ((entry_okx + entry_hl) / 2.0)
         if direction == "long_okx_short_hl":
             price_cash = quantity * (final_okx - entry_okx) + quantity * (entry_hl - final_hl)
             okx_sign, hl_sign = 1.0, -1.0
@@ -229,8 +244,9 @@ def replay_decision(decision: dict, snapshots: pd.DataFrame, root: Path, end: pd
             "price_bps": portfolio_price * 10_000.0,
             "funding_bps": portfolio_funding * 10_000.0,
             "total_bps": (portfolio_price + portfolio_funding) * 10_000.0,
-            "complete": not all_missing,
+            "complete": not all_missing and not position_errors,
             "missing_funding_settlements": all_missing,
+            "position_errors": position_errors,
         },
         "method_note": "idealized mid-price fixed-unit replay using first snapshot at/after the frozen boundary; exact funding settlement rows are required and missing rows make the replay incomplete rather than zero",
     }
@@ -256,6 +272,15 @@ def main() -> int:
     text = json.dumps(result, indent=2, allow_nan=False)
     if args.out:
         inputs = {args.decisions.resolve(), args.snapshots.resolve()}
+        for symbol in (selected[-1].get("positions") or {}):
+            okx_symbol = f"{symbol.upper()}USDT"
+            for directory in ["okx_equity_commodity_funding_full", "okx_equity_commodity_funding", "okx_funding"]:
+                candidate = args.artifact_root / directory / f"{okx_symbol.lower()}_funding.csv"
+                if candidate.exists():
+                    inputs.add(candidate.resolve())
+            candidate = args.artifact_root / "hyperliquid_funding" / f"xyz_{symbol.lower()}_funding.csv"
+            if candidate.exists():
+                inputs.add(candidate.resolve())
         if args.out.resolve() in inputs:
             raise ValueError("--out must not overwrite immutable inputs")
         args.out.parent.mkdir(parents=True, exist_ok=True)
