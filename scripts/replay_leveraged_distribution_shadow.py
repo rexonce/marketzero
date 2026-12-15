@@ -674,6 +674,15 @@ def evaluate_branch(
         if credit is None:
             return None
         return (spot_pnl + perp_pnl + funding + credit) / notional * 10_000.0
+    # Binance's regular spot fee is 10bp per trade and regular TradFi-perp
+    # taker fee is 4bp per trade. The executable branch deliberately crosses
+    # the visible book on entry and exit, so open+close on both legs costs
+    # 2*(10+4)=28bp before any price impact already embedded in execution
+    # prices. Perp-maker scenarios can reduce the 8bp perp component, but
+    # queue/adverse-selection evidence is not yet strong enough to use 20bp
+    # as the primary economics.
+    base_taker_fee_bp = 28.0
+    perp_maker_spot_taker_fee_bp = 20.0
     spot_entry_visible = spot_entry["ask"] * spot_entry["ask_qty"]
     perp_entry_visible = perp_entry["bid"] * perp_entry["bid_qty"]
     spot_exit_visible = spot_exit["bid"] * spot_exit["bid_qty"]
@@ -736,7 +745,17 @@ def evaluate_branch(
         "exact_multiplier_rebalance_status": exact_rebalance_status,
         "exact_multiplier_rebalance_note": "post-processing diagnostic horizon; intentionally excluded from total_bp_scenarios so short exits never use post-exit prices in branch returns",
         "total_bp_scenarios": {key: total_bp(value) for key, value in credits.items()},
-        "accounting_caveat": "cash-equivalent dividend scenarios do not yet model exact multiplier reinvestment price, settlement timing, extra-unit hedge drift, explicit commissions, financing, taxes beyond net70, or queue/adverse-selection execution",
+        "base_taker_fee_bp": base_taker_fee_bp,
+        "perp_maker_spot_taker_fee_bp": perp_maker_spot_taker_fee_bp,
+        "total_bp_after_base_taker_fee_scenarios": {
+            key: None if total_bp(value) is None else total_bp(value) - base_taker_fee_bp
+            for key, value in credits.items()
+        },
+        "total_bp_after_perp_maker_spot_taker_fee_scenarios": {
+            key: None if total_bp(value) is None else total_bp(value) - perp_maker_spot_taker_fee_bp
+            for key, value in credits.items()
+        },
+        "accounting_caveat": "cash-equivalent dividend scenarios do not yet model exact multiplier reinvestment price, settlement timing, extra-unit hedge drift, financing, taxes beyond net70, or queue/adverse-selection execution; base fee scenarios use regular Binance spot plus TradFi-perp rates without VIP/BNB discounts",
     }
 
 
