@@ -226,3 +226,47 @@ def test_mixed_top_entry_and_depth_exit_liquidity_is_accepted():
     assert result["spot_entry_liquidity_complete"] is True
     assert result["spot_exit_liquidity_complete"] is True
     assert result["status"] == "complete"
+
+
+def test_main_replays_end_to_end_from_capture_schema(tmp_path):
+    import json
+    import subprocess
+    import sys
+
+    futures = tmp_path / "futures"
+    spot = tmp_path / "spot"
+    futures.mkdir()
+    spot.mkdir()
+    tape = tmp_path / "futures" / "binance_execution_stream_19700101_00.jsonl"
+    with tape.open("w") as handle:
+        for ms, bid, ask in [(2000, 10.0, 10.1), (7_203_000, 10.4, 10.5)]:
+            handle.write(json.dumps({"event": "bookTicker", "symbol": "MUUUSDT", "recv_ms": ms, "data": {"b": bid, "a": ask, "B": 100.0, "A": 100.0}}) + "\n")
+        handle.write(json.dumps({"event": "markPriceUpdate", "symbol": "MUUUSDT", "recv_ms": 1500, "data": {"p": "10", "r": "0", "T": 10_800_000}}) + "\n")
+    tape = tmp_path / "spot" / "binance_spot_execution_stream_19700101_00.jsonl"
+    with tape.open("w") as handle:
+        for ms, bid, ask in [(1900, 9.9, 10.0), (7_203_000, 10.5, 10.6)]:
+            handle.write(json.dumps({"type": "spot_book_ticker", "recv_ms": ms, "symbols": {"MUU": {"bid": bid, "ask": ask, "bid_qty": 100.0, "ask_qty": 100.0}}}) + "\n")
+    freeze = tmp_path / "freeze.jsonl"
+    row = freeze_row()
+    row.update({
+        "reference_time_utc": "1970-01-01T00:00:03+00:00",
+        "effective_discovery_utc": "1970-01-01T00:00:00+00:00",
+        "freeze_utc": "1970-01-01T00:00:00+00:00",
+        "entry_delays_after_effective_discovery_secs": [1],
+        "post_amount_entry_delays_secs": [],
+        "reference_entry_offsets_hours": [],
+        "exit_hours_relative_to_reference": [2.0],
+    })
+    freeze.write_text(json.dumps(row) + "\n")
+    calendar = tmp_path / "calendar.jsonl"
+    calendar.write_text("")
+    out = tmp_path / "replay.jsonl"
+    subprocess.run([
+        sys.executable, "/home/ubuntu/repos/marketzero-crossvenue-basis/scripts/replay_leveraged_distribution_shadow.py",
+        "--freeze-path", str(freeze), "--calendar-paths", str(calendar),
+        "--futures-dir", str(futures), "--spot-dir", str(spot), "--out", str(out),
+    ], check=True, cwd="/home/ubuntu/repos/marketzero-crossvenue-basis")
+    rows = [json.loads(line) for line in out.read_text().splitlines()]
+    assert len(rows) == 1
+    assert rows[0]["status"] == "complete"
+    assert rows[0]["entry_sync_gap_ms"] == 100
