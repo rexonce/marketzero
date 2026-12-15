@@ -45,9 +45,12 @@ def load_symbol_frame(symbol: str, artifact_root: Path) -> pd.DataFrame:
         return pd.DataFrame()
 
     okx_funding = pd.read_csv(okx_funding_path, parse_dates=["calc_time"]).set_index("calc_time")["last_funding_rate"].astype(float)
-    hl_funding_raw = pd.read_csv(hl_funding_path, parse_dates=["time"])
+    hl_funding_raw = pd.read_csv(hl_funding_path)
     # Hyperliquid records the settlement a few milliseconds after the exact hour.
-    # Normalize to the settlement hour so cash accruing at that boundary is not dropped.
+    # Historical cache merges can contain mixed string precision, so parse leniently,
+    # deduplicate by timestamp, then normalize to the settlement hour.
+    hl_funding_raw["time"] = pd.to_datetime(hl_funding_raw["time"], format="mixed", errors="coerce")
+    hl_funding_raw = hl_funding_raw.dropna(subset=["time"]).drop_duplicates("time", keep="last")
     hl_funding_raw["settlement_hour"] = hl_funding_raw["time"].dt.floor("h")
     hl_funding = hl_funding_raw.groupby("settlement_hour")["funding_rate"].sum().astype(float)
     price = ((frame["okx_close"] / frame["okx_close"].shift() - 1.0) - (frame["hl_close"] / frame["hl_close"].shift() - 1.0)).dropna()

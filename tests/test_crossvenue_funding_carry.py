@@ -42,3 +42,9 @@ def test_expected_settlement_count_boundaries():
     assert expected_settlement_count(start, end, 1) == 4
     assert expected_settlement_count(start, end, 8) == 0
     assert expected_settlement_count(start, end + pd.Timedelta(hours=4), 8) == 1
+
+
+def test_mixed_precision_funding_times_parse_and_deduplicate():
+    times = pd.to_datetime(pd.Series(["2026-01-01 00:00:00.051", "2026-01-01 01:00:00", "2026-01-01 01:00:00.000000"]), format="mixed", errors="coerce")
+    assert times.notna().all()
+    assert len(pd.Series(times).drop_duplicates()) == 2

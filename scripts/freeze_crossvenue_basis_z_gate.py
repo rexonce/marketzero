@@ -1,0 +1,156 @@
+"""Freeze a live-orderbook basis-z gated cross-venue carry decision."""
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+from datetime import timezone
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+
+import numpy as np
+import pandas as pd
+
+from scripts.analyze_crossvenue_forward_snapshots import analyze_crossvenue_snapshots
+from scripts.validate_crossvenue_funding_carry import discover_symbols, load_panel, trailing_metrics
+
+CORE_SYMBOLS = ["NVDA", "GOOGL", "MU", "SNDK", "SPCX", "SKHY", "INTC", "TSLA", "MSTR", "MRVL", "CRCL", "AMD", "LITE"]
+
+
+def as_naive_utc(value) -> pd.Timestamp:
+    ts = pd.Timestamp(value)
+    if ts.tzinfo is not None:
+        ts = ts.tz_convert("UTC").tz_localize(None)
+    return ts
+
+
+def next_boundary(created: pd.Timestamp, hours: int = 4) -> pd.Timestamp:
+    boundary = created.normalize()
+    while boundary <= created:
+        boundary += pd.Timedelta(hours=hours)
+    return boundary
+
+
+def candle_basis_stats(frame: pd.DataFrame) -> tuple[float, float]:
+    basis = frame["basis_bps"].dropna()
+    if len(basis) < 60:
+        return (np.nan, np.nan)
+    regular_index = pd.date_range(basis.index.min(), basis.index.max(), freq="4h")
+    regular = basis.reindex(regular_index)
+    window = regular.tail(84).dropna()
+    if len(window) < 60:
+        return (np.nan, np.nan)
+    return float(window.mean()), float(window.std())
+
+
+def build_diagnostics(panel: dict[str, pd.DataFrame], analysis: dict, asof: pd.Timestamp, trailing_days: int) -> list[dict]:
+    live = {str(row.get("symbol", "")).replace("USDT", ""): row for row in analysis.get("symbols", [])}
+    rows = []
+    for symbol, frame in sorted(panel.items()):
+        live_row = live.get(symbol)
+        if live_row is None:
+            continue
+        history = frame.loc[(frame.index < asof) & (frame.index >= asof - pd.Timedelta(days=trailing_days))]
+        metrics = trailing_metrics(history, trailing_days)
+        mean, std = candle_basis_stats(frame.loc[frame.index < asof])
+        latest_basis = live_row.get("latest_basis_bps")
+        z = np.nan if latest_basis is None or not np.isfinite(std) or std == 0.0 else (float(latest_basis) - mean) / std
+        rows.append({
+            "symbol": symbol,
+            "live_basis_bps": latest_basis,
+            "candle_basis_mean_bps": mean if np.isfinite(mean) else None,
+            "candle_basis_std_bps": std if np.isfinite(std) else None,
+            "live_basis_z": float(z) if np.isfinite(z) else None,
+            "trailing_funding_annual": None if not metrics else metrics["annualized_funding"],
+            "trailing_funding_positive_fraction": None if not metrics else metrics["positive_fraction"],
+            "visible_roundtrip_cost_bps": live_row.get("selected_roundtrip_cost_bps"),
+            "visible_book_complete": live_row.get("visible_book_complete"),
+            "history_end_utc": str(frame.index.max()),
+        })
+    return rows
+
+
+def freeze_basis_z_decision(snapshot_path: Path, artifact_root: Path, decisions_path: Path, boundary: pd.Timestamp, created: pd.Timestamp, threshold: float, trailing_days: int, max_positions: int, max_cost_bps: float) -> dict:
+    analysis = analyze_crossvenue_snapshots(snapshot_path, asof=created)
+    symbols = [symbol for symbol in CORE_SYMBOLS if (artifact_root / "okx_equity_commodity_candles" / f"{symbol.lower()}usdt_4h.csv").exists()]
+    if not symbols:
+        symbols = discover_symbols(artifact_root)
+    panel = load_panel(symbols, artifact_root)
+    diagnostics = build_diagnostics(panel, analysis, created, trailing_days)
+    eligible = []
+    for row in diagnostics:
+        reasons = []
+        if row["live_basis_z"] is None or row["live_basis_z"] < threshold:
+            reasons.append("live basis z below gate")
+        if row["trailing_funding_annual"] is None or row["trailing_funding_annual"] <= 0.0:
+            reasons.append("trailing funding not positive")
+        if row["trailing_funding_positive_fraction"] is None or row["trailing_funding_positive_fraction"] < 0.7:
+            reasons.append("trailing funding sign unstable")
+        if not row["visible_book_complete"]:
+            reasons.append("incomplete visible book")
+        if row["visible_roundtrip_cost_bps"] is None or row["visible_roundtrip_cost_bps"] > max_cost_bps:
+            reasons.append("visible cost above gate")
+        row["eligible"] = not reasons
+        row["exclusion_reasons"] = reasons
+        if not reasons:
+            eligible.append(row)
+    eligible.sort(key=lambda row: float(row["trailing_funding_annual"]), reverse=True)
+    selected = eligible[:max_positions]
+    weight = min(0.25, 1.0 / len(selected)) if selected else 0.0
+    positions = {
+        row["symbol"]: {
+            "weight": weight,
+            "direction": "long_okx_short_hl",
+            "entry_reason": "positive trailing cross-venue funding with live order-book basis z above the ex ante risk gate and visible cost below threshold",
+        }
+        for row in selected
+    }
+    record = {
+        "decision_boundary": boundary.isoformat(),
+        "created_utc": created.replace(tzinfo=timezone.utc).isoformat(),
+        "experiment": "okx_hyperliquid_basis_z_gated_carry_shadow",
+        "research_only": True,
+        "live_trading_authorized": False,
+        "positions": positions,
+        "cash_weight": 1.0 - weight * len(selected),
+        "selection_meta": {
+            "basis_z_threshold": threshold,
+            "trailing_days": trailing_days,
+            "max_positions": max_positions,
+            "max_cost_bps": max_cost_bps,
+            "diagnostics": diagnostics,
+            "input_snapshot_rows": analysis.get("rows"),
+            "selection_data_window": {"start_utc": analysis.get("start_utc"), "end_utc": analysis.get("end_utc")},
+        },
+        "causal_note": "selection uses candle/funding history and live order-book snapshots strictly before creation, which is strictly before the immutable execution boundary; unallocated weight is cash",
+        "cost_note": "visible-book costs exclude fees, transfer latency, hidden liquidity, liquidation reserves, corporate-action adjustment risk, and market impact beyond the fixed target size",
+    }
+    decisions_path.parent.mkdir(parents=True, exist_ok=True)
+    with decisions_path.open("a", encoding="utf-8") as handle:
+        handle.write(json.dumps(record, separators=(",", ":"), allow_nan=False) + "\n")
+    return record
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--snapshots", type=Path, default=Path("/home/ubuntu/repos/marketzero/artifacts/crossvenue_perp_metrics_5m.jsonl"))
+    parser.add_argument("--artifact-root", type=Path, default=Path("/home/ubuntu/repos/marketzero/artifacts"))
+    parser.add_argument("--decisions", type=Path, default=Path("/home/ubuntu/repos/marketzero/artifacts/crossvenue_carry_forward/decisions_basis_z.jsonl"))
+    parser.add_argument("--boundary")
+    parser.add_argument("--threshold", type=float, default=1.0)
+    parser.add_argument("--trailing-days", type=int, default=14)
+    parser.add_argument("--max-positions", type=int, default=3)
+    parser.add_argument("--max-cost-bps", type=float, default=8.0)
+    args = parser.parse_args()
+    created = as_naive_utc(pd.Timestamp.utcnow())
+    boundary = as_naive_utc(args.boundary) if args.boundary else next_boundary(created)
+    if boundary <= created:
+        raise ValueError("decision boundary must be in the future")
+    record = freeze_basis_z_decision(args.snapshots, args.artifact_root, args.decisions, boundary, created, args.threshold, args.trailing_days, args.max_positions, args.max_cost_bps)
+    print(json.dumps({"boundary": record["decision_boundary"], "positions": record["positions"], "cash_weight": record["cash_weight"]}, indent=2))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
