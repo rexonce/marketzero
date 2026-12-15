@@ -117,7 +117,7 @@ def summarize_symbol(group: pd.DataFrame) -> dict:
         "spread_std_ann": float(spread.std()) if len(spread) > 1 else 0.0,
         "sign_same_fraction": float(same_sign.mean()),
         "lag1_autocorr": finite_or_none(autocorr),
-        "latest_basis_bps": finite_or_none(latest.get("cross_basis_bps")),
+        "latest_basis_bps": finite_or_none(latest_market.get("cross_basis_bps")),
         "mean_basis_bps": finite_or_none(pd.to_numeric(valid["cross_basis_bps"], errors="coerce").mean()),
         "basis_std_bps": finite_or_none(pd.to_numeric(valid["cross_basis_bps"], errors="coerce").std()),
         "positive_entry_cost_bps": finite_or_none(positive_entry_bps),

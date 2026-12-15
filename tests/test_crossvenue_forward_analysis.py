@@ -106,3 +106,16 @@ def test_unsupported_target_does_not_reuse_margin_terms(tmp_path):
     assert row["okx_cross_mmr"] is None
     assert row["okx_cross_tier_max_size"] is None
     assert "exceeds the highest" in row["okx_cross_tier_error"]
+
+
+def test_latest_basis_matches_newest_market_snapshot(tmp_path):
+    path = tmp_path / "rows.jsonl"
+    funded = asset("X", -0.05, cross_basis_bps=-10.0)
+    stale = asset("X", None, cross_basis_bps=7.0)
+    write_rows(path, [
+        ("2026-01-01T00:00:00+00:00", [funded]),
+        ("2026-01-01T01:00:00+00:00", [stale]),
+    ])
+    row = analyze_crossvenue_snapshots(path)["symbols"][0]
+    assert row["latest_basis_bps"] == 7.0
+    assert row["selected_convergence_total_cost_bps"] == row["selected_roundtrip_cost_bps"]
