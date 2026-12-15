@@ -100,9 +100,14 @@ def build_freeze_rows(
         if discovery_ts.tzinfo is None:
             discovery_ts = discovery_ts.tz_localize("UTC")
         discovery_ts = discovery_ts.tz_convert("UTC")
+        # The immutable freeze itself is operational evidence. If the daemon was
+        # down when the calendar row first appeared, entries before this freeze
+        # were not actually available to the experiment even though the public
+        # information timestamp is earlier.
+        effective_discovery_ts = max(discovery_ts, freeze_ts)
         # Late discoveries remain useful as controls, but they must be labelled
         # rather than silently interpreted as pre-event trading evidence.
-        late = bool(discovery_ts >= reference_ts)
+        late = bool(effective_discovery_ts >= reference_ts)
         rows.append({
             "research_only": True,
             "live_trading_authorized": False,
@@ -116,13 +121,15 @@ def build_freeze_rows(
             "reference_time_utc": reference,
             "reference_time_note": "Binance US-equity snapshot/special-processing clock approximated as 20:00 ET on ex-date minus one; exact issuer/Binance notices control final evaluation",
             "discovery_captured_utc": discovery_ts.isoformat(),
+            "effective_discovery_utc": effective_discovery_ts.isoformat(),
+            "freeze_lag_after_calendar_capture_hours": (freeze_ts - discovery_ts).total_seconds() / 3600.0,
             "late_discovery": late,
-            "discovery_lag_to_reference_hours": (reference_ts - discovery_ts).total_seconds() / 3600.0,
+            "discovery_lag_to_reference_hours": (reference_ts - effective_discovery_ts).total_seconds() / 3600.0,
             "dividend_rate_usd_at_freeze": rate,
             "first_captured_dividend_rate_usd": float(first["dividend_rate_usd"]),
             "position": "long_bstock_short_binance_perp",
-            "entry_rule": "use the first synchronized spot/perp quote at or after each delay following discovery_captured_utc; never backfill an entry before information capture",
-            "entry_delays_after_discovery_secs": list(DISCOVERY_ENTRY_DELAYS_SECS),
+            "entry_rule": "use the first synchronized spot/perp quote at or after each delay following effective_discovery_utc; never backfill an entry before either information capture or the immutable freeze",
+            "entry_delays_after_effective_discovery_secs": list(DISCOVERY_ENTRY_DELAYS_SECS),
             "exit_hours_relative_to_reference": list(EXIT_HOURS),
             "notional_usd_per_leg": 1000.0,
             "dividend_capture_scenarios": {"none": 0.0, "net_70pct": 0.7, "gross": 1.0},
