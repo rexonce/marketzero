@@ -27,6 +27,21 @@ def read_jsonl(path: Path) -> list[dict]:
     return rows
 
 
+
+
+def iter_jsonl(path: Path):
+    if not path.exists():
+        return
+    with open(path, encoding="utf-8") as handle:
+        for line in handle:
+            if not line.strip():
+                continue
+            try:
+                yield json.loads(line)
+            except json.JSONDecodeError:
+                continue
+
+
 def parse_ms(value) -> int:
     ts = pd.Timestamp(value)
     if ts.tzinfo is None:
@@ -54,7 +69,7 @@ def hourly_files(directory: Path, prefix: str, start_ms: int, end_ms: int) -> li
 def load_perp_quotes(directory: Path, symbol: str, start_ms: int, end_ms: int) -> list[dict]:
     rows = []
     for path in hourly_files(directory, "binance_execution_stream", start_ms - 3_600_000, end_ms + 3_600_000):
-        for row in read_jsonl(path):
+        for row in iter_jsonl(path):
             if row.get("event") != "bookTicker" or row.get("symbol") != symbol:
                 continue
             data = row.get("data") or {}
@@ -72,7 +87,7 @@ def load_perp_quotes(directory: Path, symbol: str, start_ms: int, end_ms: int) -
 def load_spot_quotes(directory: Path, symbol: str, start_ms: int, end_ms: int) -> list[dict]:
     rows = []
     for path in hourly_files(directory, "binance_spot_execution_stream", start_ms - 3_600_000, end_ms + 3_600_000):
-        for row in read_jsonl(path):
+        for row in iter_jsonl(path):
             if row.get("type") != "spot_book_ticker":
                 continue
             quote = (row.get("symbols") or {}).get(symbol)
@@ -92,7 +107,7 @@ def load_spot_quotes(directory: Path, symbol: str, start_ms: int, end_ms: int) -
 def load_perp_marks(directory: Path, symbol: str, start_ms: int, end_ms: int) -> list[dict]:
     rows = []
     for path in hourly_files(directory, "binance_execution_stream", start_ms - 3_600_000, end_ms + 3_600_000):
-        for row in read_jsonl(path):
+        for row in iter_jsonl(path):
             if row.get("event") != "markPriceUpdate" or row.get("symbol") != symbol:
                 continue
             data = row.get("data") or {}
