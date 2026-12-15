@@ -228,7 +228,7 @@ def evaluate_static_carry(
         if charge_cost:
             step.iloc[0] -= float(roundtrip_cost_bps) / 10_000.0
         equity = step.cumsum()
-        peaks = np.maximum.accumulate(np.r_[0.0, equity.to_numpy(dtype=float)])[:-1]
+        peaks = np.maximum.accumulate(np.r_[0.0, equity.to_numpy(dtype=float)])[1:]
         detail = {
             "total": float(step.sum()),
             "price": float(z["price_ret"].sum()),

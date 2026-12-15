@@ -412,3 +412,13 @@ def test_carry_evaluation_includes_opening_hour_and_zero_drawdown_baseline():
     out = evaluate_static_carry({"NVDA": panel}, idx, ["NVDA"], idx[0], None, 0.0, charge_cost=False)
     assert np.isclose(out["pairs"]["NVDA"]["max_drawdown"], 0.02)
     assert np.isclose(out["days"], 3.0 / 24.0)
+
+
+
+def test_rising_carry_window_has_zero_not_negative_drawdown():
+    from scripts.validate_binance_samevenue_carry import evaluate_static_carry
+
+    idx = pd.date_range("2026-10-16", periods=3, freq="h")
+    panel = pd.DataFrame({"spot": [100.0, 101.0, 102.01], "perp": [100.0, 100.0, 100.0], "fund": [0.0, 0.0, 0.0]}, index=idx)
+    out = evaluate_static_carry({"NVDA": panel}, idx, ["NVDA"], idx[0], None, 0.0, charge_cost=False)
+    assert out["pairs"]["NVDA"]["max_drawdown"] == 0.0
