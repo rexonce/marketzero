@@ -144,7 +144,7 @@ def run_validation(root: Path, universe_path: Path, dividend_path: Path) -> dict
         scenarios[f"expanded_liquid{int(threshold / 1000)}k_top24"] = evaluate_static_carry(
             cohort_panels, scenario_common(liquid_ranked[:24]), liquid_ranked[:24], start, end, 28.0, **kwargs
         )
-    positive_train = [base for base, value in [(x[1], x[0]) for x in ranking] if base in cohort][:24]
+    positive_train = [base for value, base in ranking if value > 0.0 and base in cohort][:24]
     scenarios["positive_train_top24_sanity"] = evaluate_static_carry(
         cohort_panels, scenario_common(positive_train), positive_train, start, end, 28.0, **kwargs
     )
