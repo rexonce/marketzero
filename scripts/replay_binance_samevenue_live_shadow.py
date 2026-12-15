@@ -52,15 +52,20 @@ def merge_live_streams(futures: pd.DataFrame, spot: pd.DataFrame) -> pd.DataFram
         return pd.DataFrame()
     if "perp_mid" not in futures:
         return pd.DataFrame()
-    perp = futures.loc[futures["perp_mid"].notna(), ["symbol", "second", "perp_bid", "perp_ask", "perp_mid"]]
+    perp = futures.loc[futures["perp_mid"].notna(), ["symbol", "second", "recv_ms", "perp_bid", "perp_ask", "perp_mid"]].copy()
     if perp.empty:
         return pd.DataFrame()
-    perp = perp.sort_values("second").groupby(["symbol", "second"], as_index=False).last()
-    merged = spot.merge(perp, on=["symbol", "second"], how="inner")
+    perp = perp.sort_values("recv_ms").groupby(["symbol", "second"], as_index=False).last()
+    spot_side = spot.rename(columns={"recv_ms": "spot_recv_ms"})
+    perp = perp.rename(columns={"recv_ms": "perp_recv_ms"})
+    merged = spot_side.merge(perp, on=["symbol", "second"], how="inner")
+    if merged.empty:
+        return merged
+    merged["pair_recv_ms"] = merged[["spot_recv_ms", "perp_recv_ms"]].max(axis=1)
     return merged.dropna(subset=["spot_mid", "perp_mid"]).sort_values(["symbol", "second"]).reset_index(drop=True)
 
 
-def funding_event_proxies(futures: pd.DataFrame, symbol: str, start_second: int, end_second: int) -> list[dict]:
+def funding_event_proxies(futures: pd.DataFrame, symbol: str, position_entry_ms: int, end_ms: int) -> list[dict]:
     """Extract settlement proxies directly from the mark stream.
 
     Funding evidence must not depend on whether the final pre-settlement mark
@@ -76,7 +81,7 @@ def funding_event_proxies(futures: pd.DataFrame, symbol: str, start_second: int,
         return events
     boundaries = sorted({
         int(value) for value in pd.to_numeric(frame["next_funding_ms"], errors="coerce").dropna()
-        if int(value) >= int(start_second) * 1000 and int(value) <= int(end_second) * 1000
+        if int(value) > int(position_entry_ms) and int(value) <= int(end_ms)
     })
     for boundary_ms in boundaries:
         targeted = frame.loc[pd.to_numeric(frame["next_funding_ms"], errors="coerce") == boundary_ms]
@@ -112,7 +117,7 @@ def value_live_shadow(merged: pd.DataFrame, futures: pd.DataFrame, weights: dict
         price_pnl = quantity * (float(end["spot_mid"]) - float(start["spot_mid"])) - quantity * (float(end["perp_mid"]) - float(start["perp_mid"]))
         funding_pnl = 0.0
         events = []
-        for event in funding_event_proxies(futures, symbol, int(start["second"]), int(end["second"])):
+        for event in funding_event_proxies(futures, symbol, int(start["pair_recv_ms"]), int(end["pair_recv_ms"])):
             # Positive perpetual funding is paid by longs and received by shorts.
             funding_cash = float(event["rate"]) * quantity * float(event["mark"])
             funding_pnl += funding_cash

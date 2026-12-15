@@ -147,3 +147,32 @@ def test_cli_refuses_to_overwrite_capture_inside_input_directory(tmp_path):
     )
     assert completed.returncode != 0
     assert moved.read_text() == original
+
+
+def test_settlement_at_first_quote_second_is_not_credited(tmp_path):
+    boundary = 1_797_379_200_000
+    spot_path = tmp_path / "spot.jsonl"
+    futures_path = tmp_path / "futures.jsonl"
+    spot_rows = []
+    futures_rows = []
+    for offset in (400, 1_000):
+        recv = boundary + offset
+        mid = 100.0 + offset / 10000.0
+        spot_rows.append({
+            "ts": "x", "recv_ms": recv, "type": "spot_book_ticker",
+            "symbols": {"NVDA": {"bid": mid - 0.01, "ask": mid + 0.01, "bid_qty": 1, "ask_qty": 1}},
+        })
+        futures_rows.append({
+            "recv_unix": recv / 1000.0, "event": "bookTicker", "symbol": "NVDAUSDT",
+            "data": {"b": str(mid - 0.01), "a": str(mid + 0.01), "B": "1", "A": "1"},
+        })
+    futures_rows.append({
+        "recv_unix": (boundary - 100) / 1000.0, "event": "markPriceUpdate", "symbol": "NVDAUSDT",
+        "data": {"p": "100", "i": "100", "r": "0.0001", "T": boundary},
+    })
+    spot_path.write_text("\n".join(json.dumps(row) for row in spot_rows) + "\n")
+    futures_path.write_text("\n".join(json.dumps(row) for row in futures_rows) + "\n")
+    decisions = tmp_path / "decisions.jsonl"
+    decisions.write_text(json.dumps({"decision_boundary": "2026-12-15T12:00:00", "created_utc": "2026-12-15T11:00:00+00:00", "weights": {"NVDA": 1.0}}) + "\n")
+    result = replay_live_shadow(decisions, [futures_path], [spot_path])
+    assert result["symbols"]["NVDA"]["funding_events"] == []
