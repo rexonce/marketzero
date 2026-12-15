@@ -135,6 +135,7 @@ def replay_fixed_quantity_basis_carry(
     dividend_net_fraction: float = 0.70,
     perp_dividend_passthrough: bool = False,
     halt_intervals: list[tuple[pd.Timestamp, pd.Timestamp]] | None = None,
+    financing_annual_rate: float = 0.0,
 ) -> dict:
     """Replay fixed-entry-quantity, dollar-initially-neutral xstock/perp pair episodes.
 
@@ -147,6 +148,7 @@ def replay_fixed_quantity_basis_carry(
     funding_pnl = np.zeros_like(pnl)
     cost_pnl = np.zeros_like(pnl)
     dividend_pnl = np.zeros_like(pnl)
+    financing_pnl = np.zeros_like(pnl)
     active = np.zeros_like(pnl)
     contiguous = np.ones(len(pair), dtype=bool)
     if len(pair) > 1:
@@ -209,6 +211,8 @@ def replay_fixed_quantity_basis_carry(
                 perp_qty = target / entry_perp
             pos = target
         active[i] = abs(pos)
+        if pos != 0.0 and financing_annual_rate:
+            financing_pnl[i] -= abs(pos) * float(financing_annual_rate) * float(bar_seconds) / (365.0 * 24.0 * 3600.0)
         if pos != 0.0 and contiguous[i]:
             # Fixed-quantity episode PnL measured from entry; delta can drift after
             # entry, which is intentional rather than assuming free continuous rebalancing.
@@ -218,7 +222,7 @@ def replay_fixed_quantity_basis_carry(
             prev_spot_move = (spots[i - 1] / entry_spot) - 1.0
             prev_perp_move = (closes[i - 1] / entry_perp) - 1.0
             price_pnl[i] += pos * ((spot_move - prev_spot_move) - (perp_move - prev_perp_move))
-    pnl[:] = price_pnl + funding_pnl + cost_pnl + dividend_pnl
+    pnl[:] = price_pnl + funding_pnl + cost_pnl + dividend_pnl + financing_pnl
     total = float(np.sum(pnl))
     mean = float(np.mean(pnl[1:])) if len(pnl) > 1 else 0.0
     std = float(np.std(pnl[1:])) if len(pnl) > 1 else 0.0
@@ -231,6 +235,8 @@ def replay_fixed_quantity_basis_carry(
         "funding_pnl": float(np.sum(funding_pnl)),
         "cost_pnl": float(np.sum(cost_pnl)),
         "dividend_pnl": float(np.sum(dividend_pnl)),
+        "financing_pnl": float(np.sum(financing_pnl)),
+        "financing_annual_rate": float(financing_annual_rate),
         "sharpe": float(sharpe),
         "max_drawdown_on_pair_notional": maxdd,
         "active_fraction": float(np.mean(active[1:])),

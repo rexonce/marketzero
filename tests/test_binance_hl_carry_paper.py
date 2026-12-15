@@ -948,3 +948,19 @@ def test_samevenue_forward_uses_common_coverage_end_and_flags_missing_symbol():
     )
     assert missing["error"] == "incomplete frozen-portfolio coverage"
     assert missing["missing_symbols"] == ["B"]
+
+
+def test_basis_replay_charges_financing_only_while_position_open():
+    import pytest
+
+    from scripts.validate_xstock_basis_carry import replay_fixed_quantity_basis_carry
+
+    idx = pd.date_range("2026-01-01", periods=4, freq="h")
+    pair = pd.DataFrame({"close": 100.0, "close_spot": 100.0, "funding": 0.0}, index=idx)
+    desired = pd.Series([0.0, 1.0, 1.0, 0.0], index=idx)
+    result = replay_fixed_quantity_basis_carry(
+        pair, desired, cost_bps_per_leg=0.0, financing_annual_rate=0.365, bar_seconds=3600.0
+    )
+    # Charged in rows 1 and 2 while the position is open: 36.5% per year is 0.01% per 24 hours.
+    assert result["financing_pnl"] == pytest.approx(-2.0 * 0.365 / 8760.0)
+    assert result["total_return_on_pair_notional"] == pytest.approx(result["financing_pnl"])

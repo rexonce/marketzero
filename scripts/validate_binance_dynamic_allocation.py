@@ -114,9 +114,10 @@ def evaluate_allocation(
     spot_cost_bps: float = 10.0,
     perp_cost_bps: float = 4.0,
     evaluation_start: pd.Timestamp | None = None,
+    financing_annual_rate: float = 0.035,
 ) -> dict:
     portfolio = None
-    totals = {"price": 0.0, "funding": 0.0, "cost": 0.0, "dividend": 0.0}
+    totals = {"price": 0.0, "funding": 0.0, "cost": 0.0, "dividend": 0.0, "financing": 0.0}
     used = 0
     for base, panel in panels.items():
         desired_series = desired[base].reindex(panel.index).fillna(0.0)
@@ -136,6 +137,7 @@ def evaluate_allocation(
             bars_per_year=24.0 * 365.0,
             dividend_amounts=dividend_amounts_on_grid(panel.index, dividend_events.get(base)),
             perp_dividend_passthrough=True,
+            financing_annual_rate=financing_annual_rate,
         )
         step = result["step_pnl"]
         portfolio = step if portfolio is None else portfolio.add(step, fill_value=0.0)
@@ -143,6 +145,7 @@ def evaluate_allocation(
         totals["funding"] += float(result["funding_pnl"])
         totals["cost"] += float(result["cost_pnl"])
         totals["dividend"] += float(result["dividend_pnl"])
+        totals["financing"] += float(result["financing_pnl"])
         used += 1
     if portfolio is None or not len(portfolio):
         return {}
@@ -161,6 +164,8 @@ def evaluate_allocation(
         "funding_pnl": totals["funding"],
         "cost_pnl": totals["cost"],
         "dividend_pnl": totals["dividend"],
+        "financing_pnl": totals["financing"],
+        "financing_annual_rate": float(financing_annual_rate),
         "pair_count": used,
     }
 
