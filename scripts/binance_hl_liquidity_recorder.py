@@ -1,0 +1,101 @@
+"""Append-only multi-scale Binance bStock / Hyperliquid book liquidity recorder."""
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+import time
+from datetime import datetime, timezone
+from pathlib import Path
+
+import requests
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+
+from scripts.binance_hl_carry_paper import (
+    BINANCE_HL_UNIVERSE,
+    BINANCE_SPOT,
+    _binance_book_cost,
+    _hl_book_cost,
+    _post,
+    binance_symbol,
+)
+
+
+def collect_binance_hl_liquidity(
+    symbols: list[str],
+    target_notionals: list[float],
+    pause_secs: float = 0.2,
+) -> dict:
+    rows = []
+    for base in symbols:
+        coin = BINANCE_HL_UNIVERSE[base]
+        try:
+            response = requests.get(
+                f"{BINANCE_SPOT}/depth", params={"symbol": binance_symbol(base), "limit": 100}, timeout=10,
+            )
+            response.raise_for_status()
+            spot_book = response.json()
+            hl_book = _post({"type": "l2Book", "coin": coin})
+            impact = {}
+            for target in target_notionals:
+                spot = _binance_book_cost(spot_book, "buy", target)
+                perp = _hl_book_cost(hl_book, "sell", target)
+                impact[str(float(target))] = {
+                    "target_notional": float(target),
+                    "spot_buy_cost_bps": spot.get("cost_bps"),
+                    "perp_sell_cost_bps": perp.get("cost_bps"),
+                    "two_leg_impact_bps": float(spot.get("cost_bps", 0.0) + perp.get("cost_bps", 0.0)),
+                    "spot_complete": bool(spot.get("complete")),
+                    "perp_complete": bool(perp.get("complete")),
+                    "spot_filled_notional": spot.get("filled_notional"),
+                    "perp_filled_notional": perp.get("filled_notional"),
+                    "spot_unfilled_notional": spot.get("unfilled_notional"),
+                    "perp_unfilled_notional": perp.get("unfilled_notional"),
+                }
+            base_row = {"symbol": base, "coin": coin, "impact_by_target": impact}
+            first = impact[str(float(target_notionals[0]))]
+            base_row.update({
+                "two_leg_impact_bps": first["two_leg_impact_bps"],
+                "spot_complete": first["spot_complete"],
+                "perp_complete": first["perp_complete"],
+            })
+            rows.append(base_row)
+        except Exception as exc:  # noqa: BLE001 - preserve the rest of the panel
+            rows.append({"symbol": base, "coin": coin, "error": str(exc)})
+        time.sleep(max(0.0, float(pause_secs)))
+    return {
+        "ts": datetime.now(timezone.utc).isoformat(),
+        "target_notionals": [float(x) for x in target_notionals],
+        "caveat": "displayed public two-venue book snapshot only; excludes fees, hidden liquidity, transfer latency, oracle risk, and adverse selection",
+        "assets": rows,
+    }
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--symbols", default=",".join(BINANCE_HL_UNIVERSE))
+    ap.add_argument("--target-notionals", default="12500,25000,62500,125000")
+    ap.add_argument("--out", default="artifacts/binance_hl_liquidity_5m.jsonl")
+    ap.add_argument("--interval-secs", type=float, default=300.0)
+    ap.add_argument("--pause-secs", type=float, default=0.2)
+    ap.add_argument("--once", action="store_true")
+    args = ap.parse_args()
+    symbols = [x.strip().upper() for x in args.symbols.split(",") if x.strip()]
+    targets = [float(x.strip()) for x in args.target_notionals.split(",") if x.strip()]
+    out = Path(args.out)
+    while True:
+        started = time.time()
+        snap = collect_binance_hl_liquidity(symbols, targets, pause_secs=args.pause_secs)
+        out.parent.mkdir(parents=True, exist_ok=True)
+        with out.open("a", encoding="utf-8") as fh:
+            fh.write(json.dumps(snap) + "\n")
+        print(json.dumps({"ts": snap["ts"], "n_ok": sum("error" not in x for x in snap["assets"])}), flush=True)
+        if args.once:
+            break
+        time.sleep(max(1.0, float(args.interval_secs) - (time.time() - started)))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
