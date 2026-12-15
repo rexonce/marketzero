@@ -18,6 +18,15 @@ import pandas as pd
 
 from scripts.freeze_dividend_event_shadow import event_reference_time
 
+# Product-type classification is conservative for the tokenized-equity universe.
+# Rows for these symbols require an explicit venue processing timestamp because
+# their distribution adjustment can differ from ordinary operating-company equity.
+ETF_OR_FUND_SYMBOLS = {
+    "AGPU", "DRAM", "EWJ", "EWT", "EWY", "EWZ", "IGV", "INTW", "IWM",
+    "KORU", "MVLL", "MUU", "QQQ", "SKDD", "SKUU", "SMH", "SNXX", "SOXL",
+    "SOXS", "SOXX", "SPCX", "SPY", "SQQQ", "TMF", "TQQQ", "UVXY",
+}
+
 
 def read_jsonl(path: Path) -> list[dict]:
     rows = []
@@ -67,12 +76,16 @@ def close_at_or_before_boundary(frame: pd.DataFrame, column: str, target: pd.Tim
     """
     if frame.empty:
         return None
-    pos = int(frame.index.searchsorted(target, side="left")) - 1
-    if pos < 0:
-        return None
-    timestamp = frame.index[pos]
-    close_time = timestamp + pd.Timedelta(hours=1)
-    if close_time > target or target - close_time > tolerance:
+    pos = int(frame.index.searchsorted(target, side="right")) - 1
+    timestamp = None
+    close_time = None
+    while pos >= 0:
+        timestamp = frame.index[pos]
+        close_time = timestamp + pd.Timedelta(hours=1)
+        if close_time <= target:
+            break
+        pos -= 1
+    if pos < 0 or close_time is None or target - close_time > tolerance:
         return None
     value = frame.iloc[pos][column]
     if isinstance(value, pd.Series):
@@ -85,10 +98,19 @@ def close_at_or_before_boundary(frame: pd.DataFrame, column: str, target: pd.Tim
 
 
 def expected_hourly_settlements(entry: pd.Timestamp, exit: pd.Timestamp) -> list[pd.Timestamp]:
-    first = entry.floor("1h") + pd.Timedelta(hours=1)
+    """Settlements for a hedge entered at entry and exited before exit's settlement.
+
+    The boundary convention is consistent at both ends: the position is open for
+    the settlement at the entry boundary, but not for the settlement at the exit
+    boundary. Hyperliquid's recorded payment rows can be milliseconds after the
+    canonical hour, so matching uses a small tolerance around these canonical times.
+    """
+    first = entry.floor("1h")
+    if first < entry:
+        first += pd.Timedelta(hours=1)
     out = []
     cursor = first
-    while cursor <= exit:
+    while cursor < exit:
         out.append(cursor)
         cursor += pd.Timedelta(hours=1)
     return out
@@ -184,26 +206,38 @@ def analyze_dividend_events(
     exit_hours: float = 24.0,
     control_shift_days: tuple[int, ...] = (-7, 7),
 ) -> dict:
-    deduped = {}
+    grouped = {}
     for item in events:
         key = (str(item.get("symbol") or "").upper(), str(item.get("ex_date") or ""))
-        if not key[0] or not key[1]:
-            continue
-        old = deduped.get(key)
-        if old is None or str(item.get("captured_utc", "")) >= str(old.get("captured_utc", "")):
-            deduped[key] = item
+        if key[0] and key[1]:
+            grouped.setdefault(key, []).append(item)
+
+    def capture_order(item: dict) -> str:
+        return str(item.get("captured_utc", ""))
+
+    deduped = []
+    for key in sorted(grouped):
+        items = grouped[key]
+        usable = [item for item in items if item.get("cash_amount_usd", item.get("dividend_rate_usd")) is not None]
+        pool = usable if usable else items
+        deduped.append(max(enumerate(pool), key=lambda pair: (capture_order(pair[1]), pair[0]))[1])
     rows = []
     missing = []
-    for event in deduped.values():
+    for event in deduped:
         symbol = str(event.get("symbol") or "").upper()
         amount = event.get("cash_amount_usd", event.get("dividend_rate_usd"))
-        if not symbol or amount is None or not event.get("ex_date"):
+        if amount is None:
+            missing.append({"symbol": symbol, "ex_date": event.get("ex_date"), "reason": "missing dividend rate"})
             continue
         spot = load_spot_frame(root, symbol)
         hl = load_hl_frame(root, symbol)
         funding = load_funding_frame(root, symbol)
         if spot.empty or hl.empty:
             missing.append({"symbol": symbol, "ex_date": event.get("ex_date"), "reason": "missing spot or Hyperliquid candles"})
+            continue
+        has_explicit_time = bool(event.get("reference_time_utc") or event.get("process_time_utc"))
+        if symbol in ETF_OR_FUND_SYMBOLS and not has_explicit_time:
+            missing.append({"symbol": symbol, "ex_date": event.get("ex_date"), "reason": "unknown ETF/fund venue processing time"})
             continue
         reference_text = event_reference_time(event)
         if reference_text is None:
@@ -262,7 +296,7 @@ def analyze_dividend_events(
             "control_shift_days": list(control_shift_days),
             "reference_time": "20:00 ET on ex-date minus one for ordinary US equities, converted through America/New_York; explicit venue process times take precedence",
         },
-        "causal_note": "candle-open event measurement is idealized historical evidence, not executable proof; control windows remove part of structural funding and ordinary basis noise but do not remove corporate-action clustering or selection effects",
+        "causal_note": "candle-open event measurement is idealized historical evidence, not executable proof; boundary pricing assumes entry before the entry settlement and exit before the exit settlement consistently; control windows remove part of structural funding and ordinary basis noise but do not remove corporate-action clustering or selection effects",
         "events": rows,
         "missing": missing,
         "summary": summarize_numeric(rows, columns),

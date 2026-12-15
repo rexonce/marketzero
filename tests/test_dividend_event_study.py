@@ -60,8 +60,8 @@ def test_boundary_close_uses_prior_fully_closed_candle_not_future_close():
 def test_funding_uses_perp_settlement_mark_not_entry_spot_notional():
     times = pd.date_range("2026-12-01 23:00", periods=2, freq="h", tz="UTC")
     spot = pd.DataFrame({"close": [100.0, 100.0]}, index=times)
-    hl = pd.DataFrame({"c": [100.0, 200.0]}, index=times)
-    funding = pd.DataFrame({"funding_rate": [0.001]}, index=[pd.Timestamp("2026-12-02 01:00", tz="UTC")])
+    hl = pd.DataFrame({"c": [200.0, 200.0]}, index=times)
+    funding = pd.DataFrame({"funding_rate": [0.001]}, index=[pd.Timestamp("2026-12-02 00:00", tz="UTC")])
     result = evaluate_window(
         spot, hl, funding,
         pd.Timestamp("2026-12-02 00:00", tz="UTC"),
@@ -93,3 +93,62 @@ def test_duplicate_event_captures_are_counted_once_and_no_control_does_not_crash
     assert result["events"][0]["cash_amount_usd"] == 1.0
     assert result["events"][0]["control_count"] == 0
     assert "net70_excess_bp" not in result["events"][0]
+
+
+
+def test_boundary_funding_includes_entry_settlement_and_excludes_exit_settlement():
+    times = pd.date_range("2026-12-01 22:00", periods=4, freq="h", tz="UTC")
+    spot = pd.DataFrame({"close": 100.0}, index=times)
+    hl = pd.DataFrame({"c": 100.0}, index=times)
+    funding = pd.DataFrame(
+        {"funding_rate": [0.001, 0.001]},
+        index=[
+            pd.Timestamp("2026-12-02 00:00:00.051000", tz="UTC"),
+            pd.Timestamp("2026-12-02 01:00:00.051000", tz="UTC"),
+        ],
+    )
+    result = evaluate_window(
+        spot, hl, funding,
+        pd.Timestamp("2026-12-02 00:00", tz="UTC"),
+        pd.Timestamp("2026-12-02 01:00", tz="UTC"),
+    )
+    assert result["incomplete"] is False
+    assert result["funding_rows"] == 1
+    assert result["funding_bp"] == 10.0
+
+
+def test_offhour_boundary_uses_latest_previously_closed_candle():
+    frame = hourly_frames([10.0, 11.0, 12.0], "2026-12-01 22:00")
+    target = pd.Timestamp("2026-12-02 00:30", tz="UTC")
+    # The candle opening at 00:00 is still open; the 23:00 candle closed at 00:00.
+    assert close_at_or_before_boundary(frame, "close", target) == 11.0
+
+
+def test_etf_without_explicit_processing_time_is_not_given_equity_clock(tmp_path):
+    write_inputs(tmp_path)
+    events = [{"symbol": "QQQ", "ex_date": "2026-10-15", "cash_amount_usd": 1.0}]
+    result = analyze_dividend_events(events, tmp_path)
+    assert result["events"] == []
+    assert result["missing"][0]["reason"] == "missing spot or Hyperliquid candles"
+
+    # Once candles exist, product-type uncertainty is the explicit blocker.
+    import shutil
+    shutil.copy(tmp_path / "binance_bstock_candles" / "xyzbusdt_1h.csv", tmp_path / "binance_bstock_candles" / "qqqbusdt_1h.csv")
+    shutil.copy(tmp_path / "hyperliquid_candles" / "xyz_xyz_1h.csv", tmp_path / "hyperliquid_candles" / "xyz_qqq_1h.csv")
+    shutil.copy(tmp_path / "hyperliquid_funding" / "xyz_xyz_funding.csv", tmp_path / "hyperliquid_funding" / "xyz_qqq_funding.csv")
+    result = analyze_dividend_events(events, tmp_path)
+    assert result["events"] == []
+    assert result["missing"][0]["reason"] == "unknown ETF/fund venue processing time"
+
+
+def test_newer_missing_rate_does_not_erase_older_usable_capture(tmp_path):
+    write_inputs(tmp_path)
+    usable = {"symbol": "XYZ", "ex_date": "2026-10-15", "cash_amount_usd": 1.0, "captured_utc": "2026-10-01T00:00:00+00:00"}
+    missing_rate = {"symbol": "XYZ", "ex_date": "2026-10-15", "captured_utc": "2026-10-02T00:00:00+00:00"}
+    result = analyze_dividend_events([usable, missing_rate], tmp_path)
+    assert len(result["events"]) == 1
+    assert result["events"][0]["cash_amount_usd"] == 1.0
+
+    result = analyze_dividend_events([missing_rate], tmp_path)
+    assert result["events"] == []
+    assert result["missing"][0]["reason"] == "missing dividend rate"
