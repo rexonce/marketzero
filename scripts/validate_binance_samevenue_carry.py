@@ -398,7 +398,17 @@ def run_validation(root: Path) -> dict:
     split_events = load_split_events(root / "binance_corporate_actions_forward.jsonl")
     carry_kwargs = {"dividend_events": dividend_events, "split_events": split_events}
     scenarios = {}
-    for label, cost in [("taker_roundtrip", 28.0), ("makerpromo_roundtrip", 4.0)]:
+    # Cost ladder from exact public execution measurement: conservative taker,
+    # maker adverse-selection under zero-fee promotion, stressed maker fills, and
+    # a maker entry followed by a forced taker exit. These are scenarios, not a
+    # queue-priority or fill-probability simulator.
+    cost_ladder = [
+        ("taker_roundtrip28", 28.0),
+        ("maker_measured_roundtrip2p5", 2.5),
+        ("maker_stress_roundtrip5", 5.0),
+        ("maker_entry_forced_taker_exit17", 17.0),
+    ]
+    for label, cost in cost_ladder:
         scenarios[f"{label}_all16"] = evaluate_static_carry(
             panels, common, list(panels), start, None, cost, **carry_kwargs
         )
@@ -436,7 +446,7 @@ def run_validation(root: Path) -> dict:
     return {
         "split_events": load_split_events(root / "binance_corporate_actions_forward.jsonl"),
         "funding_source": "recorded monthly settlements where available; reconstructed linearly weighted premium only outside recorded coverage",
-        "caveat": "fixed-quantity price/funding accounting with observed split unit rebasing and conservative roundtrip cost, but dividend leakage, pauses, exact fill prices, margin liquidations, collateral haircuts, portfolio-margin eligibility, and transfer latency are not modelled",
+        "caveat": "fixed-quantity price/funding accounting with observed split unit rebasing and scenario-specific roundtrip cost, but dividend leakage, pauses, exact fill prices, margin liquidations, collateral haircuts, portfolio-margin eligibility, and transfer latency are not modelled",
         "train_end": str(train_end),
         "holdout_start": str(start),
         "common_rows": int(len(common)),
@@ -457,7 +467,7 @@ def main() -> None:
     out = Path(args.out)
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(json.dumps(result, indent=2))
-    top = result["scenarios"]["taker_roundtrip_top8train14"]
+    top = result["scenarios"]["taker_roundtrip28_top8train14"]
     print(json.dumps({
         "selected": result["selected_top8"],
         "taker_top8_total_pct": round(100.0 * top["total_return"], 3),
