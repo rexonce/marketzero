@@ -105,16 +105,29 @@ def first_rate_captures(rows: list[dict], candidates: set[str]) -> dict[str, dic
     return first
 
 def latest_event_rows(rows: list[dict], candidates: set[str]) -> dict[str, dict]:
+    """Latest capture per event, carrying forward the latest positive amount.
+
+    Binance support notices often arrive after Nasdaq/issuer amount rows and
+    omit the cash amount. They can still carry corrected venue snapshot timing,
+    so timing must advance with the notice while the amount is filled forward.
+    """
     latest = {}
     for row in rows:
         symbol = str(row.get("symbol") or "").upper()
         if symbol not in candidates or not row.get("ex_date"):
             continue
+        rate = parse_rate(row)
+        if rate is not None and rate <= 0.0:
+            continue
         key = event_key(row)
-        if key not in latest or str(row.get("captured_utc", "")) >= str(latest[key].get("captured_utc", "")):
-            latest[key] = row
+        current = latest.get(key)
+        if current is not None and str(row.get("captured_utc", "")) < str(current.get("captured_utc", "")):
+            continue
+        merged = dict(row)
+        if rate is None and current is not None and parse_rate(current) is not None:
+            merged["dividend_rate_usd"] = current.get("dividend_rate_usd")
+        latest[key] = merged
     return latest
-
 
 def build_freeze_rows(
     first_events: dict[str, dict],
@@ -133,7 +146,7 @@ def build_freeze_rows(
         rate = parse_rate(latest)
         if rate is not None and rate <= 0.0:
             continue
-        reference = str(first.get("reference_time_utc") or latest.get("reference_time_utc") or reference_time_for_event(str(first["ex_date"])))
+        reference = str(latest.get("reference_time_utc") or first.get("reference_time_utc") or reference_time_for_event(str(first["ex_date"])))
         reference_ts = pd.Timestamp(reference)
         discovery_ts = pd.Timestamp(str(first.get("captured_utc")))
         if discovery_ts.tzinfo is None:

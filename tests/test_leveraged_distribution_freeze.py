@@ -67,3 +67,27 @@ def test_binance_support_notice_parses_snapshot_and_skips_after_freeze():
     assert frozen[0]["reference_time_utc"] == "2026-12-29T01:00:00+00:00"
     too_late = build_freeze_rows(first, latest, set(), "2026-12-29T01:00:00+00:00")
     assert too_late == []
+
+
+
+def test_null_binance_notice_does_not_erase_positive_amount_and_latest_snapshot_wins():
+    amount_first = row(amount=0.5, captured="2026-12-15T19:00:00+00:00", ex_date="2026-12-29")
+    notice_later = {
+        "symbol": "MUU", "ex_date": "2026-12-29", "dividend_rate_usd": None,
+        "captured_utc": "2026-12-15T19:15:00+00:00", "reference_time_utc": "2026-12-29T01:30:00+00:00",
+    }
+    first = first_rate_captures([amount_first, notice_later], {"MUU"})
+    latest = latest_event_rows([amount_first, notice_later], {"MUU"})
+    item = build_freeze_rows(first, latest, set(), "2026-12-15T19:20:00+00:00")[0]
+    assert item["dividend_rate_usd_at_freeze"] == 0.5
+    assert item["reference_time_utc"] == "2026-12-29T01:30:00+00:00"
+
+
+def test_positive_amount_revision_supersedes_earlier_amount():
+    early = row(amount=0.4, captured="2026-12-15T19:00:00+00:00")
+    revised = row(amount=0.5, captured="2026-12-15T19:05:00+00:00")
+    first = first_rate_captures([early, revised], {"MUU"})
+    latest = latest_event_rows([early, revised], {"MUU"})
+    item = build_freeze_rows(first, latest, set(), "2026-12-15T19:20:00+00:00")[0]
+    assert item["first_captured_dividend_rate_usd"] == 0.4
+    assert item["dividend_rate_usd_at_freeze"] == 0.5
