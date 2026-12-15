@@ -1,0 +1,149 @@
+"""Analyze forward OKX/Hyperliquid perp-perp snapshots without rewriting immutable rows."""
+
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+from pathlib import Path
+
+import numpy as np
+import pandas as pd
+
+COST_COLUMNS = ["okx_buy_cost_bps", "okx_sell_cost_bps", "hl_buy_cost_bps", "hl_sell_cost_bps"]
+
+
+def numeric(value) -> float:
+    try:
+        out = float(value)
+    except (TypeError, ValueError):
+        return np.nan
+    return out if np.isfinite(out) else np.nan
+
+
+def finite_or_none(value) -> float | None:
+    value = numeric(value)
+    return float(value) if np.isfinite(value) else None
+
+
+def load_crossvenue_snapshots(path: Path) -> pd.DataFrame:
+    rows = []
+    with open(path, encoding="utf-8") as handle:
+        for line in handle:
+            try:
+                payload = json.loads(line)
+            except json.JSONDecodeError:
+                continue
+            ts = pd.Timestamp(payload.get("ts"))
+            for asset in payload.get("assets", []):
+                row = {"ts": ts, "symbol": asset.get("symbol")}
+                for key in [
+                    "okx_hl_instant_spread_ann", "cross_basis_bps",
+                    "okx_buy_cost_bps", "okx_sell_cost_bps", "hl_buy_cost_bps", "hl_sell_cost_bps",
+                    "okx_cross_imr", "okx_cross_mmr", "okx_cross_max_leverage", "okx_cross_tier_max_size",
+                    "okx_settlement_state", "okx_funding_method", "hl_day_notional_volume",
+                ]:
+                    row[key] = asset.get(key)
+                rows.append(row)
+    frame = pd.DataFrame(rows)
+    if frame.empty:
+        return frame
+    frame = frame.dropna(subset=["ts", "symbol"]).drop_duplicates(["ts", "symbol"], keep="last")
+    return frame.sort_values(["symbol", "ts"]).reset_index(drop=True)
+
+
+def summarize_symbol(group: pd.DataFrame) -> dict:
+    group = group.sort_values("ts")
+    spread = pd.to_numeric(group["okx_hl_instant_spread_ann"], errors="coerce")
+    valid = group.loc[spread.notna()].copy()
+    if valid.empty:
+        return {"symbol": str(group["symbol"].iloc[0]), "snapshots": int(len(group)), "error": "no funding spread rows"}
+    spread = pd.to_numeric(valid["okx_hl_instant_spread_ann"], errors="coerce")
+    latest = valid.iloc[-1]
+    latest_spread = float(spread.iloc[-1])
+    positive_entry_bps = numeric(latest.get("okx_sell_cost_bps")) + numeric(latest.get("hl_buy_cost_bps"))
+    reverse_entry_bps = numeric(latest.get("okx_buy_cost_bps")) + numeric(latest.get("hl_sell_cost_bps"))
+    visible_roundtrip_bps = positive_entry_bps + reverse_entry_bps
+    basis_bps = numeric(latest.get("cross_basis_bps"))
+    positive_basis_convergence_bps = max(basis_bps, 0.0) if np.isfinite(basis_bps) else np.nan
+    reverse_basis_convergence_bps = max(-basis_bps, 0.0) if np.isfinite(basis_bps) else np.nan
+    positive_total_bps = visible_roundtrip_bps + positive_basis_convergence_bps
+    reverse_total_bps = visible_roundtrip_bps + reverse_basis_convergence_bps
+    direction = "short_okx_long_hl" if latest_spread >= 0.0 else "long_okx_short_hl"
+    selected_roundtrip_bps = visible_roundtrip_bps
+    selected_convergence_total_bps = positive_total_bps if latest_spread >= 0.0 else reverse_total_bps
+    annual_fraction = abs(latest_spread)
+    breakeven_days = (
+        selected_roundtrip_bps / 10_000.0 / (annual_fraction / 365.0)
+        if np.isfinite(selected_roundtrip_bps) and annual_fraction > 0.0 else np.nan
+    )
+    convergence_breakeven_days = (
+        selected_convergence_total_bps / 10_000.0 / (annual_fraction / 365.0)
+        if np.isfinite(selected_convergence_total_bps) and annual_fraction > 0.0 else np.nan
+    )
+    signs = np.sign(spread.to_numpy(dtype=float))
+    same_sign = signs == np.sign(latest_spread)
+    autocorr = float(spread.autocorr(1)) if len(spread) > 3 else np.nan
+    duration_hours = (valid["ts"].iloc[-1] - valid["ts"].iloc[0]).total_seconds() / 3600.0
+    out = {
+        "symbol": str(valid["symbol"].iloc[-1]),
+        "snapshots": int(len(valid)),
+        "duration_hours": float(duration_hours),
+        "mean_spread_ann": float(spread.mean()),
+        "median_spread_ann": float(spread.median()),
+        "latest_spread_ann": latest_spread,
+        "spread_std_ann": float(spread.std()) if len(spread) > 1 else 0.0,
+        "sign_same_fraction": float(same_sign.mean()),
+        "lag1_autocorr": finite_or_none(autocorr),
+        "latest_basis_bps": finite_or_none(latest.get("cross_basis_bps")),
+        "mean_basis_bps": finite_or_none(pd.to_numeric(valid["cross_basis_bps"], errors="coerce").mean()),
+        "basis_std_bps": finite_or_none(pd.to_numeric(valid["cross_basis_bps"], errors="coerce").std()),
+        "positive_entry_cost_bps": finite_or_none(positive_entry_bps),
+        "reverse_entry_cost_bps": finite_or_none(reverse_entry_bps),
+        "selected_roundtrip_cost_bps": finite_or_none(selected_roundtrip_bps),
+        "positive_basis_convergence_cost_bps": finite_or_none(positive_basis_convergence_bps),
+        "reverse_basis_convergence_cost_bps": finite_or_none(reverse_basis_convergence_bps),
+        "selected_convergence_total_cost_bps": finite_or_none(selected_convergence_total_bps),
+        "breakeven_days_latest_cost": float(breakeven_days) if np.isfinite(breakeven_days) else None,
+        "convergence_breakeven_days_latest_cost": float(convergence_breakeven_days) if np.isfinite(convergence_breakeven_days) else None,
+        "direction": direction,
+        "okx_cross_mmr": latest.get("okx_cross_mmr"),
+        "okx_cross_imr": latest.get("okx_cross_imr"),
+        "okx_cross_max_leverage": latest.get("okx_cross_max_leverage"),
+        "okx_cross_tier_max_size": latest.get("okx_cross_tier_max_size"),
+        "settled_fraction": float((valid["okx_settlement_state"] == "settled").mean()),
+    }
+    return out
+
+
+def analyze_crossvenue_snapshots(path: Path) -> dict:
+    frame = load_crossvenue_snapshots(path)
+    if frame.empty:
+        return {"research_only": True, "rows": 0, "symbols": []}
+    symbols = [summarize_symbol(group) for _, group in frame.groupby("symbol")]
+    return {
+        "research_only": True,
+        "rows": int(len(frame)),
+        "start_utc": str(frame["ts"].min()),
+        "end_utc": str(frame["ts"].max()),
+        "cost_note": "roundtrip cost is the sum of visible-book entry and exit costs on both venues; fees, transfer latency, funding settlement timing, liquidation reserves are not included; the convergence-adjusted column conservatively assumes adverse current basis fully converges",
+        "symbols": sorted(symbols, key=lambda row: row.get("breakeven_days_latest_cost") if row.get("breakeven_days_latest_cost") is not None else float("inf")),
+    }
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("path", type=Path)
+    parser.add_argument("--out", type=Path, default=None)
+    args = parser.parse_args()
+    result = analyze_crossvenue_snapshots(args.path)
+    text = json.dumps(result, indent=2, allow_nan=False)
+    if args.out:
+        args.out.parent.mkdir(parents=True, exist_ok=True)
+        args.out.write_text(text + "\n")
+    print(text)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

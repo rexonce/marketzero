@@ -1,0 +1,55 @@
+import json
+import subprocess
+import sys
+
+from scripts.analyze_crossvenue_forward_snapshots import analyze_crossvenue_snapshots
+
+
+def write_rows(path, rows):
+    with open(path, "w", encoding="utf-8") as handle:
+        for ts, assets in rows:
+            handle.write(json.dumps({"ts": ts, "assets": assets}) + "\n")
+
+
+def asset(symbol, spread, **updates):
+    row = {
+        "symbol": symbol,
+        "okx_hl_instant_spread_ann": spread,
+        "cross_basis_bps": -10.0,
+        "okx_buy_cost_bps": 1.0,
+        "okx_sell_cost_bps": 2.0,
+        "hl_buy_cost_bps": 3.0,
+        "hl_sell_cost_bps": 4.0,
+        "okx_settlement_state": "settled",
+    }
+    row.update(updates)
+    return row
+
+
+def test_crossvenue_analysis_direction_cost_and_breakeven(tmp_path):
+    path = tmp_path / "rows.jsonl"
+    write_rows(path, [
+        ("2026-01-01T00:00:00+00:00", [asset("X", -0.05)]),
+        ("2026-01-01T01:00:00+00:00", [asset("X", -0.05)]),
+    ])
+    result = analyze_crossvenue_snapshots(path)
+    row = result["symbols"][0]
+    assert row["direction"] == "long_okx_short_hl"
+    assert row["selected_roundtrip_cost_bps"] == 10.0
+    assert row["selected_convergence_total_cost_bps"] == 20.0
+    assert row["breakeven_days_latest_cost"] is not None
+    assert row["sign_same_fraction"] == 1.0
+
+
+def test_crossvenue_analysis_is_strict_json_when_fields_missing(tmp_path):
+    path = tmp_path / "rows.jsonl"
+    write_rows(path, [("2026-01-01T00:00:00+00:00", [{"symbol": "X"}])])
+    result = analyze_crossvenue_snapshots(path)
+    assert result["symbols"][0]["error"] == "no funding spread rows"
+    missing_cost = tmp_path / "missing.jsonl"
+    write_rows(missing_cost, [("2026-01-01T00:00:00+00:00", [{"symbol": "X", "okx_hl_instant_spread_ann": 0.01}])])
+    completed = subprocess.run(
+        [sys.executable, "scripts/analyze_crossvenue_forward_snapshots.py", str(missing_cost)],
+        check=False, capture_output=True, text=True,
+    )
+    assert completed.returncode == 0, completed.stderr
