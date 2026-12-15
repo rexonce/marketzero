@@ -1886,3 +1886,15 @@ def test_isolated_short_margin_stops_accruing_after_liquidation():
     assert result["end_time"] == result["liquidation_time"]
     assert result["funding_cash_per_notional"] == pytest.approx(0.0)
     assert result["equity_end_per_notional"] < 0.0
+
+
+def test_liquidation_summary_keeps_pre_censor_margin_low():
+    from scripts.validate_binance_hl_margin_risk import liquidation_summary
+
+    rows = [{"symbol": "NVDA", "liquidation_simulations": {"5": {
+        "liquidated": None, "min_margin_ratio": 1.25,
+    }}}]
+    summary = liquidation_summary(rows)
+    assert summary["5"]["min_margin_ratio"] == pytest.approx(1.25)
+    assert summary["5"]["censored_symbols"] == ["NVDA"]
+    assert summary["5"]["liquidated_count"] == 0

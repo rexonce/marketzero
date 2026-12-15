@@ -247,9 +247,6 @@ def liquidation_summary(rows: list[dict]) -> dict:
         for leverage, result in (row.get("liquidation_simulations") or {}).items():
             bucket = out.setdefault(leverage, {"liquidated_symbols": [], "censored_symbols": [], "min_margin_ratio": None, "symbols": []})
             bucket["symbols"].append(row.get("symbol"))
-            if result.get("liquidated") is None:
-                bucket["censored_symbols"].append(row.get("symbol"))
-                continue
             ratio = result.get("min_margin_ratio")
             if ratio is not None and np.isfinite(float(ratio)):
                 bucket["min_margin_ratio"] = (
@@ -257,6 +254,9 @@ def liquidation_summary(rows: list[dict]) -> dict:
                     if bucket["min_margin_ratio"] is None
                     else min(float(bucket["min_margin_ratio"]), float(ratio))
                 )
+            if result.get("liquidated") is None:
+                bucket["censored_symbols"].append(row.get("symbol"))
+                continue
             if result.get("liquidated"):
                 bucket["liquidated_symbols"].append(row.get("symbol"))
     for bucket in out.values():
