@@ -1643,3 +1643,34 @@ def test_entry_book_impact_rejects_partial_visible_book():
         }},
     }]
     assert entry_book_impact_bps(rows, "NVDA") is None
+
+
+def test_binance_hl_margin_risk_reports_liquidation_buffer(tmp_path):
+    import scripts.validate_binance_hl_margin_risk as margin_risk
+
+    cache = tmp_path / "cache"
+    (cache / "binance").mkdir(parents=True)
+    (cache / "hl_candles").mkdir()
+    idx = pd.date_range("2026-12-01", periods=36, freq="h")
+    spot = pd.DataFrame({
+        "open_time": (idx.astype(int) // 10**6).astype(int),
+        "close": 100.0,
+    })
+    spot.to_csv(cache / "binance" / "nvda_binance_1h.csv", index=False)
+    perp_close = np.linspace(100.0, 101.0, len(idx))
+    perp = pd.DataFrame({
+        "t": (idx.astype(int) // 10**6).astype(int),
+        "c": perp_close,
+    })
+    perp.to_csv(cache / "hl_candles" / "xyz_nvda_1h.csv", index=False)
+    decisions = [{
+        "decision_boundary": "2026-12-15T00:00:00",
+        "weights": {"NVDA": 1.0},
+        "funding_forecasts": {"NVDA": {"max_leverage": 10, "only_isolated": False}},
+    }]
+    rows = margin_risk.margin_risk_rows(decisions, cache)
+    assert rows[0]["symbol"] == "NVDA"
+    assert rows[0]["initial_margin_rate"] == pytest.approx(0.1)
+    assert rows[0]["estimated_maintenance_margin_rate"] == pytest.approx(0.05)
+    assert rows[0]["max_adverse_basis_move_24h"] > 0.0
+    assert "5" in rows[0]["leverage_scenarios"]
