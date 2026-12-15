@@ -71,6 +71,11 @@ def scenarios_for_symbol(symbol: str) -> dict:
     return scenarios
 
 
+def json_float_or_none(value: float) -> float | None:
+    value = float(value)
+    return value if np.isfinite(value) else None
+
+
 def basis_diagnostics(panel: pd.DataFrame) -> dict:
     basis = panel["perp"] / panel["spot"] - 1.0
     out = {
@@ -327,7 +332,7 @@ def evaluate_symbol(
             "end_unimmr": float(path["unimmr"].iloc[-1]),
             "breach_105_count": int((path["unimmr"] < 1.05).sum()),
             "min_adjusted_equity": float(path["adjusted_equity"].min()),
-            "approx_upward_liquidation_return": float(upward_liquidation_return(
+            "approx_upward_liquidation_return": json_float_or_none(upward_liquidation_return(
                 spec["collateral_rate"],
                 spec["mmr"],
                 cash_buffer=cash_buffer,
@@ -370,7 +375,7 @@ def run_validation(root: Path, symbols: list[str] | None = None) -> dict:
             "annual_negative_balance_interest_rate": 0.035,
             "cash_buffer_fraction": 0.0,
             "negative_threshold_fraction": 0.0,
-            "notional": "one unit of initial spot notional and one unit of initial perp notional",
+            "notional": "one unit of initial spot notional with an equal-unit perpetual short",
         },
         "caveat": (
             "Scenario diagnostic, not exact Binance accounting. Collateral index composition, "
@@ -393,7 +398,7 @@ def main() -> None:
     result = run_validation(Path(args.artifact_root))
     out = Path(args.out)
     out.parent.mkdir(parents=True, exist_ok=True)
-    out.write_text(json.dumps(result, indent=2))
+    out.write_text(json.dumps(result, indent=2, allow_nan=False))
     worst_negative = sorted(
         (
             (v["negative_balance"]["interest_drag_annualized"], k)

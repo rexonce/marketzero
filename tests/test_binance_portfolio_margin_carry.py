@@ -128,6 +128,22 @@ def test_midnight_interest_uses_conservative_boundary_mark_not_stale_close():
     assert interest.iloc[2] > 0.0
 
 
+def test_unbounded_upward_liquidation_is_strict_json_safe():
+    import json
+    from scripts.validate_binance_portfolio_margin_carry import evaluate_symbol
+
+    idx = pd.date_range("2026-01-01", periods=30, freq="h")
+    panel = pd.DataFrame({
+        "spot": 100.0,
+        "perp": 95.0,
+        "fund": 0.0,
+    }, index=idx)
+    out = evaluate_symbol(panel, idx[0], None, 0.035, 0.0, 0.0, symbol="NVDA")
+    value = out["portfolio_margin"]["pmpro_first_tier_100_collateral"]["approx_upward_liquidation_return"]
+    assert value is None
+    json.dumps(out, allow_nan=False)
+
+
 def test_margin_accounting_scales_short_exposure_by_equal_unit_quantity():
     idx = pd.to_datetime(["2026-01-01 00:00", "2026-01-02 00:00"])
     panel = pd.DataFrame({
