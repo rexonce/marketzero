@@ -2,6 +2,8 @@ import json
 import subprocess
 import sys
 
+import pytest
+
 import numpy as np
 import pandas as pd
 
@@ -84,3 +86,21 @@ def test_ml_cli_empty_is_strict_json(tmp_path):
     )
     assert completed.returncode == 0, completed.stderr
     assert json.loads(completed.stdout)["research_only"] is True
+
+
+def test_execution_adjusted_summary_uses_half_spread_and_trailing_quantile():
+    from scripts.analyze_binance_execution_adjusted_orderflow import summarize_execution_adjustment
+    rows = 260
+    signal = np.linspace(-1.0, 1.0, rows)
+    obs = pd.DataFrame({
+        "symbol": ["X"] * rows,
+        "observation_ms": np.arange(rows) * 30_000,
+        "depth_imbalance": signal,
+        "spread_bps": np.ones(rows) * 2.0,
+        "fwd_30s": np.sign(signal) * 0.0002,
+    })
+    result = summarize_execution_adjustment(obs, ["depth_imbalance"], (30,), (0.8,), rolling_window=100, rolling_min_periods=50)
+    unconditional = next(row for row in result if row["cohort"] == "all")
+    assert unconditional["mean_signed_forward_bps"] == pytest.approx(2.0, abs=0.05)
+    assert unconditional["mean_taker_net_bps"] == pytest.approx(1.0, abs=0.05)
+    assert any(row["cohort"] == "trailing_abs_q0.8" for row in result)
