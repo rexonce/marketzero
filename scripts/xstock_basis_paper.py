@@ -146,9 +146,20 @@ def entry_liquidity_snapshot(base: str, target_notional: float) -> dict:
     spot_buy = estimate_book_cost(spot_book, "buy", target_notional, 1.0)
     perp_sell = estimate_book_cost(perp_book, "sell", target_notional, ct_val)
     perp_qty = target_notional / max(float(perp_sell.get("mid") or 0.0) * ct_val, 1e-12)
-    margin_tier = select_numeric_tier(fetch_position_tiers(base, "cross"), perp_qty)
-    collateral = fetch_discount_rate_schedule(xstock_inst_id(base).split("-")[0])
-    collateral_tier = select_numeric_tier(collateral.get("details", []), perp_qty)
+    xstock_qty = target_notional / max(float(spot_buy.get("mid") or 0.0), 1e-12)
+    margin_tier = {}
+    collateral = {}
+    collateral_tier = {}
+    capital_errors = {}
+    try:
+        margin_tier = select_numeric_tier(fetch_position_tiers(base, "cross"), perp_qty)
+    except Exception as exc:  # noqa: BLE001 - never discard already measured book costs
+        capital_errors["perp_margin_tier"] = str(exc)[:200]
+    try:
+        collateral = fetch_discount_rate_schedule(xstock_inst_id(base).split("-")[0])
+        collateral_tier = select_numeric_tier(collateral.get("details", []), xstock_qty)
+    except Exception as exc:  # noqa: BLE001 - never discard already measured book costs
+        capital_errors["xstock_collateral"] = str(exc)[:200]
     return {
         "target_notional": float(target_notional),
         "spot_mid": spot_buy.get("mid"),
@@ -165,6 +176,7 @@ def entry_liquidity_snapshot(base: str, target_notional: float) -> dict:
         "perp_margin_tier": margin_tier,
         "xstock_collateral_tier": collateral_tier,
         "xstock_collateral_restricted": collateral.get("collateralRestrict"),
+        "capital_errors": capital_errors or None,
     }
 
 
