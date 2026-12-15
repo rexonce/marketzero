@@ -144,10 +144,17 @@ def test_gap_does_not_close_position_until_next_observed_boundary(tmp_path):
         "funding_rate": [0.0] * 5,
     }).to_csv(cache / "hl_funding" / "xyz_nvda_funding.csv", index=False)
     entry = _decision("2026-01-01 00:00:00")
-    exit_row = _decision("2026-01-01 01:00:00")
+    exit_row = _decision("2026-01-01 02:00:00")
     exit_row["net_margin_hardened_shadow"]["weights"]["NVDA"] = 0.0
     result = forward_margin_risk([entry, exit_row], cache, "net_margin_hardened_shadow")
     episode = result["symbols"]["NVDA"]["episodes"][0]
     assert episode["episode_end_time"] == pd.Timestamp("2026-01-01 04:00:00")
     assert episode["liquidated"] is None
     assert episode["price_censor_time"] == pd.Timestamp("2026-01-01 03:00:00")
+
+
+def test_decision_context_does_not_need_next_candle_open_row():
+    index = pd.date_range("2026-01-01 00:00:00", periods=2, freq="h")
+    ctx = decision_context_panel([_decision()], index, "NVDA", "net_margin_hardened_shadow")
+    assert pd.Timestamp("2026-01-01 02:00:00") in ctx.index
+    assert ctx.loc[pd.Timestamp("2026-01-01 02:00:00"), "weight"] == 0.125

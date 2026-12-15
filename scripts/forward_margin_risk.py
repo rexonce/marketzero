@@ -64,11 +64,17 @@ def _record_leverage_context(rec: dict, base: str, portfolio: str) -> tuple[floa
 def decision_context_panel(
     decisions: list[dict], index: pd.DatetimeIndex, base: str, portfolio: str
 ) -> pd.DataFrame:
-    """Causal weight/leverage context after each immutable row becomes observable."""
-    weight = pd.Series(0.0, index=index)
-    leverage = pd.Series(np.nan, index=index)
-    max_leverage = pd.Series(np.nan, index=index)
-    perp_impact = pd.Series(np.nan, index=index)
+    """Causal weight/leverage context on exact candle-close execution boundaries.
+
+    ``index`` contains candle-open times. Execution context must live on the
+    corresponding close-time grid; otherwise a completed execution close is not
+    representable until the next candle-open row happens to exist in cache.
+    """
+    close_index = index + pd.Timedelta(hours=1)
+    weight = pd.Series(0.0, index=close_index)
+    leverage = pd.Series(np.nan, index=close_index)
+    max_leverage = pd.Series(np.nan, index=close_index)
+    perp_impact = pd.Series(np.nan, index=close_index)
     lag = int(FROZEN_BINANCE_HL_CONFIG["execution_lag_bars"])
     rows = sorted(decisions, key=lambda rec: (pd.Timestamp(rec["decision_boundary"]), str(rec.get("ts") or "")))
     for rec in rows:
@@ -78,10 +84,10 @@ def decision_context_panel(
             observed = pd.Timestamp(observed_raw)
             if observed.tzinfo is not None:
                 observed = observed.tz_convert(None)
-            loc = index.searchsorted(observed, side="right")
+            loc = close_index.searchsorted(observed, side="right")
         else:
-            loc = index.searchsorted(boundary, side="left") + lag
-        if loc >= len(index):
+            loc = close_index.searchsorted(boundary, side="left") + lag
+        if loc >= len(close_index):
             continue
         weight.iloc[loc:] = float(portfolio_weights(rec, portfolio).get(base, 0.0))
         lev, max_lev = _record_leverage_context(rec, base, portfolio)
@@ -93,7 +99,7 @@ def decision_context_panel(
         "leverage": leverage,
         "max_leverage": max_leverage,
         "perp_impact_bps": perp_impact,
-    }, index=index)
+    }, index=close_index)
 
 
 def boundary_margin_panel(pair: pd.DataFrame, funding: pd.DataFrame) -> pd.DataFrame:
