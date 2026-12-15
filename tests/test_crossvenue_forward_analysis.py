@@ -203,3 +203,10 @@ def test_smoothed_basis_tolerates_normal_recorder_jitter(tmp_path):
     ])
     row = analyze_crossvenue_snapshots(path)["symbols"][0]
     assert row["smooth3_basis_bps"] == -11.0
+
+
+def test_analysis_preserves_snapshot_target_notional_provenance(tmp_path):
+    path = tmp_path / "rows.jsonl"
+    payload = {"ts": "2026-01-01T00:00:00+00:00", "target_notional": 5000.0, "assets": [asset("X", -0.05)]}
+    path.write_text(json.dumps(payload) + "\n")
+    assert analyze_crossvenue_snapshots(path)["target_notional"] == 5000.0

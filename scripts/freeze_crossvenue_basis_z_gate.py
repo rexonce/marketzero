@@ -105,6 +105,8 @@ def build_diagnostics(panel: dict[str, pd.DataFrame], basis_series_by_symbol: di
 
 
 def freeze_basis_z_decision(snapshot_path: Path, artifact_root: Path, decisions_path: Path, boundary: pd.Timestamp, created: pd.Timestamp, threshold: float, trailing_days: int, max_positions: int, max_cost_bps: float, funding_mode: str = "trailing", min_instant_net_carry_annual: float = 0.01) -> dict:
+    if int(max_positions) > 4:
+        raise ValueError("basis-z carry sizing supports at most four positions so every 0.25 weight matches the measured visible-book target")
     analysis = analyze_crossvenue_snapshots(snapshot_path, asof=created)
     symbols = [symbol for symbol in CORE_SYMBOLS if (artifact_root / "okx_equity_commodity_candles" / f"{symbol.lower()}usdt_4h.csv").exists()]
     if not symbols:
@@ -153,6 +155,8 @@ def freeze_basis_z_decision(snapshot_path: Path, artifact_root: Path, decisions_
         }
         for row in selected
     }
+    measured_target_notional = float(analysis.get("target_notional") or 10_000.0)
+    paper_equity = 4.0 * measured_target_notional
     record = {
         "decision_boundary": boundary.isoformat(),
         "created_utc": created.replace(tzinfo=timezone.utc).isoformat(),
@@ -161,9 +165,10 @@ def freeze_basis_z_decision(snapshot_path: Path, artifact_root: Path, decisions_
         "live_trading_authorized": False,
         "positions": positions,
         "cash_weight": 1.0 - weight * len(selected),
-        "paper_equity_usd": 40000.0,
-        "target_notional_per_position_usd": 10000.0,
-        "sizing_note": "weights are normalized to $40k paper equity so each 0.25 position is the same $10k target notional used for visible-book cost measurement",
+        "paper_equity_usd": paper_equity,
+        "target_notional_per_position_usd": measured_target_notional,
+        "cost_measurement_notional_usd": measured_target_notional,
+        "sizing_note": "paper equity is four times the measured visible-book target, so each 0.25 position has the same notional used for visible-book cost measurement",
         "exit_policy": {
             "type": "instant_funding_spread_sign",
             "exit_spread_threshold_ann": 0.0,

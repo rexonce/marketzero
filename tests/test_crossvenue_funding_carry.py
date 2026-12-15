@@ -75,3 +75,17 @@ def test_live_gate_rejects_stale_funding_panel_even_with_fresh_basis():
 def test_instant_mode_ranks_without_trailing_funding_score():
     from scripts.freeze_crossvenue_basis_z_gate import freeze_basis_z_decision
     assert callable(freeze_basis_z_decision)
+
+
+def test_basis_z_freezer_rejects_oversized_position_count(tmp_path):
+    import pandas as pd
+    import pytest
+
+    from scripts.freeze_crossvenue_basis_z_gate import freeze_basis_z_decision
+
+    with pytest.raises(ValueError, match="at most four positions"):
+        freeze_basis_z_decision(
+            tmp_path / "missing.jsonl", tmp_path, tmp_path / "out.jsonl",
+            pd.Timestamp("2026-01-01"), pd.Timestamp("2026-01-01") - pd.Timedelta(minutes=1),
+            threshold=1.0, trailing_days=14, max_positions=5, max_cost_bps=8.0,
+        )
