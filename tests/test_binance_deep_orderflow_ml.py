@@ -50,7 +50,7 @@ def test_walkforward_ml_recovers_simple_causal_signal():
     assert result["mean_pooled_spearman_ic"] is not None
     assert result["mean_pooled_spearman_ic"] > 0.3
     assert result["positive_fold_fraction"] == 1.0
-    assert all(fold["train_end_ms"] < fold["test_start_ms"] for fold in result["folds"])
+    assert all(fold["test_start_ms"] - fold["train_end_ms"] >= 32_000 for fold in result["folds"])
 
 
 def test_ml_cli_empty_is_strict_json(tmp_path):

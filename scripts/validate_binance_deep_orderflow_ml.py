@@ -28,6 +28,7 @@ SIGNED_FEATURE_PREFIXES = (
     "price_weighted_depth_imbalance_",
 )
 SIGNED_FEATURE_EXACT = {"depth_imbalance", "microprice_deviation_bps"}
+LABEL_DELAY_TOLERANCE_SECONDS = 2.0
 
 
 def signed_feature_columns(observations: pd.DataFrame) -> list[str]:
@@ -85,7 +86,7 @@ def walkforward_ml_validation(
     for fold in range(1, int(n_folds) + 1):
         boundary = start + (end - start) * fold / (int(n_folds) + 1)
         next_boundary = start + (end - start) * (fold + 1) / (int(n_folds) + 1)
-        train_end = boundary - horizon_ms
+        train_end = boundary - horizon_ms - int(LABEL_DELAY_TOLERANCE_SECONDS * 1000.0)
         train = data[data["observation_ms"] < train_end].copy()
         test = data[(data["observation_ms"] >= boundary) & (data["observation_ms"] < next_boundary)].copy()
         if len(train) < int(min_train_rows) or len(test) < 20:
@@ -140,7 +141,7 @@ def walkforward_ml_validation(
         "folds": folds,
         "mean_pooled_spearman_ic": float(np.mean(valid_ics)) if valid_ics else None,
         "positive_fold_fraction": float(np.mean([ic > 0.0 for ic in valid_ics])) if valid_ics else None,
-        "method": "expanding chronological split with target-horizon purge; scaler/model fitted only on pre-boundary rows",
+        "method": "expanding chronological split with target-horizon plus label-delay purge; scaler/model fitted only on pre-boundary rows",
     }
 
 
