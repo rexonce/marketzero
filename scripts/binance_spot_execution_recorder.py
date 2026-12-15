@@ -301,7 +301,10 @@ def record_spot_execution_data(
                 writer.write(book_row)
                 compact_book = leveraged_compact_row(book_row)
                 if compact_book is not None:
-                    leveraged_writer.write(compact_book)
+                    try:
+                        leveraged_writer.write(compact_book)
+                    except Exception as exc:  # noqa: BLE001 - compact indexing must not degrade the primary tape
+                        print(f"leveraged compact quote write failed: {type(exc).__name__}: {exc}", file=sys.stderr, flush=True)
                 if depth_symbols and started - last_depth_unix >= depth_interval_secs:
                     with ThreadPoolExecutor(max_workers=min(8, len(depth_symbols))) as executor:
                         futures = {
@@ -315,12 +318,18 @@ def record_spot_execution_data(
                                 writer.write(depth_row)
                                 compact_depth = leveraged_compact_row(depth_row)
                                 if compact_depth is not None:
-                                    leveraged_writer.write(compact_depth)
+                                    try:
+                                        leveraged_writer.write(compact_depth)
+                                    except Exception as exc:  # noqa: BLE001 - compact indexing must not degrade the primary tape
+                                        print(f"leveraged compact depth write failed for {symbol}: {type(exc).__name__}: {exc}", file=sys.stderr, flush=True)
                             except Exception as exc:  # noqa: BLE001 - one symbol must not stop the recorder
                                 print(f"depth snapshot failed for {symbol}: {type(exc).__name__}: {exc}", file=sys.stderr, flush=True)
                     last_depth_unix = started
                 writer.flush()
-                leveraged_writer.flush()
+                try:
+                    leveraged_writer.flush()
+                except Exception as exc:  # noqa: BLE001 - compact indexing must not degrade the primary tape
+                    print(f"leveraged compact flush failed: {type(exc).__name__}: {exc}", file=sys.stderr, flush=True)
             except Exception as exc:  # noqa: BLE001 - long-running recorder must continue
                 print(f"spot mirror reconnect after {type(exc).__name__}: {exc}", file=sys.stderr, flush=True)
                 time.sleep(5.0)
