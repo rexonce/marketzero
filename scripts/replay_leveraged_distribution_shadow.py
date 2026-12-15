@@ -379,6 +379,8 @@ def evaluate_branch(
     }
     if entry is None:
         return {**base, "status": "missing_entry_quotes"}
+    if entry["execution_ms"] >= reference_ms:
+        return {**base, "status": "entry_after_snapshot", "entry_execution_utc": iso_ms(entry["execution_ms"])}
     if entry["execution_ms"] >= exit_target_ms:
         return {**base, "status": "entry_after_exit"}
     exit_pair = pair_after(spots, perps, exit_target_ms)

@@ -46,15 +46,15 @@ def test_funding_cash_positive_rate_pays_short_and_missing_is_incomplete():
 def test_evaluate_branch_price_funding_and_dividend_math():
     freeze = freeze_row()
     decision = {"branch": "test", "decision_ms": 1_000}
-    spots = [quote(2_000, 9.9, 10.0), quote(7_200_000, 10.5, 10.6)]
-    perps = [quote(2_100, 10.0, 10.1), quote(7_200_100, 10.4, 10.5)]
+    spots = [quote(2_000, 9.9, 10.0), quote(7_203_000, 10.5, 10.6)]
+    perps = [quote(2_100, 10.0, 10.1), quote(7_203_100, 10.4, 10.5)]
     # Reference is 01:00 and +2h exit target is 03:00 in absolute milliseconds.
     marks = []
     result = evaluate_branch(freeze, decision, 2.0, spots, perps, marks)
     assert result["status"] == "missing_exit_quotes"
 
     # Use a small absolute target by moving reference back to epoch for arithmetic coverage.
-    freeze["reference_time_utc"] = "1970-01-01T00:00:00+00:00"
+    freeze["reference_time_utc"] = "1970-01-01T00:00:03+00:00"
     result = evaluate_branch(freeze, decision, 2.0, spots, perps, marks)
     assert result["status"] == "complete"
     assert result["spot_units"] == pytest.approx(100.0)
@@ -79,10 +79,10 @@ def test_event_multiplier_evidence_observed_ratio():
 
 def test_exact_multiplier_credit_is_marked_from_exit_price():
     freeze = freeze_row()
-    freeze["reference_time_utc"] = "1970-01-01T00:00:00+00:00"
+    freeze["reference_time_utc"] = "1970-01-01T00:00:03+00:00"
     decision = {"branch": "test", "decision_ms": 1_000}
-    spots = [quote(2_000, 9.9, 10.0), quote(7_200_000, 10.5, 10.6)]
-    perps = [quote(2_100, 10.0, 10.1), quote(7_200_100, 10.4, 10.5)]
+    spots = [quote(2_000, 9.9, 10.0), quote(7_203_000, 10.5, 10.6)]
+    perps = [quote(2_100, 10.0, 10.1), quote(7_203_100, 10.4, 10.5)]
     series = [mult(0, 1.0), mult(3_600_000, 1.01)]
     result = evaluate_branch(freeze, decision, 2.0, spots, perps, [], series)
     assert result["multiplier_evidence"]["status"] == "observed"
@@ -102,13 +102,13 @@ def test_depth_vwap_walks_levels_and_marks_insufficient():
 
 def test_spot_depth_adjusts_execution_conservatively():
     freeze = freeze_row()
-    freeze["reference_time_utc"] = "1970-01-01T00:00:00+00:00"
+    freeze["reference_time_utc"] = "1970-01-01T00:00:03+00:00"
     decision = {"branch": "test", "decision_ms": 1_000}
-    spots = [quote(2_000, 9.9, 10.0, qty=90.0), quote(7_200_000, 10.5, 10.6, qty=90.0)]
-    perps = [quote(2_100, 10.0, 10.1), quote(7_200_100, 10.4, 10.5)]
+    spots = [quote(2_000, 9.9, 10.0, qty=90.0), quote(7_203_000, 10.5, 10.6, qty=90.0)]
+    perps = [quote(2_100, 10.0, 10.1), quote(7_203_100, 10.4, 10.5)]
     depths = [
         {"recv_ms": 2_100, "bids": [], "asks": [(10.1, 100.0)]},
-        {"recv_ms": 7_200_100, "bids": [(10.4, 100.0)], "asks": []},
+        {"recv_ms": 7_203_100, "bids": [(10.4, 100.0)], "asks": []},
     ]
     result = evaluate_branch(freeze, decision, 2.0, spots, perps, [], [], depths)
     assert result["spot_entry_execution_price"] == pytest.approx(10.1)
@@ -150,3 +150,13 @@ def test_depth_never_comes_from_after_simulated_fill():
     row = nearest_depth(depths, 1000)
     assert row is not None and row["recv_ms"] == 900
     assert nearest_depth([{"recv_ms": 1100, "bids": [], "asks": []}], 1000) is None
+
+
+def test_entry_after_snapshot_is_ineligible_for_distribution_credit():
+    freeze = freeze_row()
+    freeze["reference_time_utc"] = "1970-01-01T00:00:01+00:00"
+    decision = {"branch": "late", "decision_ms": 1_000}
+    spots = [quote(2_000, 9.9, 10.0)]
+    perps = [quote(2_100, 10.0, 10.1)]
+    result = evaluate_branch(freeze, decision, 2.0, spots, perps, [])
+    assert result["status"] == "entry_after_snapshot"
