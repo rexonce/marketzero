@@ -18,7 +18,7 @@ from scripts.freeze_dividend_event_shadow import reference_time_for_event
 # in the tokenized-stock research universe. Inclusion is a measurement rule, not
 # a claim that every product has identical issuer mechanics.
 LEVERAGED_DISTRIBUTION_CANDIDATES = frozenset({
-    "AGPU", "DRAM", "INTW", "KORU", "MUU", "MVLL", "SKDD", "SKUU", "SNXX",
+    "INTW", "KORU", "MUU", "MVLL", "SKDD", "SKUU", "SNXX",
     "SOXL", "SOXS", "SQQQ", "TMF", "TQQQ", "UVXY",
 })
 DISCOVERY_ENTRY_DELAYS_SECS = [300, 900, 1800, 3600]
