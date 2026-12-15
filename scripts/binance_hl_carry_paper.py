@@ -359,13 +359,23 @@ def load_decisions(path: Path) -> list[dict]:
     return [json.loads(line) for line in path.read_text().splitlines() if line.strip()]
 
 
-def desired_panel_from_decisions(decisions: list[dict], index: pd.DatetimeIndex, base: str) -> pd.Series:
+def portfolio_weights(record: dict, portfolio: str = "primary") -> dict:
+    if portfolio == "primary":
+        return record.get("weights", {}) or {}
+    if portfolio == "liquidity_shadow":
+        return (record.get("liquidity_shadow", {}) or {}).get("weights", {}) or {}
+    raise ValueError(f"unknown forward paper portfolio: {portfolio}")
+
+
+def desired_panel_from_decisions(
+    decisions: list[dict], index: pd.DatetimeIndex, base: str, portfolio: str = "primary"
+) -> pd.Series:
     out = pd.Series(0.0, index=index)
     rows = sorted(
         (
             pd.Timestamp(rec["decision_boundary"]),
             rec.get("ts"),
-            float(rec.get("weights", {}).get(base, 0.0)),
+            float(portfolio_weights(rec, portfolio).get(base, 0.0)),
         )
         for rec in decisions
     )
@@ -451,7 +461,7 @@ def refresh_dividend_archive(
     return {"refreshed": True, "rows": len(rows), "age_hours": 0.0}
 
 
-def replay_forward_carry(decisions: list[dict], data_dir: Path) -> dict:
+def replay_forward_carry(decisions: list[dict], data_dir: Path, portfolio_name: str = "primary") -> dict:
     if not decisions:
         return {}
     first = min(pd.Timestamp(x["decision_boundary"]) for x in decisions) - pd.Timedelta(hours=4)
@@ -462,7 +472,8 @@ def replay_forward_carry(decisions: list[dict], data_dir: Path) -> dict:
     total_funding_pnl = 0.0
     total_cost_pnl = 0.0
     dividend_events = load_dividend_events(data_dir.parent.parent / "binance_equity_dividend_events.jsonl")
-    for base in decisions[-1].get("weights", {}):
+    replay_symbols = sorted(set().union(*(set(portfolio_weights(rec, portfolio_name)) for rec in decisions)))
+    for base in replay_symbols:
         coin = BINANCE_HL_UNIVERSE.get(base)
         if not coin:
             continue
@@ -481,7 +492,7 @@ def replay_forward_carry(decisions: list[dict], data_dir: Path) -> dict:
         pair = pair[pair.index >= first]
         if len(pair) < 3:
             continue
-        desired = desired_panel_from_decisions(decisions, pair.index, base)
+        desired = desired_panel_from_decisions(decisions, pair.index, base, portfolio_name)
         res = replay_fixed_quantity_basis_carry(
             pair, desired, cost_bps_per_leg=None,
             spot_cost_bps=float(FROZEN_BINANCE_HL_CONFIG["spot_cost_bps"]),
@@ -751,6 +762,7 @@ def paper_cycle(cfg: Config, out_dir: Path, verbose: bool = True) -> dict:
             print(f"new Binance/HL carry decision @ {decision_key}: active={sum(1 for x in weights.values() if x != 0)}")
 
     replay = replay_forward_carry(decisions, data_dir) if decisions else {}
+    liquidity_shadow_replay = replay_forward_carry(decisions, data_dir, "liquidity_shadow") if decisions else {}
     status = {
         "as_of": decision_key,
         "data_fresh": bool(fresh),
@@ -759,6 +771,7 @@ def paper_cycle(cfg: Config, out_dir: Path, verbose: bool = True) -> dict:
         "complete_pairs": complete,
         "errors": errors,
         "forward_replay": replay,
+        "liquidity_shadow_forward_replay": liquidity_shadow_replay,
         "dividend_archive": {
             "path": str(dividend_path),
             "refresh": dividend_refresh,

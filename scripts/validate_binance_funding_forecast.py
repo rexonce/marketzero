@@ -11,6 +11,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 import numpy as np
 import pandas as pd
 
+from scripts.download_binance_premium_index import us_equity_offhours_mask
 from scripts.validate_binance_samevenue_carry import load_pair, load_split_events
 
 BASE_FEATURE_COLUMNS = [
@@ -20,6 +21,7 @@ BASE_FEATURE_COLUMNS = [
 ]
 MECHANISM_FEATURE_COLUMNS = [
     "prem7", "prem14", "prem28", "premend", "premw8", "premewma8", "premewma24",
+    "premadj7", "premadj14", "premadjw8", "premofffrac7",
     "premsd14", "prempos14", "premclip14", "premavail",
 ]
 FEATURE_COLUMNS = BASE_FEATURE_COLUMNS + MECHANISM_FEATURE_COLUMNS
@@ -73,7 +75,7 @@ def premium_feature_values(premium: pd.DataFrame | None, feature_end: pd.Timesta
     annual scale; ridge standardization makes the constant economically irrelevant
     but keeps diagnostics interpretable.
     """
-    keys = ["prem7", "prem14", "prem28", "premend", "premw8", "premewma8", "premewma24", "premsd14", "prempos14", "premclip14", "premavail"]
+    keys = ["prem7", "prem14", "prem28", "premend", "premw8", "premewma8", "premewma24", "premadj7", "premadj14", "premadjw8", "premofffrac7", "premsd14", "prempos14", "premclip14", "premavail"]
     if premium is None or not len(premium):
         return {key: 0.0 for key in keys}
     hist = premium[premium["date"] < feature_end]
@@ -100,6 +102,21 @@ def premium_feature_values(premium: pd.DataFrame | None, feature_end: pd.Timesta
     close_all = hist["close"].dropna()
     ewma8 = float(close_all.tail(8).ewm(span=4, adjust=False).mean().iloc[-1]) if len(close_all) else np.nan
     ewma24 = float(close_all.tail(24).ewm(span=12, adjust=False).mean().iloc[-1]) if len(close_all) else np.nan
+    # Binance's December 2026 TradFi notice halves each raw premium sample while
+    # the underlying market is in Orderbook-EWMA off-hours mode. The public
+    # premium series is therefore transformed here for mechanism features rather
+    # than assuming the pre-change funding mapping still applies.
+    offhours = us_equity_offhours_mask(pd.DatetimeIndex(hist["date"])).to_numpy(dtype=bool)
+    adjusted_close = pd.Series(hist["close"].to_numpy(dtype=float) * np.where(offhours, 0.5, 1.0), index=hist["date"])
+    adj7 = adjusted_close[adjusted_close.index >= feature_end - pd.Timedelta(days=7)]
+    adj14 = adjusted_close[adjusted_close.index >= feature_end - pd.Timedelta(days=14)]
+    adjlast8 = adjusted_close.tail(8)
+    if len(adjlast8):
+        aw = np.arange(1, len(adjlast8) + 1, dtype=float)
+        adjw8 = float(np.dot(adjlast8.to_numpy(dtype=float), aw) / aw.sum())
+    else:
+        adjw8 = np.nan
+    off7 = offhours[hist["date"] >= feature_end - pd.Timedelta(days=7)]
     count14 = hist[hist["date"] >= feature_end - pd.Timedelta(days=14)]["count"].dropna()
     hour_coverage = min(1.0, len(p14) / float(14 * 24))
     sample_coverage = min(1.0, float(count14.mean()) / 720.0) if len(count14) else 0.0
@@ -111,6 +128,10 @@ def premium_feature_values(premium: pd.DataFrame | None, feature_end: pd.Timesta
         "premw8": float(weighted8 * 1095.0) if np.isfinite(weighted8) else 0.0,
         "premewma8": float(ewma8 * 1095.0) if np.isfinite(ewma8) else 0.0,
         "premewma24": float(ewma24 * 1095.0) if np.isfinite(ewma24) else 0.0,
+        "premadj7": float(adj7.mean() * 1095.0) if len(adj7) else 0.0,
+        "premadj14": float(adj14.mean() * 1095.0) if len(adj14) else 0.0,
+        "premadjw8": float(adjw8 * 1095.0) if np.isfinite(adjw8) else 0.0,
+        "premofffrac7": float(np.mean(off7)) if len(off7) else 0.0,
         "premsd14": float(p14.std() * 1095.0) if len(p14) > 1 else 0.0,
         "prempos14": float((p14 > 0.0).mean()) if len(p14) else 0.0,
         "premclip14": float((p14.abs() >= 0.0005).mean()) if len(p14) else 0.0,
@@ -351,7 +372,10 @@ def load_panels(root: Path, symbols: list[str], start: pd.Timestamp, end: pd.Tim
         try:
             panel, _ = load_pair(root, base, split_events)
             panel = panel[(panel.index >= start) & (panel.index < end)]
-            if len(panel) >= 100:
+            # End-of-sample coverage must not decide historical universe
+            # membership. Causal trailing-history requirements inside feature
+            # construction determine when a listing first becomes eligible.
+            if len(panel) >= 1:
                 panels[base] = panel
         except Exception:
             continue

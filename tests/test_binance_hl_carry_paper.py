@@ -173,6 +173,23 @@ def test_desired_panel_uses_immutable_observation_time_not_grid_lag():
     assert desired.loc[pd.Timestamp("2026-12-15 02:00")] == 0.125
 
 
+
+def test_desired_panel_can_replay_ex_ante_liquidity_shadow_weights():
+    from scripts.binance_hl_carry_paper import desired_panel_from_decisions
+
+    idx = pd.date_range("2026-12-15 00:00", periods=3, freq="h")
+    rec = {
+        "decision_boundary": "2026-12-15T00:00:00",
+        "ts": "2026-12-15T00:10:00+00:00",
+        "weights": {"NVDA": 0.125, "TSLA": 0.0},
+        "liquidity_shadow": {"weights": {"NVDA": 0.0, "TSLA": 0.125}},
+    }
+    primary = desired_panel_from_decisions([rec], idx, "TSLA")
+    shadow = desired_panel_from_decisions([rec], idx, "TSLA", "liquidity_shadow")
+    assert float(primary.sum()) == 0.0
+    assert shadow.loc[pd.Timestamp("2026-12-15 01:00")] == 0.125
+
+
 def test_binance_split_events_adjust_prices_as_unit_rebase(tmp_path):
     import numpy as np
     from scripts.validate_binance_samevenue_carry import adjust_for_splits, load_split_events
@@ -1444,3 +1461,53 @@ def test_premium_mechanism_features_reject_stale_archives():
     out = premium_feature_values(premium, end)
     assert not np.isfinite(out["premend"])
     assert not np.isfinite(out["premw8"])
+
+
+def test_premium_features_apply_tradfi_offhours_coefficient_causally():
+    from scripts.validate_binance_funding_forecast import premium_feature_values
+
+    dates = pd.date_range("2026-12-05", periods=48, freq="h")
+    premium = pd.DataFrame({"date": dates, "close": 0.001, "count": 720})
+    out = premium_feature_values(premium, pd.Timestamp("2026-12-07"))
+    assert out["prem7"] == pytest.approx(1.095)
+    assert out["premadj7"] == pytest.approx(1.095 * (47.0 / 96.0 + 1.0 / 48.0))
+    assert out["premofffrac7"] == pytest.approx(47.0 / 48.0)
+
+    before = premium_feature_values(premium.assign(date=dates - pd.Timedelta(days=190)), pd.Timestamp("2026-05-29"))
+    assert before["premadj7"] == pytest.approx(before["prem7"])
+    assert before["premofffrac7"] == pytest.approx(0.0)
+
+
+def test_ml_allocation_keeps_fixed_position_weight_when_count_changes(monkeypatch):
+    from pathlib import Path
+
+    import scripts.validate_binance_ml_carry_allocation as ml_allocation
+
+    class StaticModel:
+        def predict(self, frame):
+            return frame["fund7"].to_numpy(dtype=float)
+
+    monkeypatch.setattr(ml_allocation, "fit_ridge", lambda train, columns: (StaticModel(), len(train)))
+    monkeypatch.setattr(ml_allocation, "robust_median_spot_volume", lambda root, base, end: 1_000_000.0)
+    boundaries = list(pd.date_range("2026-07-01", periods=8, freq="7D"))
+    rows = []
+    for bi, boundary in enumerate(boundaries):
+        for symbol, score in [("AAA", 0.10), ("BBB", -0.05 if bi == 6 else 0.04)]:
+            rows.append({"boundary": boundary, "symbol": symbol, "fund7": score, "target": score, "target_coverage": 1.0})
+    features = pd.DataFrame(rows)
+    idx = pd.date_range("2026-07-01", periods=70 * 24, freq="h")
+    panel = pd.DataFrame({"spot": 100.0, "perp": 100.0, "fund": 0.0}, index=idx)
+    desired, schedule = ml_allocation.build_ml_allocation_schedule(
+        features, {"AAA": panel, "BBB": panel.copy()}, Path("unused"),
+        feature_columns=["fund7"], top_n=2, buffer=1, require_positive_net=True,
+        financing_annual_rate=0.0, safety_margin_annual=0.0,
+    )
+    first = pd.Timestamp(schedule[0]["boundary"])
+    second = pd.Timestamp(schedule[1]["boundary"])
+    aaa = desired["AAA"]
+    first_weight = float(aaa[(aaa.index > first) & (aaa.index < second)].iloc[0])
+    second_weight = float(aaa[aaa.index > second].iloc[0])
+    assert first_weight == pytest.approx(0.5)
+    assert second_weight == pytest.approx(0.5)
+    assert schedule[0]["selected"] == ["AAA"]
+    assert set(schedule[1]["selected"]) == {"AAA", "BBB"}
