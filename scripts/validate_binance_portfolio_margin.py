@@ -17,6 +17,21 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 import numpy as np
 import pandas as pd
 
+# Binance Margin Data indexed on 2026-12-15. These are Cross/Portfolio Margin
+# collateral rates, not PM Pro tiered ratios; they can change without notice.
+BINANCE_BSTOCK_COLLATERAL_RATES = {
+    "QQQ": 0.70, "SPY": 0.70,
+    "CRCL": 0.60, "GOOGL": 0.60, "MSTR": 0.60, "MU": 0.60,
+    "NVDA": 0.60, "SKHY": 0.60, "SNDK": 0.60, "SOXL": 0.60, "SPCX": 0.60,
+    "AMD": 0.50, "INTC": 0.50, "LITE": 0.50, "MRVL": 0.50,
+    "SOXS": 0.50, "TSLA": 0.50,
+}
+
+
+def collateral_rate_map(symbols: list[str], default: float = 0.50) -> dict[str, float]:
+    return {symbol: BINANCE_BSTOCK_COLLATERAL_RATES.get(symbol, default) for symbol in symbols}
+
+
 from scripts.validate_binance_samevenue_carry import (
     SYMBOLS,
     fixed_quantity_step_returns,
@@ -43,13 +58,18 @@ def simulate_portfolio_margin_controls(
     common: pd.DatetimeIndex,
     selected: list[str],
     start: pd.Timestamp,
-    collateral_rate: float,
+    collateral_rate: float | dict[str, float],
     external_cash_fraction: float = 0.0,
     end: pd.Timestamp | None = None,
     pair_notional_usd: float = 12_500.0,
 ) -> dict:
     """Simulate coarse VIP 0-2 bStock restriction triggers for fixed hedges."""
-    rate = float(collateral_rate)
+    if isinstance(collateral_rate, dict):
+        rate_by_symbol = dict(collateral_rate)
+        scalar_rate = min(float(v) for v in rate_by_symbol.values()) if rate_by_symbol else 0.0
+    else:
+        scalar_rate = float(collateral_rate)
+        rate_by_symbol = {}
     series = []
     for base in selected:
         panel = panels[base].reindex(common).dropna(subset=["spot", "perp"])
@@ -69,6 +89,7 @@ def simulate_portfolio_margin_controls(
             -perp_qty * (panel["perp"].astype(float) - float(first["perp"]))
             + z["funding_ret"].cumsum()
         )
+        frame["collateral_rate"] = float(rate_by_symbol.get(base, scalar_rate))
         series.append(frame)
     if not series:
         return {}
@@ -85,6 +106,7 @@ def simulate_portfolio_margin_controls(
     spot = np.vstack([frame["spot_value"].to_numpy(float) for frame in aligned])
     perp = np.vstack([frame["perp_value"].to_numpy(float) for frame in aligned])
     perp_cash = np.vstack([frame["perp_cash_pnl"].to_numpy(float) for frame in aligned])
+    collateral_rates = np.vstack([frame["collateral_rate"].to_numpy(float) for frame in aligned])
     if np.isnan(spot).any() or np.isnan(perp).any() or np.isnan(perp_cash).any():
         raise RuntimeError("incomplete portfolio margin scenario panel")
 
@@ -95,8 +117,9 @@ def simulate_portfolio_margin_controls(
         spot_now = spot[:, k]
         perp_now = perp[:, k]
         spot_value = float(spot_now.sum())
-        pair_net = rate * spot_now - perp_now
-        adjusted_bstock_nav = float(rate * spot_value)
+        rates_now = collateral_rates[:, k]
+        pair_net = rates_now * spot_now - perp_now
+        adjusted_bstock_nav = float((rates_now * spot_now).sum())
         total_adjusted_equity = adjusted_bstock_nav + external_cash + float(perp_cash[:, k].sum())
         if total_adjusted_equity <= 1e-12:
             leverage_abs = np.inf
@@ -115,7 +138,7 @@ def simulate_portfolio_margin_controls(
             "effective_leverage_signed": leverage_signed,
         })
     out = pd.DataFrame(rows).set_index("ts")
-    klass = liquidity_class(rate)
+    klass = liquidity_class(min(float(frame["collateral_rate"].iloc[0]) for frame in series))
     threshold = {"low": 2.0, "medium": 5.0}.get(klass, np.inf)
     normalized_abs_min = 100.0 / float(pair_notional_usd)
     ratio_trigger = (out["bstock_collateral_ratio"] >= 0.60) & (out["adjusted_bstock_nav"] >= normalized_abs_min)
@@ -128,7 +151,7 @@ def simulate_portfolio_margin_controls(
         str(first_restricted + pd.Timedelta(hours=1)) if first_restricted is not None else None
     )
     return {
-        "collateral_rate": rate,
+        "collateral_rate": collateral_rate,
         "liquidity_class": klass,
         "leverage_threshold": None if not np.isfinite(threshold) else threshold,
         "external_cash_fraction": external_cash_fraction,
@@ -160,8 +183,14 @@ def run(root: Path) -> dict:
             scenarios[f"cr{int(rate * 100)}_cash{int(cash * 100)}"] = simulate_portfolio_margin_controls(
                 panels, common, selected, start, rate, cash
             )
+    exact_rates = collateral_rate_map(selected)
+    for cash in [0.0, 0.2, 0.5]:
+        scenarios[f"exact_indexed_cash{int(cash * 100)}"] = simulate_portfolio_margin_controls(
+            panels, common, selected, start, exact_rates, cash
+        )
     return {
         "selected_top8": selected,
+        "indexed_collateral_rates_2026-12-15": exact_rates,
         "official_rule_summary": "VIP0-2 restrictions require bStock adjusted collateral share >=60%, absolute bStock collateral >=$100, and low/medium net-exposure effective leverage above 2x/5x; Portfolio Margin includes futures offsets",
         "scenarios": scenarios,
     }

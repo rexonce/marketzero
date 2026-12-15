@@ -645,3 +645,14 @@ def test_liquidity_recorder_preserves_partial_depth_as_unknown_cost():
     assert combined_two_leg_cost(None, 3.0) is None
     assert combined_two_leg_cost(2.0, None) is None
     assert combined_two_leg_cost(2.0, 3.0) == 5.0
+
+
+def test_indexed_bstock_collateral_rates_match_public_margin_tiers():
+    from scripts.validate_binance_portfolio_margin import collateral_rate_map
+
+    rates = collateral_rate_map(["QQQ", "CRCL", "INTC", "NVDA", "SOXS"])
+    assert rates["QQQ"] == 0.70
+    assert rates["CRCL"] == 0.60
+    assert rates["NVDA"] == 0.60
+    assert rates["INTC"] == 0.50
+    assert rates["SOXS"] == 0.50
