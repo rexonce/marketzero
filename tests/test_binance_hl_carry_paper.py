@@ -1701,12 +1701,15 @@ def test_entry_margin_fraction_uses_first_causal_activation_leverage():
         {
             "decision_boundary": "2026-12-15T01:00:00", "ts": "2026-12-15T01:05:00+00:00",
             "weights": {"NVDA": 0.125},
-            "net_capacity_shadow": {"weights": {"NVDA": 0.125}},
+            "net_capacity_shadow": {
+                "weights": {"NVDA": 0.125},
+                "scores": {"NVDA": {"assumed_leverage": 4.0}},
+            },
             "funding_forecasts": {"NVDA": {"max_leverage": 10}},
         },
     ]
     assert entry_margin_fraction(rows, "NVDA") == pytest.approx(0.1)
-    assert entry_margin_fraction(rows, "NVDA", "net_capacity_shadow") == pytest.approx(0.2)
+    assert entry_margin_fraction(rows, "NVDA", "net_capacity_shadow") == pytest.approx(0.25)
     assert entry_margin_fraction(rows, "NVDA", "liquidity_shadow") == pytest.approx(0.0)
 
 

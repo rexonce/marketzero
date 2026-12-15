@@ -590,7 +590,16 @@ def entry_margin_fraction(decisions: list[dict], base: str, portfolio_name: str 
             if not np.isfinite(leverage) or leverage < 1.0:
                 leverage = 1.0
             if portfolio_name == "net_capacity_shadow":
-                leverage = min(leverage, float(NET_CAPACITY_SHADOW_CONFIG["leverage_cap"]))
+                shadow = rec.get("net_capacity_shadow", {}) or {}
+                score = (shadow.get("scores", {}) or {}).get(base, {}) or {}
+                try:
+                    recorded_leverage = float(score.get("assumed_leverage"))
+                except (TypeError, ValueError):
+                    recorded_leverage = float("nan")
+                if np.isfinite(recorded_leverage) and recorded_leverage >= 1.0:
+                    leverage = recorded_leverage
+                else:
+                    leverage = min(leverage, float(NET_CAPACITY_SHADOW_CONFIG["leverage_cap"]))
             return min(1.0, 1.0 / leverage)
         previous = weight
     return 0.0
