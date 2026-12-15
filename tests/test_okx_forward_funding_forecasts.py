@@ -1,0 +1,63 @@
+import json
+import subprocess
+import sys
+
+import pandas as pd
+
+from scripts.analyze_okx_forward_funding_forecasts import extract_forecast_settlement_events, load_forward_metrics, summarize_events
+
+
+def write_snapshot(path, ts, assets):
+    with open(path, "a") as handle:
+        handle.write(json.dumps({"ts": ts, "assets": assets}) + "\n")
+
+
+def asset(symbol, pred, funding_time, settled, state="settled"):
+    return {
+        "symbol": symbol,
+        "next_funding_rate": pred,
+        "funding_time": str(funding_time),
+        "settled_funding_rate": settled,
+        "settlement_state": state,
+    }
+
+
+def test_extract_pairs_last_preboundary_forecast_with_post_transition_settlement(tmp_path):
+    path = tmp_path / "metrics.jsonl"
+    midnight = int(pd.Timestamp("2026-12-15T00:00:00Z").timestamp() * 1000)
+    eight = midnight + 8 * 3600 * 1000
+    write_snapshot(path, "2026-12-14T22:00:00Z", [asset("XUSDT", 0.001, midnight, 0.0005)])
+    write_snapshot(path, "2026-12-14T23:00:00Z", [asset("XUSDT", 0.0009, midnight, 0.0005)])
+    write_snapshot(path, "2026-12-15T00:30:00Z", [asset("XUSDT", 0.0002, eight, 0.0007)])
+    frame = load_forward_metrics([path])
+    events = extract_forecast_settlement_events(frame)
+    assert len(events) == 1
+    row = events.iloc[0]
+    assert row["predicted"] == 0.0009
+    assert row["realized"] == 0.0007
+    assert abs(row["error"] + 0.0002) < 1e-12
+
+
+def test_boundary_row_and_processing_state_are_not_accepted(tmp_path):
+    path = tmp_path / "metrics.jsonl"
+    midnight = int(pd.Timestamp("2026-12-15T00:00:00Z").timestamp() * 1000)
+    eight = midnight + 8 * 3600 * 1000
+    write_snapshot(path, "2026-12-14T23:00:00Z", [asset("XUSDT", 0.001, midnight, 0.0005)])
+    write_snapshot(path, "2026-12-15T00:00:00Z", [asset("XUSDT", 0.002, midnight, 0.0005)])
+    write_snapshot(path, "2026-12-15T00:30:00Z", [asset("XUSDT", 0.0002, eight, 0.0007, state="processing")])
+    frame = load_forward_metrics([path])
+    assert extract_forecast_settlement_events(frame).empty
+
+
+def test_summary_strict_json_and_empty_cli(tmp_path):
+    path = tmp_path / "empty.jsonl"
+    path.write_text("")
+    completed = subprocess.run(
+        [sys.executable, "scripts/analyze_okx_forward_funding_forecasts.py", str(path)],
+        check=False, capture_output=True, text=True,
+    )
+    assert completed.returncode == 0, completed.stderr
+    result = json.loads(completed.stdout)
+    assert result["research_only"] is True
+    assert result["events"] == 0
+    json.dumps(result, allow_nan=False)
