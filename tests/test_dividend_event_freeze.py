@@ -20,8 +20,8 @@ def test_latest_calendar_event_uses_latest_captured_revision():
     assert events["AVGO|2026-12-21"]["dividend_rate_usd"] == 0.72
 
 
-def test_reference_time_is_regular_us_open_in_december():
-    assert reference_time_for_event("2026-12-21") == "2026-12-21T14:30:00+00:00"
+def test_reference_time_is_binance_special_funding_process_in_december():
+    assert reference_time_for_event("2026-12-21") == "2026-12-21T01:00:00+00:00"
 
 
 def test_freeze_rows_are_ex_ante_grid_and_skip_existing_or_low_yield():
@@ -59,8 +59,8 @@ def test_freeze_rows_are_ex_ante_grid_and_skip_existing_or_low_yield():
     assert repeated == []
 
 
-def test_summer_reference_time_uses_daylight_saving_open():
-    assert reference_time_for_event("2026-07-15") == "2026-07-15T13:30:00+00:00"
+def test_summer_reference_time_uses_daylight_saving_process_time():
+    assert reference_time_for_event("2026-07-15") == "2026-07-15T00:00:00+00:00"
 
 
 def test_etf_without_explicit_process_time_is_skipped():
@@ -93,3 +93,8 @@ def test_elapsed_entries_are_removed_and_elapsed_primary_skips_event():
         [-72.0, -24.0, -2.0], [24.0], 1000.0, "2026-12-21T00:00:00+00:00",
     )
     assert rows == []
+
+
+def test_experiment_revision_creates_distinct_immutable_key():
+    rows = latest_calendar_events([event(), {**event(), "experiment_revision": "processing-clock-v2"}])
+    assert sorted(rows) == ["AVGO|2026-12-21", "AVGO|2026-12-21|processing-clock-v2"]

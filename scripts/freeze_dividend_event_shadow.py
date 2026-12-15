@@ -16,7 +16,7 @@ from scripts.hyperliquid_xyz_metrics_recorder import collect_xyz_contexts
 
 DEFAULT_ENTRIES = "-72,-48,-24,-12,-6,-2"
 DEFAULT_EXITS = "2,6,24,48"
-US_MARKET_OPEN_LOCAL = (9, 30)
+US_SPECIAL_DIVIDEND_PROCESS_LOCAL = (20, 0)
 US_MARKET_TZ = ZoneInfo("America/New_York")
 
 
@@ -35,7 +35,9 @@ def read_jsonl(paths: list[Path]) -> list[dict]:
 
 
 def event_key(row: dict) -> str:
-    return f"{str(row.get('symbol', '')).upper()}|{row.get('ex_date')}"
+    base = f"{str(row.get('symbol', '')).upper()}|{row.get('ex_date')}"
+    revision = str(row.get("experiment_revision") or "").strip()
+    return f"{base}|{revision}" if revision else base
 
 
 def latest_calendar_events(rows: list[dict]) -> dict[str, dict]:
@@ -51,19 +53,20 @@ def latest_calendar_events(rows: list[dict]) -> dict[str, dict]:
 
 
 def reference_time_for_event(ex_date: str) -> str:
-    """Causal operational reference for ordinary US equities.
+    """Operational reference for ordinary US equity perpetuals.
 
-    US ex-dividend price adjustment is anchored to the 09:30 regular-market
-    open in America/New_York, so the UTC timestamp correctly moves between
-    standard time and daylight saving time. ETF/capital-gains events can use
-    venue-specific processing clocks and require explicit overrides.
+    Binance's documented US special-dividend funding executes at 20:00 ET on
+    the calendar day before the ex-date. Converting through America/New_York
+    keeps the correct UTC instant across standard and daylight saving time.
+    ETF/capital-gains events can use venue-specific estimation clocks and
+    require explicit overrides.
     """
-    day = pd.Timestamp(ex_date).date()
-    local_open = pd.Timestamp(
+    day = pd.Timestamp(ex_date).date() - pd.Timedelta(days=1)
+    local_process = pd.Timestamp(
         year=day.year, month=day.month, day=day.day,
-        hour=US_MARKET_OPEN_LOCAL[0], minute=US_MARKET_OPEN_LOCAL[1], tz=US_MARKET_TZ,
+        hour=US_SPECIAL_DIVIDEND_PROCESS_LOCAL[0], minute=US_SPECIAL_DIVIDEND_PROCESS_LOCAL[1], tz=US_MARKET_TZ,
     )
-    return local_open.tz_convert("UTC").isoformat()
+    return local_process.tz_convert("UTC").isoformat()
 
 
 def event_reference_time(row: dict) -> str | None:
@@ -127,7 +130,7 @@ def build_freeze_rows(
             "spot_symbol": f"{symbol}BUSDT",
             "ex_date": row["ex_date"],
             "reference_time_utc": reference_time,
-            "reference_time_note": "ordinary US equity market-open anchor unless an explicit venue process time was supplied; ETF/fund rows without one are skipped",
+            "reference_time_note": "ordinary US equity Binance 20:00 ET ex-date-minus-one processing anchor unless an explicit venue process time was supplied; ETF/fund rows without one are skipped",
             "dividend_rate_usd": dividend,
             "reference_hl_mid": float(price),
             "dividend_yield_bps": yield_bps,
