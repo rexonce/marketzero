@@ -32,8 +32,11 @@ def causal_trailing_funding_ann_from_events(
     """Exact trailing mean of settlement events knowable at each candle boundary."""
     if funding is None or not len(funding):
         return pd.Series(np.nan, index=index)
-    times = pd.to_datetime(funding["time"]).sort_values().reset_index(drop=True)
-    rates = pd.to_numeric(funding["funding_rate"], errors="coerce").loc[times.index].to_numpy(dtype=float)
+    ordered = funding.copy()
+    ordered["time"] = pd.to_datetime(ordered["time"])
+    ordered = ordered.sort_values("time")
+    times = ordered["time"].reset_index(drop=True)
+    rates = pd.to_numeric(ordered["funding_rate"], errors="coerce").to_numpy(dtype=float)
     time_values = times.to_numpy()
     out = []
     window = pd.Timedelta(hours=int(window_hours))
