@@ -165,6 +165,14 @@ def load_pair(root: Path, base: str, split_events: dict[str, list[dict]] | None 
     return out, funding
 
 
+def trim_panel_to_funding_coverage(panel: pd.DataFrame, funding: pd.DataFrame) -> pd.DataFrame:
+    """Drop price-only tail rows whose funding cashflows are not yet measurable."""
+    if not len(funding) or "time" not in funding:
+        return panel.iloc[:0]
+    coverage_end = pd.Timestamp(funding["time"].max()).floor("min")
+    return panel[panel.index <= coverage_end]
+
+
 def load_panels(root: Path, symbols: list[str], include_funding: bool = False):
     panels = {}
     funding_map = {}

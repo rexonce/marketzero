@@ -80,3 +80,12 @@ def test_midnight_interest_uses_balance_at_start_of_midnight_candle():
     interest, _detail = negative_balance_diagnostics(steps, annual_interest_rate=0.0365)
     assert interest.iloc[24] == 0.0
     assert interest.iloc[48] > 0.0
+
+
+def test_funding_coverage_trim_drops_price_only_tail():
+    from scripts.validate_binance_samevenue_carry import trim_panel_to_funding_coverage
+
+    idx = pd.date_range("2026-12-15 03:00", periods=4, freq="h")
+    panel = pd.DataFrame({"spot": 100.0, "perp": 100.0, "fund": 0.0}, index=idx)
+    funding = pd.DataFrame({"time": [pd.Timestamp("2026-12-15 04:00:00.053")]})
+    assert list(trim_panel_to_funding_coverage(panel, funding).index) == list(idx[:2])

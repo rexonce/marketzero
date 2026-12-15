@@ -25,6 +25,7 @@ from scripts.validate_binance_samevenue_carry import (
     SYMBOLS,
     fixed_quantity_step_returns,
     load_panels,
+    trim_panel_to_funding_coverage,
 )
 
 COLLATERAL_RULES_OBSERVED_DATE = "2026-12-15"
@@ -314,7 +315,11 @@ def evaluate_symbol(
 
 def run_validation(root: Path, symbols: list[str] | None = None) -> dict:
     symbols = symbols or [x for x in SYMBOLS if x not in LEVERAGED_OR_INVERSE_SYMBOLS]
-    panels, _common = load_panels(root, symbols)
+    panels, _common, funding_map = load_panels(root, symbols, include_funding=True)
+    panels = {
+        symbol: trim_panel_to_funding_coverage(panel, funding_map[symbol])
+        for symbol, panel in panels.items()
+    }
     start = pd.Timestamp("2026-10-16")
     rows = {}
     for symbol in symbols:
