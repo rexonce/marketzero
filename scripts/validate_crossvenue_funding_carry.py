@@ -79,9 +79,15 @@ def load_symbol_frame(symbol: str, artifact_root: Path) -> pd.DataFrame:
     }, index=price.index)
     basis = (frame["hl_close"] / frame["okx_close"] - 1.0) * 10_000.0
     out["basis_bps"] = basis.reindex(out.index)
-    trailing_mean = basis.rolling(84, min_periods=60).mean().shift(1)
-    trailing_std = basis.rolling(84, min_periods=60).std().shift(1)
-    out["basis_z_14d"] = ((basis - trailing_mean) / trailing_std.replace(0.0, np.nan)).reindex(out.index)
+    if len(basis):
+        regular_index = pd.date_range(basis.index.min(), basis.index.max(), freq="4h")
+        regular_basis = basis.reindex(regular_index)
+        trailing_mean = regular_basis.rolling(84, min_periods=60).mean().shift(1)
+        trailing_std = regular_basis.rolling(84, min_periods=60).std().shift(1)
+        regular_z = (regular_basis - trailing_mean) / trailing_std.replace(0.0, np.nan)
+        out["basis_z_14d"] = regular_z.reindex(out.index)
+    else:
+        out["basis_z_14d"] = np.nan
     if not all(complete_values):
         first_incomplete = price.index[complete_values.index(False)]
         # Preserve the causally valid pre-gap history, but discard the incomplete
@@ -114,8 +120,8 @@ def select_symbols(panel: dict[str, pd.DataFrame], boundary: pd.Timestamp, trail
     diagnostics = {}
     scored = []
     for symbol, frame in panel.items():
-        if boundary not in frame.index:
-            diagnostics[symbol] = {"status": "missing_exact_entry_close"}
+        if min_basis_z is not None and boundary not in frame.index:
+            diagnostics[symbol] = {"status": "missing_exact_signal_close"}
             continue
         history = frame.loc[(frame.index < boundary) & (frame.index >= boundary - pd.Timedelta(days=trailing_days))]
         metrics = trailing_metrics(history, trailing_days)
@@ -133,6 +139,8 @@ def select_symbols(panel: dict[str, pd.DataFrame], boundary: pd.Timestamp, trail
 
 
 def walk_forward(panel: dict[str, pd.DataFrame], start: pd.Timestamp, end: pd.Timestamp, rebalance_days: int, trailing_days: int, max_positions: int, cost_bps: float, min_positive_fraction: float, min_basis_z: float | None = None, execution_lag_bars: int = 0) -> tuple[pd.DataFrame, list[dict]]:
+    if int(execution_lag_bars) < 0:
+        raise ValueError("execution_lag_bars must be nonnegative")
     boundaries = list(pd.date_range(start, end, freq=f"{rebalance_days}D"))
     if not boundaries or boundaries[-1] < end:
         boundaries.append(end)
