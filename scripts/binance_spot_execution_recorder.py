@@ -181,6 +181,30 @@ def bstock_symbol(base: str) -> str:
     return f"{token}USDT"
 
 
+LEVERAGED_DISTRIBUTION_BSTOCK_BASES = frozenset({
+    "INTW", "KORU", "MUU", "MVLL", "SKDD", "SKUU", "SNXX",
+    "SOXL", "SOXS", "SQQQ", "TMF", "TQQQ", "UVXY",
+})
+
+
+def leveraged_compact_row(row: dict) -> dict | None:
+    """Compact copy containing only leveraged-distribution candidates."""
+    if row.get("type") == "spot_depth20":
+        return dict(row) if row.get("symbol") in LEVERAGED_DISTRIBUTION_BSTOCK_BASES else None
+    if row.get("type") != "spot_book_ticker":
+        return None
+    symbols = {
+        symbol: payload
+        for symbol, payload in (row.get("symbols") or {}).items()
+        if symbol in LEVERAGED_DISTRIBUTION_BSTOCK_BASES
+    }
+    if not symbols:
+        return None
+    compact = dict(row)
+    compact["symbols"] = symbols
+    return compact
+
+
 def numeric(value) -> float | None:
     try:
         out = float(value)
@@ -265,6 +289,7 @@ def record_spot_execution_data(
     max_iterations: int | None = None,
 ) -> None:
     writer = HourlyJsonlWriter(out_dir, prefix="binance_spot_execution_stream")
+    leveraged_writer = HourlyJsonlWriter(out_dir, prefix="binance_spot_leveraged_stream")
     session = requests.Session()
     iteration = 0
     last_depth_unix = 0.0
@@ -272,7 +297,11 @@ def record_spot_execution_data(
         while max_iterations is None or iteration < max_iterations:
             started = time.time()
             try:
-                writer.write(fetch_book_ticker_row(session))
+                book_row = fetch_book_ticker_row(session)
+                writer.write(book_row)
+                compact_book = leveraged_compact_row(book_row)
+                if compact_book is not None:
+                    leveraged_writer.write(compact_book)
                 if depth_symbols and started - last_depth_unix >= depth_interval_secs:
                     with ThreadPoolExecutor(max_workers=min(8, len(depth_symbols))) as executor:
                         futures = {
@@ -282,11 +311,16 @@ def record_spot_execution_data(
                         for future in as_completed(futures):
                             symbol = futures[future]
                             try:
-                                writer.write(future.result())
+                                depth_row = future.result()
+                                writer.write(depth_row)
+                                compact_depth = leveraged_compact_row(depth_row)
+                                if compact_depth is not None:
+                                    leveraged_writer.write(compact_depth)
                             except Exception as exc:  # noqa: BLE001 - one symbol must not stop the recorder
                                 print(f"depth snapshot failed for {symbol}: {type(exc).__name__}: {exc}", file=sys.stderr, flush=True)
                     last_depth_unix = started
                 writer.flush()
+                leveraged_writer.flush()
             except Exception as exc:  # noqa: BLE001 - long-running recorder must continue
                 print(f"spot mirror reconnect after {type(exc).__name__}: {exc}", file=sys.stderr, flush=True)
                 time.sleep(5.0)
@@ -296,6 +330,7 @@ def record_spot_execution_data(
                 time.sleep(max(0.0, quote_interval_secs - elapsed))
     finally:
         writer.close()
+        leveraged_writer.close()
 
 
 def main() -> int:

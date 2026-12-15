@@ -79,3 +79,17 @@ def test_quote_only_recording_does_not_require_depth_symbols(tmp_path, monkeypat
     path = next(tmp_path.glob("binance_spot_execution_stream_*.jsonl"))
     rows = [json.loads(line) for line in path.read_text().splitlines()]
     assert [row["type"] for row in rows] == ["spot_book_ticker"]
+
+
+def test_leveraged_compact_row_filters_candidate_universe():
+    from scripts.binance_spot_execution_recorder import leveraged_compact_row
+
+    row = {
+        "type": "spot_book_ticker",
+        "symbols": {"NVDA": {"mid": 1}, "TQQQ": {"mid": 2}, "SQQQ": {"mid": 3}},
+    }
+    compact = leveraged_compact_row(row)
+    assert compact is not None
+    assert list(compact["symbols"]) == ["TQQQ", "SQQQ"]
+    assert leveraged_compact_row({"type": "spot_depth20", "symbol": "TQQQ"}) is not None
+    assert leveraged_compact_row({"type": "spot_depth20", "symbol": "NVDA"}) is None
