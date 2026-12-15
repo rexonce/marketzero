@@ -18,6 +18,7 @@ import numpy as np
 import pandas as pd
 
 from scripts.binance_hl_carry_paper import BINANCE_HL_UNIVERSE
+from scripts.validate_binance_samevenue_carry import LEVERAGED_OR_INVERSE_SYMBOLS, load_split_events
 
 
 BINANCE_COST_BPS = 4.0
@@ -232,14 +233,22 @@ def run_validation(root: Path) -> dict:
             panels[base] = load_crossvenue_pair(root, base, coin)
         except Exception as exc:  # noqa: BLE001 - report per-pair coverage failure
             errors[base] = str(exc)[:200]
-    windows = {str(days): evaluate_window(panels, days, leverage=5.0) for days in [7, 14, 21, 30]}
+    split_events = load_split_events(root / "binance_corporate_actions_forward.jsonl")
+    excluded = sorted(set(split_events) | set(LEVERAGED_OR_INVERSE_SYMBOLS))
+    evaluation_panels = {base: panel for base, panel in panels.items() if base not in excluded}
+    windows = {str(days): evaluate_window(evaluation_panels, days, leverage=5.0) for days in [7, 14, 21, 30]}
     leverage_sensitivity = {
-        str(leverage): evaluate_window(panels, 30, leverage=float(leverage)).get("portfolios", {})
+        str(leverage): evaluate_window(evaluation_panels, 30, leverage=float(leverage)).get("portfolios", {})
         for leverage in [3, 5, 10]
     }
     return {
         "caveat": "research-only delayed-archive validation; Binance funding after the public funding archive is reconstructed, margin transfer/liquidation/corporate-action risk is not simulated, and funding-spread nowcasts are not executable until current exchange data access exists",
         "pairs_loaded": sorted(panels),
+        "excluded_pairs": {
+            "split_or_rebase_events": sorted(set(split_events) & set(panels)),
+            "leveraged_or_inverse": sorted(set(LEVERAGED_OR_INVERSE_SYMBOLS) & set(panels)),
+        },
+        "evaluation_pairs": sorted(evaluation_panels),
         "errors": errors,
         "cost_model": "4bps Binance perp taker + 4.5bps Hyperliquid taker per entry/exit leg, fixed-quantity replay, opportunity cost on isolated initial margin only",
         "windows": windows,
