@@ -732,3 +732,18 @@ def test_binance_metrics_archive_parser_types_rows():
     row = parse_metrics_csv(raw).iloc[0]
     assert row["create_time"] == pd.Timestamp("2026-11-01 01:05:00")
     assert row["sum_open_interest"] == 327300.46
+
+
+def test_coingecko_rwa_classification_distinguishes_equity_and_crypto(monkeypatch):
+    import scripts.download_binance_premium_index as dpi
+
+    class Resp:
+        def raise_for_status(self):
+            pass
+        def json(self):
+            return {"tickers": [
+                {"symbol": "SPYUSDT", "rwa_id": "spdr-s-p-500-etf-trust"},
+                {"symbol": "BTCUSDT", "rwa_id": None},
+            ]}
+    monkeypatch.setattr(dpi.requests, "get", lambda *a, **k: Resp())
+    assert dpi.fetch_binance_rwa_symbols() == {"SPYUSDT"}

@@ -91,11 +91,17 @@ def main() -> int:
     if end.tzinfo is not None:
         end = end.tz_localize(None)
     summary = {}
+    failures = {}
     for symbol in args.symbols:
-        df = update_metrics_cache(symbol, Path(args.out_dir), pd.Timestamp(args.start), end, workers=args.workers)
+        try:
+            df = update_metrics_cache(symbol, Path(args.out_dir), pd.Timestamp(args.start), end, workers=args.workers)
+        except Exception as exc:  # noqa: BLE001 - one unavailable contract must not stop later symbols
+            failures[symbol] = str(exc)[:300]
+            print(json.dumps({symbol: {"error": failures[symbol]}}), flush=True)
+            continue
         summary[symbol] = {"rows": int(len(df)), "first": str(df.index.min()), "last": str(df.index.max())}
         print(json.dumps({symbol: summary[symbol]}), flush=True)
-    return 0
+    return 0 if summary or not failures else 1
 
 
 if __name__ == "__main__":

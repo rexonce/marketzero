@@ -76,6 +76,25 @@ def default_us_equity_tradfi(symbol: str) -> bool:
     return symbol.upper() in US_EQUITY_TRADFI_SYMBOLS
 
 
+def fetch_binance_rwa_symbols(timeout: float = 20.0) -> set[str]:
+    """Classify Binance traditional-asset perpetuals through CoinGecko's public tape.
+
+    CoinGecko exposes `rwa_id` for stock/ETF/commodity contracts and null for
+    native crypto. The downloader already requires network access, so using the
+    live classification avoids maintaining an incomplete hard-coded contract list.
+    """
+    response = requests.get(
+        "https://api.coingecko.com/api/v3/derivatives/exchanges/binance_futures",
+        params={"include_tickers": "all"}, timeout=timeout,
+    )
+    response.raise_for_status()
+    return {
+        str(x["symbol"]).upper()
+        for x in response.json().get("tickers", [])
+        if x.get("rwa_id") and x.get("symbol")
+    }
+
+
 def us_equity_offhours_mask(index: pd.DatetimeIndex, effective_start: pd.Timestamp | None = None) -> pd.Series:
     """Approximate Binance's US-equity weekend Orderbook-EWMA off-hours window.
 
@@ -175,13 +194,19 @@ def main() -> int:
     if end.tzinfo is not None:
         end = end.tz_localize(None)
     summary = {}
+    try:
+        rwa_symbols = fetch_binance_rwa_symbols()
+    except Exception as exc:  # noqa: BLE001 - static registry is only a degraded fallback
+        print(json.dumps({"warning": f"live RWA classification failed, using incomplete static registry: {exc}"}), flush=True)
+        rwa_symbols = set(US_EQUITY_TRADFI_SYMBOLS)
     for symbol in args.symbols:
         premium = update_premium_cache(symbol, Path(args.premium_dir), pd.Timestamp(args.start), end, workers=args.workers)
+        is_tradfi = bool(args.us_equity_tradfi) or symbol.upper() in rwa_symbols
         funding = write_reconstructed_funding(
             symbol, premium, Path(args.funding_dir),
-            apply_tradfi_offhours_coefficient=bool(args.us_equity_tradfi) or default_us_equity_tradfi(symbol),
+            apply_tradfi_offhours_coefficient=is_tradfi,
         )
-        summary[symbol] = {"premium_rows": int(len(premium)), "funding_rows": int(len(funding))}
+        summary[symbol] = {"premium_rows": int(len(premium)), "funding_rows": int(len(funding)), "us_equity_tradfi": is_tradfi}
         print(json.dumps({symbol: summary[symbol]}), flush=True)
     return 0
 
