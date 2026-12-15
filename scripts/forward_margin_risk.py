@@ -343,6 +343,7 @@ def simulate_cross_margin_account(
         price_rows = {}
         missing_price = False
         missing_funding = False
+        funding_symbols = {ep["symbol"] for ep in active if ep["start_time"] < ts <= ep["end_time"]}
         for symbol in current_symbols:
             panel = symbol_contexts[symbol]["panel"]
             if ts not in panel.index:
@@ -352,7 +353,7 @@ def simulate_cross_margin_account(
             price_rows[symbol] = row
             if int(row["price_observed"]) != 1:
                 missing_price = True
-            if int(row["funding_observed"]) != 1:
+            if symbol in funding_symbols and int(row["funding_observed"]) != 1:
                 missing_funding = True
         # Funding at the first boundary belongs to the prior holder, so entries
         # below intentionally receive it only after their start timestamp.

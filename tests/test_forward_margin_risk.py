@@ -337,3 +337,17 @@ def test_isolated_explicit_exit_skips_final_close_liquidation_check():
     exited = simulate_isolated_short_margin(panel, leverage=3.0, max_leverage=10.0, evaluate_final_liquidation=False)
     assert liquidated["liquidated"] is True
     assert exited["liquidated"] is False
+
+
+def test_cross_margin_does_not_require_entry_hour_funding_for_new_short():
+    from scripts.forward_margin_risk import simulate_cross_margin_account
+
+    contexts = _cross_context({
+        "A": [100.0, 100.0, 100.0, 100.0, 100.0],
+        "B": [100.0, 100.0, 100.0, 100.0, 100.0],
+    })
+    contexts["B"]["episodes"][0]["start_time"] = pd.Timestamp("2026-01-01 02:00:00")
+    contexts["B"]["panel"].loc[pd.Timestamp("2026-01-01 02:00:00"), "funding_observed"] = 0
+    result = simulate_cross_margin_account(contexts)
+    assert result["liquidated"] is False
+    assert result["coverage_censored"] is False
