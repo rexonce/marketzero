@@ -122,7 +122,11 @@ def collect_crossvenue_snapshot(symbol_map: dict[str, str], target_notional: flo
                 "hl_coin": hl_coin,
                 "okx_funding_8h": None if okx_funding.get("fundingRate") in (None, "") else float(okx_funding["fundingRate"]),
                 "okx_next_funding_8h": None if okx_funding.get("nextFundingRate") in (None, "") else float(okx_funding["nextFundingRate"]),
-                "okx_settled_funding_8h": None if okx_funding.get("settFundingRate") in (None, "") else float(okx_funding["settFundingRate"]),
+                "okx_settled_funding_8h": (
+                    float(okx_funding["settFundingRate"])
+                    if okx_funding.get("settState") == "settled" and okx_funding.get("settFundingRate") not in (None, "")
+                    else None
+                ),
                 "okx_settlement_state": okx_funding.get("settState"),
                 "okx_current_premium": None if okx_funding.get("premium") in (None, "") else float(okx_funding["premium"]),
                 "okx_funding_method": okx_funding.get("method"),

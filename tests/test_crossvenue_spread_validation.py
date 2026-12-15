@@ -203,3 +203,27 @@ def test_crossvenue_book_tops_and_basis_are_recorded():
     hl = _hl_book_cost({"levels": [[{"px": "100.4", "sz": "1"}], [{"px": "100.6", "sz": "1"}]]}, "buy", 10.0)
     assert hl["mid"] == 100.5
     assert cross_basis_bps(okx_top["mid"], hl["mid"]) == pytest.approx(50.0)
+
+
+def test_processing_okx_funding_is_not_recorded_as_settled(monkeypatch):
+    import scripts.crossvenue_perp_recorder as rec
+
+    funding = {"fundingRate": "0.001", "settFundingRate": "0.002", "settState": "processing"}
+    captured = {}
+
+    class Resp:
+        def raise_for_status(self):
+            return None
+        def json(self):
+            return [{"universe": []}, []]
+
+    monkeypatch.setattr(rec, "_post", lambda payload: ([{"universe": []}, []] if payload.get("type") == "metaAndAssetCtxs" else {"levels": [[{"px": "99", "sz": "1"}], [{"px": "101", "sz": "1"}]]}))
+    monkeypatch.setattr(rec, "fetch_swap_instrument", lambda symbol: {"ctVal": "1"})
+    monkeypatch.setattr(rec, "fetch_order_book_inst", lambda *args, **kwargs: {"bids": [["99", "1"]], "asks": [["101", "1"]]})
+    monkeypatch.setattr(rec, "fetch_funding_rate_snapshot", lambda symbol: funding)
+    monkeypatch.setattr(rec.time, "sleep", lambda _: None)
+    out = rec.collect_crossvenue_snapshot({"NVDAUSDT": "xyz:NVDA"}, 1.0, pause_secs=0.0)
+    assert out["assets"][0]["okx_settled_funding_8h"] is None
+    funding["settState"] = "settled"
+    out = rec.collect_crossvenue_snapshot({"NVDAUSDT": "xyz:NVDA"}, 1.0, pause_secs=0.0)
+    assert out["assets"][0]["okx_settled_funding_8h"] == 0.002
