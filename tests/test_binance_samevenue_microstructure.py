@@ -1,0 +1,94 @@
+import json
+import subprocess
+import sys
+
+from scripts.analyze_binance_samevenue_microstructure import analyze_samevenue_microstructure
+
+
+def write_futures(path):
+    rows = []
+    for sec in range(10):
+        rows.append({
+            "recv_unix": 1000.0 + sec,
+            "event": "bookTicker",
+            "symbol": "NVDAUSDT",
+            "data": {"b": str(101.0 + sec * 0.01), "a": str(101.02 + sec * 0.01), "B": "10", "A": "10"},
+        })
+        rows.append({
+            "recv_unix": 1000.0 + sec,
+            "event": "markPriceUpdate",
+            "symbol": "NVDAUSDT",
+            "data": {"p": str(101.01 + sec * 0.01), "i": "101.0", "r": "0.0001", "T": "2000000"},
+        })
+    with open(path, "w") as handle:
+        for row in rows:
+            handle.write(json.dumps(row) + "\n")
+
+
+def write_spot(path):
+    rows = []
+    for sec in range(10):
+        bid = 100.0 + sec * 0.01
+        rows.append({
+            "recv_ms": (1000 + sec) * 1000,
+            "type": "spot_book_ticker",
+            "symbols": {"NVDA": {"bid": bid, "ask": bid + 0.02, "bid_qty": 5, "ask_qty": 5, "mid": bid + 0.01, "spread_bps": 2.0}},
+        })
+    with open(path, "w") as handle:
+        for row in rows:
+            handle.write(json.dumps(row) + "\n")
+
+
+def test_microstructure_summary_pairs_and_computes_statistics(tmp_path):
+    fut = tmp_path / "fut.jsonl"
+    spot = tmp_path / "spot.jsonl"
+    write_futures(fut)
+    write_spot(spot)
+    result = analyze_samevenue_microstructure([fut], [spot], ["NVDA"], [2])
+    out = result["symbols"]["NVDA"]
+    assert out["paired_seconds"] == 10
+    assert out["mean_funding_bps_per_event"] == 1.0
+    assert out["latest_funding_bps_per_event"] == 1.0
+    assert out["positive_funding_fraction"] == 1.0
+    assert out["median_perp_spot_basis_bps"] is not None
+    assert out["estimated_topbook_roundtrip_cost_bps"] is not None
+    assert "basis_corr_spot_fwd_2s" in out
+
+
+def test_missing_inputs_and_strict_empty_cli(tmp_path):
+    empty = tmp_path / "empty.jsonl"
+    empty.write_text("")
+    result = analyze_samevenue_microstructure([empty], [empty], ["NVDA"], [2])
+    assert result["symbols"] == {}
+    completed = subprocess.run([
+        sys.executable,
+        "scripts/analyze_binance_samevenue_microstructure.py",
+        "--futures-paths", str(empty),
+        "--spot-paths", str(empty),
+    ], check=False, capture_output=True, text=True)
+    assert completed.returncode == 0, completed.stderr
+    parsed = json.loads(completed.stdout)
+    assert parsed["research_only"] is True
+    json.dumps(parsed, allow_nan=False)
+
+def test_visible_depth_roundtrip_cost_and_completeness(tmp_path):
+    fut = tmp_path / "fut.jsonl"
+    spot = tmp_path / "spot.jsonl"
+    write_futures(fut)
+    write_spot(spot)
+    # Add one causally prior future depth snapshot and one spot depth snapshot.
+    with open(fut, "a") as handle:
+        handle.write(json.dumps({
+            "recv_unix": 1000.1, "event": "depthUpdate", "symbol": "NVDAUSDT",
+            "data": {"b": [["101", "10"], ["100.9", "10"]], "a": [["101.1", "10"], ["101.2", "10"]]},
+        }) + "\n")
+    with open(spot, "a") as handle:
+        handle.write(json.dumps({
+            "recv_ms": 1000100, "type": "spot_depth20", "symbol": "NVDA",
+            "bids": [["100", "20"], ["99.9", "20"]], "asks": [["100.1", "20"], ["100.2", "20"]],
+        }) + "\n")
+    result = analyze_samevenue_microstructure([fut], [spot], ["NVDA"], [2])
+    out = result["symbols"]["NVDA"]
+    assert out["episodes"] == 1
+    assert out["median_visible_roundtrip_1000_bps"] is not None
+    assert out["visible_roundtrip_1000_complete_fraction"] in {0.0, 1.0}
