@@ -54,6 +54,7 @@ def load_symbol_frame(symbol: str, artifact_root: Path) -> pd.DataFrame:
     funding_values = []
     hl_values = []
     okx_values = []
+    complete_values = []
     previous_positions = frame.index.get_indexer(price.index) - 1
     for pos, timestamp in zip(previous_positions, price.index):
         previous = frame.index[pos]
@@ -61,10 +62,8 @@ def load_symbol_frame(symbol: str, artifact_root: Path) -> pd.DataFrame:
         in_interval_okx = okx_funding.loc[(okx_funding.index > previous) & (okx_funding.index <= timestamp)]
         expected_hl = expected_settlement_count(previous, timestamp, 1)
         expected_okx = expected_settlement_count(previous, timestamp, 8)
-        if len(in_interval_hl) != expected_hl or len(in_interval_okx) != expected_okx:
-            # A missing settlement is not zero cash. Treat the symbol as unusable rather
-            # than silently inventing carry in either direction.
-            return pd.DataFrame()
+        interval_complete = len(in_interval_hl) == expected_hl and len(in_interval_okx) == expected_okx
+        complete_values.append(interval_complete)
         hl_sum = float(in_interval_hl.sum())
         okx_sum = float(in_interval_okx.sum())
         hl_values.append(hl_sum)
@@ -78,6 +77,13 @@ def load_symbol_frame(symbol: str, artifact_root: Path) -> pd.DataFrame:
         "hl_funding": hl_values,
         "okx_funding": okx_values,
     }, index=price.index)
+    if not all(complete_values):
+        first_incomplete = price.index[complete_values.index(False)]
+        # Preserve the causally valid pre-gap history, but discard the incomplete
+        # interval and everything after it because funding cash there is unknown.
+        out = out.loc[out.index < first_incomplete]
+        if len(out) < 10:
+            return pd.DataFrame()
     out["total_return"] = out["price_return"] + out["funding_return"]
     out["symbol"] = symbol.upper()
     return out
@@ -130,13 +136,26 @@ def walk_forward(panel: dict[str, pd.DataFrame], start: pd.Timestamp, end: pd.Ti
             position_details = {}
             for symbol in selected:
                 frame = panel[symbol]
-                active = frame.loc[(frame.index > left) & (frame.index <= right)]
-                if active.empty or left not in frame.index or right not in frame.index:
-                    position_details[symbol] = {"status": "missing_exact_execution_close"}
+                if left not in frame.index:
+                    position_details[symbol] = {"status": "missing_exact_entry_close"}
+                    continue
+                exit_status = "complete"
+                effective_right = right
+                if right not in frame.index:
+                    available = frame.loc[(frame.index > left) & (frame.index <= right)].index
+                    if len(available) == 0:
+                        position_details[symbol] = {"status": "missing_forward_bars"}
+                        continue
+                    effective_right = available[-1]
+                    exit_status = "partial_mark_to_last_available_close"
+                active = frame.loc[(frame.index > left) & (frame.index <= effective_right)]
+                if active.empty:
+                    position_details[symbol] = {"status": "missing_forward_bars"}
                     continue
                 piece = active["total_return"] * weight
                 pieces.append(piece)
                 position_details[symbol] = {
+                    "status": exit_status,
                     "bars": int(len(active)),
                     "price_bps": float(active["price_return"].sum() * 10_000.0),
                     "funding_bps": float(active["funding_return"].sum() * 10_000.0),
@@ -154,6 +173,9 @@ def walk_forward(panel: dict[str, pd.DataFrame], start: pd.Timestamp, end: pd.Ti
                 returns.append(net)
                 episode.update({"position_details": position_details, "cost_bps": cost_drag * 10_000.0, "gross_bps": float(gross.sum() * 10_000.0), "net_bps": float(net.sum() * 10_000.0)})
             else:
+                cash_index = sorted({idx for frame in panel.values() for idx in frame.loc[(frame.index > left) & (frame.index <= right)].index})
+                if cash_index:
+                    returns.append(pd.Series(0.0, index=pd.DatetimeIndex(cash_index)))
                 episode.update({"position_details": position_details, "cost_bps": 0.0, "gross_bps": 0.0, "net_bps": 0.0})
         else:
             cash_index = sorted({idx for frame in panel.values() for idx in frame.loc[(frame.index > left) & (frame.index <= right)].index})
