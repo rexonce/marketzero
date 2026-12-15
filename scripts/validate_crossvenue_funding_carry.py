@@ -77,6 +77,11 @@ def load_symbol_frame(symbol: str, artifact_root: Path) -> pd.DataFrame:
         "hl_funding": hl_values,
         "okx_funding": okx_values,
     }, index=price.index)
+    basis = (frame["hl_close"] / frame["okx_close"] - 1.0) * 10_000.0
+    out["basis_bps"] = basis.reindex(out.index)
+    trailing_mean = basis.rolling(84, min_periods=60).mean().shift(1)
+    trailing_std = basis.rolling(84, min_periods=60).std().shift(1)
+    out["basis_z_14d"] = ((basis - trailing_mean) / trailing_std.replace(0.0, np.nan)).reindex(out.index)
     if not all(complete_values):
         first_incomplete = price.index[complete_values.index(False)]
         # Preserve the causally valid pre-gap history, but discard the incomplete
@@ -105,20 +110,26 @@ def trailing_metrics(history: pd.DataFrame, trailing_days: float) -> dict | None
     return {"annualized_funding": annualized, "positive_fraction": positive_fraction, "bars": int(len(history))}
 
 
-def select_symbols(panel: dict[str, pd.DataFrame], boundary: pd.Timestamp, trailing_days: float, max_positions: int, min_positive_fraction: float) -> tuple[list[str], dict]:
+def select_symbols(panel: dict[str, pd.DataFrame], boundary: pd.Timestamp, trailing_days: float, max_positions: int, min_positive_fraction: float, min_basis_z: float | None = None) -> tuple[list[str], dict]:
     diagnostics = {}
     scored = []
     for symbol, frame in panel.items():
         history = frame.loc[(frame.index < boundary) & (frame.index >= boundary - pd.Timedelta(days=trailing_days))]
         metrics = trailing_metrics(history, trailing_days)
         diagnostics[symbol] = metrics or {"status": "insufficient_history"}
-        if metrics and metrics["annualized_funding"] > 0.0 and metrics["positive_fraction"] >= min_positive_fraction:
+        basis_z = None
+        if boundary in frame.index and "basis_z_14d" in frame.columns:
+            value = frame.loc[boundary, "basis_z_14d"]
+            basis_z = None if pd.isna(value) else float(value)
+        if metrics:
+            metrics["basis_z_14d"] = basis_z
+        if metrics and metrics["annualized_funding"] > 0.0 and metrics["positive_fraction"] >= min_positive_fraction and (min_basis_z is None or (basis_z is not None and basis_z >= min_basis_z)):
             scored.append((metrics["annualized_funding"], symbol))
     selected = [symbol for _score, symbol in sorted(scored, reverse=True)[:max_positions]]
     return selected, diagnostics
 
 
-def walk_forward(panel: dict[str, pd.DataFrame], start: pd.Timestamp, end: pd.Timestamp, rebalance_days: int, trailing_days: int, max_positions: int, cost_bps: float, min_positive_fraction: float) -> tuple[pd.DataFrame, list[dict]]:
+def walk_forward(panel: dict[str, pd.DataFrame], start: pd.Timestamp, end: pd.Timestamp, rebalance_days: int, trailing_days: int, max_positions: int, cost_bps: float, min_positive_fraction: float, min_basis_z: float | None = None) -> tuple[pd.DataFrame, list[dict]]:
     boundaries = list(pd.date_range(start, end, freq=f"{rebalance_days}D"))
     if not boundaries or boundaries[-1] < end:
         boundaries.append(end)
@@ -127,7 +138,7 @@ def walk_forward(panel: dict[str, pd.DataFrame], start: pd.Timestamp, end: pd.Ti
     for left, right in zip(boundaries[:-1], boundaries[1:]):
         if right <= left:
             continue
-        selected, diagnostics = select_symbols(panel, left, trailing_days, max_positions, min_positive_fraction)
+        selected, diagnostics = select_symbols(panel, left, trailing_days, max_positions, min_positive_fraction, min_basis_z)
         cost_rate = cost_bps / 10_000.0
         episode = {"boundary": str(left), "exit": str(right), "selected": selected, "cash_weight": 1.0, "selection_diagnostics": diagnostics}
         if selected:
@@ -234,6 +245,7 @@ def main() -> int:
     parser.add_argument("--max-positions", type=int, default=3)
     parser.add_argument("--cost-bps", type=float, default=10.0)
     parser.add_argument("--min-positive-fraction", type=float, default=0.7)
+    parser.add_argument("--min-basis-z", type=float)
     parser.add_argument("--out", type=Path, required=True)
     args = parser.parse_args()
     symbols = [x.upper() for x in args.symbols] if args.symbols else discover_symbols(args.artifact_root)
@@ -245,7 +257,7 @@ def main() -> int:
     # latest available end; symbols whose histories stop earlier simply become ineligible
     # or are marked partial instead of shortening the whole portfolio validation.
     common_end = max(frame.index[-1] for frame in panel.values())
-    series, episodes = walk_forward(panel, common_start, common_end, args.rebalance_days, args.trailing_days, args.max_positions, args.cost_bps, args.min_positive_fraction)
+    series, episodes = walk_forward(panel, common_start, common_end, args.rebalance_days, args.trailing_days, args.max_positions, args.cost_bps, args.min_positive_fraction, args.min_basis_z)
     symbol_summary = {}
     for symbol, frame in panel.items():
         days = max((frame.index[-1] - frame.index[0]).total_seconds() / 86400.0, 1e-9)
