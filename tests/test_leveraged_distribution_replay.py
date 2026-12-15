@@ -270,3 +270,19 @@ def test_main_replays_end_to_end_from_capture_schema(tmp_path):
     assert len(rows) == 1
     assert rows[0]["status"] == "complete"
     assert rows[0]["entry_sync_gap_ms"] == 100
+
+
+def test_midhour_compact_file_is_merged_with_full_tape(tmp_path):
+    import json
+    from scripts.replay_leveraged_distribution_shadow import hourly_files_preferring_compact
+
+    hour = "19700101_00"
+    full = tmp_path / f"binance_spot_execution_stream_{hour}.jsonl"
+    compact = tmp_path / f"binance_spot_leveraged_stream_{hour}.jsonl"
+    full.write_text(json.dumps({"recv_ms": 0}) + "\n")
+    compact.write_text(json.dumps({"recv_ms": 1_800_000}) + "\n")
+    files = hourly_files_preferring_compact(tmp_path, "binance_spot_leveraged_stream", "binance_spot_execution_stream", 0, 1000)
+    assert files == [full, compact]
+    compact.write_text(json.dumps({"recv_ms": 60_000}) + "\n")
+    files = hourly_files_preferring_compact(tmp_path, "binance_spot_leveraged_stream", "binance_spot_execution_stream", 0, 1000)
+    assert files == [compact]

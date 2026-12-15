@@ -66,6 +66,20 @@ def hourly_files(directory: Path, prefix: str, start_ms: int, end_ms: int) -> li
     return out
 
 
+def compact_covers_hour(path: Path, hour_start: datetime, tolerance_ms: int = 120_000) -> bool:
+    try:
+        with open(path, encoding="utf-8") as handle:
+            for line in handle:
+                if not line.strip():
+                    continue
+                row = json.loads(line)
+                hour_ms = int(hour_start.replace(tzinfo=timezone.utc).timestamp() * 1000)
+                return int(row.get("recv_ms") or 0) <= hour_ms + tolerance_ms
+    except (OSError, json.JSONDecodeError, TypeError, ValueError):
+        return False
+    return False
+
+
 def hourly_files_preferring_compact(directory: Path, compact_prefix: str, fallback_prefix: str, start_ms: int, end_ms: int) -> list[Path]:
     start = datetime.fromtimestamp(start_ms / 1000.0, tz=timezone.utc).replace(minute=0, second=0, microsecond=0)
     end = datetime.fromtimestamp(end_ms / 1000.0, tz=timezone.utc).replace(minute=0, second=0, microsecond=0)
@@ -74,12 +88,20 @@ def hourly_files_preferring_compact(directory: Path, compact_prefix: str, fallba
     while cursor <= end:
         compact = directory / f"{compact_prefix}_{cursor:%Y%m%d_%H}.jsonl"
         fallback = directory / f"{fallback_prefix}_{cursor:%Y%m%d_%H}.jsonl"
-        if compact.exists():
+        if compact.exists() and compact_covers_hour(compact, cursor):
             out.append(compact)
-        elif fallback.exists():
-            out.append(fallback)
+        else:
+            if fallback.exists():
+                out.append(fallback)
+            if compact.exists():
+                out.append(compact)
         cursor += timedelta(hours=1)
     return out
+
+
+def dedupe_by_recv_ms(rows: list[dict]) -> list[dict]:
+    deduped = {int(row["recv_ms"]): row for row in rows}
+    return [deduped[key] for key in sorted(deduped)]
 
 
 def load_perp_quotes(directory: Path, symbol: str, start_ms: int, end_ms: int) -> list[dict]:
@@ -97,7 +119,7 @@ def load_perp_quotes(directory: Path, symbol: str, start_ms: int, end_ms: int) -
                 })
             except (KeyError, TypeError, ValueError):
                 continue
-    return sorted((r for r in rows if start_ms - 10_000 <= r["recv_ms"] <= end_ms + 10_000), key=lambda x: x["recv_ms"])
+    return dedupe_by_recv_ms([r for r in rows if start_ms - 10_000 <= r["recv_ms"] <= end_ms + 10_000])
 
 
 def load_spot_quotes(directory: Path, symbol: str, start_ms: int, end_ms: int) -> list[dict]:
@@ -117,7 +139,7 @@ def load_spot_quotes(directory: Path, symbol: str, start_ms: int, end_ms: int) -
                 })
             except (KeyError, TypeError, ValueError):
                 continue
-    return sorted((r for r in rows if start_ms - 10_000 <= r["recv_ms"] <= end_ms + 10_000), key=lambda x: x["recv_ms"])
+    return dedupe_by_recv_ms([r for r in rows if start_ms - 10_000 <= r["recv_ms"] <= end_ms + 10_000])
 
 
 def load_spot_depths(directory: Path, symbol: str, start_ms: int, end_ms: int) -> list[dict]:
@@ -132,7 +154,7 @@ def load_spot_depths(directory: Path, symbol: str, start_ms: int, end_ms: int) -
                 rows.append({"recv_ms": int(row["recv_ms"]), "bids": bids, "asks": asks})
             except (KeyError, TypeError, ValueError):
                 continue
-    return sorted((r for r in rows if start_ms - 60_000 <= r["recv_ms"] <= end_ms + 60_000), key=lambda x: x["recv_ms"])
+    return dedupe_by_recv_ms([r for r in rows if start_ms - 60_000 <= r["recv_ms"] <= end_ms + 60_000])
 
 
 def nearest_depth(depths: list[dict], target_ms: int, max_distance_ms: int = 15_000) -> dict | None:
@@ -185,7 +207,7 @@ def load_perp_marks(directory: Path, symbol: str, start_ms: int, end_ms: int) ->
                 })
             except (KeyError, TypeError, ValueError):
                 continue
-    return sorted((r for r in rows if start_ms - 10_000 <= r["recv_ms"] <= end_ms + 10_000), key=lambda x: x["recv_ms"])
+    return dedupe_by_recv_ms([r for r in rows if start_ms - 10_000 <= r["recv_ms"] <= end_ms + 10_000])
 
 
 def pair_after(spots: list[dict], perps: list[dict], target_ms: int, tolerance_ms: int = 2_000, timeout_ms: int = 600_000) -> dict | None:
