@@ -58,7 +58,9 @@ def load_spot_minutes(paths: list[Path], symbols: set[str]) -> pd.DataFrame:
             if count:
                 row[symbol] = total / count
         rows.append(row)
-    return pd.DataFrame(rows)
+    if not rows:
+        return pd.DataFrame()
+    return pd.DataFrame(rows).sort_values("minute")
 
 
 def load_hl_minutes(paths: list[Path], symbols: set[str]) -> pd.DataFrame:
@@ -142,7 +144,8 @@ def main() -> int:
     hl = load_hl_minutes([Path(x) for x in args.hl_metrics_paths], symbols)
     frame = basis_frame(spot, hl)
     rows, summary = summarize_adjusted(frame, symbol, peers)
-    payload = {"research_only": True, "live_trading_authorized": False, "symbol": symbol, "peers": peers, "summary": summary, "rows": rows.where(pd.notna(rows), None).to_dict("records")}
+    clean_rows = rows.astype(object).where(pd.notna(rows), None).to_dict("records")
+    payload = {"research_only": True, "live_trading_authorized": False, "symbol": symbol, "peers": peers, "summary": summary, "rows": clean_rows}
     args.out.parent.mkdir(parents=True, exist_ok=True)
     args.out.write_text(json.dumps(payload, indent=2, default=str))
     print(json.dumps(summary, indent=2))
