@@ -32,6 +32,94 @@ def load_basis_panel(cache: Path, base: str) -> pd.Series:
 
 
 
+def load_margin_panel(cache: Path, base: str) -> pd.DataFrame:
+    """Load hourly Hyperliquid close/funding rows for isolated-margin stress replay."""
+    coin = BINANCE_HL_UNIVERSE[base]
+    safe = coin.lower().replace(":", "_")
+    perp = pd.read_csv(cache / "hl_candles" / f"{safe}_1h.csv")
+    perp["date"] = pd.to_datetime(pd.to_numeric(perp["t"]), unit="ms") + pd.Timedelta(hours=1)
+    close = perp.set_index("date")["c"].astype(float).sort_index()
+    observed_times = set(close.index)
+    index = pd.date_range(close.index.min(), close.index.max(), freq="h")
+    close = close.reindex(index).ffill()
+    funding = pd.read_csv(cache / "hl_funding" / f"{safe}_funding.csv", usecols=["time", "funding_rate"])
+    funding["time"] = pd.to_datetime(funding["time"]).dt.floor("h")
+    rates = funding.groupby("time")["funding_rate"].last().reindex(index)
+    return pd.DataFrame({
+        "close": close,
+        "funding_rate": rates.fillna(0.0).astype(float),
+        "funding_observed": rates.notna().astype(int),
+        "price_observed": index.isin(observed_times).astype(int),
+    }, index=index)
+
+
+def simulate_isolated_short_margin(
+    panel: pd.DataFrame,
+    *,
+    leverage: float,
+    max_leverage: float,
+    taker_fee_bps: float = 4.5,
+) -> dict:
+    """Stress-replay one isolated short perp margin account per unit initial notional.
+
+    Positive funding is credited to the short at exact settlement timestamps.
+    There is no automatic top-up from the off-venue spot leg. Maintenance margin
+    is approximated as half the initial margin rate at maximum leverage, and the
+    hourly close is used as a mark/oracle proxy. The output measures liquidation
+    timing/buffer, not exact liquidation penalties or bankruptcy-price recovery.
+    """
+    if len(panel) < 2:
+        return {}
+    leverage = float(leverage)
+    max_leverage = float(max_leverage)
+    if leverage < 1.0 or max_leverage < leverage:
+        raise ValueError("invalid leverage configuration")
+    p0 = float(panel["close"].iloc[0])
+    if p0 <= 0.0:
+        raise ValueError("nonpositive entry price")
+    quantity = 1.0 / p0
+    initial_margin = 1.0 / leverage
+    entry_fee = float(taker_fee_bps) / 10_000.0
+    maintenance_rate = 0.5 / max_leverage
+
+    funding_payment = quantity * panel["close"] * panel["funding_rate"]
+    funding_payment = funding_payment.copy()
+    funding_payment.iloc[0] = 0.0
+    cumulative_funding = funding_payment.cumsum()
+    unrealized = quantity * (p0 - panel["close"])
+    equity = initial_margin - entry_fee + unrealized + cumulative_funding
+    maintenance = maintenance_rate * quantity * panel["close"]
+    margin_ratio = equity / maintenance
+    liquidated_mask = margin_ratio <= 1.0
+    liquidated = bool(liquidated_mask.any())
+    liquidation_time = margin_ratio[liquidated_mask].index[0] if liquidated else None
+    liquidation_price = float(panel.loc[liquidation_time, "close"]) if liquidated else None
+    last = panel.iloc[-1]
+    return {
+        "leverage": leverage,
+        "max_leverage": max_leverage,
+        "initial_margin_per_notional": initial_margin,
+        "maintenance_margin_rate": maintenance_rate,
+        "entry_fee_per_notional": entry_fee,
+        "entry_time": panel.index[0],
+        "end_time": panel.index[-1],
+        "entry_price": p0,
+        "end_price": float(last["close"]),
+        "max_adverse_price_move_fraction": float(panel["close"].max() / p0 - 1.0),
+        "min_margin_ratio": float(margin_ratio.min()),
+        "liquidated": liquidated,
+        "liquidation_time": liquidation_time,
+        "liquidation_price": liquidation_price,
+        "liquidation_price_move_fraction": float(liquidation_price / p0 - 1.0) if liquidated else None,
+        "funding_cash_per_notional": float(cumulative_funding.iloc[-1]),
+        "unrealized_pnl_per_notional": float(unrealized.iloc[-1]),
+        "equity_end_per_notional": float(equity.iloc[-1]),
+        "maintenance_end_per_notional": float(maintenance.iloc[-1]),
+        "missing_funding_hours": int((panel["funding_observed"] == 0).sum()),
+        "bars": int(len(panel)),
+    }
+
+
 def elapsed_basis_changes(basis: pd.Series, hours: int) -> pd.Series:
     """Log-basis changes only between observations separated by exactly `hours`."""
     values = {}
@@ -104,10 +192,44 @@ def margin_risk_rows(decisions: list[dict], cache: Path) -> list[dict]:
                     if leverage <= max_leverage and (1.0 / float(leverage) - maintenance_margin_rate) > 0.0
                 },
             }
+            try:
+                margin_panel = load_margin_panel(cache, base)
+                row["liquidation_simulations"] = {
+                    str(int(leverage)): simulate_isolated_short_margin(
+                        margin_panel,
+                        leverage=float(leverage),
+                        max_leverage=max_leverage,
+                    )
+                    for leverage in sorted({int(max_leverage), 10, 5, 3, 2})
+                    if leverage <= max_leverage
+                }
+            except Exception as exc:
+                row["liquidation_simulation_error"] = str(exc)
         except Exception as exc:
             row = {"symbol": base, "weight": float(weight), "error": str(exc)}
         rows.append(row)
     return rows
+
+
+def liquidation_summary(rows: list[dict]) -> dict:
+    """Aggregate isolated-short liquidation stress results by leverage scenario."""
+    out = {}
+    for row in rows:
+        for leverage, result in (row.get("liquidation_simulations") or {}).items():
+            bucket = out.setdefault(leverage, {"liquidated_symbols": [], "min_margin_ratio": None, "symbols": []})
+            bucket["symbols"].append(row.get("symbol"))
+            ratio = result.get("min_margin_ratio")
+            if ratio is not None and np.isfinite(float(ratio)):
+                bucket["min_margin_ratio"] = (
+                    float(ratio)
+                    if bucket["min_margin_ratio"] is None
+                    else min(float(bucket["min_margin_ratio"]), float(ratio))
+                )
+            if result.get("liquidated"):
+                bucket["liquidated_symbols"].append(row.get("symbol"))
+    for bucket in out.values():
+        bucket["liquidated_count"] = len(bucket["liquidated_symbols"])
+    return out
 
 
 def main() -> int:
@@ -119,9 +241,10 @@ def main() -> int:
     rows = margin_risk_rows(load_decisions(Path(args.decisions)), Path(args.cache))
     worst = worst_risk_ratio(rows)
     result = json_safe({
-        "caveat": "short-sample basis diagnostic, not a liquidation simulator; excludes margin tiers, oracle/mark discontinuities, corporate-action halts, fees, funding credits, cross-margin offsets, and the fact that off-venue bStock collateral cannot automatically support Hyperliquid margin",
+        "caveat": "short-sample isolated-margin stress simulator using hourly closes as mark/oracle proxies and maintenance margin approximated as half maximum-leverage initial margin; includes exact archived funding cash and entry taker fee but excludes margin tiers, oracle discontinuities, corporate-action halts/rebasing, liquidation penalties/recovery, auto-deleveraging, cross-margin offsets, transfer latency, and automatic top-up from off-venue bStock collateral",
         "rows": rows,
         "worst_historical_max24h_over_isolated_buffer": worst,
+        "liquidation_summary": liquidation_summary(rows),
     })
     out = Path(args.out)
     out.parent.mkdir(parents=True, exist_ok=True)
