@@ -40,7 +40,7 @@ def load_snapshots(path: Path) -> pd.DataFrame:
         for asset in payload.get("assets", []):
             row = {"ts": ts, "symbol": asset.get("symbol")}
             for key in [
-                "okx_mid", "hl_mid", "cross_basis_bps", "hl_last_settled_funding_1h", "hl_last_funding_time_ms",
+                "okx_mid", "hl_mid", "cross_basis_bps", "okx_hl_instant_spread_ann", "hl_last_settled_funding_1h", "hl_last_funding_time_ms",
                 "okx_settled_funding_8h", "okx_funding_time_ms",
             ]:
                 row[key] = pd.to_numeric(asset.get(key), errors="coerce")
@@ -71,6 +71,43 @@ def latest_at_or_before(frame: pd.DataFrame, target: pd.Timestamp, tolerance: pd
         return None
     return row
 
+
+
+def funding_spread_exit_row(frame: pd.DataFrame, direction: str, entry_ts: pd.Timestamp, end_ts: pd.Timestamp, policy: dict) -> tuple[pd.Series | None, dict]:
+    """Locate the pre-specified causal funding-spread exit, including execution delay."""
+    if str(policy.get("type")) != "instant_funding_spread_sign":
+        return None, {"applied": False, "reason": "unsupported policy"}
+    try:
+        threshold = float(policy.get("exit_spread_threshold_ann", 0.0))
+        confirmations = max(1, int(policy.get("confirmations", 2)))
+        delay = max(0, int(policy.get("execution_delay_snapshots", 1)))
+    except (TypeError, ValueError):
+        return None, {"applied": False, "reason": "invalid policy parameters"}
+    rows = frame.loc[(frame["ts"] > entry_ts) & (frame["ts"] <= end_ts)].sort_values("ts").reset_index(drop=True)
+    adverse_count = 0
+    for index, row in rows.iterrows():
+        spread = pd.to_numeric(pd.Series([row.get("okx_hl_instant_spread_ann")]), errors="coerce").iloc[0]
+        if not np.isfinite(spread):
+            continue
+        net_carry = -float(spread) if direction == "long_okx_short_hl" else float(spread)
+        if net_carry <= threshold:
+            adverse_count += 1
+        else:
+            adverse_count = 0
+        if adverse_count >= confirmations:
+            exit_index = min(int(index) + delay, len(rows) - 1)
+            exit_row = rows.iloc[exit_index]
+            info = {
+                "applied": True,
+                "triggered": True,
+                "trigger_ts": str(row["ts"]),
+                "trigger_spread_ann": float(spread),
+                "exit_reason": "instant funding spread sign reversal",
+                "confirmations": confirmations,
+                "execution_delay_snapshots": delay,
+            }
+            return exit_row, info
+    return None, {"applied": True, "triggered": False, "confirmations": confirmations, "execution_delay_snapshots": delay}
 
 def load_okx_funding(root: Path, symbol: str) -> pd.DataFrame:
     for directory in ["okx_equity_commodity_funding_full", "okx_equity_commodity_funding", "okx_funding"]:
@@ -247,6 +284,13 @@ def replay_decision(decision: dict, snapshots: pd.DataFrame, root: Path, end: pd
         end_ts = pd.Timestamp(final_row["ts"])
         weight = float(position.get("weight") or 0.0)
         direction = str(position.get("direction") or "")
+        exit_policy = decision.get("exit_policy") or {}
+        exit_info = {"applied": False}
+        if exit_policy and direction in {"long_okx_short_hl", "short_okx_long_hl"}:
+            exit_row, exit_info = funding_spread_exit_row(frame, direction, entry_ts, end_ts, exit_policy)
+            if exit_row is not None and pd.Timestamp(exit_row["ts"]) < end_ts:
+                final_row = exit_row
+                end_ts = pd.Timestamp(final_row["ts"])
         entry_okx = float(entry_row["okx_mid"])
         entry_hl = float(entry_row["hl_mid"])
         final_okx = float(final_row["okx_mid"])
@@ -305,6 +349,7 @@ def replay_decision(decision: dict, snapshots: pd.DataFrame, root: Path, end: pd
             "estimated_roundtrip_visible_cost_bps": visible_roundtrip_cost,
             "estimated_cost_bps_of_paper_equity": None if visible_roundtrip_cost is None else weight * visible_roundtrip_cost,
             "entry_basis_bps": (entry_hl / entry_okx - 1.0) * 10_000.0,
+            "exit_policy": exit_info,
             "final_basis_bps": (final_hl / final_okx - 1.0) * 10_000.0,
             "funding_events": okx_events + hl_events,
             "missing_funding_settlements": okx_missing + hl_missing,

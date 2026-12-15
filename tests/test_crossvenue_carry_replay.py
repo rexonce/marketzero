@@ -210,3 +210,31 @@ def test_rejected_position_makes_cost_subtotal_incomplete(tmp_path):
     assert result["portfolio"]["position_errors"]
     assert result["portfolio"]["cost_missing_symbols"] == []
     assert result["portfolio"]["cost_complete"] is False
+
+
+def test_frozen_funding_spread_exit_uses_confirmations_and_delay(tmp_path):
+    times = pd.date_range("2026-12-16 00:00", periods=8, freq="5min", tz="UTC")
+    spreads = [-0.05, -0.05, 0.01, -0.05, 0.01, 0.01, 0.01, 0.01]
+    rows = []
+    for i, ts in enumerate(times):
+        rows.append({"ts": str(ts), "assets": [{"symbol": "MUUSDT", "okx_mid": 100.0 + i, "hl_mid": 100.0, "okx_hl_instant_spread_ann": spreads[i]}]})
+    path = tmp_path / "snapshots.jsonl"
+    path.write_text("".join(json.dumps(row) + "\n" for row in rows))
+    decision = decision_row()
+    decision["exit_policy"] = {"type": "instant_funding_spread_sign", "exit_spread_threshold_ann": 0.0, "confirmations": 2, "execution_delay_snapshots": 1}
+    from scripts.replay_crossvenue_carry_shadow import load_snapshots
+
+    result = replay_decision(decision, load_snapshots(path), tmp_path, pd.Timestamp("2026-12-16 00:40", tz="UTC"))
+    row = result["positions"][0]
+    assert row["exit_policy"]["triggered"] is True
+    assert row["exit_policy"]["trigger_ts"] == str(pd.Timestamp("2026-12-16 00:25", tz="UTC"))
+    assert row["end_ts"] == str(pd.Timestamp("2026-12-16 00:30", tz="UTC"))
+    assert row["final_okx_mid"] == pytest.approx(106.0)
+
+
+def test_without_frozen_exit_policy_positions_remain_static(tmp_path):
+    write_frame(tmp_path)
+    from scripts.replay_crossvenue_carry_shadow import load_snapshots
+
+    result = replay_decision(decision_row(), load_snapshots(tmp_path / "snapshots.jsonl"), tmp_path, pd.Timestamp("2026-12-16 11:00", tz="UTC"))
+    assert result["positions"][0]["exit_policy"]["applied"] is False
