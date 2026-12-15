@@ -338,10 +338,13 @@ def select_liquidity_margin_shadow_targets(
     max_active: int,
     max_impact_bps: float = 25.0,
     require_cross_margin: bool = True,
+    candidates: set[str] | None = None,
 ) -> dict[str, float]:
     """Ex ante shadow selection using public book capacity and margin-mode constraints."""
     eligible = {}
     for base, value in trailing.items():
+        if candidates is not None and base not in candidates:
+            continue
         row = liquidity.get(base) or {}
         meta = forecasts.get(base) or {}
         if not np.isfinite(value) or value <= 0.0 or row.get("error"):
@@ -865,6 +868,7 @@ def paper_cycle(cfg: Config, out_dir: Path, verbose: bool = True) -> dict:
             int(FROZEN_BINANCE_HL_CONFIG["max_active_pairs"]),
             max_impact_bps=float(LIQUIDITY_SHADOW_CONFIG["max_entry_two_leg_impact_bps"]),
             require_cross_margin=bool(LIQUIDITY_SHADOW_CONFIG["require_cross_margin_perp"]),
+            candidates=set(shadow_candidates),
         )
         net_capacity_targets, net_capacity_scores = select_net_capacity_shadow_targets(
             trailing, liquidity, forecasts,

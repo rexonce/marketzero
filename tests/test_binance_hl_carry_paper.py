@@ -1769,3 +1769,20 @@ def test_worst_margin_risk_ratio_ignores_missing_values():
         {"historical_max_24h_over_isolated_buffer": float("nan")},
         {"historical_max_24h_over_isolated_buffer": 0.4},
     ]) == pytest.approx(0.4)
+
+
+def test_liquidity_shadow_respects_explicit_candidate_universe():
+    from scripts.binance_hl_carry_paper import select_liquidity_margin_shadow_targets
+
+    trailing = {"A": 0.00001, "B": 0.00002}
+    liquidity = {
+        key: {"spot_complete": True, "perp_complete": True, "entry_two_leg_cost_bps": 1.0}
+        for key in trailing
+    }
+    forecasts = {
+        key: {"metadata_available": True, "max_leverage": 10, "only_isolated": False}
+        for key in trailing
+    }
+    assert select_liquidity_margin_shadow_targets(
+        trailing, liquidity, forecasts, 2, candidates={"A"}
+    ) == {"A": 0.5}
