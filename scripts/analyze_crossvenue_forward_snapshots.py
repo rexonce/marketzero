@@ -32,7 +32,7 @@ def last_valid_numeric(frame: pd.DataFrame, column: str) -> float | None:
     return float(values.iloc[-1]) if len(values) else None
 
 
-def load_crossvenue_snapshots(path: Path) -> pd.DataFrame:
+def load_crossvenue_snapshots(path: Path, before: pd.Timestamp | None = None) -> pd.DataFrame:
     rows = []
     with open(path, encoding="utf-8") as handle:
         for line in handle:
@@ -41,6 +41,10 @@ def load_crossvenue_snapshots(path: Path) -> pd.DataFrame:
             except json.JSONDecodeError:
                 continue
             ts = pd.Timestamp(payload.get("ts"))
+            if ts.tzinfo is not None:
+                ts = ts.tz_convert("UTC").tz_localize(None)
+            if before is not None and not ts < pd.Timestamp(before):
+                continue
             for asset in payload.get("assets", []):
                 row = {"ts": ts, "symbol": asset.get("symbol")}
                 for key in [
@@ -132,8 +136,8 @@ def summarize_symbol(group: pd.DataFrame) -> dict:
     return out
 
 
-def analyze_crossvenue_snapshots(path: Path) -> dict:
-    frame = load_crossvenue_snapshots(path)
+def analyze_crossvenue_snapshots(path: Path, asof: pd.Timestamp | None = None) -> dict:
+    frame = load_crossvenue_snapshots(path, before=asof)
     if frame.empty:
         return {"research_only": True, "rows": 0, "symbols": []}
     symbols = [summarize_symbol(group) for _, group in frame.groupby("symbol")]

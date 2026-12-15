@@ -58,3 +58,15 @@ def test_freeze_decision_is_append_only_per_boundary(tmp_path):
     with pytest.raises(ValueError, match="immutable decision"):
         freeze_decision(snapshots, decisions, boundary=boundary, created=created)
     assert len(decisions.read_text().strip().splitlines()) == 1
+
+
+def test_freeze_decision_ignores_snapshots_after_creation(tmp_path):
+    snapshots = tmp_path / "snapshots.jsonl"
+    decisions = tmp_path / "decisions.jsonl"
+    write_snapshots(snapshots)
+    with open(snapshots, "a", encoding="utf-8") as handle:
+        handle.write(json.dumps({"ts": "2026-01-01T12:30:00+00:00", "assets": [asset("AMDUSDT", -0.10)]}) + "\n")
+    created = pd.Timestamp("2026-01-01 12:00")
+    record = freeze_decision(snapshots, decisions, boundary=pd.Timestamp("2026-01-01 16:00"), created=created)
+    assert "AMD" not in record["positions"]
+    assert record["selection_data_window"]["end_utc"] < "2026-01-01 12:00:00"

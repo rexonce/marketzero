@@ -125,7 +125,7 @@ def freeze_decision(
     boundary_key = boundary.isoformat()
     if boundary_key in load_existing_boundaries(decisions_path):
         raise ValueError(f"immutable decision already exists for {boundary_key}")
-    analysis = analyze_crossvenue_snapshots(snapshot_path)
+    analysis = analyze_crossvenue_snapshots(snapshot_path, asof=created)
     positions, selected, meta = select_crossvenue_shadow(analysis, max_positions=max_positions)
     record = {
         "decision_boundary": boundary_key,
