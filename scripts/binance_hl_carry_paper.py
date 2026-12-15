@@ -23,6 +23,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from marketzero.config import Config
 from scripts.crossvenue_perp_recorder import _hl_book_cost, _post
+from scripts.validate_binance_samevenue_carry import load_dividend_events
 from scripts.validate_xstock_basis_carry import (
     align_funding_to_candle_grid,
     replay_fixed_quantity_basis_carry,
@@ -350,12 +351,27 @@ def _hourly_pair(spot: pd.DataFrame, perp: pd.DataFrame, funding: pd.DataFrame) 
     return pair.dropna()
 
 
+def dividend_amounts_on_grid(index: pd.DatetimeIndex, events: list[dict] | None) -> np.ndarray:
+    """Approximate bStock net reinvestment timing on the hourly replay grid."""
+    amounts = np.zeros(len(index), dtype=np.float64)
+    for event in events or []:
+        if not event.get("special_funding_time"):
+            continue
+        ts = pd.Timestamp(event["special_funding_time"])
+        loc = int(index.searchsorted(ts, side="left"))
+        if 0 <= loc < len(index):
+            amounts[loc] += float(event.get("cash_amount_usd", 0.0))
+    return amounts
+
+
 def replay_forward_carry(decisions: list[dict], data_dir: Path) -> dict:
     if not decisions:
         return {}
     first = min(pd.Timestamp(x["decision_boundary"]) for x in decisions) - pd.Timedelta(hours=4)
     portfolio = None
     gross = None
+    total_dividend_pnl = 0.0
+    dividend_events = load_dividend_events(data_dir.parent.parent / "binance_equity_dividend_events.jsonl")
     for base in decisions[-1].get("weights", {}):
         coin = BINANCE_HL_UNIVERSE.get(base)
         if not coin:
@@ -383,7 +399,9 @@ def replay_forward_carry(decisions: list[dict], data_dir: Path) -> dict:
             return_series=True,
             bar_seconds=3600.0,
             bars_per_year=24.0 * 365.0,
+            dividend_amounts=dividend_amounts_on_grid(pair.index, dividend_events.get(base)),
         )
+        total_dividend_pnl += float(res.get("dividend_pnl", 0.0))
         step = res["step_pnl"]
         portfolio = step if portfolio is None else portfolio.add(step, fill_value=0.0)
         gross = desired.abs() if gross is None else gross.add(desired.abs(), fill_value=0.0)
@@ -397,7 +415,8 @@ def replay_forward_carry(decisions: list[dict], data_dir: Path) -> dict:
         "max_drawdown": float((equity.cummax() - equity).max()),
         "mean_gross_pair_notional": float(gross.mean()) if gross is not None else 0.0,
         "bars": int(len(portfolio)),
-        "cost_model": "10bps Binance spot taker + 4.5bps Hyperliquid taker per entry/exit leg",
+        "dividend_pnl": float(total_dividend_pnl),
+        "cost_model": "10bps Binance spot taker + 4.5bps Hyperliquid taker per entry/exit leg; 70% net bStock dividends credited approximately",
     }
 
 

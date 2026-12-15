@@ -85,3 +85,15 @@ def test_trailing_event_mean_counts_merged_settlements_individually():
     counts = pd.Series([0, 2, 1, 0], index=idx)
     out = causal_trailing_event_mean(funding, 3, event, counts)
     assert abs(out.iloc[2] - (0.002 + 0.002 + 0.001) / 3) < 1e-12
+
+
+def test_replay_credits_net_spot_dividend_without_derivative_pass_through():
+    idx = pd.date_range("2026-12-06 20:00", periods=3, freq="4h")
+    pair = pd.DataFrame({"close": [100.0, 100.0, 100.0], "close_spot": [100.0, 100.0, 100.0], "funding": [0.0, 0.0, 0.0]}, index=idx)
+    desired = pd.Series([0.0, 1.0, 1.0], index=idx)
+    dividends = np.array([0.0, 0.0, 0.25])
+    out = replay_fixed_quantity_basis_carry(
+        pair, desired, cost_bps_per_leg=0.0, dividend_amounts=dividends,
+    )
+    assert np.isclose(out["dividend_pnl"], 0.7 * 0.25 / 100.0)
+    assert np.isclose(out["total_return_on_pair_notional"], out["dividend_pnl"])

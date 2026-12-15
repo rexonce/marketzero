@@ -131,6 +131,8 @@ def replay_fixed_quantity_basis_carry(
     return_series: bool = False,
     bar_seconds: float = 4.0 * 3600.0,
     bars_per_year: float = 2190.0,
+    dividend_amounts: np.ndarray | None = None,
+    dividend_net_fraction: float = 0.70,
 ) -> dict:
     """Replay fixed-entry-quantity, dollar-initially-neutral xstock/perp pair episodes.
 
@@ -142,6 +144,7 @@ def replay_fixed_quantity_basis_carry(
     price_pnl = np.zeros_like(pnl)
     funding_pnl = np.zeros_like(pnl)
     cost_pnl = np.zeros_like(pnl)
+    dividend_pnl = np.zeros_like(pnl)
     active = np.zeros_like(pnl)
     contiguous = np.ones(len(pair), dtype=bool)
     if len(pair) > 1:
@@ -186,6 +189,11 @@ def replay_fixed_quantity_basis_carry(
                 perp_qty = target / entry_perp
             pos = target
         active[i] = abs(pos)
+        if contiguous[i] and pos != 0.0 and dividend_amounts is not None and dividend_amounts[i] != 0.0:
+            # Tokenized spot dividends are reinvested net of withholding. Derivative
+            # venues that do not pass through a fixed dividend payment leave this as
+            # asymmetric cash/unit benefit for a long-spot carry episode.
+            dividend_pnl[i] += pos * float(dividend_net_fraction) * float(dividend_amounts[i]) / entry_spot
         if pos != 0.0 and contiguous[i]:
             # Fixed-quantity episode PnL measured from entry; delta can drift after
             # entry, which is intentional rather than assuming free continuous rebalancing.
@@ -195,7 +203,7 @@ def replay_fixed_quantity_basis_carry(
             prev_spot_move = (spots[i - 1] / entry_spot) - 1.0
             prev_perp_move = (closes[i - 1] / entry_perp) - 1.0
             price_pnl[i] += pos * ((spot_move - prev_spot_move) - (perp_move - prev_perp_move))
-    pnl[:] = price_pnl + funding_pnl + cost_pnl
+    pnl[:] = price_pnl + funding_pnl + cost_pnl + dividend_pnl
     total = float(np.sum(pnl))
     mean = float(np.mean(pnl[1:])) if len(pnl) > 1 else 0.0
     std = float(np.std(pnl[1:])) if len(pnl) > 1 else 0.0
@@ -207,6 +215,7 @@ def replay_fixed_quantity_basis_carry(
         "price_pnl": float(np.sum(price_pnl)),
         "funding_pnl": float(np.sum(funding_pnl)),
         "cost_pnl": float(np.sum(cost_pnl)),
+        "dividend_pnl": float(np.sum(dividend_pnl)),
         "sharpe": float(sharpe),
         "max_drawdown_on_pair_notional": maxdd,
         "active_fraction": float(np.mean(active[1:])),
