@@ -23,6 +23,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from marketzero.config import Config
 from scripts.crossvenue_perp_recorder import _hl_book_cost, _post
+from scripts.download_equity_dividend_events import fetch_dividends
 from scripts.validate_binance_samevenue_carry import load_dividend_events
 from scripts.validate_xstock_basis_carry import (
     align_funding_to_candle_grid,
@@ -364,6 +365,43 @@ def dividend_amounts_on_grid(index: pd.DatetimeIndex, events: list[dict] | None)
     return amounts
 
 
+def merge_dividend_rows(existing: list[dict], fetched: list[dict]) -> list[dict]:
+    rows = {}
+    for row in existing + fetched:
+        key = (row.get("symbol"), row.get("ex_date"), row.get("cash_amount_usd"))
+        rows[key] = row
+    return sorted(rows.values(), key=lambda x: (x.get("ex_date", ""), x.get("symbol", "")))
+
+
+def refresh_dividend_archive(
+    path: Path,
+    symbols: list[str],
+    now: datetime,
+    fetcher=fetch_dividends,
+    max_age_hours: float = 12.0,
+) -> dict:
+    """Refresh and merge public dividend events without discarding historical rows."""
+    existing = []
+    if path.exists():
+        age_hours = (now.timestamp() - path.stat().st_mtime) / 3600.0
+        if age_hours < float(max_age_hours):
+            return {"refreshed": False, "rows": None, "age_hours": age_hours}
+        for line in path.read_text().splitlines():
+            if line.strip():
+                existing.append(json.loads(line))
+    start = (now - pd.Timedelta(days=45)).date()
+    end = (now + pd.Timedelta(days=60)).date()
+    fetched = []
+    for symbol in symbols:
+        fetched.extend(fetcher(symbol, start, end))
+    rows = merge_dividend_rows(existing, fetched)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_suffix(path.suffix + ".tmp")
+    tmp.write_text("".join(json.dumps(row) + "\n" for row in rows))
+    tmp.replace(path)
+    return {"refreshed": True, "rows": len(rows), "age_hours": 0.0}
+
+
 def replay_forward_carry(decisions: list[dict], data_dir: Path) -> dict:
     if not decisions:
         return {}
@@ -513,6 +551,14 @@ def paper_cycle(cfg: Config, out_dir: Path, verbose: bool = True) -> dict:
     decisions_path = out_dir / "binance_hl_carry_decisions.jsonl"
     status_path = out_dir / "binance_hl_carry_status.json"
     decisions = load_decisions(decisions_path)
+    dividend_path = out_dir.parent / "binance_equity_dividend_events.jsonl"
+    dividend_refresh = {"refreshed": False, "rows": None, "age_hours": None}
+    dividend_error = None
+    try:
+        refresh_symbols = sorted(set(BINANCE_HL_UNIVERSE) | {"QQQ", "SOXS"})
+        dividend_refresh = refresh_dividend_archive(dividend_path, refresh_symbols, datetime.now(timezone.utc))
+    except Exception as exc:
+        dividend_error = str(exc)[:200]
 
     pair_rows = {}
     funding_rows = {}
@@ -635,6 +681,12 @@ def paper_cycle(cfg: Config, out_dir: Path, verbose: bool = True) -> dict:
         "complete_pairs": complete,
         "errors": errors,
         "forward_replay": replay,
+        "dividend_archive": {
+            "path": str(dividend_path),
+            "refresh": dividend_refresh,
+            "error": dividend_error,
+            "complete": dividend_error is None and dividend_path.exists(),
+        },
         "validation_passed": False,
         "research_only": True,
         "ts": datetime.now(timezone.utc).isoformat(),

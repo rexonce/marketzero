@@ -591,3 +591,27 @@ def test_leveraged_etf_dividend_adjustment_is_not_charged():
     event = {"symbol": "SOXL", "cash_amount_usd": 1.0, "special_funding_time": "2026-12-07 01:00:00"}
     out = fixed_quantity_step_returns(panel, dividend_events=[event])
     assert out["dividend_ret"].sum() == 0.0
+
+
+def test_dividend_archive_refresh_merges_historical_and_fetched_rows(tmp_path):
+    from datetime import datetime, timezone
+    from scripts.binance_hl_carry_paper import refresh_dividend_archive
+
+    path = tmp_path / "dividends.jsonl"
+    old = {"symbol": "NVDA", "ex_date": "2026-12-02", "cash_amount_usd": 0.25}
+    new = {"symbol": "GOOGL", "ex_date": "2026-12-08", "cash_amount_usd": 0.20}
+
+    def fake_fetch(symbol, start, end):
+        return [new] if symbol == "GOOGL" else []
+
+    out = refresh_dividend_archive(path, ["NVDA", "GOOGL"], datetime(2026, 12, 15, tzinfo=timezone.utc), fetcher=fake_fetch)
+    assert out["refreshed"] is True
+    rows = [json.loads(x) for x in path.read_text().splitlines()]
+    assert rows == [new]
+
+    path.write_text(json.dumps(old) + "\n")
+    import os
+    os.utime(path, (0, 0))
+    out = refresh_dividend_archive(path, ["NVDA", "GOOGL"], datetime(2026, 12, 15, tzinfo=timezone.utc), fetcher=fake_fetch)
+    rows = [json.loads(x) for x in path.read_text().splitlines()]
+    assert rows == [new, old]
