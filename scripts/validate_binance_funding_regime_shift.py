@@ -81,7 +81,7 @@ def evaluate_forecast_boundaries(
             ]].to_dict("records"),
         }
         for universe_name, frame in [("all", group), ("production_eligible", group[group["production_eligible"]])]:
-            if len(frame) < 5:
+            if len(frame) < 5 or int(frame["target"].notna().sum()) == 0:
                 continue
             target_eval = frame["target"].fillna(0.0)
             for model_name, column in [("mechanism_ridge", "prediction"), ("trailing14", "fund14")]:
