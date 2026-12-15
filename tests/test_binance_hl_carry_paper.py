@@ -1966,6 +1966,15 @@ def test_margin_hardened_shadow_scores_exit_when_entry_depth_exceeds_cap():
     assert diag["exited"]["NVDA"] == "below_exit_floor"
 
 
+def test_trailing_funding_mean_rejects_stale_settlements():
+    funding = pd.DataFrame({
+        "time": pd.date_range("2026-12-01 00:00:00", periods=8, freq="h"),
+        "funding_rate": [1.0] * 8,
+    })
+    boundary = pd.Timestamp("2026-12-01 11:00:00")
+    assert np.isnan(trailing_settled_funding_mean(funding, boundary, events=4, min_events=4))
+
+
 def test_margin_hardened_shadow_does_not_enter_above_impact_cap():
     from scripts.binance_hl_carry_paper import select_margin_hardened_shadow_targets
 

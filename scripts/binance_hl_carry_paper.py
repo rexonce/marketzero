@@ -259,9 +259,17 @@ def load_pair_caches(base: str, coin: str, data_dir: Path) -> tuple[pd.DataFrame
 
 
 def trailing_settled_funding_mean(funding: pd.DataFrame, boundary: pd.Timestamp,
-                                  *, events: int, min_events: int) -> float:
-    x = funding[pd.to_datetime(funding["time"]) <= boundary]["funding_rate"]
-    x = pd.to_numeric(x, errors="coerce").dropna().tail(int(events))
+                                  *, events: int, min_events: int, max_age_hours: float | None = 2.0) -> float:
+    rows = funding[pd.to_datetime(funding["time"]) <= boundary].copy()
+    rows["funding_rate"] = pd.to_numeric(rows["funding_rate"], errors="coerce")
+    rows = rows.dropna(subset=["funding_rate"])
+    if not len(rows):
+        return float("nan")
+    if max_age_hours is not None:
+        latest_age_hours = (pd.Timestamp(boundary) - pd.to_datetime(rows["time"]).max()).total_seconds() / 3600.0
+        if latest_age_hours > float(max_age_hours):
+            return float("nan")
+    x = rows["funding_rate"].tail(int(events))
     if len(x) < int(min_events):
         return float("nan")
     return float(x.mean())
