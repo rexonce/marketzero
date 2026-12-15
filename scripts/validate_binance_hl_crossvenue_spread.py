@@ -74,8 +74,8 @@ def load_crossvenue_pair(root: Path, base: str, coin: str) -> pd.DataFrame:
     if len(index) < 100:
         raise ValueError(f"insufficient continuous panel for {base}")
     panel = pd.DataFrame(index=index)
-    panel["binance_close"] = bclose.reindex(index).ffill()
-    panel["hl_close"] = hclose.reindex(index).ffill()
+    panel["binance_close"] = bclose.reindex(index, method="ffill")
+    panel["hl_close"] = hclose.reindex(index, method="ffill")
     panel["binance_observed"] = index.isin(set(bclose.index)).astype(int)
     panel["hl_observed"] = index.isin(set(hclose.index)).astype(int)
     panel["price_forward_filled"] = ((panel["binance_observed"] == 0) | (panel["hl_observed"] == 0)).astype(int)
@@ -150,7 +150,11 @@ def simulate_spread_pair(
         raise ValueError("perp signs must be +/-1")
 
     censor_times = []
-    missing = funding_coverage_missing(panel)
+    missing = funding_coverage_missing(panel).copy()
+    # A settlement exactly at the entry close belongs to the prior holder and is
+    # deliberately not booked, so missing archive coverage for that timestamp is
+    # irrelevant to this replay.
+    missing.iloc[0] = False
     if bool(missing.any()):
         censor_times.append(pd.Timestamp(missing[missing].index[0]))
         censor_reason = "missing_public_funding_coverage"
@@ -160,8 +164,18 @@ def simulate_spread_pair(
         censor_times.append(pd.Timestamp(forced_exit_before))
     censor_time = min(censor_times) if censor_times else None
     active = panel if censor_time is None else panel[panel.index < censor_time]
-    if len(active) < 2:
+    if not len(active):
         return {}
+    observed = pd.Series(True, index=active.index)
+    if "binance_observed" in active:
+        observed &= active["binance_observed"].astype(int) == 1
+    if "hl_observed" in active:
+        observed &= active["hl_observed"].astype(int) == 1
+    if not bool(observed.iloc[-1]):
+        valid_exit_times = observed[observed].index
+        if not len(valid_exit_times):
+            return {}
+        active = active.loc[:valid_exit_times[-1]]
 
     first = active.iloc[0]
     last = active.iloc[-1]
@@ -281,7 +295,8 @@ def evaluate_window(
         # spread is measured only after the position is open.
         active_after_entry = active_test.iloc[1:]
         realized = active_after_entry["hl_event_rate"].sum() - active_after_entry["binance_event_rate"].sum()
-        realized_spread = float(realized / len(active_test) * 24.0 * 365.0)
+        realized_hours = len(active_after_entry)
+        realized_spread = float(realized / realized_hours * 24.0 * 365.0) if realized_hours else 0.0
         row = {
             "base": base,
             "direction": direction,

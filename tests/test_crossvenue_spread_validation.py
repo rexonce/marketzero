@@ -116,3 +116,66 @@ def test_future_corporate_action_forces_exit_but_does_not_change_rank():
     assert result["pairs"][0]["base"] == "HIGH"
     assert result["pairs"][0]["forced_corporate_action_exit"] == idx[-24].isoformat()
     assert result["pairs"][0]["active_bars"] == 24 * 4
+
+
+def test_entry_hour_missing_funding_does_not_censor_unearned_settlement():
+    idx = pd.date_range("2026-01-01 01:00", periods=3, freq="h")
+    df = panel(idx)
+    df["hl_funding_observed"] = [0, 1, 1]
+    result = simulate_spread_pair(df, binance_sign=1.0, hl_sign=-1.0)
+    assert result
+    assert result["active_bars"] == 3
+    assert result["censored"] is False
+
+
+def test_first_post_entry_missing_settlement_returns_cost_padded_cash_replay():
+    idx = pd.date_range("2026-01-01 01:00", periods=4, freq="h")
+    df = panel(idx)
+    df["hl_funding_observed"] = [1, 0, 1, 1]
+    result = simulate_spread_pair(df, binance_sign=1.0, hl_sign=-1.0, financing_annual_rate=0.0)
+    assert result["active_bars"] == 1
+    assert result["censored"] is True
+    assert len(result["step"]) == len(idx)
+    assert result["total_return"] == pytest.approx(-0.0017)
+
+
+def test_forced_exit_uses_latest_observed_price_not_stale_mark():
+    idx = pd.date_range("2026-01-01 01:00", periods=4, freq="h")
+    df = panel(idx)
+    df["binance_observed"] = 1
+    df["hl_observed"] = [1, 0, 1, 1]
+    result = simulate_spread_pair(
+        df, binance_sign=1.0, hl_sign=-1.0, forced_exit_before=idx[2], financing_annual_rate=0.0,
+    )
+    assert result["exit_time"] == idx[0]
+    assert result["active_bars"] == 1
+
+
+def test_loader_forward_fills_across_opening_hour_gap(tmp_path):
+    from scripts.validate_binance_hl_crossvenue_spread import load_crossvenue_pair
+
+    root = tmp_path
+    for directory in ["binance_equity_futures", "hyperliquid_candles", "binance_equity_funding_reconstructed", "hyperliquid_funding"]:
+        (root / directory).mkdir()
+    opens = pd.date_range("2026-01-01", periods=111, freq="h")
+    # Binance is missing the candle whose close timestamp is 02:00, while
+    # Hyperliquid starts there; the 01:00 Binance close should carry forward.
+    bmask = [i != 1 for i in range(len(opens))]
+    bdf = pd.DataFrame({
+        "open_time": (opens[bmask].astype(int) // 10**6).astype(int),
+        "close": 100.0,
+    })
+    bdf.to_csv(root / "binance_equity_futures" / "nvdausdt_1h.csv", index=False)
+    hdf = pd.DataFrame({
+        "t": (opens[1:].astype(int) // 10**6).astype(int),
+        "c": 200.0,
+    })
+    hdf.to_csv(root / "hyperliquid_candles" / "xyz_nvda_1h.csv", index=False)
+    pd.DataFrame({"calc_time": [], "last_funding_rate": []}).to_csv(
+        root / "binance_equity_funding_reconstructed" / "nvdausdt_funding_reconstructed.csv", index=False
+    )
+    pd.DataFrame({"time": [], "funding_rate": []}).to_csv(root / "hyperliquid_funding" / "xyz_nvda_funding.csv", index=False)
+    loaded = load_crossvenue_pair(root, "NVDA", "xyz:NVDA")
+    assert loaded.index[0] == pd.Timestamp("2026-01-01 02:00")
+    assert loaded["binance_close"].iloc[0] == pytest.approx(100.0)
+    assert loaded["binance_observed"].iloc[0] == 0
