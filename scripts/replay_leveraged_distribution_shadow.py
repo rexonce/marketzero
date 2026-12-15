@@ -120,10 +120,12 @@ def load_spot_depths(directory: Path, symbol: str, start_ms: int, end_ms: int) -
 
 
 def nearest_depth(depths: list[dict], target_ms: int, max_distance_ms: int = 15_000) -> dict | None:
-    if not depths:
+    """Latest depth snapshot knowable at the simulated fill time."""
+    before = [row for row in depths if int(row["recv_ms"]) <= int(target_ms)]
+    if not before:
         return None
-    row = min(depths, key=lambda item: abs(int(item["recv_ms"]) - int(target_ms)))
-    return row if abs(int(row["recv_ms"]) - int(target_ms)) <= max_distance_ms else None
+    row = before[-1]
+    return row if int(target_ms) - int(row["recv_ms"]) <= max_distance_ms else None
 
 
 def depth_vwap(levels: list[tuple[float, float]], notional: float) -> dict:

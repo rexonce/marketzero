@@ -138,3 +138,15 @@ def test_main_rejects_overwriting_immutable_inputs(tmp_path):
             raise AssertionError("main accepted an immutable input as --out")
     finally:
         sys.argv = argv
+
+
+def test_depth_never_comes_from_after_simulated_fill():
+    from scripts.replay_leveraged_distribution_shadow import nearest_depth
+
+    depths = [
+        {"recv_ms": 900, "bids": [], "asks": []},
+        {"recv_ms": 1100, "bids": [], "asks": []},
+    ]
+    row = nearest_depth(depths, 1000)
+    assert row is not None and row["recv_ms"] == 900
+    assert nearest_depth([{"recv_ms": 1100, "bids": [], "asks": []}], 1000) is None
