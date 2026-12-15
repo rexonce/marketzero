@@ -729,7 +729,13 @@ def entry_margin_fraction(decisions: list[dict], base: str, portfolio_name: str 
     return 0.0
 
 
-def replay_forward_carry(decisions: list[dict], data_dir: Path, portfolio_name: str = "primary", include_book_impact: bool = False) -> dict:
+def replay_forward_carry(
+    decisions: list[dict],
+    data_dir: Path,
+    portfolio_name: str = "primary",
+    include_book_impact: bool = False,
+    execution_costs: tuple[float, float, str] | None = None,
+) -> dict:
     decisions = [rec for rec in decisions if portfolio_recorded(rec, portfolio_name)]
     if not decisions:
         return {}
@@ -775,10 +781,15 @@ def replay_forward_carry(decisions: list[dict], data_dir: Path, portfolio_name: 
                     "reason": "at least one active entry could not be filled within the captured visible book",
                 }
             spot_impact, perp_impact = impacts
+        if execution_costs is None:
+            base_spot_cost = float(FROZEN_BINANCE_HL_CONFIG["spot_cost_bps"])
+            base_perp_cost = float(FROZEN_BINANCE_HL_CONFIG["perp_cost_bps"])
+        else:
+            base_spot_cost, base_perp_cost, _cost_label = execution_costs
         res = replay_fixed_quantity_basis_carry(
             pair, desired, cost_bps_per_leg=None,
-            spot_cost_bps=float(FROZEN_BINANCE_HL_CONFIG["spot_cost_bps"]) + spot_impact,
-            perp_cost_bps=float(FROZEN_BINANCE_HL_CONFIG["perp_cost_bps"]) + perp_impact,
+            spot_cost_bps=base_spot_cost + spot_impact,
+            perp_cost_bps=base_perp_cost + perp_impact,
             return_series=True,
             bar_seconds=3600.0,
             bars_per_year=24.0 * 365.0,
@@ -815,7 +826,10 @@ def replay_forward_carry(decisions: list[dict], data_dir: Path, portfolio_name: 
         "cost_pnl": float(total_cost_pnl),
         "financing_pnl": float(total_financing_pnl),
         "impact_pricing_complete": True,
-        "cost_model": "10bps Binance spot taker fee + 4.5bps Hyperliquid taker fee per entry/exit leg, optionally plus first-entry displayed-book impact symmetrically on exit; 3.5% annual financing/opportunity cost scaled by spot notional plus minimum activation-time initial margin, with no safety buffer; 70% net bStock dividends credited approximately",
+        "cost_model": (
+            "10bps Binance spot taker fee + 4.5bps Hyperliquid taker fee per entry/exit leg"
+            if execution_costs is None else execution_costs[2]
+        ) + "; optionally plus first-entry displayed-book impact symmetrically on exit; 3.5% annual financing/opportunity cost scaled by spot notional plus minimum activation-time initial margin, with no safety buffer; 70% net bStock dividends credited approximately",
     }
 
 
@@ -1109,6 +1123,13 @@ def paper_cycle(cfg: Config, out_dir: Path, verbose: bool = True) -> dict:
     net_capacity_replay_impact = replay_forward_carry(decisions, data_dir, "net_capacity_shadow", include_book_impact=True) if decisions else {}
     margin_hardened_replay = replay_forward_carry(decisions, data_dir, "net_margin_hardened_shadow") if decisions else {}
     margin_hardened_replay_impact = replay_forward_carry(decisions, data_dir, "net_margin_hardened_shadow", include_book_impact=True) if decisions else {}
+    maker_costs = (
+        float(FROZEN_BINANCE_HL_CONFIG["maker_promo_cost_bps"]),
+        float(FROZEN_BINANCE_HL_CONFIG["maker_promo_cost_bps"]),
+        "conservative 1.5bps all-in maker-promotion cost per entry/exit leg; zero bStock maker fee and growth-mode xyz maker fee are not treated as free execution",
+    )
+    maker_replay = replay_forward_carry(decisions, data_dir, execution_costs=maker_costs) if decisions else {}
+    margin_hardened_maker_replay = replay_forward_carry(decisions, data_dir, "net_margin_hardened_shadow", execution_costs=maker_costs) if decisions else {}
     status = {
         "as_of": decision_key,
         "data_fresh": bool(fresh),
@@ -1124,6 +1145,8 @@ def paper_cycle(cfg: Config, out_dir: Path, verbose: bool = True) -> dict:
         "net_capacity_shadow_forward_replay_with_entry_book_impact": net_capacity_replay_impact,
         "net_margin_hardened_shadow_forward_replay": margin_hardened_replay,
         "net_margin_hardened_shadow_forward_replay_with_entry_book_impact": margin_hardened_replay_impact,
+        "forward_replay_maker_promo_diagnostic": maker_replay,
+        "net_margin_hardened_shadow_forward_replay_maker_promo_diagnostic": margin_hardened_maker_replay,
         "dividend_archive": {
             "path": str(dividend_path),
             "refresh": dividend_refresh,
