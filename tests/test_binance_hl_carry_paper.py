@@ -371,3 +371,19 @@ def test_premium_validation_allows_undefined_constant_correlation(tmp_path):
     out = validate_symbol(root, "NVDAUSDT")
     assert out["correlation"] is None
     assert out["mae_bp"] == 0.0
+
+
+def test_carry_loader_rejects_missing_funding_history(tmp_path):
+    from scripts.validate_binance_samevenue_carry import load_pair
+
+    idx = pd.date_range("2026-10-01", periods=2, freq="h")
+    (tmp_path / "binance_bstock_candles").mkdir()
+    (tmp_path / "binance_equity_futures").mkdir()
+    pd.DataFrame({"date": idx, "close": [100.0, 101.0]}).to_csv(tmp_path / "binance_bstock_candles" / "testbusdt_1h.csv", index=False)
+    pd.DataFrame({"open_time": (idx.astype("int64") // 10**6).astype(int), "close": [100.0, 101.0]}).to_csv(tmp_path / "binance_equity_futures" / "testusdt_1h.csv", index=False)
+    try:
+        load_pair(tmp_path, "TEST")
+    except RuntimeError as exc:
+        assert "no recorded or reconstructed funding" in str(exc)
+    else:
+        raise AssertionError("missing funding was silently treated as zero")

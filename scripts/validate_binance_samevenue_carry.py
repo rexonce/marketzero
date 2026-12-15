@@ -119,6 +119,8 @@ def load_pair(root: Path, base: str, split_events: dict[str, list[dict]] | None 
     recorded = pd.read_csv(recorded_path) if recorded_path.exists() else pd.DataFrame(columns=["calc_time", "last_funding_rate"])
     estimated = pd.read_csv(reconstructed_path) if reconstructed_path.exists() else pd.DataFrame(columns=["calc_time", "last_funding_rate"])
     funding = merge_recorded_and_reconstructed_funding(recorded, estimated)
+    if not len(funding):
+        raise RuntimeError(f"no recorded or reconstructed funding history for {base}")
     funding["time"] = pd.to_datetime(pd.to_numeric(funding["calc_time"]), unit="ms")
     funding["funding_rate"] = pd.to_numeric(funding["last_funding_rate"], errors="coerce")
     perp = pd.read_csv(root / "binance_equity_futures" / f"{base.lower()}usdt_1h.csv")
