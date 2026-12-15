@@ -88,3 +88,4 @@ def test_xstock_liquidity_records_multiple_target_sizes(monkeypatch):
     assert sorted(row["impact_by_target"]) == ["12500.0", "25000.0"]
     assert row["impact_by_target"]["25000.0"]["target_notional"] == 25000.0
     assert row["impact_by_target"]["25000.0"]["spot_complete"] is True
+    assert row["impact_by_target"]["25000.0"]["spot_unfilled_notional"] == 0.0
