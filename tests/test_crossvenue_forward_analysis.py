@@ -222,3 +222,15 @@ def test_analysis_flags_mixed_symbol_target_notional(tmp_path):
     out = analyze_crossvenue_snapshots(path)
     assert out["target_notional"] is None
     assert out["target_notional_mismatch"] == {"X": 5000.0, "Y": 10000.0}
+
+
+def test_growth_mode_uses_latest_book_even_when_funding_row_is_older(tmp_path):
+    path = tmp_path / "rows.jsonl"
+    rows = [
+        {"ts": "2026-01-01T00:00:00+00:00", "target_notional": 10000.0, "assets": [{**asset("X", -0.05), "hl_growth_mode": "disabled"}]},
+        {"ts": "2026-01-01T00:05:00+00:00", "target_notional": 10000.0, "assets": [{k: v for k, v in asset("X", -0.05).items() if k != "okx_hl_instant_spread_ann"} | {"hl_growth_mode": "enabled"}]},
+    ]
+    path.write_text("".join(json.dumps(row) + "\n" for row in rows))
+    row = analyze_crossvenue_snapshots(path)["symbols"][0]
+    assert row["hl_growth_mode"] == "enabled"
+    assert row["taker_fee_roundtrip_bps"] == 11.8

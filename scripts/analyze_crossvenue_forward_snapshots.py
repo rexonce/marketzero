@@ -101,7 +101,7 @@ def summarize_symbol(group: pd.DataFrame) -> dict:
     reverse_entry_bps = numeric(latest_market.get("okx_buy_cost_bps")) + numeric(latest_market.get("hl_sell_cost_bps"))
     partial_visible_roundtrip_bps = positive_entry_bps + reverse_entry_bps
     visible_roundtrip_bps = partial_visible_roundtrip_bps if visible_book_complete else np.nan
-    growth_values = valid["hl_growth_mode"].dropna() if "hl_growth_mode" in valid else pd.Series(dtype=object)
+    growth_values = group["hl_growth_mode"].dropna() if "hl_growth_mode" in group else pd.Series(dtype=object)
     hl_growth_mode = growth_values.iloc[-1] if len(growth_values) else None
     maker_fee_roundtrip_bps, taker_fee_roundtrip_bps, fee_mode = base_fee_roundtrip_bps(hl_growth_mode)
     taker_roundtrip_bps = visible_roundtrip_bps + taker_fee_roundtrip_bps if np.isfinite(visible_roundtrip_bps) else np.nan
