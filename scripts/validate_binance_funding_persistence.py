@@ -15,15 +15,17 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from scripts.validate_binance_samevenue_carry import SYMBOLS, load_panels
 
 
-def settlement_rates(panel: pd.DataFrame) -> pd.Series:
-    return panel.loc[panel["fund"].abs() > 1e-12, "fund"].reset_index(drop=True)
+def settlement_rates(funding: pd.DataFrame) -> pd.Series:
+    ordered = funding.copy()
+    ordered["time"] = pd.to_datetime(ordered["time"])
+    ordered = ordered.sort_values("time")
+    return pd.to_numeric(ordered["funding_rate"], errors="coerce").dropna().reset_index(drop=True)
 
 
-def event_prediction_rows(panels: dict[str, pd.DataFrame], common: pd.DatetimeIndex) -> pd.DataFrame:
+def event_prediction_rows(funding_map: dict[str, pd.DataFrame]) -> pd.DataFrame:
     rows = []
-    for base, full in panels.items():
-        panel = full.reindex(common).dropna(subset=["spot", "perp"])
-        rates = settlement_rates(panel)
+    for base, funding in funding_map.items():
+        rates = settlement_rates(funding)
         for i in range(8, len(rates) - 3):
             rows.append({
                 "symbol": base,
@@ -34,11 +36,10 @@ def event_prediction_rows(panels: dict[str, pd.DataFrame], common: pd.DatetimeIn
     return pd.DataFrame(rows)
 
 
-def cross_sectional_rows(panels: dict[str, pd.DataFrame], common: pd.DatetimeIndex, window_events: int = 42) -> pd.DataFrame:
+def cross_sectional_rows(funding_map: dict[str, pd.DataFrame], window_events: int = 42) -> pd.DataFrame:
     rows = []
-    for base, full in panels.items():
-        panel = full.reindex(common).dropna(subset=["spot", "perp"])
-        rates = settlement_rates(panel)
+    for base, funding in funding_map.items():
+        rates = settlement_rates(funding)
         for i in range(window_events, len(rates) - window_events):
             rows.append({
                 "symbol": base,
@@ -66,11 +67,11 @@ def threshold_stats(rows: pd.DataFrame) -> list[dict]:
 
 
 def run_validation(root: Path) -> dict:
-    panels, common = load_panels(root, SYMBOLS)
+    panels, common, funding_map = load_panels(root, SYMBOLS, include_funding=True)
     if common is None or not len(common):
         raise RuntimeError("no overlapping Binance panels")
-    event_rows = event_prediction_rows(panels, common)
-    cross_rows = cross_sectional_rows(panels, common)
+    event_rows = event_prediction_rows(funding_map)
+    cross_rows = cross_sectional_rows(funding_map)
     quintiles = []
     if len(event_rows) >= 20:
         q = event_rows.copy()
