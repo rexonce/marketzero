@@ -199,3 +199,16 @@ def test_revised_split_notice_dedupes_same_economic_event(tmp_path):
     path.write_text(json.dumps(row) + "\n" + json.dumps(dict(row, code="revised")) + "\n")
     events = load_split_events(path)
     assert len(events["SNDK"]) == 1
+
+
+def test_portfolio_margin_control_scenario_initial_leverage():
+    import numpy as np
+    from scripts.validate_binance_portfolio_margin import simulate_portfolio_margin_controls
+
+    idx = pd.date_range("2026-10-16", periods=2, freq="h")
+    panel = pd.DataFrame({"spot": [100.0, 100.0], "perp": [100.0, 100.0], "fund": [0.0, 0.0]}, index=idx)
+    out = simulate_portfolio_margin_controls({"NVDA": panel}, idx, ["NVDA"], idx[0], 0.3)
+    assert np.isclose(out["max_effective_leverage_abs"], 0.7 / 0.3)
+    assert out["restricted_fraction_abs"] == 1.0
+    out = simulate_portfolio_margin_controls({"NVDA": panel}, idx, ["NVDA"], idx[0], 0.3, external_cash_fraction=0.5)
+    assert out["restricted_fraction_abs"] == 0.0
