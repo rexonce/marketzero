@@ -71,6 +71,9 @@ def build_diagnostics(panel: dict[str, pd.DataFrame], basis_series_by_symbol: di
             continue
         history = frame.loc[(frame.index < asof) & (frame.index >= asof - pd.Timedelta(days=trailing_days))]
         metrics = trailing_metrics(history, trailing_days)
+        funding_current = bool(len(frame.index)) and frame.index.max() >= asof.floor("4h")
+        if not funding_current:
+            metrics = None
         mean, std = candle_basis_stats(basis_series_by_symbol.get(symbol, pd.Series(dtype=float)).loc[lambda x: x.index < asof], asof)
         latest_basis = live_row.get("latest_basis_bps")
         z = np.nan if latest_basis is None or not np.isfinite(std) or std == 0.0 else (float(latest_basis) - mean) / std
@@ -82,6 +85,7 @@ def build_diagnostics(panel: dict[str, pd.DataFrame], basis_series_by_symbol: di
             "live_basis_z": float(z) if np.isfinite(z) else None,
             "trailing_funding_annual": None if not metrics else metrics["annualized_funding"],
             "trailing_funding_positive_fraction": None if not metrics else metrics["positive_fraction"],
+            "funding_history_current": funding_current,
             "visible_roundtrip_cost_bps": live_row.get("selected_roundtrip_cost_bps"),
             "visible_book_complete": live_row.get("visible_book_complete"),
             "history_end_utc": str(frame.index.max()),

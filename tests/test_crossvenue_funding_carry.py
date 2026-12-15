@@ -58,3 +58,15 @@ def test_live_z_candle_window_uses_candles_not_funding_truncated_panel():
     mean, std = candle_basis_stats(series, idx[-1] + pd.Timedelta(hours=1))
     assert np.isfinite(mean)
     assert np.isfinite(std)
+
+
+def test_live_gate_rejects_stale_funding_panel_even_with_fresh_basis():
+    from scripts.freeze_crossvenue_basis_z_gate import build_diagnostics
+    idx = pd.date_range("2026-12-01", periods=90, freq="4h")
+    frame = pd.DataFrame({"funding_return": [0.0001] * len(idx), "basis_z_14d": [2.0] * len(idx)}, index=idx)
+    basis = pd.Series([-10.0] * len(idx), index=idx)
+    asof = idx[-1] + pd.Timedelta(hours=8)
+    analysis = {"symbols": [{"symbol": "XUSDT", "latest_basis_bps": -5.0, "selected_roundtrip_cost_bps": 1.0, "visible_book_complete": True, "latest_snapshot_utc": str(asof)}]}
+    rows = build_diagnostics({"X": frame}, {"X": basis}, analysis, asof, 14)
+    assert rows[0]["trailing_funding_annual"] is None
+    assert rows[0]["funding_history_current"] is False
