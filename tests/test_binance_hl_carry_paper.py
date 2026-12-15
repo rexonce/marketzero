@@ -669,7 +669,21 @@ def test_crossvenue_shadow_excludes_isolated_margin_and_expensive_books():
         "D": {"spot_complete": True, "perp_complete": True, "entry_two_leg_cost_bps": 7.0},
     }
     forecasts = {
-        "A": {"only_isolated": False}, "B": {"only_isolated": True},
-        "C": {"only_isolated": False}, "D": {"only_isolated": False},
+        "A": {"metadata_available": True, "only_isolated": False},
+        "B": {"metadata_available": True, "only_isolated": True},
+        "C": {"metadata_available": True, "only_isolated": False},
+        "D": {"metadata_available": True, "only_isolated": False},
     }
     assert select_liquidity_margin_shadow_targets(trailing, liquidity, forecasts, 2, 25.0, True) == {"A": 0.5, "D": 0.5}
+
+
+def test_crossvenue_shadow_fails_closed_when_margin_metadata_is_missing():
+    from scripts.binance_hl_carry_paper import select_liquidity_margin_shadow_targets
+
+    trailing = {"A": 0.01, "B": 0.009}
+    liquidity = {
+        "A": {"spot_complete": True, "perp_complete": True, "entry_two_leg_cost_bps": 5.0},
+        "B": {"spot_complete": True, "perp_complete": True, "entry_two_leg_cost_bps": 5.0},
+    }
+    forecasts = {"A": {"only_isolated": False}, "B": {"metadata_available": True, "only_isolated": False}}
+    assert select_liquidity_margin_shadow_targets(trailing, liquidity, forecasts, 2, 25.0, True) == {"B": 0.5}

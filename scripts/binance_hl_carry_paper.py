@@ -335,8 +335,11 @@ def select_liquidity_margin_shadow_targets(
         meta = forecasts.get(base) or {}
         if not np.isfinite(value) or value <= 0.0 or row.get("error"):
             continue
-        if require_cross_margin and (meta.get("only_isolated") or meta.get("margin_mode") == "noCross"):
-            continue
+        if require_cross_margin:
+            if not meta.get("metadata_available"):
+                continue
+            if meta.get("only_isolated") or meta.get("margin_mode") == "noCross":
+                continue
         if not (row.get("spot_complete") and row.get("perp_complete")):
             continue
         impact = row.get("entry_two_leg_cost_bps")
@@ -662,7 +665,9 @@ def paper_cycle(cfg: Config, out_dir: Path, verbose: bool = True) -> dict:
             )
             ctx = meta_contexts.get(BINANCE_HL_UNIVERSE[base], {})
             info = meta_info.get(BINANCE_HL_UNIVERSE[base], {})
+            coin = BINANCE_HL_UNIVERSE[base]
             forecasts[base] = {
+                "metadata_available": coin in meta_info,
                 "forecast_funding_rate": None if ctx.get("funding") in (None, "") else float(ctx["funding"]),
                 "oracle_price": None if ctx.get("oraclePx") in (None, "") else float(ctx["oraclePx"]),
                 "mark_price": None if ctx.get("markPx") in (None, "") else float(ctx["markPx"]),
