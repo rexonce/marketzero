@@ -35,8 +35,10 @@ def proshares_rows(symbol: str, year: int, captured_utc: str, ex_dates: set[str]
     url = f"https://www.proshares.com/api/distributionsummary/?fund={symbol}&year={year}"
     response = requests.get(url, timeout=20, headers=USER_AGENT)
     response.raise_for_status()
+    payload = response.json()
+    received_utc = utc_now()
     rows = []
-    for event in response.json():
+    for event in payload:
         ex_date = str(event.get("ExDate") or "")[:10]
         if ex_date not in ex_dates:
             continue
@@ -56,7 +58,7 @@ def proshares_rows(symbol: str, year: int, captured_utc: str, ex_dates: set[str]
             "distribution_components_usd": components,
             "record_date": str(event.get("RecordDate") or "")[:10] or None,
             "payment_date": str(event.get("PayableDate") or "")[:10] or None,
-            "captured_utc": captured_utc,
+            "captured_utc": received_utc,
             "source": "proshares_official_distribution_api",
             "source_url": url,
             "raw_event": event,
@@ -68,7 +70,9 @@ def yahoo_rows(symbol: str, captured_utc: str, ex_dates: set[str]) -> list[dict]
     url = f"https://query1.finance.yahoo.com/v8/finance/chart/{symbol}?range=2y&interval=1d&events=dividends"
     response = requests.get(url, timeout=20, headers=USER_AGENT)
     response.raise_for_status()
-    result = (response.json().get("chart", {}).get("result") or [{}])[0]
+    payload = response.json()
+    received_utc = utc_now()
+    result = (payload.get("chart", {}).get("result") or [{}])[0]
     events = ((result.get("events") or {}).get("dividends") or {}).values()
     rows = []
     for event in events:
@@ -84,7 +88,7 @@ def yahoo_rows(symbol: str, captured_utc: str, ex_dates: set[str]) -> list[dict]
             "symbol": symbol,
             "ex_date": ex_date,
             "dividend_rate_usd": amount,
-            "captured_utc": captured_utc,
+            "captured_utc": received_utc,
             "source": "yahoo_public_chart_dividend_event",
             "source_url": url,
             "amount_precision_note": "Yahoo chart events are rounded and secondary to issuer/Binance evidence",
@@ -108,6 +112,26 @@ def collect_rows(symbols: list[str], ex_dates: set[str], year: int) -> list[dict
                 rows.extend(future.result())
             except Exception as exc:  # noqa: BLE001 - one source must not erase the panel
                 errors.append({"symbol": symbol, "source": source, "error": str(exc)[:300]})
+    official_keys = {}
+    for row in rows:
+        if row.get("source") != "proshares_official_distribution_api":
+            continue
+        try:
+            official_keys[(row.get("symbol"), row.get("ex_date"))] = float(row.get("dividend_rate_usd"))
+        except (TypeError, ValueError):
+            continue
+    if official_keys:
+        deduped = []
+        for row in rows:
+            key = (row.get("symbol"), row.get("ex_date"))
+            if row.get("source") == "yahoo_public_chart_dividend_event" and key in official_keys:
+                try:
+                    if abs(float(row.get("dividend_rate_usd")) - official_keys[key]) <= 0.0005:
+                        continue
+                except (TypeError, ValueError):
+                    pass
+            deduped.append(row)
+        rows = deduped
     if errors:
         rows.append({"event_type": "distribution_recorder_errors", "captured_utc": captured, "errors": errors})
     if not rows:
