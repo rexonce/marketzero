@@ -1,0 +1,64 @@
+import json
+import subprocess
+import sys
+
+import numpy as np
+import pandas as pd
+
+from scripts.validate_binance_deep_orderflow_ml import signed_feature_columns, thin_observations, walkforward_ml_validation
+
+
+def synthetic_observations(rows=240):
+    rng = np.random.default_rng(7)
+    signal = rng.normal(size=rows)
+    noise = rng.normal(scale=0.2, size=rows)
+    return pd.DataFrame({
+        "symbol": ["X"] * rows,
+        "observation_ms": np.arange(rows) * 30_000,
+        "depth_imbalance": signal,
+        "microprice_deviation_bps": signal * 0.5,
+        "spread_bps": np.ones(rows),
+        "volume_intensity_5s": np.ones(rows),
+        "fwd_30s": 0.001 * signal + 0.0001 * noise,
+    })
+
+
+def test_signed_features_exclude_unsigned_regime_proxies():
+    cols = signed_feature_columns(synthetic_observations(2))
+    assert "depth_imbalance" in cols
+    assert "microprice_deviation_bps" in cols
+    assert "spread_bps" not in cols
+    assert "volume_intensity_5s" not in cols
+
+
+def test_thinning_enforces_symbol_spacing():
+    obs = pd.DataFrame({"symbol": ["X", "X", "Y"], "observation_ms": [0, 1000, 0], "fwd_30s": [0, 0, 0]})
+    out = thin_observations(obs, 2.0)
+    assert len(out[out.symbol == "X"]) == 1
+    assert len(out[out.symbol == "Y"]) == 1
+
+
+def test_walkforward_ml_recovers_simple_causal_signal():
+    result = walkforward_ml_validation(
+        synthetic_observations(),
+        target_column="fwd_30s",
+        feature_columns=["depth_imbalance", "microprice_deviation_bps"],
+        n_folds=3,
+        min_train_rows=50,
+        horizon_seconds=30,
+    )
+    assert result["mean_pooled_spearman_ic"] is not None
+    assert result["mean_pooled_spearman_ic"] > 0.3
+    assert result["positive_fold_fraction"] == 1.0
+    assert all(fold["train_end_ms"] < fold["test_start_ms"] for fold in result["folds"])
+
+
+def test_ml_cli_empty_is_strict_json(tmp_path):
+    path = tmp_path / "empty.jsonl"
+    path.write_text("")
+    completed = subprocess.run(
+        [sys.executable, "scripts/validate_binance_deep_orderflow_ml.py", str(path)],
+        check=False, capture_output=True, text=True,
+    )
+    assert completed.returncode == 0, completed.stderr
+    assert json.loads(completed.stdout)["research_only"] is True
