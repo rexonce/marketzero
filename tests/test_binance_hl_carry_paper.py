@@ -541,3 +541,10 @@ def test_dynamic_trailing_uses_exact_zero_and_gap_settlement_events():
     idx = pd.date_range("2026-10-01 16:00", periods=2, freq="h")
     trailing = causal_trailing_funding_ann_from_events(funding, idx, window_hours=72, min_events=3)
     assert np.isclose(trailing.iloc[0], (0.0 + 0.001 + 0.001) / 3.0 * 3.0 * 365.0)
+
+
+def test_persistence_correlation_helper_serializes_nan_as_none():
+    from scripts.validate_binance_funding_persistence import finite_or_none
+
+    assert finite_or_none(np.nan) is None
+    assert finite_or_none(0.25) == 0.25
