@@ -73,19 +73,20 @@ def _read_csv(path: Path) -> pd.DataFrame:
 def update_binance_bstock_candles(base: str, cache_dir: Path) -> pd.DataFrame:
     cache_dir.mkdir(parents=True, exist_ok=True)
     path = cache_dir / f"{base.lower()}_binance_1h.csv"
+    asof_ms = _now_ms()
     df = _read_csv(path)
     if len(df):
         for col in ["open_time", "close_time"]:
             df[col] = pd.to_numeric(df[col], errors="coerce")
         # Never persist or build upon an in-progress candle. A partially written
         # row would otherwise freeze its incomplete close into the forward tape.
-        df = df[df["close_time"] < _now_ms()].copy()
+        df = df[df["close_time"] < asof_ms].copy()
         start_ms = int(df["open_time"].max()) + 3_600_000 if len(df) else int(pd.Timestamp("2026-10-01", tz="UTC").timestamp() * 1000)
     else:
         start_ms = int(pd.Timestamp("2026-10-01", tz="UTC").timestamp() * 1000)
     rows = []
     cursor = start_ms
-    end_ms = _now_ms()
+    end_ms = asof_ms
     while cursor < end_ms:
         response = requests.get(
             f"{BINANCE_SPOT}/klines",
@@ -117,7 +118,7 @@ def update_binance_bstock_candles(base: str, cache_dir: Path) -> pd.DataFrame:
         df[col] = pd.to_numeric(df[col], errors="coerce")
     for col in ["open", "high", "low", "close", "volume", "quote_volume"]:
         df[col] = pd.to_numeric(df[col], errors="coerce")
-    df = df[df["close_time"] < _now_ms()].copy()
+    df = df[df["close_time"] < asof_ms].copy()
     df = df.drop_duplicates("open_time").sort_values("open_time")
     df.to_csv(path, index=False)
     complete = df.copy()
@@ -129,17 +130,18 @@ def update_hl_candles(coin: str, cache_dir: Path) -> pd.DataFrame:
     cache_dir.mkdir(parents=True, exist_ok=True)
     safe = coin.lower().replace(":", "_")
     path = cache_dir / f"{safe}_1h.csv"
+    asof_ms = _now_ms()
     df = _read_csv(path)
     if len(df):
         df["t"] = pd.to_numeric(df["t"], errors="coerce")
         df["T"] = pd.to_numeric(df["T"], errors="coerce")
-        df = df[df["T"] < _now_ms()].copy()
+        df = df[df["T"] < asof_ms].copy()
         start_ms = int(df["t"].max()) + 3_600_000 if len(df) else int(pd.Timestamp("2026-10-01", tz="UTC").timestamp() * 1000)
     else:
         start_ms = int(pd.Timestamp("2026-10-01", tz="UTC").timestamp() * 1000)
     rows = []
     cursor = start_ms
-    end_ms = _now_ms()
+    end_ms = asof_ms
     while cursor < end_ms:
         batch = _post({"type": "candleSnapshot", "req": {
             "coin": coin, "interval": "1h", "startTime": cursor, "endTime": end_ms,
@@ -159,7 +161,7 @@ def update_hl_candles(coin: str, cache_dir: Path) -> pd.DataFrame:
         raise RuntimeError(f"no Hyperliquid candles for {coin}")
     for col in ["t", "T", "o", "h", "l", "c", "v"]:
         df[col] = pd.to_numeric(df[col], errors="coerce")
-    df = df[df["T"] < _now_ms()].copy()
+    df = df[df["T"] < asof_ms].copy()
     df = df.drop_duplicates("t").sort_values("t")
     df["date"] = pd.to_datetime(df["t"], unit="ms")
     df.to_csv(path, index=False)
@@ -319,16 +321,11 @@ def desired_panel_from_decisions(decisions: list[dict], index: pd.DatetimeIndex,
     return out
 
 
-def _four_hour_pair(spot: pd.DataFrame, perp: pd.DataFrame, funding: pd.DataFrame) -> pd.DataFrame:
+def _hourly_pair(spot: pd.DataFrame, perp: pd.DataFrame, funding: pd.DataFrame) -> pd.DataFrame:
     idx = spot.index.intersection(perp.index)
-    raw = pd.DataFrame(index=idx)
-    raw["spot1h"] = spot["close"].reindex(idx)
-    raw["hl1h"] = perp["c"].reindex(idx)
-    raw = raw.dropna()
-    closes = raw.resample("4h", label="left", closed="left").last().dropna()
-    pair = pd.DataFrame(index=closes.index)
-    pair["close"] = closes["hl1h"]
-    pair["close_spot"] = closes["spot1h"]
+    pair = pd.DataFrame(index=idx)
+    pair["close"] = pd.to_numeric(perp["c"].reindex(idx), errors="coerce")
+    pair["close_spot"] = pd.to_numeric(spot["close"].reindex(idx), errors="coerce")
     fund = funding.copy()
     fund["time"] = pd.to_datetime(fund["time"])
     series = fund.set_index("time")["funding_rate"].astype(float)
@@ -355,7 +352,7 @@ def replay_forward_carry(decisions: list[dict], data_dir: Path) -> dict:
             perp["date"] = pd.to_datetime(pd.to_numeric(perp["t"]), unit="ms")
             perp = perp.set_index("date")
             funding = pd.read_csv(data_dir / "hl_funding" / f"{safe}_funding.csv")
-            pair = _four_hour_pair(spot, perp, funding)
+            pair = _hourly_pair(spot, perp, funding)
         except Exception:
             continue
         pair = pair[pair.index >= first]
@@ -367,6 +364,8 @@ def replay_forward_carry(decisions: list[dict], data_dir: Path) -> dict:
             spot_cost_bps=float(FROZEN_BINANCE_HL_CONFIG["spot_cost_bps"]),
             perp_cost_bps=float(FROZEN_BINANCE_HL_CONFIG["perp_cost_bps"]),
             return_series=True,
+            bar_seconds=3600.0,
+            bars_per_year=24.0 * 365.0,
         )
         step = res["step_pnl"]
         portfolio = step if portfolio is None else portfolio.add(step, fill_value=0.0)
@@ -377,7 +376,7 @@ def replay_forward_carry(decisions: list[dict], data_dir: Path) -> dict:
     std = float(portfolio.std())
     return {
         "total_return": float(equity.iloc[-1] - 1.0),
-        "sharpe": float(portfolio.mean() / std * np.sqrt(2190.0)) if std > 1e-12 else 0.0,
+        "sharpe": float(portfolio.mean() / std * np.sqrt(24.0 * 365.0)) if std > 1e-12 else 0.0,
         "max_drawdown": float((equity.cummax() - equity).max()),
         "mean_gross_pair_notional": float(gross.mean()) if gross is not None else 0.0,
         "bars": int(len(portfolio)),

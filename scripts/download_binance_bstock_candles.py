@@ -50,8 +50,10 @@ def download_bstock(base: str, start_ms: int, end_ms: int, out_dir: Path) -> tup
         df[col] = pd.to_numeric(df[col], errors="coerce")
     for col in ["open", "high", "low", "close", "volume", "quote_volume"]:
         df[col] = pd.to_numeric(df[col], errors="coerce")
-    # Do not persist the currently forming candle; its close is not final.
-    df = df[df["close_time"] < int(time.time() * 1000)].copy()
+    # Do not persist a candle unless it was already complete when this download
+    # began; otherwise a response captured just before the close can be frozen
+    # as though it were final.
+    df = df[df["close_time"] < end_ms].copy()
     df["date"] = pd.to_datetime(df["open_time"], unit="ms")
     df = df.drop_duplicates("date").sort_values("date")
     out_dir.mkdir(parents=True, exist_ok=True)

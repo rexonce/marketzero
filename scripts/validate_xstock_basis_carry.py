@@ -129,6 +129,8 @@ def replay_fixed_quantity_basis_carry(
     spot_cost_bps: float | None = None,
     perp_cost_bps: float | None = None,
     return_series: bool = False,
+    bar_seconds: float = 4.0 * 3600.0,
+    bars_per_year: float = 2190.0,
 ) -> dict:
     """Replay fixed-entry-quantity, dollar-initially-neutral xstock/perp pair episodes.
 
@@ -144,7 +146,7 @@ def replay_fixed_quantity_basis_carry(
     contiguous = np.ones(len(pair), dtype=bool)
     if len(pair) > 1:
         diffs = pair.index.to_series().diff().dt.total_seconds().to_numpy()[1:]
-        contiguous[1:] = diffs == 4.0 * 3600.0
+        contiguous[1:] = diffs == float(bar_seconds)
     want = desired.to_numpy(dtype=np.float64).copy()
     # The first row after a candle gap cannot be used as an entry boundary:
     # its "previous close" in the inner-joined row sequence is stale pre-gap
@@ -197,7 +199,7 @@ def replay_fixed_quantity_basis_carry(
     total = float(np.sum(pnl))
     mean = float(np.mean(pnl[1:])) if len(pnl) > 1 else 0.0
     std = float(np.std(pnl[1:])) if len(pnl) > 1 else 0.0
-    sharpe = mean / std * np.sqrt(2190.0) if std > 1e-12 else 0.0
+    sharpe = mean / std * np.sqrt(float(bars_per_year)) if std > 1e-12 else 0.0
     equity = np.cumsum(pnl)
     maxdd = float(np.max(np.maximum.accumulate(equity) - equity)) if len(equity) else 0.0
     result = {
