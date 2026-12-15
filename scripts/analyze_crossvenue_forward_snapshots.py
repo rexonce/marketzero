@@ -151,6 +151,7 @@ def summarize_symbol(group: pd.DataFrame) -> dict:
         "symbol": str(valid["symbol"].iloc[-1]),
         "latest_snapshot_utc": str(pd.Timestamp(latest_market["ts"])),
         "snapshots": int(len(valid)),
+        "target_notional": finite_or_none(pd.to_numeric(valid.get("target_notional"), errors="coerce").dropna().iloc[-1] if len(pd.to_numeric(valid.get("target_notional"), errors="coerce").dropna()) else np.nan),
         "duration_hours": float(duration_hours),
         "mean_spread_ann": float(spread.mean()),
         "median_spread_ann": float(spread.median()),
@@ -198,11 +199,17 @@ def analyze_crossvenue_snapshots(path: Path, asof: pd.Timestamp | None = None) -
     if frame.empty:
         return {"research_only": True, "rows": 0, "symbols": []}
     symbols = [summarize_symbol(group) for _, group in frame.groupby("symbol")]
-    target_values = pd.to_numeric(frame.get("target_notional"), errors="coerce").dropna()
+    latest_targets = {
+        row["symbol"]: row.get("target_notional")
+        for row in symbols
+        if row.get("target_notional") is not None
+    }
+    unique_targets = sorted(set(latest_targets.values()))
     return {
         "research_only": True,
         "rows": int(len(frame)),
-        "target_notional": float(target_values.iloc[-1]) if len(target_values) else None,
+        "target_notional": unique_targets[0] if len(unique_targets) == 1 else None,
+        "target_notional_mismatch": latest_targets if len(unique_targets) > 1 else None,
         "start_utc": str(frame["ts"].min()),
         "end_utc": str(frame["ts"].max()),
         "cost_note": "roundtrip cost is the sum of visible-book entry and exit costs on both venues when all four target-size fills are complete; incomplete books do not produce breakeven estimates; fees, transfer latency, funding settlement timing, liquidation reserves are not included; the convergence-adjusted column conservatively assumes adverse current basis fully converges",

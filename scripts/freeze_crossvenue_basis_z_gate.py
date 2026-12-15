@@ -155,6 +155,8 @@ def freeze_basis_z_decision(snapshot_path: Path, artifact_root: Path, decisions_
         }
         for row in selected
     }
+    if analysis.get("target_notional_mismatch"):
+        raise ValueError(f"visible-book cost snapshots use mixed target notionals: {analysis['target_notional_mismatch']}")
     measured_target_notional = float(analysis.get("target_notional") or 10_000.0)
     paper_equity = 4.0 * measured_target_notional
     record = {
