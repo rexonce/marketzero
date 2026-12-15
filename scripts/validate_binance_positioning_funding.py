@@ -70,6 +70,7 @@ def build_funding_positioning_panel(root: Path, symbols: list[str], lag: pd.Time
                 "settlement": event["time"],
                 "fund_now": float(event["funding_rate"]),
                 "fund_next": float(funding.iloc[i + 1]["funding_rate"]),
+                "target_settlement": funding.iloc[i + 1]["time"],
             })
             rows.append(out)
     return pd.DataFrame(rows)
@@ -97,10 +98,11 @@ def summarize(panel: pd.DataFrame) -> dict:
     out = {}
     for target in ["fund_now", "fund_next"]:
         target_rows = {}
+        boundary_column = "target_settlement" if target == "fund_next" else "settlement"
         for label, part in [
             ("all", panel),
-            ("pre_december", panel[panel["settlement"] < pd.Timestamp("2026-12-01")]),
-            ("december_reconstructed_unverified", panel[panel["settlement"] >= pd.Timestamp("2026-12-01")]),
+            ("pre_december", panel[panel[boundary_column] < pd.Timestamp("2026-12-01")]),
+            ("december_reconstructed_unverified", panel[panel[boundary_column] >= pd.Timestamp("2026-12-01")]),
         ]:
             feature_rows = {}
             for feature in FEATURES:
