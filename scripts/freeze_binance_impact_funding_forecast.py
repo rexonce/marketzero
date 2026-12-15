@@ -83,19 +83,23 @@ def offhours_coefficients(times_ms: pd.Series) -> pd.Series:
 def segment_offhours_coefficient_mean(segment_start_ms: int, segment_end_ms: int, interval_start_ms: int, interval_ms: int) -> float | None:
     if segment_end_ms <= segment_start_ms:
         return None
-    times = pd.date_range(
-        pd.to_datetime(int(segment_start_ms), unit="ms", utc=True),
-        pd.to_datetime(int(segment_end_ms), unit="ms", utc=True),
-        freq="5min",
-        inclusive="both",
-    ).tz_localize(None)
-    if len(times) < 2:
-        times = pd.DatetimeIndex([pd.to_datetime(int(segment_end_ms), unit="ms", utc=True).tz_localize(None)])
+    start_ts = pd.to_datetime(int(segment_start_ms), unit="ms", utc=True)
+    end_ts = pd.to_datetime(int(segment_end_ms), unit="ms", utc=True)
+    edges = pd.date_range(start_ts, end_ts, freq="1min")
+    if len(edges) == 0 or edges[0] != start_ts:
+        edges = pd.DatetimeIndex([start_ts]).append(edges)
+    if len(edges) == 0 or edges[-1] != end_ts:
+        edges = edges.append(pd.DatetimeIndex([end_ts]))
+    # Evaluate coefficient at subinterval midpoints rather than endpoints. An
+    # endpoint exactly at a session transition has zero width and must not give
+    # the next session weight inside the preceding segment.
+    times = (edges[:-1] + (edges[1:] - edges[:-1]) / 2).tz_localize(None)
     interval_start = pd.to_datetime(int(interval_start_ms), unit="ms", utc=True).tz_localize(None)
     elapsed = np.clip((times - interval_start).total_seconds() * 1000.0 / float(interval_ms), 0.0, None)
     weights = pd.Series(elapsed, index=times)
     if float(weights.sum()) <= 0.0:
-        weights = pd.Series(1.0, index=times)
+        durations = (edges[1:] - edges[:-1]).total_seconds().to_numpy(dtype=float)
+        weights = pd.Series(durations, index=times)
     coefficients = 1.0 - 0.5 * us_equity_offhours_mask(times).astype(float)
     return float(np.dot(coefficients.to_numpy(dtype=float), weights.to_numpy(dtype=float)) / weights.sum())
 

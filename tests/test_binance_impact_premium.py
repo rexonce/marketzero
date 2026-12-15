@@ -213,3 +213,15 @@ def test_mechanism_weight_excludes_missing_precapture_segment(tmp_path):
     out = row["symbols"]["NVDA"]
     assert out["elapsed_settlement_weight_fraction"] == pytest.approx(0.0625)
     assert out["observed_capture_weight_fraction"] == pytest.approx(0.0625 - 0.015625)
+
+
+def test_segment_coefficient_excludes_zero_width_next_session_endpoint():
+    from scripts.freeze_binance_impact_funding_forecast import FUNDING_INTERVAL_MS, segment_offhours_coefficient_mean
+
+    interval_start = int(pd.Timestamp("2026-12-04 16:00", tz="UTC").timestamp() * 1000)
+    segment_start = int(pd.Timestamp("2026-12-06 12:00", tz="UTC").timestamp() * 1000)
+    # Sunday 20:00 ET is Monday 01:00 UTC in December: the exact endpoint belongs
+    # to the regular session but has zero width inside the weekend segment.
+    transition = int(pd.Timestamp("2026-12-07 01:00", tz="UTC").timestamp() * 1000)
+    assert segment_offhours_coefficient_mean(segment_start, transition, interval_start, FUNDING_INTERVAL_MS) == pytest.approx(0.5)
+    assert segment_offhours_coefficient_mean(transition, transition + 4 * 3600 * 1000, interval_start, FUNDING_INTERVAL_MS) == pytest.approx(1.0)
