@@ -20,6 +20,7 @@ from scripts.validate_binance_samevenue_carry import (
 )
 
 ROUNDTRIP_COST_BPS = 28.0
+FINANCING_ANNUAL_RATE = 0.035
 
 
 def load_forward_decisions(path: Path) -> list[dict]:
@@ -55,12 +56,13 @@ def replay_static_portfolio(
     dividend_events: dict[str, list[dict]],
     split_events: dict[str, list[dict]],
     roundtrip_cost_bps: float = ROUNDTRIP_COST_BPS,
+    financing_annual_rate: float = FINANCING_ANNUAL_RATE,
 ) -> dict:
     """Replay a frozen fixed-quantity portfolio once public archives become available."""
     portfolio = None
     details = {}
     entry_times = {}
-    totals = {"price": 0.0, "funding": 0.0, "dividend": 0.0, "cost": 0.0}
+    totals = {"price": 0.0, "funding": 0.0, "dividend": 0.0, "cost": 0.0, "financing": 0.0}
     active = {
         base: panels[base].sort_index()
         for base, raw_weight in sorted(weights.items())
@@ -103,6 +105,9 @@ def replay_static_portfolio(
         step = (z["price_ret"] + z["funding_ret"] + z["dividend_ret"]).astype(float) * weight
         cost = float(roundtrip_cost_bps) / 10_000.0 * abs(weight)
         step.iloc[0] -= cost
+        elapsed_hours = step.index.to_series().diff().dt.total_seconds().fillna(3600.0) / 3600.0
+        financing_step = -abs(weight) * float(financing_annual_rate) * elapsed_hours / (365.0 * 24.0)
+        step = step + financing_step
         portfolio = step if portfolio is None else portfolio.add(step, fill_value=0.0)
         entry_times[base] = entry.isoformat()
         details[base] = {
@@ -112,8 +117,9 @@ def replay_static_portfolio(
             "funding": float(z["funding_ret"].sum() * weight),
             "dividend": float(z["dividend_ret"].sum() * weight),
             "cost": -cost,
+            "financing": float(financing_step.sum()),
         }
-        for key in ["price", "funding", "dividend", "cost"]:
+        for key in ["price", "funding", "dividend", "cost", "financing"]:
             totals[key] += details[base][key]
     if unreplayed:
         return {"error": "incomplete frozen-portfolio replay", "unreplayed_symbols": sorted(unreplayed)}
@@ -133,8 +139,10 @@ def replay_static_portfolio(
         "funding_pnl": totals["funding"],
         "dividend_pnl": totals["dividend"],
         "cost_pnl": totals["cost"],
+        "financing_pnl": totals["financing"],
+        "financing_annual_rate": float(financing_annual_rate),
         "pairs": details,
-        "cost_model": "28bps conservative full round trip charged at entry; no liquidation or margin distress model",
+        "cost_model": "28bps conservative full round trip charged at entry plus constant financing/opportunity-cost drag; no liquidation or margin distress model",
     }
 
 
