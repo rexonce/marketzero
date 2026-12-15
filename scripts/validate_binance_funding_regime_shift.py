@@ -57,7 +57,9 @@ def evaluate_forecast_boundaries(
         # the caller supplies a later train_end, a row whose outcome was not
         # complete by the scored decision boundary must remain invisible.
         usable_train = train[train["boundary"] + pd.Timedelta(days=7) <= pd.Timestamp(boundary)]
-        if usable_train["boundary"].nunique() < 6:
+        train_coverage = usable_train["target_coverage"] if "target_coverage" in usable_train else pd.Series(1.0, index=usable_train.index)
+        outcome_train = usable_train[usable_train["target"].notna() & (train_coverage >= 0.60)]
+        if outcome_train["boundary"].nunique() < 6:
             continue
         model, used_train = train_funding_forecast_model(usable_train)
         train_rows_by_boundary[pd.Timestamp(boundary).isoformat()] = int(len(used_train))
