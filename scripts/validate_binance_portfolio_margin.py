@@ -33,6 +33,11 @@ def liquidity_class(collateral_rate: float) -> str:
     return "low"
 
 
+def _finite_or_none(value: float) -> float | None:
+    value = float(value)
+    return value if np.isfinite(value) else None
+
+
 def simulate_portfolio_margin_controls(
     panels: dict[str, pd.DataFrame],
     common: pd.DatetimeIndex,
@@ -129,13 +134,14 @@ def simulate_portfolio_margin_controls(
         "external_cash_fraction": external_cash_fraction,
         "pair_notional_usd": pair_notional_usd,
         "rows": int(len(out)),
-        "min_total_adjusted_equity": float(out["total_adjusted_equity"].min()),
-        "max_bstock_collateral_ratio": float(out["bstock_collateral_ratio"].max()),
-        "max_effective_leverage_abs": float(out["effective_leverage_abs"].max()),
-        "max_effective_leverage_signed": float(out["effective_leverage_signed"].max()),
+        "min_total_adjusted_equity": _finite_or_none(out["total_adjusted_equity"].min()),
+        "max_bstock_collateral_ratio": _finite_or_none(out["bstock_collateral_ratio"].max()),
+        "max_effective_leverage_abs": _finite_or_none(out["effective_leverage_abs"].max()),
+        "max_effective_leverage_signed": _finite_or_none(out["effective_leverage_signed"].max()),
         "restricted_fraction_abs": float(out["restricted_abs"].mean()),
         "restricted_fraction_signed": float(out["restricted_signed"].mean()),
         "first_restricted_abs": first_restricted_close,
+        "nonpositive_equity_seen": bool((out["total_adjusted_equity"] <= 0.0).any()),
         "caveat": "scenario approximation only; exact collateral ratios, equity definitions, liquidation, auto-deleveraging, interest, and production portfolio-margin netting are not available/modelled",
     }
 

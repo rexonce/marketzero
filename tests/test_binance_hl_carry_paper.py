@@ -263,3 +263,14 @@ def test_margin_validator_rejects_missing_training_window(monkeypatch, tmp_path)
         assert "no eligible training" in str(exc)
     else:
         raise AssertionError("run should reject missing training data")
+
+
+def test_margin_nonpositive_equity_is_strict_json_safe():
+    from scripts.validate_binance_portfolio_margin import simulate_portfolio_margin_controls
+
+    idx = pd.date_range("2026-10-16", periods=2, freq="h")
+    panel = pd.DataFrame({"spot": [100.0, 100.0], "perp": [100.0, 10000.0], "fund": [0.0, 0.0]}, index=idx)
+    out = simulate_portfolio_margin_controls({"NVDA": panel}, idx, ["NVDA"], idx[0], 0.3)
+    assert out["nonpositive_equity_seen"] is True
+    assert out["max_effective_leverage_abs"] is None
+    json.dumps(out, allow_nan=False)
