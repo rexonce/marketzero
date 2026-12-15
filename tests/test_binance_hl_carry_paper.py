@@ -805,3 +805,11 @@ def test_merged_dividend_maps_dedupe_same_symbol_ex_date():
     merged = merge_dividend_event_maps(yahoo, binance)
     assert len(merged["EWY"]) == 1
     assert merged["EWY"][0]["cash_amount_usd"] == 16.0816
+
+
+def test_normalize_usdt_symbol_preserves_usdc_contracts():
+    from scripts.download_binance_premium_index import normalize_usdt_symbol
+
+    assert normalize_usdt_symbol("BTC") == "BTCUSDT"
+    assert normalize_usdt_symbol("BTCUSDT") == "BTCUSDT"
+    assert normalize_usdt_symbol("BTCUSDC") == "BTCUSDC"

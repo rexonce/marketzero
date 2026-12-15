@@ -184,7 +184,7 @@ def normalize_usdt_symbol(symbol: str) -> str:
     symbol = str(symbol).strip().upper()
     if not symbol:
         return symbol
-    return symbol if symbol.endswith("USDT") else f"{symbol}USDT"
+    return symbol if symbol.endswith(("USDT", "USDC")) else f"{symbol}USDT"
 
 
 def main() -> int:
