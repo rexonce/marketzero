@@ -83,3 +83,21 @@ def test_zero_interest_deadband_transform():
     assert list(out) == pytest.approx([0.0, 0.0001, -0.0001, 0.0007])
     offhours = funding_after_deadband(pd.Series([0.0012]), coefficient=0.5)
     assert list(offhours) == pytest.approx([0.0001])
+
+def test_later_arriving_mark_with_earlier_exchange_time_does_not_leak(tmp_path):
+    depth = tmp_path / "depth.jsonl"
+    marks = tmp_path / "marks.jsonl"
+    depth.write_text(json.dumps({
+        "recv_unix": 1000.0,
+        "event": "depthUpdate",
+        "symbol": "NVDAUSDT",
+        "data": {"E": 1_000_000, "b": [["99.9", "20"]], "a": [["100.1", "20"]]},
+    }) + "\n")
+    marks.write_text(json.dumps({
+        "recv_unix": 1000.7,
+        "event": "markPriceUpdate",
+        "symbol": "NVDAUSDT",
+        "data": {"E": 999_500, "p": "100", "i": "100", "r": "0.0001", "T": "2000000"},
+    }) + "\n")
+    result = analyze_impact_premium([depth], [marks], ["NVDA"], imn_usd=100.0, tolerance_ms=500)
+    assert result["symbols"] == {}

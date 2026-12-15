@@ -38,7 +38,11 @@ def load_depth_rows(paths: list[Path], symbols: set[str]) -> pd.DataFrame:
         except (TypeError, ValueError):
             continue
         if bids and asks and event_ms:
-            rows.append({"symbol": base, "recv_ms": event_ms, "bids": bids, "asks": asks})
+            try:
+                receipt_ms = int(float(row.get("recv_unix")) * 1000.0)
+            except (TypeError, ValueError):
+                receipt_ms = event_ms
+            rows.append({"symbol": base, "recv_ms": receipt_ms, "exchange_ms": event_ms, "bids": bids, "asks": asks})
     if not rows:
         return pd.DataFrame()
     return pd.DataFrame(rows).sort_values(["symbol", "recv_ms"])
@@ -54,9 +58,15 @@ def load_mark_rows(paths: list[Path], symbols: set[str]) -> pd.DataFrame:
             continue
         data = row.get("data") or {}
         try:
+            exchange_ms = int(data.get("E") or 0)
+            try:
+                receipt_ms = int(float(row.get("recv_unix")) * 1000.0)
+            except (TypeError, ValueError):
+                receipt_ms = exchange_ms
             rows.append({
                 "symbol": base,
-                "recv_ms": int(data.get("E") or 0),
+                "recv_ms": receipt_ms,
+                "exchange_ms": exchange_ms,
                 "mark": float(data.get("p") or 0.0),
                 "index": float(data.get("i") or 0.0),
                 "funding_rate": float(data.get("r") or 0.0),
@@ -192,7 +202,7 @@ def analyze_impact_premium(depth_paths: list[Path], mark_paths: list[Path], symb
         "imn_usd": float(imn_usd),
         "alignment_tolerance_ms": int(tolerance_ms),
         "coverage_note": "depth20 can be shallower than the official IMN; partial impact prices are extrapolation-free truncations and coverage is reported separately",
-        "causality_note": "premium is compared only with the contemporaneous funding estimate; realized settlement validation requires the post-boundary funding row or delayed archive",
+        "causality_note": "rows are aligned by local receipt time, not exchange event time, so a later-arriving mark cannot leak into an earlier depth snapshot; realized settlement validation still requires the post-boundary funding row or delayed archive",
         "symbols": outputs,
     }
 
