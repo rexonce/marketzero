@@ -74,7 +74,7 @@ def tracked_symbols(text: str) -> list[str]:
     upper = text.upper()
     out = []
     for base in TRACKED_BASES:
-        if re.search(rf"\b{re.escape(base)}(?:USDT|B)?\b", upper):
+        if re.search(rf"\b{re.escape(base)}(?:B?USDT|B)?\b", upper):
             out.append(base)
     return sorted(set(out))
 

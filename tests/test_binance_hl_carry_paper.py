@@ -142,7 +142,7 @@ def test_binance_corporate_action_text_and_symbol_extraction():
 
     body = {"node": "root", "child": [
         {"node": "element", "child": [{"node": "text", "text": "SNDKB holders receive a dividend."}]},
-        {"node": "element", "child": [{"node": "text", "text": "GOOGLUSDT funding is adjusted."}]},
+        {"node": "element", "child": [{"node": "text", "text": "GOOGLUSDT and SNDKBUSDT funding is adjusted."}]},
     ]}
     text = extract_rich_text(body)
     assert "SNDKB holders" in text
