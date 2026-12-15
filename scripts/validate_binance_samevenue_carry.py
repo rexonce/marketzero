@@ -130,6 +130,10 @@ def load_pair(root: Path, base: str, split_events: dict[str, list[dict]] | None 
     funding["time"] = pd.to_datetime(pd.to_numeric(funding["calc_time"]), unit="ms").dt.floor("min")
     funding["funding_rate"] = pd.to_numeric(funding["last_funding_rate"], errors="coerce")
     perp = pd.read_csv(root / "binance_equity_futures" / f"{base.lower()}usdt_1h.csv")
+    daily_path = root / "binance_equity_futures_daily" / f"{base.lower()}usdt_1h.csv"
+    if daily_path.exists():
+        perp = pd.concat([perp, pd.read_csv(daily_path)], ignore_index=True)
+        perp = perp.drop_duplicates("open_time", keep="last").sort_values("open_time")
     perp["date"] = pd.to_datetime(pd.to_numeric(perp["open_time"]), unit="ms")
     perp = perp.set_index("date")
 
