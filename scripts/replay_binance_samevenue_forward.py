@@ -61,30 +61,44 @@ def replay_static_portfolio(
     details = {}
     entry_times = {}
     totals = {"price": 0.0, "funding": 0.0, "dividend": 0.0, "cost": 0.0}
+    active = {
+        base: panels[base].sort_index()
+        for base, raw_weight in sorted(weights.items())
+        if float(raw_weight) != 0.0 and base in panels
+    }
+    missing = sorted(base for base, raw_weight in weights.items() if float(raw_weight) != 0.0 and base not in panels)
+    if missing:
+        return {"error": "incomplete frozen-portfolio coverage", "missing_symbols": missing}
+    if not active:
+        return {}
+    coverage_end = min(panel.index.max() for panel in active.values())
+    coverage_ends = {base: str(panel.index.max()) for base, panel in active.items()}
+    unreplayed = []
     for base, weight in sorted(weights.items()):
         weight = float(weight)
-        if weight == 0.0 or base not in panels:
+        if weight == 0.0:
             continue
-        panel = panels[base].sort_index()
+        panel = active[base]
+        panel = panel[panel.index <= coverage_end]
         entry = first_executable_boundary(panel.index, decision)
         if entry is None:
+            unreplayed.append(base)
             continue
         entry_loc = int(panel.index.get_loc(entry))
-        if entry_loc <= 0:
-            continue
         entry_panel = panel.iloc[entry_loc:]
         if len(entry_panel) < 2:
+            unreplayed.append(base)
             continue
-        # Candle indexes are open times. At the first post-write boundary the
-        # executable reference price is the close of the preceding candle, not
-        # the unknown close of the candle that has just opened.
-        reference = panel.iloc[entry_loc - 1]
+        # Candle indexes are open times. Use the first post-write candle's own
+        # open as the executable reference; using a pre-gap close would credit
+        # movement that occurred before the position could have existed.
+        reference = entry_panel.iloc[0]
         z = fixed_quantity_step_returns(
             entry_panel,
             dividend_events=dividend_events.get(base, []),
             split_events=split_events.get(base, []),
-            spot_entry_price=float(reference["spot"]),
-            perp_entry_price=float(reference["perp"]),
+            spot_entry_price=float(reference["spot_open"]),
+            perp_entry_price=float(reference["perp_open"]),
         )
         step = (z["price_ret"] + z["funding_ret"] + z["dividend_ret"]).astype(float) * weight
         cost = float(roundtrip_cost_bps) / 10_000.0 * abs(weight)
@@ -101,6 +115,8 @@ def replay_static_portfolio(
         }
         for key in ["price", "funding", "dividend", "cost"]:
             totals[key] += details[base][key]
+    if unreplayed:
+        return {"error": "incomplete frozen-portfolio replay", "unreplayed_symbols": sorted(unreplayed)}
     if portfolio is None or not len(portfolio):
         return {}
     std = float(portfolio.std())
@@ -111,6 +127,8 @@ def replay_static_portfolio(
         "start": str(portfolio.index[0]),
         "end": str(portfolio.index[-1]),
         "entry_times": entry_times,
+        "coverage_end": str(coverage_end),
+        "position_coverage_ends": coverage_ends,
         "price_pnl": totals["price"],
         "funding_pnl": totals["funding"],
         "dividend_pnl": totals["dividend"],
@@ -186,11 +204,13 @@ def main() -> int:
     print(json.dumps({
         "decision_boundary": result["decision_boundary"],
         "portfolios": {
-            name: None if not replay else {
-                "total_pct": round(replay["total_return"] * 100.0, 4),
-                "bars": replay["bars"],
-                "end": replay["end"],
-            }
+            name: None if not replay else (
+                {"error": replay["error"]} if "error" in replay else {
+                    "total_pct": round(replay["total_return"] * 100.0, 4),
+                    "bars": replay["bars"],
+                    "end": replay["end"],
+                }
+            )
             for name, replay in result["portfolios"].items()
         },
     }, indent=2))

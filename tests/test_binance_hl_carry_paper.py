@@ -829,7 +829,7 @@ def test_samevenue_forward_static_replay_excludes_entry_settlement_and_charges_c
     from scripts.replay_binance_samevenue_forward import replay_static_portfolio
 
     idx = pd.date_range("2026-12-15 03:00", periods=4, freq="h")
-    panel = pd.DataFrame({"spot": 100.0, "perp": 100.0, "fund": [0.0, 0.01, 0.01, 0.0]}, index=idx)
+    panel = pd.DataFrame({"spot": 100.0, "perp": 100.0, "spot_open": 100.0, "perp_open": 100.0, "fund": [0.0, 0.01, 0.01, 0.0]}, index=idx)
     result = replay_static_portfolio(
         {"A": panel}, {"A": 1.0}, {"created_utc": "2026-12-15T03:59:00"}, {}, {}
     )
@@ -847,14 +847,16 @@ def test_samevenue_forward_entry_sizes_from_prior_boundary_close_not_future_fill
     panel = pd.DataFrame({
         "spot": [100.0, 200.0, 220.0],
         "perp": [100.0, 100.0, 100.0],
+        "spot_open": [100.0, 150.0, 200.0],
+        "perp_open": [100.0, 100.0, 100.0],
         "fund": 0.0,
     }, index=idx)
     result = replay_static_portfolio(
         {"A": panel}, {"A": 1.0}, {"created_utc": "2026-12-15T03:59:00"}, {}, {}
     )
-    # The 04:00 executable reference is the prior candle close. The entry-hour
-    # move 100 -> 200 and the next move 200 -> 220 are both included.
-    assert result["price_pnl"] == pytest.approx(1.20)
+    # The 04:00 executable reference is that candle's 150 open, not the pre-gap
+    # 100 close. Both the entry-hour move 150 -> 200 and 200 -> 220 are included.
+    assert result["price_pnl"] == pytest.approx((200.0 - 150.0) / 150.0 + (220.0 - 200.0) / 150.0)
 
 
 def test_samevenue_forward_trims_price_tail_beyond_funding_coverage():
@@ -926,3 +928,23 @@ def test_weekly_allocation_includes_final_partial_week_rebalance(tmp_path):
         top_n=1, static=False,
     )
     assert pd.Timestamp(rows[-1]["boundary"]) == pd.Timestamp("2026-11-26")
+
+
+def test_samevenue_forward_uses_common_coverage_end_and_flags_missing_symbol():
+    from scripts.replay_binance_samevenue_forward import replay_static_portfolio
+
+    idx_a = pd.date_range("2026-12-15 03:00", periods=5, freq="h")
+    idx_b = pd.date_range("2026-12-15 03:00", periods=4, freq="h")
+    def panel(idx):
+        return pd.DataFrame({"spot": 100.0, "perp": 100.0, "spot_open": 100.0, "perp_open": 100.0, "fund": 0.0}, index=idx)
+    result = replay_static_portfolio(
+        {"A": panel(idx_a), "B": panel(idx_b)}, {"A": 0.5, "B": 0.5},
+        {"created_utc": "2026-12-15T03:59:00"}, {}, {},
+    )
+    assert result["end"] == "2026-12-15 06:00:00"
+    missing = replay_static_portfolio(
+        {"A": panel(idx_a)}, {"A": 0.5, "B": 0.5},
+        {"created_utc": "2026-12-15T03:59:00"}, {}, {},
+    )
+    assert missing["error"] == "incomplete frozen-portfolio coverage"
+    assert missing["missing_symbols"] == ["B"]

@@ -94,7 +94,8 @@ def adjust_for_splits(panel: pd.DataFrame, symbol: str, events: dict[str, list[d
         # A split is a unit rebase, not economic PnL. Dividing pre-event prices
         # by new-units-per-old-unit makes the series approximately continuous;
         # reverse splits are handled by the same formula because ratio < 1.
-        out.loc[pre, ["spot", "perp"]] = out.loc[pre, ["spot", "perp"]] / ratio
+        price_cols = [col for col in ["spot", "perp", "spot_open", "perp_open"] if col in out]
+        out.loc[pre, price_cols] = out.loc[pre, price_cols] / ratio
     return out
 
 
@@ -141,6 +142,10 @@ def load_pair(root: Path, base: str, split_events: dict[str, list[dict]] | None 
     out = pd.DataFrame(index=idx)
     out["spot"] = pd.to_numeric(spot["close"].reindex(idx), errors="coerce")
     out["perp"] = pd.to_numeric(perp["close"].reindex(idx), errors="coerce")
+    spot_open = spot["open"] if "open" in spot else spot["close"]
+    perp_open = perp["open"] if "open" in perp else perp["close"]
+    out["spot_open"] = pd.to_numeric(spot_open.reindex(idx), errors="coerce")
+    out["perp_open"] = pd.to_numeric(perp_open.reindex(idx), errors="coerce")
     out = out.dropna()
     out = adjust_for_splits(out, base, split_events or {})
     out["fund"] = 0.0
