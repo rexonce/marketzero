@@ -411,8 +411,10 @@ def select_net_capacity_shadow_targets(
         if not (row.get("spot_complete") and row.get("perp_complete")):
             continue
         impact = row.get("entry_two_leg_cost_bps")
-        if impact is None or not np.isfinite(float(impact)) or float(impact) > float(max_impact_bps):
+        if impact is None or not np.isfinite(float(impact)):
             continue
+        impact = float(impact)
+        entry_impact_allowed = impact <= float(max_impact_bps)
         try:
             leverage = float(meta.get("max_leverage") or 1.0)
         except (TypeError, ValueError):
@@ -422,7 +424,7 @@ def select_net_capacity_shadow_targets(
         funding_annual = float(value) * 24.0 * 365.0
         roundtrip_cost_bps = (
             2.0 * (float(FROZEN_BINANCE_HL_CONFIG["spot_cost_bps"]) + float(FROZEN_BINANCE_HL_CONFIG["perp_cost_bps"]))
-            + 2.0 * float(impact)
+            + 2.0 * impact
         )
         amortized_cost_annual = roundtrip_cost_bps / 10_000.0 * 365.0 / float(holding_horizon_days)
         financing_annual = float(FROZEN_BINANCE_HL_CONFIG["financing_annual_rate"]) * (1.0 + margin_fraction)
@@ -432,10 +434,15 @@ def select_net_capacity_shadow_targets(
             "trailing_funding_annual": funding_annual,
             "amortized_roundtrip_cost_annual": amortized_cost_annual,
             "financing_with_minimum_margin_annual": financing_annual,
-            "entry_two_leg_cost_bps": float(impact),
+            "entry_two_leg_cost_bps": impact,
+            "entry_impact_allowed": entry_impact_allowed,
             "assumed_leverage": leverage,
         }
-    positive = {base: row["net_carry_annual"] for base, row in scores.items() if row["net_carry_annual"] > 0.0}
+    positive = {
+        base: row["net_carry_annual"]
+        for base, row in scores.items()
+        if row["net_carry_annual"] > 0.0 and row.get("entry_impact_allowed")
+    }
     chosen = sorted(positive, key=positive.get, reverse=True)[: int(max_active)]
     weight = 1.0 / float(max_active)
     return {base: weight for base in chosen}, scores
@@ -525,7 +532,7 @@ def select_margin_hardened_shadow_targets(
     positive = {
         base: float(row["net_carry_annual"])
         for base, row in scores.items()
-        if base not in targets and row.get("net_carry_annual") is not None and float(row["net_carry_annual"]) > 0.0
+        if base not in targets and row.get("entry_impact_allowed", True) and row.get("net_carry_annual") is not None and float(row["net_carry_annual"]) > 0.0
     }
     for base in sorted(positive, key=positive.get, reverse=True):
         if len(targets) >= int(max_active):

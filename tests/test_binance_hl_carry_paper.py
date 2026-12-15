@@ -1948,3 +1948,30 @@ def test_margin_hardened_shadow_hysteresis_and_positive_entry():
     )
     assert "NVDA" not in targets
     assert diag["exited"]["NVDA"] == "below_exit_floor"
+
+
+def test_margin_hardened_shadow_scores_exit_when_entry_depth_exceeds_cap():
+    from scripts.binance_hl_carry_paper import select_margin_hardened_shadow_targets, select_net_capacity_shadow_targets
+
+    trailing = {"NVDA": 0.000001}
+    liquidity = {"NVDA": {"spot_complete": True, "perp_complete": True, "entry_two_leg_cost_bps": 100.0}}
+    forecasts = {"NVDA": {"metadata_available": True, "max_leverage": 10, "only_isolated": False}}
+    _, scores = select_net_capacity_shadow_targets(trailing, liquidity, forecasts, 8)
+    assert "NVDA" in scores
+    assert not scores["NVDA"]["entry_impact_allowed"]
+    targets, diag = select_margin_hardened_shadow_targets(
+        trailing, scores, forecasts, {"NVDA": 0.125}, {"NVDA": 0}, 8
+    )
+    assert "NVDA" not in targets
+    assert diag["exited"]["NVDA"] == "below_exit_floor"
+
+
+def test_margin_hardened_shadow_does_not_enter_above_impact_cap():
+    from scripts.binance_hl_carry_paper import select_margin_hardened_shadow_targets
+
+    scores = {"NVDA": {"net_carry_annual": 0.02, "entry_impact_allowed": False}}
+    targets, _ = select_margin_hardened_shadow_targets(
+        {"NVDA": 0.00001}, scores,
+        {"NVDA": {"metadata_available": True}}, {}, {"NVDA": 0}, 8,
+    )
+    assert targets == {}
