@@ -93,3 +93,12 @@ def test_leveraged_compact_row_filters_candidate_universe():
     assert list(compact["symbols"]) == ["TQQQ", "SQQQ"]
     assert leveraged_compact_row({"type": "spot_depth20", "symbol": "TQQQ"}) is not None
     assert leveraged_compact_row({"type": "spot_depth20", "symbol": "NVDA"}) is None
+
+
+def test_parse_agg_trades_row_preserves_causal_trade_fields():
+    from scripts.binance_spot_execution_recorder import parse_agg_trades_row
+
+    row = parse_agg_trades_row("MU", [{"a": "9", "p": "100.5", "q": "0.2", "f": "4", "l": "5", "T": "1000", "m": True}], 2000)
+    assert row["type"] == "spot_agg_trades"
+    assert row["symbol"] == "MU"
+    assert row["trades"] == [{"agg_id": 9, "price": 100.5, "quantity": 0.2, "first_trade_id": 4, "last_trade_id": 5, "trade_time_ms": 1000, "buyer_maker": True}]

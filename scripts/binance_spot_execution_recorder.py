@@ -261,6 +261,33 @@ def parse_depth_row(base: str, payload: dict, recv_ms: int) -> dict:
     }
 
 
+def parse_agg_trades_row(base: str, payload: list[dict], recv_ms: int) -> dict:
+    canonical_base, token = normalize_bstock_base(base)
+    trades = []
+    for item in payload:
+        try:
+            trades.append({
+                "agg_id": int(item["a"]),
+                "price": float(item["p"]),
+                "quantity": float(item["q"]),
+                "first_trade_id": int(item["f"]),
+                "last_trade_id": int(item["l"]),
+                "trade_time_ms": int(item["T"]),
+                "buyer_maker": bool(item["m"]),
+            })
+        except (KeyError, TypeError, ValueError):
+            continue
+    return {
+        "ts": utc_now_iso(),
+        "recv_ms": int(recv_ms),
+        "type": "spot_agg_trades",
+        "symbol": canonical_base,
+        "token": token,
+        "spot_symbol": f"{token}USDT",
+        "trades": trades,
+    }
+
+
 def fetch_book_ticker_row(session: requests.Session) -> dict:
     response = session.get(f"{SPOT_MIRROR_BASE}/api/v3/ticker/bookTicker", timeout=10)
     recv_ms = int(time.time() * 1000.0)
@@ -280,12 +307,27 @@ def fetch_depth_row(session: requests.Session | None, base: str, limit: int = 20
     return parse_depth_row(base, response.json(), recv_ms)
 
 
+def fetch_agg_trades_row(session: requests.Session | None, base: str, after_agg_id: int | None = None, limit: int = 100) -> dict:
+    client = session if session is not None else requests
+    params = {"symbol": bstock_symbol(base), "limit": int(limit)}
+    if after_agg_id is not None:
+        params["fromId"] = int(after_agg_id) + 1
+    response = client.get(f"{SPOT_MIRROR_BASE}/api/v3/aggTrades", params=params, timeout=10)
+    recv_ms = int(time.time() * 1000.0)
+    response.raise_for_status()
+    row = parse_agg_trades_row(base, response.json(), recv_ms)
+    if after_agg_id is not None:
+        row["trades"] = [trade for trade in row["trades"] if int(trade["agg_id"]) > int(after_agg_id)]
+    return row
+
+
 def record_spot_execution_data(
     out_dir: Path,
     depth_symbols: list[str],
     quote_interval_secs: float = 1.0,
     depth_interval_secs: float = 30.0,
     depth_limit: int = 20,
+    trade_interval_secs: float = 10.0,
     max_iterations: int | None = None,
 ) -> None:
     writer = HourlyJsonlWriter(out_dir, prefix="binance_spot_execution_stream")
@@ -293,6 +335,8 @@ def record_spot_execution_data(
     session = requests.Session()
     iteration = 0
     last_depth_unix = 0.0
+    last_trade_unix = 0.0
+    last_agg_ids = {}
     try:
         while max_iterations is None or iteration < max_iterations:
             started = time.time()
@@ -325,6 +369,28 @@ def record_spot_execution_data(
                             except Exception as exc:  # noqa: BLE001 - one symbol must not stop the recorder
                                 print(f"depth snapshot failed for {symbol}: {type(exc).__name__}: {exc}", file=sys.stderr, flush=True)
                     last_depth_unix = started
+                if depth_symbols and trade_interval_secs > 0 and started - last_trade_unix >= trade_interval_secs:
+                    with ThreadPoolExecutor(max_workers=min(8, len(depth_symbols))) as executor:
+                        futures = {
+                            executor.submit(fetch_agg_trades_row, None, symbol, last_agg_ids.get(symbol)): symbol
+                            for symbol in depth_symbols
+                        }
+                        for future in as_completed(futures):
+                            symbol = futures[future]
+                            try:
+                                trade_row = future.result()
+                                trades = trade_row.get("trades") or []
+                                if trades:
+                                    last_agg_ids[symbol] = max(int(trade["agg_id"]) for trade in trades)
+                                    writer.write(trade_row)
+                                    if symbol in LEVERAGED_DISTRIBUTION_BSTOCK_BASES:
+                                        try:
+                                            leveraged_writer.write(trade_row)
+                                        except Exception as exc:  # noqa: BLE001 - compact indexing must not degrade the primary tape
+                                            print(f"leveraged compact trade write failed for {symbol}: {type(exc).__name__}: {exc}", file=sys.stderr, flush=True)
+                            except Exception as exc:  # noqa: BLE001 - one symbol must not stop the recorder
+                                print(f"trade snapshot failed for {symbol}: {type(exc).__name__}: {exc}", file=sys.stderr, flush=True)
+                    last_trade_unix = started
                 writer.flush()
                 try:
                     leveraged_writer.flush()
@@ -349,6 +415,7 @@ def main() -> int:
     parser.add_argument("--quote-interval-secs", type=float, default=1.0)
     parser.add_argument("--depth-interval-secs", type=float, default=30.0)
     parser.add_argument("--depth-limit", type=int, default=20)
+    parser.add_argument("--trade-interval-secs", type=float, default=10.0)
     parser.add_argument("--max-iterations", type=int, default=None)
     args = parser.parse_args()
     symbols = [part.strip().upper() for part in str(args.depth_symbols).split(",") if part.strip()]
@@ -358,6 +425,7 @@ def main() -> int:
         quote_interval_secs=args.quote_interval_secs,
         depth_interval_secs=args.depth_interval_secs,
         depth_limit=args.depth_limit,
+        trade_interval_secs=args.trade_interval_secs,
         max_iterations=args.max_iterations,
     )
     return 0
