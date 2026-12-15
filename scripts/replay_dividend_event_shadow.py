@@ -304,8 +304,17 @@ def evaluate_event(
                     "residual_after_visible_cost_bps": None if visible_cost is None else gross - visible_cost,
                 }
             exact_multiplier_bp = None
-            if multiplier_ratio is not None and float(multiplier_ratio) > 1.0:
-                exact_multiplier_bp = (float(multiplier_ratio) - 1.0) * quantity * float(spot_exit["mid"]) / notional * 10_000.0
+            branch_multiplier_evidence = {"status": "not_requested"}
+            branch_multiplier_ratio = None
+            if multiplier_series is not None:
+                from scripts.replay_leveraged_distribution_shadow import event_multiplier_evidence
+
+                causal_series = [row for row in multiplier_series if int(row["captured_ms"]) <= exit_exec_ms]
+                branch_multiplier_evidence = event_multiplier_evidence(causal_series, reference)
+                if branch_multiplier_evidence.get("status") == "observed":
+                    branch_multiplier_ratio = branch_multiplier_evidence.get("multiplier_ratio")
+            if branch_multiplier_ratio is not None and float(branch_multiplier_ratio) > 1.0:
+                exact_multiplier_bp = (float(branch_multiplier_ratio) - 1.0) * quantity * float(spot_exit["mid"]) / notional * 10_000.0
                 gross = before_cost_bp + exact_multiplier_bp
                 scenarios["exact_multiplier_mark"] = {
                     "residual_before_cost_bps": gross,
@@ -328,8 +337,10 @@ def evaluate_event(
                 "funding_coverage_complete": funding_complete,
                 "dividend_yield_at_entry_bps": dividend_bp,
                 "exact_multiplier_credit_bps_at_exit_mark": exact_multiplier_bp,
-                "multiplier_evidence_status": multiplier_evidence.get("status"),
-                "multiplier_ratio": multiplier_ratio,
+                "multiplier_evidence_status": branch_multiplier_evidence.get("status"),
+                "multiplier_ratio": branch_multiplier_ratio,
+                "multiplier_increase_captured_utc": branch_multiplier_evidence.get("increase_captured_utc"),
+                "event_window_multiplier_ratio": multiplier_ratio,
                 "entry_visible_impact_bps": entry_cost,
                 "exit_visible_impact_bps": exit_cost,
                 "roundtrip_visible_impact_bps": visible_cost,
