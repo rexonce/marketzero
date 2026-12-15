@@ -71,7 +71,7 @@ def load_futures_rows(paths: list[Path], symbols: set[str]) -> pd.DataFrame:
         return pd.DataFrame()
     frame = pd.DataFrame(rows)
     frame["second"] = frame["recv_ms"] // 1000
-    return frame.sort_values("recv_ms").groupby(["symbol", "second"], as_index=False).last()
+    return frame.sort_values("recv_ms")
 
 
 def load_spot_rows(paths: list[Path], symbols: set[str]) -> pd.DataFrame:
@@ -156,33 +156,29 @@ def load_spot_depth_rows(paths: list[Path], symbols: set[str]) -> pd.DataFrame:
     return pd.DataFrame(rows).sort_values("recv_ms") if rows else pd.DataFrame()
 
 
-def impact_cost_bps(levels: list[list[float]], side: str, notional_usd: float, reference_mid: float) -> tuple[float | None, float]:
-    """Return adverse visible-book cost versus best mid and covered notional."""
-    if notional_usd <= 0.0 or not levels or reference_mid <= 0.0:
+def impact_adverse_usd(levels: list[list[float]], side: str, quantity: float, reference_mid: float) -> tuple[float | None, float]:
+    """Return adverse dollars versus best mid for a fixed unit quantity."""
+    if quantity <= 0.0 or not levels or reference_mid <= 0.0:
         return None, 0.0
-    reference = float(reference_mid)
-    if side == "buy":
-        ordered = sorted((level for level in levels if level[1] > 0.0), key=lambda level: level[0])
-    else:
-        ordered = sorted((level for level in levels if level[1] > 0.0), key=lambda level: level[0], reverse=True)
-    remaining = float(notional_usd)
-    cost_notional = 0.0
-    quantity = 0.0
+    ordered = sorted(
+        (level for level in levels if level[1] > 0.0),
+        key=lambda level: level[0],
+        reverse=(side == "sell"),
+    )
+    remaining = float(quantity)
     covered = 0.0
+    cost_notional = 0.0
     for price, qty in ordered:
-        level_notional = price * qty
-        take = min(remaining, level_notional)
-        qty_take = take / price
-        quantity += qty_take
-        cost_notional += qty_take * price
+        take = min(remaining, qty)
         covered += take
+        cost_notional += take * price
         remaining -= take
-        if remaining <= 1e-9:
+        if remaining <= 1e-12:
             break
-    if quantity <= 0.0:
-        return None, covered
-    vwap = cost_notional / quantity
-    adverse = (vwap / reference - 1.0) * 10_000.0 if side == "buy" else (1.0 - vwap / reference) * 10_000.0
+    if covered <= 0.0:
+        return None, 0.0
+    vwap = cost_notional / covered
+    adverse = (vwap - reference_mid) * covered if side == "buy" else (reference_mid - vwap) * covered
     return max(0.0, adverse), covered
 
 
@@ -212,14 +208,16 @@ def depth_execution_summary(futures_depth: pd.DataFrame, spot_depth: pd.DataFram
             for notional in notionals:
                 spot_mid = book_mid(spot_row["bids"], spot_row["asks"])
                 perp_mid = book_mid(fut_row["bids"], fut_row["asks"])
-                spot_buy, spot_buy_cov = impact_cost_bps(spot_row["asks"], "buy", notional, spot_mid)
-                perp_sell, perp_sell_cov = impact_cost_bps(fut_row["bids"], "sell", notional, perp_mid)
-                spot_sell, spot_sell_cov = impact_cost_bps(spot_row["bids"], "sell", notional, spot_mid)
-                perp_buy, perp_buy_cov = impact_cost_bps(fut_row["asks"], "buy", notional, perp_mid)
+                quantity = notional / spot_mid if spot_mid > 0.0 else 0.0
+                spot_buy, spot_buy_cov = impact_adverse_usd(spot_row["asks"], "buy", quantity, spot_mid)
+                perp_sell, perp_sell_cov = impact_adverse_usd(fut_row["bids"], "sell", quantity, perp_mid)
+                spot_sell, spot_sell_cov = impact_adverse_usd(spot_row["bids"], "sell", quantity, spot_mid)
+                perp_buy, perp_buy_cov = impact_adverse_usd(fut_row["asks"], "buy", quantity, perp_mid)
                 key = str(int(notional))
                 values = [spot_buy, perp_sell, spot_sell, perp_buy]
-                complete = all(coverage >= notional - 1e-9 for coverage in [spot_buy_cov, perp_sell_cov, spot_sell_cov, perp_buy_cov])
-                row[f"visible_roundtrip_{key}_bps"] = sum(values) if complete and all(value is not None for value in values) else np.nan
+                complete = all(coverage >= quantity - 1e-9 for coverage in [spot_buy_cov, perp_sell_cov, spot_sell_cov, perp_buy_cov])
+                total_adverse = sum(values) if complete and all(value is not None for value in values) else np.nan
+                row[f"visible_roundtrip_{key}_bps"] = total_adverse / notional * 10_000.0 if np.isfinite(total_adverse) and notional > 0.0 else np.nan
                 row[f"visible_roundtrip_{key}_complete"] = complete
             rows.append(row)
         if rows:
@@ -263,6 +261,7 @@ def summarize_symbol(frame: pd.DataFrame, symbol: str, horizons: list[int]) -> d
     basis = (frame["perp_mid"] / frame["spot_mid"] - 1.0) * 10_000.0
     mark_index = (frame["mark"] / frame["index"] - 1.0) * 10_000.0
     funding_bps = frame["funding_rate"] * 10_000.0
+    valid_funding = funding_bps.dropna()
     entry_halfspread = (frame["spot_ask"] / frame["spot_mid"] - 1.0) * 10_000.0 + (1.0 - frame["perp_bid"] / frame["perp_mid"]) * 10_000.0
     out.update({
         "mean_perp_spot_basis_bps": finite_or_none(basis.mean()),
@@ -271,9 +270,9 @@ def summarize_symbol(frame: pd.DataFrame, symbol: str, horizons: list[int]) -> d
         "p90_perp_spot_basis_bps": finite_or_none(basis.quantile(0.9)),
         "mean_mark_index_premium_bps": finite_or_none(mark_index.mean()),
         "median_mark_index_premium_bps": finite_or_none(mark_index.median()),
-        "mean_funding_bps_per_event": finite_or_none(funding_bps.mean()),
-        "latest_funding_bps_per_event": finite_or_none(funding_bps.iloc[-1]),
-        "positive_funding_fraction": finite_or_none((funding_bps > 0.0).mean()),
+        "mean_funding_bps_per_event": finite_or_none(valid_funding.mean() if len(valid_funding) else np.nan),
+        "latest_funding_bps_per_event": finite_or_none(valid_funding.iloc[-1] if len(valid_funding) else np.nan),
+        "positive_funding_fraction": finite_or_none((valid_funding > 0.0).mean() if len(valid_funding) else np.nan),
         "median_spot_spread_bps": finite_or_none(frame["spot_spread_bps"].median()),
         "median_perp_spread_bps": finite_or_none(frame["perp_spread_bps"].median()),
         "median_topbook_entry_halfspread_bps": finite_or_none(entry_halfspread.median()),
@@ -298,11 +297,22 @@ def analyze_samevenue_microstructure(futures_paths: list[Path], spot_paths: list
     spot = load_spot_rows(spot_paths, symbol_set)
     if futures.empty or spot.empty:
         return {"research_only": True, "symbols": {}, "error": "missing futures or spot stream rows"}
-    perp_ticks = futures.loc[futures["perp_mid"].notna(), ["symbol", "second", "perp_bid", "perp_ask", "perp_mid", "perp_bid_usd", "perp_ask_usd", "perp_spread_bps"]]
-    marks = futures.loc[futures["mark"].notna(), ["symbol", "second", "mark", "index", "funding_rate", "next_funding_ms"]]
-    merged = spot.merge(perp_ticks, on=["symbol", "second"], how="inner").merge(marks, on=["symbol", "second"], how="left")
-    merged[["mark", "index", "funding_rate"]] = merged.groupby("symbol")[["mark", "index", "funding_rate"]].ffill()
-    merged = merged.dropna(subset=["perp_mid", "spot_mid", "mark", "index"])
+    perp_ticks = futures.loc[futures["perp_mid"].notna(), ["symbol", "second", "recv_ms", "perp_bid", "perp_ask", "perp_mid", "perp_bid_usd", "perp_ask_usd", "perp_spread_bps"]]
+    if len(perp_ticks):
+        perp_ticks = perp_ticks.sort_values("recv_ms").groupby(["symbol", "second"], as_index=False).last()
+    if "mark" in futures.columns and futures["mark"].notna().any():
+        marks = futures.loc[futures["mark"].notna(), ["symbol", "second", "recv_ms", "mark", "index", "funding_rate", "next_funding_ms"]]
+        marks = marks.sort_values("recv_ms").groupby(["symbol", "second"], as_index=False).last()
+        merged = spot.merge(perp_ticks, on=["symbol", "second"], how="inner").merge(
+            marks.drop(columns=["recv_ms"]), on=["symbol", "second"], how="left"
+        )
+        merged[["mark", "index", "funding_rate"]] = merged.groupby("symbol")[["mark", "index", "funding_rate"]].ffill()
+    else:
+        merged = spot.merge(perp_ticks, on=["symbol", "second"], how="inner")
+        merged["mark"] = np.nan
+        merged["index"] = np.nan
+        merged["funding_rate"] = np.nan
+    merged = merged.dropna(subset=["perp_mid", "spot_mid"])
     out = {}
     for symbol, group in merged.groupby("symbol"):
         out[symbol] = summarize_symbol(group, symbol, horizons)
@@ -335,7 +345,7 @@ def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--futures-paths", nargs="+", type=Path, required=True)
     parser.add_argument("--spot-paths", nargs="+", type=Path, required=True)
-    parser.add_argument("--symbols", default="NVDA,MU,AMD,TSLA,CRCL,SNDK,GOOGL,INTC,SOXL,SPCX")
+    parser.add_argument("--symbols", default="NVDA,MU,AMD,TSLA,CRCL,SNDK,GOOGL,INTC,MRVL,EWY,SOXL,SPCX")
     parser.add_argument("--horizons", default="10,60")
     parser.add_argument("--out", type=Path, default=None)
     args = parser.parse_args()

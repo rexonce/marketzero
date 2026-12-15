@@ -92,3 +92,33 @@ def test_visible_depth_roundtrip_cost_and_completeness(tmp_path):
     assert out["episodes"] == 1
     assert out["median_visible_roundtrip_1000_bps"] is not None
     assert out["visible_roundtrip_1000_complete_fraction"] in {0.0, 1.0}
+
+def test_quote_only_futures_logs_do_not_crash(tmp_path):
+    fut = tmp_path / "fut.jsonl"
+    spot = tmp_path / "spot.jsonl"
+    write_futures(fut)
+    rows = [json.loads(line) for line in fut.read_text().splitlines() if json.loads(line)["event"] != "markPriceUpdate"]
+    fut.write_text("".join(json.dumps(row) + "\n" for row in rows))
+    write_spot(spot)
+    result = analyze_samevenue_microstructure([fut], [spot], ["NVDA"], [2])
+    out = result["symbols"]["NVDA"]
+    assert out["paired_seconds"] == 10
+    assert out["mean_funding_bps_per_event"] is None
+
+
+def test_mark_forward_fills_across_quote_only_seconds(tmp_path):
+    fut = tmp_path / "fut.jsonl"
+    spot = tmp_path / "spot.jsonl"
+    write_futures(fut)
+    rows = []
+    for line in fut.read_text().splitlines():
+        row = json.loads(line)
+        if row["event"] == "markPriceUpdate" and int(row["recv_unix"]) != 1000:
+            continue
+        rows.append(row)
+    fut.write_text("".join(json.dumps(row) + "\n" for row in rows))
+    write_spot(spot)
+    result = analyze_samevenue_microstructure([fut], [spot], ["NVDA"], [2])
+    out = result["symbols"]["NVDA"]
+    assert out["paired_seconds"] == 10
+    assert out["mean_funding_bps_per_event"] == 1.0
