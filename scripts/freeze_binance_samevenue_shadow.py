@@ -38,6 +38,17 @@ def robust_median_spot_volume(root: Path, base: str, end: pd.Timestamp, days: in
 
 
 def trailing_funding_annualized(panel: pd.DataFrame, end: pd.Timestamp, days: int = 7) -> tuple[float, int]:
+    event_times = panel.index[panel["fund_event"].notna()] if "fund_event" in panel else pd.DatetimeIndex([])
+    if not len(event_times):
+        return float("nan"), 0
+    diffs = pd.Series(event_times).diff().dropna()
+    if len(diffs):
+        cadence = diffs.median()
+        # A boundary immediately before the next settlement is valid, but a gap
+        # longer than one cadence means archive coverage stopped inside the
+        # trailing window. Those missing settlements must not be read as zero.
+        if end - event_times.max() > cadence + pd.Timedelta(minutes=1):
+            return float("nan"), 0
     window = panel[(panel.index < end) & (panel.index >= end - pd.Timedelta(days=days))]
     min_rows = max(1, int(float(days) * 24.0 * 0.80))
     if len(window) < min_rows:

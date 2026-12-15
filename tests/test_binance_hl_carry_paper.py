@@ -1017,7 +1017,7 @@ def test_financing_gated_shadow_keeps_cash_and_excludes_leveraged_symbols(tmp_pa
     spot_path.mkdir()
     panels = {}
     for base, fund, volume in [("AAA", 0.000008, 200_000.0), ("SOXL", 0.00002, 200_000.0), ("BBB", 0.000001, 200_000.0)]:
-        panels[base] = pd.DataFrame({"spot": 100.0, "perp": 100.0, "fund": fund}, index=idx)
+        panels[base] = pd.DataFrame({"spot": 100.0, "perp": 100.0, "fund": fund, "fund_event": fund}, index=idx[:-1])
         pd.DataFrame({
             "open_time": [int(x.timestamp() * 1000) for x in idx],
             "quote_volume": volume,
@@ -1044,7 +1044,7 @@ def test_financing_gated_shadow_can_select_cash_when_no_candidate_passes(tmp_pat
         "open_time": [int(x.timestamp() * 1000) for x in idx],
         "quote_volume": 200_000.0,
     }).to_csv(spot_path / "aaabusdt_1h.csv", index=False)
-    panels = {"AAA": pd.DataFrame({"spot": 100.0, "perp": 100.0, "fund": 0.0}, index=idx)}
+    panels = {"AAA": pd.DataFrame({"spot": 100.0, "perp": 100.0, "fund": 0.0, "fund_event": 0.0}, index=idx[:-1])}
     weights, selected, meta = select_financing_gated_carry(panels, tmp_path, end)
     assert weights == {}
     assert selected == []
@@ -1291,3 +1291,18 @@ def test_forecast_json_safety_converts_nonfinite_values():
     encoded = json_safe({"a": float("nan"), "b": [float("inf"), 1.0]})
     json.dumps(encoded, allow_nan=False)
     assert encoded == {"a": None, "b": [None, 1.0]}
+
+
+def test_freeze_shadow_rejects_stale_funding_coverage_as_missing_not_zero():
+    from scripts.freeze_binance_samevenue_shadow import trailing_funding_annualized
+
+    end = pd.Timestamp("2026-12-15")
+    idx = pd.date_range(end - pd.Timedelta(days=10), periods=10 * 24, freq="h")
+    fund_event = pd.Series(np.nan, index=idx)
+    events = pd.date_range(idx[0], periods=21, freq="8h")
+    fund_event.loc[events] = 0.001
+    panel = pd.DataFrame({"fund": 0.0, "fund_event": fund_event}, index=idx)
+    panel.loc[events, "fund"] = 0.001
+    funding, event_count = trailing_funding_annualized(panel, end, days=7)
+    assert not np.isfinite(funding)
+    assert event_count == 0
