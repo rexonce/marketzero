@@ -675,14 +675,19 @@ def evaluate_branch(
             return None
         return (spot_pnl + perp_pnl + funding + credit) / notional * 10_000.0
     # Binance's regular spot fee is 10bp per trade and regular TradFi-perp
-    # taker fee is 4bp per trade. The executable branch deliberately crosses
-    # the visible book on entry and exit, so open+close on both legs costs
-    # 2*(10+4)=28bp before any price impact already embedded in execution
-    # prices. Perp-maker scenarios can reduce the 8bp perp component, but
-    # queue/adverse-selection evidence is not yet strong enough to use 20bp
-    # as the primary economics.
-    base_taker_fee_bp = 28.0
-    perp_maker_spot_taker_fee_bp = 20.0
+    # taker fee is 4bp per trade. Entry legs are sized to the same initial
+    # notional, but exit notionals move with prices; charge each actual trade
+    # rather than a flat symmetric approximation. Perp-maker scenarios can
+    # remove the perp component, but queue/adverse-selection evidence is not
+    # yet strong enough to use that as the primary economics.
+    spot_exit_notional = spot_units * spot_exit_price
+    perp_exit_notional = perp_units * float(perp_exit["ask"])
+    spot_fee_usd = 0.001 * (notional + spot_exit_notional)
+    perp_taker_fee_usd = 0.0004 * (notional + perp_exit_notional)
+    base_taker_fee_usd = spot_fee_usd + perp_taker_fee_usd
+    perp_maker_spot_taker_fee_usd = spot_fee_usd
+    base_taker_fee_bp = base_taker_fee_usd / notional * 10_000.0
+    perp_maker_spot_taker_fee_bp = perp_maker_spot_taker_fee_usd / notional * 10_000.0
     spot_entry_visible = spot_entry["ask"] * spot_entry["ask_qty"]
     perp_entry_visible = perp_entry["bid"] * perp_entry["bid_qty"]
     spot_exit_visible = spot_exit["bid"] * spot_exit["bid_qty"]
@@ -745,6 +750,11 @@ def evaluate_branch(
         "exact_multiplier_rebalance_status": exact_rebalance_status,
         "exact_multiplier_rebalance_note": "post-processing diagnostic horizon; intentionally excluded from total_bp_scenarios so short exits never use post-exit prices in branch returns",
         "total_bp_scenarios": {key: total_bp(value) for key, value in credits.items()},
+        "spot_exit_notional_usd": spot_exit_notional,
+        "perp_exit_notional_usd": perp_exit_notional,
+        "spot_fee_usd": spot_fee_usd,
+        "perp_taker_fee_usd": perp_taker_fee_usd,
+        "base_taker_fee_usd": base_taker_fee_usd,
         "base_taker_fee_bp": base_taker_fee_bp,
         "perp_maker_spot_taker_fee_bp": perp_maker_spot_taker_fee_bp,
         "total_bp_after_base_taker_fee_scenarios": {

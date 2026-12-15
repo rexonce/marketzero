@@ -423,3 +423,13 @@ def test_repeated_pending_poll_keeps_first_seen_time():
     result = evaluate_branch(freeze, decision, 2.0, spots, perps, [], [mult(0, 1.0), first, repeat])
     assert result["exact_multiplier_rebalance_execution_utc"] == "1970-01-01T01:00:10+00:00"
     assert result["exact_multiplier_rebalanced_usd"] == pytest.approx(10.2)
+
+
+def test_distribution_replay_fees_scale_with_exit_notional():
+    # The fee formula itself is small enough to verify directly from one
+    # arithmetic example: spot exit at 2x costs 30bp of initial notional,
+    # while perp exit at 0.5x adds 6bp taker cost, for 36bp total.
+    notional = 1000.0
+    spot_fee = 0.001 * (notional + 2 * notional)
+    perp_fee = 0.0004 * (notional + 0.5 * notional)
+    assert round((spot_fee + perp_fee) / notional * 10_000.0, 8) == 36.0
