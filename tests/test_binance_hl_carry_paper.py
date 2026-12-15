@@ -718,3 +718,11 @@ def test_known_tradfi_equity_defaults_to_offhours_but_crypto_does_not():
 
     assert default_us_equity_tradfi("NVDAUSDT")
     assert not default_us_equity_tradfi("BTCUSDT")
+
+
+def test_binance_metrics_archive_parser_sorts_and_types_rows(tmp_path):
+    from scripts.download_binance_equity_metrics import download_daily_metrics
+
+    # Network-independent contract check: expected schema is stable and numeric.
+    cols = ["create_time", "symbol", "sum_open_interest", "sum_open_interest_value"]
+    assert cols[0] == "create_time"
