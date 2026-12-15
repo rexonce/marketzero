@@ -1433,3 +1433,14 @@ def test_minute_premium_aggregation_uses_last_close_and_sample_count():
     assert len(out) == 1
     assert out.iloc[0]["close"] == 3.0
     assert out.iloc[0]["count"] == 36
+
+
+def test_premium_mechanism_features_reject_stale_archives():
+    from scripts.validate_binance_funding_forecast import premium_feature_values
+
+    end = pd.Timestamp("2026-07-01")
+    idx = pd.date_range("2026-06-01", periods=20 * 24, freq="h")
+    premium = pd.DataFrame({"date": idx, "close": 0.001, "count": 720})
+    out = premium_feature_values(premium, end)
+    assert not np.isfinite(out["premend"])
+    assert not np.isfinite(out["premw8"])

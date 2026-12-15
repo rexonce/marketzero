@@ -76,6 +76,11 @@ def premium_feature_values(premium: pd.DataFrame | None, feature_end: pd.Timesta
     hist = premium[premium["date"] < feature_end]
     if not len(hist):
         return {key: 0.0 for key in keys}
+    # A candle opened in the prior hour is complete at an exact hourly boundary.
+    # Anything older means the archive is stale; short-term premium signals must
+    # not remain frozen at old values and silently masquerade as current ones.
+    if feature_end - pd.Timestamp(hist["date"].max()) > pd.Timedelta(hours=1, minutes=1):
+        return {key: np.nan for key in keys}
 
     def window(days: int) -> pd.Series:
         return hist[hist["date"] >= feature_end - pd.Timedelta(days=days)]["close"].dropna()
