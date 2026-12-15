@@ -6,6 +6,7 @@ import json
 import sys
 from datetime import datetime, timezone
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
 import pandas as pd
 
@@ -15,8 +16,8 @@ from scripts.hyperliquid_xyz_metrics_recorder import collect_xyz_contexts
 
 DEFAULT_ENTRIES = "-72,-48,-24,-12,-6,-2"
 DEFAULT_EXITS = "2,6,24,48"
-US_MARKET_OPEN_UTC_HOUR = 14
-US_MARKET_OPEN_UTC_MINUTE = 30
+US_MARKET_OPEN_LOCAL = (9, 30)
+US_MARKET_TZ = ZoneInfo("America/New_York")
 
 
 def read_jsonl(paths: list[Path]) -> list[dict]:
@@ -52,13 +53,30 @@ def latest_calendar_events(rows: list[dict]) -> dict[str, dict]:
 def reference_time_for_event(ex_date: str) -> str:
     """Causal operational reference for ordinary US equities.
 
-    US ex-dividend price adjustment is anchored to the regular-market open.
-    During winter this is 14:30 UTC. ETF/capital-gains events can instead be
-    processed at venue-specific times, so those require explicit overrides and
-    must not reuse this default silently.
+    US ex-dividend price adjustment is anchored to the 09:30 regular-market
+    open in America/New_York, so the UTC timestamp correctly moves between
+    standard time and daylight saving time. ETF/capital-gains events can use
+    venue-specific processing clocks and require explicit overrides.
     """
     day = pd.Timestamp(ex_date).date()
-    return pd.Timestamp(f"{day} {US_MARKET_OPEN_UTC_HOUR:02d}:{US_MARKET_OPEN_UTC_MINUTE:02d}:00", tz="UTC").isoformat()
+    local_open = pd.Timestamp(
+        year=day.year, month=day.month, day=day.day,
+        hour=US_MARKET_OPEN_LOCAL[0], minute=US_MARKET_OPEN_LOCAL[1], tz=US_MARKET_TZ,
+    )
+    return local_open.tz_convert("UTC").isoformat()
+
+
+def event_reference_time(row: dict) -> str | None:
+    explicit = row.get("reference_time_utc") or row.get("process_time_utc")
+    if explicit:
+        ts = pd.Timestamp(explicit)
+        if ts.tzinfo is None:
+            ts = ts.tz_localize("UTC")
+        return ts.tz_convert("UTC").isoformat()
+    company = str(row.get("company_name") or "").lower()
+    if "etf" in company or "fund" in company:
+        return None
+    return reference_time_for_event(str(row["ex_date"]))
 
 
 def build_freeze_rows(
@@ -85,6 +103,19 @@ def build_freeze_rows(
         yield_bps = dividend / price * 10_000.0
         if yield_bps < float(min_dividend_yield_bps):
             continue
+        reference_time = event_reference_time(row)
+        if reference_time is None:
+            continue
+        reference_ts = pd.Timestamp(reference_time)
+        freeze_ts = pd.Timestamp(freeze_utc)
+        prospective_entries = [
+            hours for hours in entries_hours
+            if reference_ts + pd.Timedelta(hours=float(hours)) > freeze_ts
+        ]
+        if -24.0 in entries_hours and -24.0 not in prospective_entries:
+            continue
+        if not prospective_entries:
+            continue
         out.append({
             "research_only": True,
             "live_trading_authorized": False,
@@ -95,13 +126,13 @@ def build_freeze_rows(
             "hl_coin": f"xyz:{symbol}",
             "spot_symbol": f"{symbol}BUSDT",
             "ex_date": row["ex_date"],
-            "reference_time_utc": reference_time_for_event(row["ex_date"]),
-            "reference_time_note": "ordinary US equity market-open anchor; ETF/capital-gains venue processing may differ",
+            "reference_time_utc": reference_time,
+            "reference_time_note": "ordinary US equity market-open anchor unless an explicit venue process time was supplied; ETF/fund rows without one are skipped",
             "dividend_rate_usd": dividend,
             "reference_hl_mid": float(price),
             "dividend_yield_bps": yield_bps,
             "primary_test": {"entry_hours": -24.0, "exit_hours": 24.0, "position": "long_bstock_short_hyperliquid"},
-            "entry_hours": entries_hours,
+            "entry_hours": prospective_entries,
             "exit_hours": exits_hours,
             "notional_usd_per_leg": float(notional_usd),
             "dividend_capture_scenarios": {"none": 0.0, "net_70pct": 0.7, "gross": 1.0},

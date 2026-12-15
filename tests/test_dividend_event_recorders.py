@@ -116,3 +116,15 @@ def test_continuous_recorder_writes_error_snapshot_after_transient_failure(tmp_p
     assert completed.returncode == 0
     assert rows[0]["error"] == "timeout"
     assert rows[1]["assets"] == [{"coin": "xyz:AVGO"}]
+
+
+def test_recorder_rejects_nonpositive_timeout(tmp_path):
+    import subprocess
+    import sys
+
+    completed = subprocess.run(
+        [sys.executable, "scripts/hyperliquid_xyz_metrics_recorder.py", "--once", "--timeout-secs", "0", "--out", str(tmp_path / "x.jsonl")],
+        cwd=str(__file__.split('/tests/')[0]), capture_output=True, text=True,
+    )
+    assert completed.returncode != 0
+    assert "timeout-secs must be positive" in completed.stderr

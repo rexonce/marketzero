@@ -67,6 +67,10 @@ def main() -> int:
     parser.add_argument("--timeout-secs", type=float, default=10.0)
     parser.add_argument("--once", action="store_true")
     args = parser.parse_args()
+    if args.timeout_secs <= 0:
+        parser.error("--timeout-secs must be positive")
+    if args.interval_secs <= 0:
+        parser.error("--interval-secs must be positive")
     out = Path(args.out)
     while True:
         started = time.time()

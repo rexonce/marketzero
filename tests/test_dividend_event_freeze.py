@@ -57,3 +57,39 @@ def test_freeze_rows_are_ex_ante_grid_and_skip_existing_or_low_yield():
         "2026-12-15T19:00:00+00:00",
     )
     assert repeated == []
+
+
+def test_summer_reference_time_uses_daylight_saving_open():
+    assert reference_time_for_event("2026-07-15") == "2026-07-15T13:30:00+00:00"
+
+
+def test_etf_without_explicit_process_time_is_skipped():
+    row = event()
+    row["company_name"] = "Example ETF"
+    rows = build_freeze_rows(
+        latest_calendar_events([row]), {"AVGO"}, {"AVGO": 356.0}, set(), 5.0,
+        [-24.0], [24.0], 1000.0, "2026-12-15T18:30:00+00:00",
+    )
+    assert rows == []
+
+    row["process_time_utc"] = "2026-12-21T01:00:00+00:00"
+    rows = build_freeze_rows(
+        latest_calendar_events([row]), {"AVGO"}, {"AVGO": 356.0}, set(), 5.0,
+        [-24.0], [24.0], 1000.0, "2026-12-15T18:30:00+00:00",
+    )
+    assert rows[0]["reference_time_utc"] == "2026-12-21T01:00:00+00:00"
+
+
+def test_elapsed_entries_are_removed_and_elapsed_primary_skips_event():
+    events = latest_calendar_events([event()])
+    rows = build_freeze_rows(
+        events, {"AVGO"}, {"AVGO": 356.0}, set(), 5.0,
+        [-72.0, -24.0, -2.0], [24.0], 1000.0, "2026-12-20T00:00:00+00:00",
+    )
+    assert rows[0]["entry_hours"] == [-24.0, -2.0]
+
+    rows = build_freeze_rows(
+        events, {"AVGO"}, {"AVGO": 356.0}, set(), 5.0,
+        [-72.0, -24.0, -2.0], [24.0], 1000.0, "2026-12-21T00:00:00+00:00",
+    )
+    assert rows == []
