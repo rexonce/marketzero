@@ -14,6 +14,7 @@ import argparse
 import json
 import re
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
 import numpy as np
 import pandas as pd
@@ -181,7 +182,34 @@ def select_by_training_funding(
     return [base for _, base in sorted(means, reverse=True)[:top_n]], sorted(means, reverse=True)
 
 
-def fixed_quantity_step_returns(panel: pd.DataFrame) -> pd.DataFrame:
+def load_dividend_events(path: Path) -> dict[str, list[dict]]:
+    """Load external cash dividends and convert them to Binance US-equity special-funding times."""
+    events: dict[str, list[dict]] = {}
+    if not path.exists():
+        return events
+    for line in path.read_text().splitlines():
+        if not line.strip():
+            continue
+        row = json.loads(line)
+        ex_date = pd.Timestamp(row["ex_date"]).date()
+        # Binance's documented US-equity process executes special dividend funding
+        # at 20:00 ET on the calendar day before the ex-dividend date.
+        settlement_et = pd.Timestamp(ex_date, tz=ZoneInfo("America/New_York")) - pd.Timedelta(days=1) + pd.Timedelta(hours=20)
+        # The midnight-ET Timestamp constructor above represents 00:00 on ex-date;
+        # subtracting one day then adding 20h is exactly 20:00 ET on ex_date-1.
+        settlement_utc = settlement_et.tz_convert("UTC").tz_localize(None)
+        item = dict(row)
+        item["special_funding_time"] = settlement_utc.isoformat()
+        events.setdefault(row["symbol"].upper(), []).append(item)
+    return events
+
+
+def fixed_quantity_step_returns(
+    panel: pd.DataFrame,
+    dividend_events: list[dict] | None = None,
+    split_events: list[dict] | None = None,
+    dividend_withholding_rate: float = 0.30,
+) -> pd.DataFrame:
     """Exact linear fixed-quantity price and funding cash per initial pair notional."""
     out = panel.copy()
     spot0 = float(out["spot"].iloc[0])
@@ -199,6 +227,25 @@ def fixed_quantity_step_returns(panel: pd.DataFrame) -> pd.DataFrame:
     out["funding_ret"] = out["fund"] * perp_qty * boundary_perp
     out.loc[out.index[0], "funding_ret"] = 0.0
     out["funding_ret"] = out["funding_ret"].fillna(0.0)
+    out["dividend_ret"] = 0.0
+    # For ordinary equities Binance shorts pay the gross dividend adjustment while
+    # the long bStock receives only the net reinvested amount. Before additional
+    # fees/rounding, the structural hedge leakage is therefore the withholding
+    # fraction of gross dividends. Leveraged ETFs are excluded from special
+    # dividend funding and are not modeled here.
+    for event in dividend_events or []:
+        settlement = pd.Timestamp(event["special_funding_time"])
+        loc = out.index.searchsorted(settlement, side="left")
+        if loc <= 0 or loc >= len(out):
+            continue
+        future_ratio = 1.0
+        for split in split_events or []:
+            if pd.Timestamp(split["adjustment_boundary"]) > settlement:
+                future_ratio *= float(split["ratio_new_per_old"])
+        cash_per_adjusted_unit = float(event["cash_amount_usd"]) / future_ratio
+        out.iloc[loc, out.columns.get_loc("dividend_ret")] -= (
+            float(dividend_withholding_rate) * cash_per_adjusted_unit * spot_qty
+        )
     return out
 
 
@@ -212,6 +259,8 @@ def evaluate_static_carry(
     verbose: bool = False,
     charge_cost: bool = True,
     quantity_start: pd.Timestamp | None = None,
+    dividend_events: dict[str, list[dict]] | None = None,
+    split_events: dict[str, list[dict]] | None = None,
 ) -> dict:
     rows = []
     pair_details = {}
@@ -221,14 +270,18 @@ def evaluate_static_carry(
         entry_panel = full_panel[full_panel.index >= entry_start]
         if len(entry_panel) < 3:
             continue
-        z_full = fixed_quantity_step_returns(entry_panel)
+        z_full = fixed_quantity_step_returns(
+            entry_panel,
+            dividend_events=(dividend_events or {}).get(base, []),
+            split_events=(split_events or {}).get(base, []),
+        )
         if end is None:
             z = z_full[z_full.index >= start].copy()
         else:
             z = z_full[(z_full.index >= start) & (z_full.index < end)].copy()
         if len(z) < 2:
             continue
-        step = z["price_ret"] + z["funding_ret"]
+        step = z["price_ret"] + z["funding_ret"] + z["dividend_ret"]
         step = step.copy()
         if charge_cost:
             step.iloc[0] -= float(roundtrip_cost_bps) / 10_000.0
@@ -238,6 +291,7 @@ def evaluate_static_carry(
             "total": float(step.sum()),
             "price": float(z["price_ret"].sum()),
             "funding": float(z["funding_ret"].sum()),
+            "dividend_leakage": float(z["dividend_ret"].sum()),
             "max_drawdown": float((peaks - equity.to_numpy(dtype=float)).max()),
         }
         pair_details[base] = detail
@@ -266,6 +320,7 @@ def evaluate_static_carry(
         "sharpe": float(portfolio.mean() / std * np.sqrt(24.0 * 365.0)) if std > 1e-12 else 0.0,
         "mean_price_pnl": float(np.mean([x["price"] for x in pair_details.values()])),
         "mean_funding_pnl": float(np.mean([x["funding"] for x in pair_details.values()])),
+        "mean_dividend_leakage": float(np.mean([x["dividend_leakage"] for x in pair_details.values()])),
         "max_pair_drawdown": float(max(x["max_drawdown"] for x in pair_details.values())),
         "n_pairs": len(rows),
         "days": float(days),
@@ -280,27 +335,30 @@ def run_validation(root: Path) -> dict:
     train_end = pd.Timestamp("2026-10-15")
     start = pd.Timestamp("2026-10-16")
     selected, ranking = select_by_training_funding(panels, train_end, 8)
+    dividend_events = load_dividend_events(root / "binance_equity_dividend_events.jsonl")
+    split_events = load_split_events(root / "binance_corporate_actions_forward.jsonl")
+    carry_kwargs = {"dividend_events": dividend_events, "split_events": split_events}
     scenarios = {}
     for label, cost in [("taker_roundtrip", 28.0), ("makerpromo_roundtrip", 4.0)]:
         scenarios[f"{label}_all16"] = evaluate_static_carry(
-            panels, common, list(panels), start, None, cost
+            panels, common, list(panels), start, None, cost, **carry_kwargs
         )
         scenarios[f"{label}_top8train14"] = evaluate_static_carry(
-            panels, common, selected, start, None, cost
+            panels, common, selected, start, None, cost, **carry_kwargs
         )
         scenarios[f"{label}_top8train14_noSNDK"] = evaluate_static_carry(
-            panels, common, [x for x in selected if x != "SNDK"], start, None, cost
+            panels, common, [x for x in selected if x != "SNDK"], start, None, cost, **carry_kwargs
         )
     scenarios["taker_top8_oct16_31"] = evaluate_static_carry(
-        panels, common, selected, start, pd.Timestamp("2026-11-01"), 28.0
+        panels, common, selected, start, pd.Timestamp("2026-11-01"), 28.0, **carry_kwargs
     )
     scenarios["taker_top8_november_continuing"] = evaluate_static_carry(
         panels, common, selected, pd.Timestamp("2026-11-01"), pd.Timestamp("2026-12-01"), 28.0,
-        charge_cost=False, quantity_start=start,
+        charge_cost=False, quantity_start=start, **carry_kwargs,
     )
     scenarios["taker_top8_december_continuing_reconstructed_unverified"] = evaluate_static_carry(
         panels, common, selected, pd.Timestamp("2026-12-01"), pd.Timestamp("2026-12-14"), 28.0,
-        charge_cost=False, quantity_start=start,
+        charge_cost=False, quantity_start=start, **carry_kwargs,
     )
     for scenario in scenarios.values():
         if not scenario:

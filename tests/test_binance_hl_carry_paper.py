@@ -548,3 +548,25 @@ def test_persistence_correlation_helper_serializes_nan_as_none():
 
     assert finite_or_none(np.nan) is None
     assert finite_or_none(0.25) == 0.25
+
+
+def test_fixed_quantity_carry_charges_dividend_withholding_leakage():
+    from scripts.validate_binance_samevenue_carry import fixed_quantity_step_returns
+
+    idx = pd.date_range("2026-12-06 23:00", periods=3, freq="h")
+    panel = pd.DataFrame({"spot": [100.0, 100.0, 100.0], "perp": [100.0, 100.0, 100.0], "fund": [0.0, 0.0, 0.0]}, index=idx)
+    event = {"cash_amount_usd": 0.25, "special_funding_time": "2026-12-07 01:00:00"}
+    out = fixed_quantity_step_returns(panel, dividend_events=[event])
+    # Quantity is 0.01 units per unit of pair notional. The gross dividend cancels
+    # between the long bStock and short-perp special adjustment; the 30% withholding
+    # fraction does not: 0.25 * 0.01 * 0.30 = 0.00075.
+    assert np.isclose(out["dividend_ret"].sum(), -0.00075)
+
+
+def test_dividend_loader_uses_prior_day_20et_special_funding(tmp_path):
+    from scripts.validate_binance_samevenue_carry import load_dividend_events
+
+    path = tmp_path / "dividends.jsonl"
+    path.write_text('{"symbol":"NVDA","ex_date":"2026-12-02","cash_amount_usd":0.25}\n')
+    events = load_dividend_events(path)
+    assert events["NVDA"][0]["special_funding_time"] == "2026-12-02T01:00:00"

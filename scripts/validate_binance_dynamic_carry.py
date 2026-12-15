@@ -11,7 +11,13 @@ import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from scripts.validate_binance_samevenue_carry import SYMBOLS, fixed_quantity_step_returns, load_panels
+from scripts.validate_binance_samevenue_carry import (
+    SYMBOLS,
+    fixed_quantity_step_returns,
+    load_dividend_events,
+    load_panels,
+    load_split_events,
+)
 
 STRATEGIES = {
     # Thresholds are annualized trailing-funding rates. They are chosen from
@@ -73,11 +79,18 @@ def gated_active_mask(trailing_ann: pd.Series, enter_ann: float, exit_ann: float
     return pd.Series(active, index=trailing_ann.index)
 
 
-def segment_step_returns(panel: pd.DataFrame, active: pd.Series, roundtrip_cost_bps: float) -> tuple[pd.Series, dict]:
+def segment_step_returns(
+    panel: pd.DataFrame,
+    active: pd.Series,
+    roundtrip_cost_bps: float,
+    dividend_events: list[dict] | None = None,
+    split_events: list[dict] | None = None,
+) -> tuple[pd.Series, dict]:
     """Evaluate active contiguous segments with the pre-entry close as quantity baseline."""
     pieces = []
     total_price = 0.0
     total_funding = 0.0
+    total_dividend = 0.0
     roundtrips = 0
     a = active.to_numpy(dtype=bool)
     i = 0
@@ -92,20 +105,21 @@ def segment_step_returns(panel: pd.DataFrame, active: pd.Series, roundtrip_cost_
         if start == 0 or end - start < 1:
             continue
         segment = panel.iloc[start - 1:end].copy()
-        z = fixed_quantity_step_returns(segment)
-        step = (z["price_ret"] + z["funding_ret"]).iloc[1:].copy()
+        z = fixed_quantity_step_returns(segment, dividend_events=dividend_events, split_events=split_events)
+        step = (z["price_ret"] + z["funding_ret"] + z["dividend_ret"]).iloc[1:].copy()
         if len(step):
             step.iloc[0] -= float(roundtrip_cost_bps) / 10_000.0
             pieces.append(step)
             total_price += float(z["price_ret"].iloc[1:].sum())
             total_funding += float(z["funding_ret"].iloc[1:].sum())
+            total_dividend += float(z["dividend_ret"].iloc[1:].sum())
             roundtrips += 1
     if not pieces:
-        return pd.Series(0.0, index=panel.index), {"price": 0.0, "funding": 0.0, "roundtrips": 0}
+        return pd.Series(0.0, index=panel.index), {"price": 0.0, "funding": 0.0, "dividend_leakage": 0.0, "roundtrips": 0}
     out = pd.Series(0.0, index=panel.index)
     for piece in pieces:
         out.loc[piece.index] += piece.to_numpy(dtype=float)
-    return out, {"price": total_price, "funding": total_funding, "roundtrips": roundtrips}
+    return out, {"price": total_price, "funding": total_funding, "dividend_leakage": total_dividend, "roundtrips": roundtrips}
 
 
 def evaluate_dynamic_strategy(
@@ -119,6 +133,8 @@ def evaluate_dynamic_strategy(
     min_hold_hours: int,
     window_hours: int = 72,
     funding_events: dict[str, pd.DataFrame] | None = None,
+    dividend_events: dict[str, list[dict]] | None = None,
+    split_events: dict[str, list[dict]] | None = None,
 ) -> dict:
     rows = []
     details = {}
@@ -143,7 +159,11 @@ def evaluate_dynamic_strategy(
         else:
             trailing = trailing_history.reindex(panel.index)
         active = gated_active_mask(trailing, enter_ann, exit_ann, min_hold_hours)
-        step, detail = segment_step_returns(panel, active, roundtrip_cost_bps)
+        step, detail = segment_step_returns(
+            panel, active, roundtrip_cost_bps,
+            dividend_events=(dividend_events or {}).get(base, []),
+            split_events=(split_events or {}).get(base, []),
+        )
         detail["active_fraction"] = float(active.mean())
         detail["total"] = float(step.sum())
         details[base] = detail
@@ -169,6 +189,7 @@ def evaluate_dynamic_strategy(
         "roundtrips": int(sum(x["roundtrips"] for x in details.values())),
         "mean_price_pnl_when_active": float(np.mean([x["price"] for x in details.values()])),
         "mean_funding_pnl_when_active": float(np.mean([x["funding"] for x in details.values()])),
+        "mean_dividend_leakage": float(np.mean([x["dividend_leakage"] for x in details.values()])),
         "n_pairs": len(rows),
         "days": float(days),
         "pairs": details,
@@ -180,12 +201,14 @@ def run_validation(root: Path) -> dict:
     if common is None or not len(common):
         raise RuntimeError("no overlapping Binance spot/perp panels")
     start = pd.Timestamp("2026-10-16")
+    dividend_events = load_dividend_events(root / "binance_equity_dividend_events.jsonl")
+    split_events = load_split_events(root / "binance_corporate_actions_forward.jsonl")
     scenarios = {}
     for name, cfg in STRATEGIES.items():
         scenarios[name] = evaluate_dynamic_strategy(
             panels, common, start, None, 28.0,
             enter_ann=cfg["enter_ann"], exit_ann=cfg["exit_ann"], min_hold_hours=cfg["min_hold_hours"],
-            funding_events=funding_events,
+            funding_events=funding_events, dividend_events=dividend_events, split_events=split_events,
         )
     return {
         "method": "next-bar causal hysteresis using trailing 72h mean funding; 28bps roundtrip cost; fixed segment quantities with pre-entry baseline",
