@@ -1,0 +1,144 @@
+"""Point-in-time issuer/public distribution amount recorder for leveraged ETFs."""
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+import time
+from datetime import datetime, timezone
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+
+import requests
+
+PROSHARES_SYMBOLS = ("SQQQ", "TQQQ", "UVXY")
+DEFAULT_SYMBOLS = ("INTW", "KORU", "MUU", "MVLL", "SKDD", "SKUU", "SNXX", "SOXL", "SOXS", "SQQQ", "TMF", "TQQQ", "UVXY")
+USER_AGENT = {"User-Agent": "Mozilla/5.0 (compatible; MarketZero research-only distribution capture)"}
+
+
+def utc_now() -> str:
+    return datetime.now(timezone.utc).isoformat()
+
+
+def numeric(value) -> float | None:
+    try:
+        if value in (None, ""):
+            return None
+        return float(value)
+    except (TypeError, ValueError):
+        return None
+
+
+def proshares_rows(symbol: str, year: int, captured_utc: str, ex_dates: set[str]) -> list[dict]:
+    url = f"https://www.proshares.com/api/distributionsummary/?fund={symbol}&year={year}"
+    response = requests.get(url, timeout=20, headers=USER_AGENT)
+    response.raise_for_status()
+    rows = []
+    for event in response.json():
+        ex_date = str(event.get("ExDate") or "")[:10]
+        if ex_date not in ex_dates:
+            continue
+        components = {
+            "cash_dividend": numeric(event.get("CashDividendPerShare")),
+            "long_term_capital_gain": numeric(event.get("LongTermCapGains")),
+            "short_term_capital_gain": numeric(event.get("ShortTermCapGains")),
+            "return_of_capital": numeric(event.get("ReturnOfCapital")),
+            "special": numeric(event.get("SpecialPerShare")),
+            "other": numeric(event.get("OtherPerShare")),
+        }
+        total = sum(value for value in components.values() if value is not None)
+        rows.append({
+            "symbol": symbol,
+            "ex_date": ex_date,
+            "dividend_rate_usd": total,
+            "distribution_components_usd": components,
+            "record_date": str(event.get("RecordDate") or "")[:10] or None,
+            "payment_date": str(event.get("PayableDate") or "")[:10] or None,
+            "captured_utc": captured_utc,
+            "source": "proshares_official_distribution_api",
+            "source_url": url,
+            "raw_event": event,
+        })
+    return rows
+
+
+def yahoo_rows(symbol: str, captured_utc: str, ex_dates: set[str]) -> list[dict]:
+    url = f"https://query1.finance.yahoo.com/v8/finance/chart/{symbol}?range=2y&interval=1d&events=dividends"
+    response = requests.get(url, timeout=20, headers=USER_AGENT)
+    response.raise_for_status()
+    result = (response.json().get("chart", {}).get("result") or [{}])[0]
+    events = ((result.get("events") or {}).get("dividends") or {}).values()
+    rows = []
+    for event in events:
+        try:
+            ex_dt = datetime.fromtimestamp(int(event["date"]), tz=timezone.utc)
+            amount = float(event["amount"])
+        except (KeyError, TypeError, ValueError):
+            continue
+        ex_date = ex_dt.date().isoformat()
+        if ex_date not in ex_dates:
+            continue
+        rows.append({
+            "symbol": symbol,
+            "ex_date": ex_date,
+            "dividend_rate_usd": amount,
+            "captured_utc": captured_utc,
+            "source": "yahoo_public_chart_dividend_event",
+            "source_url": url,
+            "amount_precision_note": "Yahoo chart events are rounded and secondary to issuer/Binance evidence",
+            "raw_event": dict(event),
+        })
+    return rows
+
+
+def collect_rows(symbols: list[str], ex_dates: set[str], year: int) -> list[dict]:
+    captured = utc_now()
+    rows = []
+    errors = []
+    for symbol in symbols:
+        try:
+            if symbol in PROSHARES_SYMBOLS:
+                rows.extend(proshares_rows(symbol, year, captured, ex_dates))
+        except Exception as exc:  # noqa: BLE001 - one source must not erase the panel
+            errors.append({"symbol": symbol, "source": "proshares", "error": str(exc)[:300]})
+        try:
+            rows.extend(yahoo_rows(symbol, captured, ex_dates))
+        except Exception as exc:  # noqa: BLE001
+            errors.append({"symbol": symbol, "source": "yahoo", "error": str(exc)[:300]})
+    if errors:
+        rows.append({"event_type": "distribution_recorder_errors", "captured_utc": captured, "errors": errors})
+    return rows
+
+
+def append_rows(path: Path, rows: list[dict]) -> None:
+    if not rows:
+        return
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with path.open("a", encoding="utf-8") as handle:
+        for row in rows:
+            handle.write(json.dumps(row, sort_keys=True) + "\n")
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--symbols", default=",".join(DEFAULT_SYMBOLS))
+    parser.add_argument("--ex-dates", default="2026-12-23,2026-12-29")
+    parser.add_argument("--year", type=int, default=2026)
+    parser.add_argument("--out", type=Path, required=True)
+    parser.add_argument("--interval-secs", type=float, default=300.0)
+    parser.add_argument("--loop", action="store_true")
+    args = parser.parse_args()
+    symbols = [x.strip().upper() for x in args.symbols.split(",") if x.strip()]
+    ex_dates = {x.strip() for x in args.ex_dates.split(",") if x.strip()}
+    while True:
+        rows = collect_rows(symbols, ex_dates, int(args.year))
+        append_rows(args.out, rows)
+        print(json.dumps({"captured_rows": len(rows), "out": str(args.out)}))
+        if not args.loop:
+            return 0
+        time.sleep(max(1.0, float(args.interval_secs)))
+
+
+if __name__ == "__main__":
+    sys.exit(main())
