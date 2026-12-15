@@ -82,12 +82,15 @@ def summarize_symbol(group: pd.DataFrame) -> dict:
     partial_visible_roundtrip_bps = positive_entry_bps + reverse_entry_bps
     visible_roundtrip_bps = partial_visible_roundtrip_bps if visible_book_complete else np.nan
     basis_bps = numeric(latest_market.get("cross_basis_bps"))
-    basis_series = pd.to_numeric(group["cross_basis_bps"], errors="coerce").dropna()
+    basis_series = pd.to_numeric(group.set_index("ts")["cross_basis_bps"], errors="coerce").dropna()
     basis_values = basis_series.to_numpy(dtype=float)
     basis_mean = float(np.mean(basis_values)) if len(basis_values) else np.nan
     smooth_basis = basis_series.rolling(3, min_periods=3).median()
-    smooth_mean_series = smooth_basis.rolling(72, min_periods=24).mean().shift(1)
-    smooth_std_series = smooth_basis.rolling(72, min_periods=24).std().shift(1)
+    recent_span = basis_series.index[-1] - basis_series.index[-3] if len(basis_series) >= 3 else pd.Timedelta.max
+    if len(smooth_basis) and recent_span > pd.Timedelta(minutes=15):
+        smooth_basis.iloc[-1] = np.nan
+    smooth_mean_series = smooth_basis.rolling("6h", min_periods=24).mean().shift(1)
+    smooth_std_series = smooth_basis.rolling("6h", min_periods=24).std().shift(1)
     smooth_basis_latest = float(smooth_basis.iloc[-1]) if len(smooth_basis) and np.isfinite(smooth_basis.iloc[-1]) else np.nan
     smooth_mean_latest = float(smooth_mean_series.iloc[-1]) if len(smooth_mean_series) and np.isfinite(smooth_mean_series.iloc[-1]) else np.nan
     smooth_std_latest = float(smooth_std_series.iloc[-1]) if len(smooth_std_series) and np.isfinite(smooth_std_series.iloc[-1]) else np.nan

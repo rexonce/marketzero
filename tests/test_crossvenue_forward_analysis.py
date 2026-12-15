@@ -159,3 +159,15 @@ def test_positive_ar1_basis_reports_half_life(tmp_path):
     ])
     row = analyze_crossvenue_snapshots(path)["symbols"][0]
     assert row["basis_half_life_steps"] == pytest.approx(1.0)
+
+
+def test_smoothed_basis_rejects_observations_separated_by_recording_gap(tmp_path):
+    path = tmp_path / "rows.jsonl"
+    write_rows(path, [
+        ("2026-01-01T00:00:00+00:00", [asset("X", -0.05, cross_basis_bps=-20.0)]),
+        ("2026-01-01T00:05:00+00:00", [asset("X", -0.05, cross_basis_bps=-20.0)]),
+        ("2026-01-01T01:30:00+00:00", [asset("X", -0.05, cross_basis_bps=-5.0)]),
+    ])
+    row = analyze_crossvenue_snapshots(path)["symbols"][0]
+    assert row["median3_basis_bps"] == -20.0
+    assert row["smooth3_basis_bps"] is None
