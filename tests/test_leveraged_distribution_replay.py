@@ -321,3 +321,30 @@ def test_same_millisecond_distinct_quotes_are_not_discarded():
     assert len(out) == 2
     assert out[0]["bid"] == 10.0
     assert out[1]["bid"] == 10.2
+
+
+def test_zero_revision_overrides_first_positive_amount():
+    from scripts.replay_leveraged_distribution_shadow import decision_times
+
+    freeze = freeze_row()
+    freeze["dividend_rate_usd_at_freeze"] = None
+    freeze["reference_time_utc"] = "1970-01-01T00:00:03+00:00"
+    freeze["effective_discovery_utc"] = "1970-01-01T00:00:00+00:00"
+    freeze["freeze_utc"] = "1970-01-01T00:00:00+00:00"
+    freeze["entry_delays_after_effective_discovery_secs"] = []
+    freeze["post_amount_entry_delays_secs"] = [1]
+    freeze["reference_entry_offsets_hours"] = []
+    rows = [
+        {"symbol": "MUU", "ex_date": "2026-12-29", "dividend_rate_usd": 0.5, "captured_utc": "1970-01-01T00:00:00+00:00"},
+        {"symbol": "MUU", "ex_date": "2026-12-29", "dividend_rate_usd": 0.0, "captured_utc": "1970-01-01T00:00:02+00:00"},
+    ]
+    decision = decision_times(freeze, rows)[0]
+    result = evaluate_branch(
+        freeze, decision, 2.0,
+        [quote(1000, 10.0, 10.1), quote(7_203_000, 10.5, 10.6)],
+        [quote(1050, 10.0, 10.1), quote(7_203_050, 10.4, 10.5)],
+        [{"recv_ms": 900, "mark": 10.0, "rate": 0.0, "next_funding_ms": 10_800_000}],
+    )
+    assert result["credit_usd_scenarios"]["gross"] == 0.0
+    assert result["dividend_rate_usd_at_freeze"] is None
+    assert result["dividend_rate_usd_used"] == 0.0

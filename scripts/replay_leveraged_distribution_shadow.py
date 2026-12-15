@@ -316,6 +316,27 @@ def first_positive_amount_ms(calendar_rows: list[dict], symbol: str, ex_date: st
     return None if row is None else parse_ms(row.get("captured_utc"))
 
 
+
+def latest_amount_row(calendar_rows: list[dict], symbol: str, ex_date: str, asof_ms: int | None = None) -> dict | None:
+    """Latest explicit numeric amount knowable at asof, including zero revisions."""
+    best = None
+    best_ms = None
+    for row in calendar_rows:
+        if str(row.get("symbol") or "").upper() != symbol or str(row.get("ex_date")) != ex_date:
+            continue
+        try:
+            float(row.get("dividend_rate_usd"))
+        except (TypeError, ValueError):
+            continue
+        ms = parse_ms(row.get("captured_utc"))
+        if asof_ms is not None and ms > asof_ms:
+            continue
+        if best is None or ms >= best_ms:
+            best = row
+            best_ms = ms
+    return best
+
+
 def depth_vwap_units(levels: list[tuple[float, float]], target_units: float) -> dict:
     remaining = float(target_units)
     gross_notional = 0.0
@@ -428,6 +449,7 @@ def decision_times(freeze: dict, calendar_rows: list[dict]) -> list[dict]:
     for delay in freeze.get("entry_delays_after_effective_discovery_secs") or []:
         out.append({"branch": "early_confirmation", "delay_secs": int(delay), "decision_ms": effective_ms + int(delay) * 1000})
     amount_row = first_positive_amount_row(calendar_rows, str(freeze["symbol"]).upper(), str(freeze["ex_date"]))
+    latest_event_amount_row = latest_amount_row(calendar_rows, str(freeze["symbol"]).upper(), str(freeze["ex_date"]), reference_ms)
     amount_ms = None if amount_row is None else parse_ms(amount_row.get("captured_utc"))
     if amount_ms is not None:
         operational_amount_ms = max(amount_ms, freeze_ms)
@@ -438,6 +460,7 @@ def decision_times(freeze: dict, calendar_rows: list[dict]) -> list[dict]:
                 "decision_ms": operational_amount_ms + int(delay) * 1000,
                 "amount_captured_ms": amount_ms,
                 "event_amount_row": amount_row,
+                "event_amount_latest_row": latest_event_amount_row,
             })
     for hours in freeze.get("reference_entry_offsets_hours") or []:
         decision_ms = reference_ms + int(float(hours) * 3_600_000)
@@ -446,6 +469,9 @@ def decision_times(freeze: dict, calendar_rows: list[dict]) -> list[dict]:
     if amount_row is not None:
         for decision in out:
             decision.setdefault("event_amount_row", amount_row)
+    if latest_event_amount_row is not None:
+        for decision in out:
+            decision["event_amount_latest_row"] = latest_event_amount_row
     return out
 
 
@@ -498,17 +524,18 @@ def evaluate_branch(
     spot_pnl = spot_units * (spot_exit_price - spot_entry_price)
     perp_pnl = perp_units * (perp_entry["bid"] - perp_exit["ask"])
     funding, funding_rows, funding_complete = funding_cash(marks, perp_units, entry["execution_ms"], exit_pair["execution_ms"])
-    rate = freeze.get("dividend_rate_usd_at_freeze")
+    frozen_rate = freeze.get("dividend_rate_usd_at_freeze")
     try:
-        rate = float(rate)
+        frozen_rate = float(frozen_rate)
     except (TypeError, ValueError):
-        rate = None
-    amount_row = decision.get("event_amount_row") or {}
-    if rate is None:
-        try:
-            rate = float(amount_row.get("dividend_rate_usd"))
-        except (TypeError, ValueError):
-            rate = None
+        frozen_rate = None
+    amount_row = decision.get("event_amount_latest_row") or decision.get("event_amount_row") or {}
+    calendar_rate = None
+    try:
+        calendar_rate = float(amount_row.get("dividend_rate_usd"))
+    except (TypeError, ValueError):
+        calendar_rate = None
+    rate = calendar_rate if calendar_rate is not None else frozen_rate
     credits = {"none": 0.0, "net70": None, "gross": None}
     if rate is not None:
         credits["net70"] = spot_units * rate * 0.7
@@ -576,8 +603,9 @@ def evaluate_branch(
         "spot_pnl_usd": spot_pnl, "perp_pnl_usd": perp_pnl,
         "funding_usd": funding, "funding_rows": funding_rows, "funding_complete": funding_complete,
         "price_funding_bp": (spot_pnl + perp_pnl + funding) / notional * 10_000.0,
-        "dividend_rate_usd_at_freeze": rate,
-        "dividend_rate_source": "freeze" if freeze.get("dividend_rate_usd_at_freeze") is not None else ("calendar_forward_capture" if amount_row else "unavailable"),
+        "dividend_rate_usd_at_freeze": frozen_rate,
+        "dividend_rate_usd_used": rate,
+        "dividend_rate_source": "calendar_forward_capture" if calendar_rate is not None else ("freeze" if frozen_rate is not None else "unavailable"),
         "credit_usd_scenarios": credits,
         "multiplier_evidence": multiplier_evidence,
         "total_bp_scenarios": {key: total_bp(value) for key, value in credits.items()},
