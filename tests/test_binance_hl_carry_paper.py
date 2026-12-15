@@ -234,6 +234,16 @@ def test_portfolio_margin_control_scenario_initial_leverage():
     assert out["restricted_fraction_abs"] == 0.0
 
 
+def test_portfolio_margin_control_scenario_uses_equal_unit_short_quantity():
+    import numpy as np
+    from scripts.validate_binance_portfolio_margin import simulate_portfolio_margin_controls
+
+    idx = pd.date_range("2026-10-16", periods=2, freq="h")
+    panel = pd.DataFrame({"spot": [100.0, 100.0], "perp": [200.0, 200.0], "fund": [0.0, 0.0]}, index=idx)
+    out = simulate_portfolio_margin_controls({"NVDA": panel}, idx, ["NVDA"], idx[0], 0.3)
+    assert np.isclose(out["max_effective_leverage_abs"], 1.7 / 0.3)
+
+
 def test_corporate_action_warnings_are_causal_and_title_scoped(tmp_path):
     from datetime import datetime, timezone
     from scripts.binance_hl_carry_paper import corporate_action_warnings

@@ -1,12 +1,13 @@
 """Validate fixed-quantity Binance bStock spot / Binance equity-perp carry.
 
-Position +1 is long one unit of initial spot notional and short the same initial
-perpetual notional. Unlike a continuously rebalanced return difference, quantities
-are fixed at entry; this avoids confusing hourly basis rebalancing PnL with a
-static carry trade. Costs are charged once as a conservative full round trip at
-entry. Observed stock-split unit rebasing is adjusted mechanically; dividend cash
-leakage, trading pauses, exact margin treatment, and other corporate-action costs
-remain unresolved, so positive results remain research leads.
+Position +1 is long one unit of initial spot notional and short the same number
+of underlying units in the perpetual. Unlike a continuously rebalanced return
+difference, quantities are fixed at entry; this avoids confusing hourly basis
+rebalancing PnL with a static carry trade. Costs are charged once as a conservative
+full round trip at entry. Observed stock-split unit rebasing is adjusted
+mechanically; dividend cash leakage, trading pauses, exact margin treatment, and
+other corporate-action costs remain unresolved, so positive results remain
+research leads.
 """
 from __future__ import annotations
 

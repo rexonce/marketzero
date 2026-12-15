@@ -80,7 +80,7 @@ def simulate_portfolio_margin_controls(
             continue
         first = panel.iloc[0]
         spot_qty = 1.0 / float(first["spot"])
-        perp_qty = 1.0 / float(first["perp"])
+        perp_qty = spot_qty
         z = fixed_quantity_step_returns(panel)
         frame = pd.DataFrame(index=panel.index)
         frame["spot_value"] = spot_qty * panel["spot"].astype(float)

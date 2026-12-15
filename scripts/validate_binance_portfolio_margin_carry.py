@@ -102,7 +102,10 @@ def negative_balance_diagnostics(
     assessments. Exact collateral-index composition and intraday transfer/repay
     behavior are still outside this scenario diagnostic.
     """
-    perp_close_ret = steps["perp"] / float(steps["perp"].iloc[0]) - 1.0
+    spot0 = float(steps["spot"].iloc[0])
+    perp0 = float(steps["perp"].iloc[0])
+    unit_ratio = perp0 / spot0
+    perp_close_ret = steps["perp"] / perp0 - 1.0
     # Candle rows are indexed by open time but their close is not knowable until
     # the end of that hour. The 00:00 balance assessment can use the prior
     # candle close plus the funding settlement at the 00:00 boundary; it cannot
@@ -114,10 +117,14 @@ def negative_balance_diagnostics(
         # the boundary. For a short-perp stress test, use the higher of those
         # boundary candidates. This deliberately chooses the conservative cash
         # stress rather than pretending either tick is exact exchange accounting.
-        open_ret = steps["perp_open"] / float(steps["perp"].iloc[0]) - 1.0
+        open_ret = steps["perp_open"] / perp0 - 1.0
         perp_start_ret.iloc[1:] = np.maximum(perp_start_ret.iloc[1:], open_ret.iloc[1:])
     funding_cash = steps["funding_ret"].cumsum()
-    base_cash = cash_buffer + funding_cash - perp_start_ret
+    # fixed_quantity_step_returns hedges equal underlying units, so when the
+    # entry perp price differs from spot the initial perp notional is
+    # unit_ratio times the initial spot notional. Cash losses and margin must
+    # use that same exposure rather than an inverse-perp-price quantity.
+    base_cash = cash_buffer + funding_cash - unit_ratio * perp_start_ret
     midnight = steps.index.hour == 0
     interest = pd.Series(0.0, index=steps.index)
     chargeable = pd.Series(0.0, index=steps.index)
@@ -151,18 +158,25 @@ def negative_balance_diagnostics(
     return interest, detail
 
 
-def upward_liquidation_return(collateral_rate: float, mmr: float, cash_buffer: float = 0.0) -> float:
+def upward_liquidation_return(
+    collateral_rate: float,
+    mmr: float,
+    cash_buffer: float = 0.0,
+    unit_ratio: float = 1.0,
+) -> float:
     """Approximate fixed-quantity upward price move at which adjusted equity meets maintenance.
 
-    At one unit of initial spot and perp notional, a simultaneous upward return r
-    changes haircut collateral by collateral_rate*(1+r) while the short-perp cash
-    loss is r. Maintenance scales approximately as mmr*(1+r). Positive funding,
-    fees, interest, basis divergence, open-order loss, and collateral-index caps
-    are excluded, so this is a simplified boundary diagnostic rather than an exact
-    exchange liquidation price.
+    One unit of initial spot notional controls `unit_ratio` units of initial
+    perpetual notional. A simultaneous upward return r changes haircut collateral
+    by collateral_rate*(1+r), short-perp cash by -unit_ratio*r, and maintenance
+    approximately as mmr*unit_ratio*(1+r). Positive funding, fees, interest,
+    basis divergence, open-order loss, and collateral-index caps are excluded, so
+    this is a simplified boundary diagnostic rather than an exact exchange
+    liquidation price.
     """
-    numerator = float(cash_buffer) + float(collateral_rate) - float(mmr)
-    denominator = 1.0 - float(collateral_rate) + float(mmr)
+    u = float(unit_ratio)
+    numerator = float(cash_buffer) + float(collateral_rate) - float(mmr) * u
+    denominator = u + float(mmr) * u - float(collateral_rate)
     return numerator / denominator if denominator > 0.0 else float("inf")
 
 
@@ -176,18 +190,21 @@ def portfolio_margin_path(
 ) -> pd.DataFrame:
     """Approximate unified-account equity and maintenance per initial pair notional."""
     out = pd.DataFrame(index=steps.index)
-    spot_ratio = steps["spot"] / float(steps["spot"].iloc[0])
-    perp_ratio = steps["perp"] / float(steps["perp"].iloc[0])
+    spot0 = float(steps["spot"].iloc[0])
+    perp0 = float(steps["perp"].iloc[0])
+    unit_ratio = perp0 / spot0
+    spot_ratio = steps["spot"] / spot0
+    perp_ratio = steps["perp"] / perp0
     funding_cash = steps["funding_ret"].cumsum()
     interest_cash = interest.cumsum() if interest is not None else 0.0
-    futures_cash = funding_cash - (perp_ratio - 1.0) - interest_cash
+    futures_cash = funding_cash - unit_ratio * (perp_ratio - 1.0) - interest_cash
     collateral_value = (
         float(collateral_rate)
         * spot_ratio
         * (1.0 - float(collateral_index_discount))
     )
     out["adjusted_equity"] = float(cash_buffer) + collateral_value + futures_cash
-    out["maintenance_margin"] = float(mmr) * perp_ratio
+    out["maintenance_margin"] = float(mmr) * unit_ratio * perp_ratio
     out["unimmr"] = out["adjusted_equity"] / out["maintenance_margin"].replace(0.0, np.nan)
     out["spot_ratio"] = spot_ratio
     out["perp_ratio"] = perp_ratio
@@ -311,7 +328,10 @@ def evaluate_symbol(
             "breach_105_count": int((path["unimmr"] < 1.05).sum()),
             "min_adjusted_equity": float(path["adjusted_equity"].min()),
             "approx_upward_liquidation_return": float(upward_liquidation_return(
-                spec["collateral_rate"], spec["mmr"], cash_buffer=cash_buffer
+                spec["collateral_rate"],
+                spec["mmr"],
+                cash_buffer=cash_buffer,
+                unit_ratio=float(panel["perp"].iloc[0]) / float(panel["spot"].iloc[0]),
             )),
         }
     return {

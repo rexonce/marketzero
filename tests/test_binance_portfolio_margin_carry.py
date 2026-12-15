@@ -126,3 +126,21 @@ def test_midnight_interest_uses_conservative_boundary_mark_not_stale_close():
     steps = fixed_quantity_step_returns(panel)
     interest, _detail = negative_balance_diagnostics(steps, annual_interest_rate=0.0365)
     assert interest.iloc[2] > 0.0
+
+
+def test_margin_accounting_scales_short_exposure_by_equal_unit_quantity():
+    idx = pd.to_datetime(["2026-01-01 00:00", "2026-01-02 00:00"])
+    panel = pd.DataFrame({
+        "spot": [100.0, 100.0],
+        "perp": [200.0, 400.0],
+        "perp_open": [200.0, 400.0],
+        "fund": 0.0,
+    }, index=idx)
+    steps = fixed_quantity_step_returns(panel)
+
+    _interest, detail = negative_balance_diagnostics(steps, annual_interest_rate=0.0365)
+    assert detail["max_chargeable_negative_balance"] == pytest.approx(2.0)
+
+    path = portfolio_margin_path(steps, collateral_rate=0.6, mmr=0.05)
+    assert path["futures_cash"].iloc[-1] == pytest.approx(-2.0)
+    assert path["maintenance_margin"].iloc[-1] == pytest.approx(0.20)
