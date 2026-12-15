@@ -508,6 +508,18 @@ def main() -> int:
     rows = []
     for freeze in read_jsonl(args.freeze_path):
         rows.extend(replay_freeze(freeze, calendar_rows, args.futures_dir, args.spot_dir, args.multiplier_path))
+    input_paths = {args.freeze_path.resolve(), *(Path(path).resolve() for path in args.calendar_paths)}
+    if args.multiplier_path is not None:
+        input_paths.add(args.multiplier_path.resolve())
+    out_path = args.out.resolve()
+    if out_path in input_paths:
+        raise ValueError("--out must not overwrite immutable freeze, calendar, or multiplier inputs")
+    for directory in (args.futures_dir.resolve(), args.spot_dir.resolve()):
+        try:
+            out_path.relative_to(directory)
+        except ValueError:
+            continue
+        raise ValueError("--out must not be written inside immutable quote-capture directories")
     args.out.parent.mkdir(parents=True, exist_ok=True)
     tmp = args.out.with_suffix(args.out.suffix + ".tmp")
     tmp.write_text("".join(json.dumps(row) + "\n" for row in rows))

@@ -114,3 +114,27 @@ def test_spot_depth_adjusts_execution_conservatively():
     assert result["spot_entry_execution_price"] == pytest.approx(10.1)
     assert result["spot_exit_execution_price"] == pytest.approx(10.4)
     assert result["spot_depth_complete"] is True
+
+
+def test_main_rejects_overwriting_immutable_inputs(tmp_path):
+    from scripts.replay_leveraged_distribution_shadow import main
+    import sys
+
+    freeze = tmp_path / "freeze.jsonl"
+    freeze.write_text("")
+    out = tmp_path / "freeze.jsonl"
+    argv = sys.argv
+    sys.argv = [
+        "replay", "--freeze-path", str(freeze), "--calendar-paths", str(freeze),
+        "--futures-dir", str(tmp_path / "futures"), "--spot-dir", str(tmp_path / "spot"),
+        "--out", str(out),
+    ]
+    try:
+        try:
+            main()
+        except ValueError as exc:
+            assert "must not overwrite" in str(exc)
+        else:
+            raise AssertionError("main accepted an immutable input as --out")
+    finally:
+        sys.argv = argv
