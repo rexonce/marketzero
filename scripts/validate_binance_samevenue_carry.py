@@ -19,6 +19,8 @@ from zoneinfo import ZoneInfo
 import numpy as np
 import pandas as pd
 
+LEVERAGED_ETF_SYMBOLS = {"SOXL", "SOXS"}
+
 SYMBOLS = [
     "AMD", "CRCL", "GOOGL", "INTC", "LITE", "MRVL", "MSTR", "MU",
     "NVDA", "SKHY", "SNDK", "SOXL", "SOXS", "SPCX", "TSLA", "QQQ",
@@ -229,10 +231,10 @@ def fixed_quantity_step_returns(
     out["funding_ret"] = out["funding_ret"].fillna(0.0)
     out["dividend_ret"] = 0.0
     # For ordinary equities Binance shorts pay the gross dividend adjustment while
-    # the long bStock receives only the net reinvested amount. Before additional
-    # fees/rounding, the structural hedge leakage is therefore the withholding
-    # fraction of gross dividends. Leveraged ETFs are excluded from special
-    # dividend funding and are not modeled here.
+    # the long bStock receives only the net reinvested amount. Quantities can
+    # differ when spot/perp entry prices differ, so book the two legs explicitly.
+    # Leveraged ETFs are excluded from special dividend funding; their asymmetric
+    # distribution benefit is omitted conservatively rather than mis-modeled.
     for event in dividend_events or []:
         settlement = pd.Timestamp(event["special_funding_time"])
         loc = out.index.searchsorted(settlement, side="left")
@@ -242,10 +244,15 @@ def fixed_quantity_step_returns(
         for split in split_events or []:
             if pd.Timestamp(split["adjustment_boundary"]) > settlement:
                 future_ratio *= float(split["ratio_new_per_old"])
+        if str(event.get("symbol", "")).upper() in LEVERAGED_ETF_SYMBOLS:
+            # Binance excludes leveraged ETFs from special dividend funding. Their
+            # bStock distribution benefit is therefore not a symmetric withholding
+            # leakage; omit it conservatively rather than booking an incorrect loss.
+            continue
         cash_per_adjusted_unit = float(event["cash_amount_usd"]) / future_ratio
-        out.iloc[loc, out.columns.get_loc("dividend_ret")] -= (
-            float(dividend_withholding_rate) * cash_per_adjusted_unit * spot_qty
-        )
+        gross_short_payment = cash_per_adjusted_unit * perp_qty
+        net_spot_receipt = (1.0 - float(dividend_withholding_rate)) * cash_per_adjusted_unit * spot_qty
+        out.iloc[loc, out.columns.get_loc("dividend_ret")] += net_spot_receipt - gross_short_payment
     return out
 
 

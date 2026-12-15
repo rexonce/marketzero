@@ -570,3 +570,24 @@ def test_dividend_loader_uses_prior_day_20et_special_funding(tmp_path):
     path.write_text('{"symbol":"NVDA","ex_date":"2026-12-02","cash_amount_usd":0.25}\n')
     events = load_dividend_events(path)
     assert events["NVDA"][0]["special_funding_time"] == "2026-12-02T01:00:00"
+
+
+def test_dividend_cashflows_use_separate_spot_and_perp_quantities():
+    from scripts.validate_binance_samevenue_carry import fixed_quantity_step_returns
+
+    idx = pd.date_range("2026-12-06 23:00", periods=3, freq="h")
+    panel = pd.DataFrame({"spot": [100.0, 100.0, 100.0], "perp": [200.0, 200.0, 200.0], "fund": [0.0, 0.0, 0.0]}, index=idx)
+    event = {"symbol": "NVDA", "cash_amount_usd": 1.0, "special_funding_time": "2026-12-07 01:00:00"}
+    out = fixed_quantity_step_returns(panel, dividend_events=[event])
+    # 0.01 spot units receive 70% net; 0.005 perp units pay gross.
+    assert np.isclose(out["dividend_ret"].sum(), 0.007 - 0.005)
+
+
+def test_leveraged_etf_dividend_adjustment_is_not_charged():
+    from scripts.validate_binance_samevenue_carry import fixed_quantity_step_returns
+
+    idx = pd.date_range("2026-12-06 23:00", periods=3, freq="h")
+    panel = pd.DataFrame({"spot": [100.0, 100.0, 100.0], "perp": [100.0, 100.0, 100.0], "fund": [0.0, 0.0, 0.0]}, index=idx)
+    event = {"symbol": "SOXL", "cash_amount_usd": 1.0, "special_funding_time": "2026-12-07 01:00:00"}
+    out = fixed_quantity_step_returns(panel, dividend_events=[event])
+    assert out["dividend_ret"].sum() == 0.0
