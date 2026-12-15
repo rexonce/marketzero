@@ -829,7 +829,9 @@ def replay_forward_carry(
         "cost_model": (
             "10bps Binance spot taker fee + 4.5bps Hyperliquid taker fee per entry/exit leg"
             if execution_costs is None else execution_costs[2]
-        ) + "; optionally plus first-entry displayed-book impact symmetrically on exit; 3.5% annual financing/opportunity cost scaled by spot notional plus minimum activation-time initial margin, with no safety buffer; 70% net bStock dividends credited approximately",
+        ) + (
+            "; plus first-entry displayed-book impact symmetrically on exit" if include_book_impact else ""
+        ) + "; 3.5% annual financing/opportunity cost scaled by spot notional plus minimum activation-time initial margin, with no safety buffer; 70% net bStock dividends credited approximately",
     }
 
 
@@ -1126,7 +1128,7 @@ def paper_cycle(cfg: Config, out_dir: Path, verbose: bool = True) -> dict:
     maker_costs = (
         float(FROZEN_BINANCE_HL_CONFIG["maker_promo_cost_bps"]),
         float(FROZEN_BINANCE_HL_CONFIG["maker_promo_cost_bps"]),
-        "conservative 1.5bps all-in maker-promotion cost per entry/exit leg; zero bStock maker fee and growth-mode xyz maker fee are not treated as free execution",
+        f"conservative {float(FROZEN_BINANCE_HL_CONFIG['maker_promo_cost_bps']):g}bps all-in maker-promotion cost per entry/exit leg; zero bStock maker fee and growth-mode xyz maker fee are not treated as free execution",
     )
     maker_replay = replay_forward_carry(decisions, data_dir, execution_costs=maker_costs) if decisions else {}
     margin_hardened_maker_replay = replay_forward_carry(decisions, data_dir, "net_margin_hardened_shadow", execution_costs=maker_costs) if decisions else {}
