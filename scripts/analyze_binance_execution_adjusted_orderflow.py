@@ -63,7 +63,8 @@ def summarize_execution_adjustment(observations: pd.DataFrame, feature_columns: 
             cohorts = [("all", data)]
             for quantile in quantiles:
                 threshold_column = f"{feature}_abs_q{quantile:g}"
-                cohorts.append((f"trailing_abs_q{quantile:g}", data.loc[data[feature].abs() >= data[threshold_column]]))
+                triggered = (data[feature].abs() >= data[threshold_column]) & (data[feature] != 0.0)
+                cohorts.append((f"trailing_abs_q{quantile:g}", data.loc[triggered]))
             for cohort, group in cohorts:
                 if len(group) < 20:
                     continue

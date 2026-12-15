@@ -119,7 +119,10 @@ def summarize_order_flow_predictability(observations: pd.DataFrame, feature_colu
         feature_columns = sorted(
             [c for c in observations.columns if c.startswith(("obi_", "count_imbalance_", "volume_intensity_"))] + ["depth_imbalance"]
         )
-    horizon_columns = sorted([c for c in observations.columns if c.startswith("fwd_")], key=lambda c: int(c.removeprefix("fwd_").removesuffix("s")))
+    horizon_columns = sorted(
+        [c for c in observations.columns if c.startswith("fwd_") and c.endswith("s") and c.removeprefix("fwd_").removesuffix("s").isdigit()],
+        key=lambda c: int(c.removeprefix("fwd_").removesuffix("s")),
+    )
     rows = []
     for symbol, group in observations.groupby("symbol"):
         for feature in feature_columns:

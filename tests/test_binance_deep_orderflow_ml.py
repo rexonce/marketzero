@@ -137,3 +137,30 @@ def test_execution_adjusted_reports_constant_one_sided_flow():
     result = summarize_execution_adjustment(obs, ["obi_60s"], (30,), (0.8,), rolling_window=100, rolling_min_periods=50)
     unconditional = next(row for row in result if row["cohort"] == "all")
     assert unconditional["mean_signed_forward_bps"] == pytest.approx(2.0)
+
+
+def test_predictability_ignores_horizon_spread_columns():
+    from scripts.analyze_binance_order_flow import summarize_order_flow_predictability
+    obs = pd.DataFrame({
+        "symbol": ["X"] * 30,
+        "depth_imbalance": np.linspace(-1, 1, 30),
+        "fwd_30s": np.linspace(-0.001, 0.001, 30),
+        "fwd_30s_spread_bps": np.ones(30),
+    })
+    rows = summarize_order_flow_predictability(obs, ["depth_imbalance"])
+    assert rows and rows[0]["horizon"] == "fwd_30s"
+
+
+def test_neutral_signals_do_not_enter_extreme_cohort():
+    from scripts.analyze_binance_execution_adjusted_orderflow import summarize_execution_adjustment
+    rows_count = 260
+    obs = pd.DataFrame({
+        "symbol": ["X"] * rows_count,
+        "observation_ms": np.arange(rows_count) * 30_000,
+        "depth_imbalance": np.zeros(rows_count),
+        "spread_bps": np.ones(rows_count) * 2.0,
+        "fwd_30s": np.ones(rows_count) * 0.0002,
+        "fwd_30s_spread_bps": np.ones(rows_count) * 2.0,
+    })
+    result = summarize_execution_adjustment(obs, ["depth_imbalance"], (30,), (0.8,), rolling_window=100, rolling_min_periods=50)
+    assert not any(row["cohort"] == "trailing_abs_q0.8" for row in result)
