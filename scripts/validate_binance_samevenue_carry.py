@@ -149,12 +149,13 @@ def load_pair(root: Path, base: str, split_events: dict[str, list[dict]] | None 
     return out, funding
 
 
-def load_panels(root: Path, symbols: list[str]) -> tuple[dict[str, pd.DataFrame], pd.DatetimeIndex | None]:
+def load_panels(root: Path, symbols: list[str], include_funding: bool = False):
     panels = {}
+    funding_map = {}
     split_events = load_split_events(root / "binance_corporate_actions_forward.jsonl")
     for base in symbols:
         try:
-            panels[base], _ = load_pair(root, base, split_events)
+            panels[base], funding_map[base] = load_pair(root, base, split_events)
         except Exception as exc:
             print(f"skip {base}: {exc}")
     common = None
@@ -162,6 +163,8 @@ def load_panels(root: Path, symbols: list[str]) -> tuple[dict[str, pd.DataFrame]
         common = panel.index if common is None else common.intersection(panel.index)
     if common is not None:
         common = common.sort_values()
+    if include_funding:
+        return panels, common, funding_map
     return panels, common
 
 

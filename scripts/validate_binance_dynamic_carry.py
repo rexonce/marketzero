@@ -23,6 +23,29 @@ STRATEGIES = {
 }
 
 
+def causal_trailing_funding_ann_from_events(
+    funding: pd.DataFrame,
+    index: pd.DatetimeIndex,
+    window_hours: int = 72,
+    min_events: int = 6,
+) -> pd.Series:
+    """Exact trailing mean of settlement events knowable at each candle boundary."""
+    if funding is None or not len(funding):
+        return pd.Series(np.nan, index=index)
+    times = pd.to_datetime(funding["time"]).sort_values().reset_index(drop=True)
+    rates = pd.to_numeric(funding["funding_rate"], errors="coerce").loc[times.index].to_numpy(dtype=float)
+    time_values = times.to_numpy()
+    out = []
+    window = pd.Timedelta(hours=int(window_hours))
+    for ts in index:
+        end = int(np.searchsorted(time_values, np.datetime64(ts), side="right"))
+        start = int(np.searchsorted(time_values, np.datetime64(ts - window), side="right"))
+        win = rates[start:end]
+        win = win[np.isfinite(win)]
+        out.append(float(win.mean() * 3.0 * 365.0) if len(win) >= int(min_events) else np.nan)
+    return pd.Series(out, index=index)
+
+
 def causal_trailing_funding_ann(panel: pd.DataFrame, window_hours: int = 72, min_events: int = 6) -> pd.Series:
     """Annualized mean of settlement rates knowable by each candle close."""
     events = panel["fund_event"] if "fund_event" in panel else panel["fund"].replace(0.0, np.nan)
@@ -92,6 +115,7 @@ def evaluate_dynamic_strategy(
     exit_ann: float,
     min_hold_hours: int,
     window_hours: int = 72,
+    funding_events: dict[str, pd.DataFrame] | None = None,
 ) -> dict:
     rows = []
     details = {}
@@ -109,7 +133,12 @@ def evaluate_dynamic_strategy(
         # The trailing state may use settlements before the measurement start,
         # but the position state itself starts flat and entries occur only after
         # the measurement boundary, so entry costs remain inside validation.
-        trailing = trailing_history.reindex(panel.index)
+        if funding_events is not None:
+            trailing = causal_trailing_funding_ann_from_events(
+                funding_events.get(base), panel.index, window_hours=window_hours,
+            )
+        else:
+            trailing = trailing_history.reindex(panel.index)
         active = gated_active_mask(trailing, enter_ann, exit_ann, min_hold_hours)
         step, detail = segment_step_returns(panel, active, roundtrip_cost_bps)
         detail["active_fraction"] = float(active.mean())
@@ -144,7 +173,7 @@ def evaluate_dynamic_strategy(
 
 
 def run_validation(root: Path) -> dict:
-    panels, common = load_panels(root, SYMBOLS)
+    panels, common, funding_events = load_panels(root, SYMBOLS, include_funding=True)
     if common is None or not len(common):
         raise RuntimeError("no overlapping Binance spot/perp panels")
     start = pd.Timestamp("2026-10-16")
@@ -153,6 +182,7 @@ def run_validation(root: Path) -> dict:
         scenarios[name] = evaluate_dynamic_strategy(
             panels, common, start, None, 28.0,
             enter_ann=cfg["enter_ann"], exit_ann=cfg["exit_ann"], min_hold_hours=cfg["min_hold_hours"],
+            funding_events=funding_events,
         )
     return {
         "method": "next-bar causal hysteresis using trailing 72h mean funding; 28bps roundtrip cost; fixed segment quantities with pre-entry baseline",

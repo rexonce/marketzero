@@ -533,3 +533,13 @@ def test_static_carry_reindex_keeps_non_settlement_price_candles():
     }, index=idx)
     out = evaluate_static_carry({"NVDA": panel}, idx, ["NVDA"], idx[0], None, 0.0, charge_cost=False)
     assert np.isclose(out["pairs"]["NVDA"]["price"], 0.02)
+
+
+def test_dynamic_trailing_uses_exact_zero_and_gap_settlement_events():
+    from scripts.validate_binance_dynamic_carry import causal_trailing_funding_ann_from_events
+
+    times = pd.to_datetime(["2026-10-01 00:00", "2026-10-01 08:00", "2026-10-01 16:00"])
+    funding = pd.DataFrame({"time": times, "funding_rate": [0.0, 0.001, 0.001]})
+    idx = pd.date_range("2026-10-01 16:00", periods=2, freq="h")
+    trailing = causal_trailing_funding_ann_from_events(funding, idx, window_hours=72, min_events=3)
+    assert np.isclose(trailing.iloc[0], (0.0 + 0.001 + 0.001) / 3.0 * 3.0 * 365.0)
