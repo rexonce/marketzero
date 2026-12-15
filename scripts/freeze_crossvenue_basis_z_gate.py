@@ -161,6 +161,9 @@ def freeze_basis_z_decision(snapshot_path: Path, artifact_root: Path, decisions_
         "live_trading_authorized": False,
         "positions": positions,
         "cash_weight": 1.0 - weight * len(selected),
+        "paper_equity_usd": 40000.0,
+        "target_notional_per_position_usd": 10000.0,
+        "sizing_note": "weights are normalized to $40k paper equity so each 0.25 position is the same $10k target notional used for visible-book cost measurement",
         "exit_policy": {
             "type": "instant_funding_spread_sign",
             "exit_spread_threshold_ann": 0.0,
