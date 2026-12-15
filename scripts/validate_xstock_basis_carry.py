@@ -133,6 +133,7 @@ def replay_fixed_quantity_basis_carry(
     bars_per_year: float = 2190.0,
     dividend_amounts: np.ndarray | None = None,
     dividend_net_fraction: float = 0.70,
+    perp_dividend_passthrough: bool = False,
     halt_intervals: list[tuple[pd.Timestamp, pd.Timestamp]] | None = None,
 ) -> dict:
     """Replay fixed-entry-quantity, dollar-initially-neutral xstock/perp pair episodes.
@@ -191,6 +192,11 @@ def replay_fixed_quantity_basis_carry(
             # venues that do not pass through a fixed dividend payment leave this as
             # asymmetric cash/unit benefit for a long-spot carry episode.
             dividend_pnl[i] += pos * float(dividend_net_fraction) * float(dividend_amounts[i]) / entry_spot
+            if perp_dividend_passthrough:
+                # Same-underlying equity perpetuals generally charge shorts the
+                # gross dividend adjustment; cross-venue perpetuals documented
+                # not to pass through cash dividends leave this term absent.
+                dividend_pnl[i] -= pos * float(dividend_amounts[i]) / entry_perp
         target = float(want[i])
         if target != pos:
             if pos != 0.0:

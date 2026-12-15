@@ -836,3 +836,20 @@ def test_samevenue_forward_static_replay_excludes_entry_settlement_and_charges_c
     assert result["funding_pnl"] == pytest.approx(0.01)
     assert result["cost_pnl"] == pytest.approx(-0.0028)
     assert result["total_return"] == pytest.approx(0.0072)
+
+
+def test_basis_replay_models_samevenue_gross_dividend_payment():
+    import pytest
+
+    from scripts.validate_xstock_basis_carry import replay_fixed_quantity_basis_carry
+
+    idx = pd.date_range("2026-01-01", periods=3, freq="h")
+    pair = pd.DataFrame({"close": 100.0, "close_spot": 100.0, "funding": 0.0}, index=idx)
+    desired = pd.Series([0.0, 1.0, 1.0], index=idx)
+    dividends = np.array([0.0, 0.0, 1.0])
+    cross = replay_fixed_quantity_basis_carry(pair, desired, dividend_amounts=dividends, bar_seconds=3600.0)
+    same = replay_fixed_quantity_basis_carry(
+        pair, desired, dividend_amounts=dividends, perp_dividend_passthrough=True, bar_seconds=3600.0
+    )
+    assert cross["dividend_pnl"] == pytest.approx(0.007)
+    assert same["dividend_pnl"] == pytest.approx(-0.003)
