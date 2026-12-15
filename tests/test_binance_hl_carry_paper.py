@@ -1228,3 +1228,17 @@ def test_funding_forecast_loader_trims_price_only_tail_after_funding_coverage(tm
     panels = load_panels(tmp_path, ["A"], pd.Timestamp("2026-06-01"), idx[-1] + pd.Timedelta(hours=1))
     assert len(panels["A"]) == 110
     assert panels["A"].index.max() == idx[109]
+
+
+def test_funding_forecast_intrahour_boundary_skips_straddling_candle():
+    from scripts.validate_binance_funding_forecast import build_weekly_funding_features
+
+    boundary = pd.Timestamp("2026-08-01 00:30")
+    idx = pd.date_range("2026-06-01", periods=70 * 24, freq="h")
+    fund = pd.Series(0.0, index=idx)
+    fund[idx == pd.Timestamp("2026-08-01 00:00")] = 100.0
+    panel = pd.DataFrame({"spot": 100.0, "perp": 100.0, "fund": fund}, index=idx)
+    vol = pd.DataFrame({"date": idx, "quote_volume": 1000.0})
+    out = build_weekly_funding_features({"AAA": panel}, {"AAA": vol}, [boundary], forward_days=7)
+    assert out.iloc[0]["fund7"] == 0.0
+    assert out.iloc[0]["target"] == 0.0

@@ -45,10 +45,17 @@ def build_weekly_funding_features(
     rows = []
     forward_delta = pd.Timedelta(days=forward_days)
     for boundary in boundaries:
+        boundary = pd.Timestamp(boundary)
+        # Hourly candles are indexed by open time but their close is unknowable
+        # until the hour completes. For an intrahour cutoff, end trailing data at
+        # the prior hour and start outcomes at the next hour, skipping the
+        # cutoff-straddling candle entirely.
+        feature_end = boundary.floor("h")
+        target_start = boundary.ceil("h")
         market_values = []
         trailing_maps = {}
         for base, panel in panels.items():
-            trailing = panel[(panel.index < boundary) & (panel.index >= boundary - pd.Timedelta(days=14))]["fund"]
+            trailing = panel[(panel.index < feature_end) & (panel.index >= feature_end - pd.Timedelta(days=14))]["fund"]
             trailing_maps[base] = trailing
             if len(trailing) >= int(14 * 24 * 0.74):
                 market_values.append(float(trailing.mean() * 8760.0))
@@ -56,36 +63,36 @@ def build_weekly_funding_features(
         for base, panel in panels.items():
             if len(panel) < 100:
                 continue
-            future = panel[(panel.index >= boundary) & (panel.index < boundary + forward_delta)]["fund"]
-            f7 = panel[(panel.index < boundary) & (panel.index >= boundary - pd.Timedelta(days=7))]["fund"]
+            future = panel[(panel.index >= target_start) & (panel.index < target_start + forward_delta)]["fund"]
+            f7 = panel[(panel.index < feature_end) & (panel.index >= feature_end - pd.Timedelta(days=7))]["fund"]
             f14 = trailing_maps.get(base, pd.Series(dtype=float))
-            f28 = panel[(panel.index < boundary) & (panel.index >= boundary - pd.Timedelta(days=28))]["fund"]
+            f28 = panel[(panel.index < feature_end) & (panel.index >= feature_end - pd.Timedelta(days=28))]["fund"]
             if len(f14) < int(14 * 24 * 0.74):
                 continue
             if include_target and len(future) < int(forward_days * 24 * 0.60):
                 continue
-            hist = panel[panel.index < boundary]
+            hist = panel[panel.index < feature_end]
             if len(hist) < 8 * 24:
                 continue
             returns = hist["perp"].pct_change()
 
             def momentum(days: int) -> float:
-                window = hist[hist.index >= boundary - pd.Timedelta(days=days)]["perp"]
+                window = hist[hist.index >= feature_end - pd.Timedelta(days=days)]["perp"]
                 if len(window) < int(days * 12):
                     return np.nan
                 return float(window.iloc[-1] / window.iloc[0] - 1.0)
 
             def volatility(days: int) -> float:
-                window = returns[returns.index >= boundary - pd.Timedelta(days=days)]
+                window = returns[returns.index >= feature_end - pd.Timedelta(days=days)]
                 if len(window) < int(days * 12):
                     return np.nan
                 return float(window.std() * np.sqrt(8760.0))
 
             basis = hist["perp"] / hist["spot"] - 1.0
-            basis14 = basis[basis.index >= boundary - pd.Timedelta(days=14)]
+            basis14 = basis[basis.index >= feature_end - pd.Timedelta(days=14)]
             volume = volume_frames.get(base)
             if volume is not None and len(volume):
-                vol_window = volume[(volume["date"] < boundary) & (volume["date"] >= boundary - pd.Timedelta(days=14))]["quote_volume"]
+                vol_window = volume[(volume["date"] < feature_end) & (volume["date"] >= feature_end - pd.Timedelta(days=14))]["quote_volume"]
                 median_volume = float(vol_window.median() / 1000.0) if len(vol_window) else np.nan
             else:
                 median_volume = np.nan
@@ -105,7 +112,7 @@ def build_weekly_funding_features(
                 "basis14": float(basis14.mean()) if len(basis14) else np.nan,
                 "basissd14": float(basis14.std()) if len(basis14) else np.nan,
                 "medvol14": float(np.log1p(median_volume)) if np.isfinite(median_volume) else np.nan,
-                "age": float((boundary - panel.index.min()).days),
+                "age": float((feature_end - panel.index.min()).days),
                 "marketfund14": market_mean,
             })
     out = pd.DataFrame(rows).replace([np.inf, -np.inf], np.nan)
