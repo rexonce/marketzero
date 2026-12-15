@@ -687,10 +687,10 @@ def test_crossvenue_shadow_excludes_isolated_margin_and_expensive_books():
         "D": {"spot_complete": True, "perp_complete": True, "entry_two_leg_cost_bps": 7.0},
     }
     forecasts = {
-        "A": {"metadata_available": True, "only_isolated": False},
-        "B": {"metadata_available": True, "only_isolated": True},
-        "C": {"metadata_available": True, "only_isolated": False},
-        "D": {"metadata_available": True, "only_isolated": False},
+        "A": {"metadata_available": True, "only_isolated": False, "margin_mode": "Cross Margin"},
+        "B": {"metadata_available": True, "only_isolated": True, "margin_mode": "Cross Margin"},
+        "C": {"metadata_available": True, "only_isolated": False, "margin_mode": "Cross Margin"},
+        "D": {"metadata_available": True, "only_isolated": False, "margin_mode": "Cross Margin"},
     }
     assert select_liquidity_margin_shadow_targets(trailing, liquidity, forecasts, 2, 25.0, True) == {"A": 0.5, "D": 0.5}
 
@@ -703,7 +703,7 @@ def test_crossvenue_shadow_fails_closed_when_margin_metadata_is_missing():
         "A": {"spot_complete": True, "perp_complete": True, "entry_two_leg_cost_bps": 5.0},
         "B": {"spot_complete": True, "perp_complete": True, "entry_two_leg_cost_bps": 5.0},
     }
-    forecasts = {"A": {"only_isolated": False}, "B": {"metadata_available": True, "only_isolated": False}}
+    forecasts = {"A": {"only_isolated": False}, "B": {"metadata_available": True, "only_isolated": False, "margin_mode": "Cross Margin"}}
     assert select_liquidity_margin_shadow_targets(trailing, liquidity, forecasts, 2, 25.0, True) == {"B": 0.5}
 
 
@@ -1743,7 +1743,7 @@ def test_net_capacity_shadow_ranks_financing_and_impact_adjusted_carry():
         "C": {"spot_complete": True, "perp_complete": True, "entry_two_leg_cost_bps": 1.0},
     }
     forecasts = {
-        key: {"metadata_available": True, "max_leverage": 10, "only_isolated": False}
+        key: {"metadata_available": True, "max_leverage": 10, "only_isolated": False, "margin_mode": "Cross Margin"}
         for key in trailing
     }
     weights, scores = select_net_capacity_shadow_targets(trailing, liquidity, forecasts, 2)
@@ -1759,7 +1759,7 @@ def test_net_capacity_shadow_rejects_negative_net_carry_candidates():
 
     trailing = {"A": 0.000002}
     liquidity = {"A": {"spot_complete": True, "perp_complete": True, "entry_two_leg_cost_bps": 1.0}}
-    forecasts = {"A": {"metadata_available": True, "max_leverage": 10, "only_isolated": False}}
+    forecasts = {"A": {"metadata_available": True, "max_leverage": 10, "only_isolated": False, "margin_mode": "Cross Margin"}}
     weights, scores = select_net_capacity_shadow_targets(trailing, liquidity, forecasts, 2)
     assert weights == {}
     assert scores["A"]["net_carry_annual"] < 0.0
@@ -1806,7 +1806,7 @@ def test_liquidity_shadow_respects_explicit_candidate_universe():
         for key in trailing
     }
     forecasts = {
-        key: {"metadata_available": True, "max_leverage": 10, "only_isolated": False}
+        key: {"metadata_available": True, "max_leverage": 10, "only_isolated": False, "margin_mode": "Cross Margin"}
         for key in trailing
     }
     assert select_liquidity_margin_shadow_targets(
@@ -1935,7 +1935,7 @@ def test_margin_hardened_shadow_hysteresis_and_positive_entry():
     }
     targets, diag = select_margin_hardened_shadow_targets(
         {"NVDA": 1e-6, "MU": 2e-6}, scores,
-        {"NVDA": {"metadata_available": True}, "MU": {"metadata_available": True}},
+        {"NVDA": {"metadata_available": True, "margin_mode": "Cross Margin"}, "MU": {"metadata_available": True, "margin_mode": "Cross Margin"}},
         {"NVDA": 0.125}, {"NVDA": 0, "MU": 0}, 8,
     )
     assert targets["NVDA"] == pytest.approx(0.125)
@@ -1943,7 +1943,7 @@ def test_margin_hardened_shadow_hysteresis_and_positive_entry():
     scores["NVDA"]["net_carry_annual"] = -0.02
     targets, diag = select_margin_hardened_shadow_targets(
         {"NVDA": 1e-6, "MU": 2e-6}, scores,
-        {"NVDA": {"metadata_available": True}, "MU": {"metadata_available": True}},
+        {"NVDA": {"metadata_available": True, "margin_mode": "Cross Margin"}, "MU": {"metadata_available": True, "margin_mode": "Cross Margin"}},
         {"NVDA": 0.125}, {"NVDA": 0, "MU": 0}, 8,
     )
     assert "NVDA" not in targets
@@ -1955,7 +1955,7 @@ def test_margin_hardened_shadow_scores_exit_when_entry_depth_exceeds_cap():
 
     trailing = {"NVDA": 0.000001}
     liquidity = {"NVDA": {"spot_complete": True, "perp_complete": True, "entry_two_leg_cost_bps": 100.0}}
-    forecasts = {"NVDA": {"metadata_available": True, "max_leverage": 10, "only_isolated": False}}
+    forecasts = {"NVDA": {"metadata_available": True, "max_leverage": 10, "only_isolated": False, "margin_mode": "Cross Margin"}}
     _, scores = select_net_capacity_shadow_targets(trailing, liquidity, forecasts, 8)
     assert "NVDA" in scores
     assert not scores["NVDA"]["entry_impact_allowed"]
@@ -1979,6 +1979,35 @@ def test_margin_hardened_shadow_does_not_enter_above_impact_cap():
     from scripts.binance_hl_carry_paper import select_margin_hardened_shadow_targets
 
     scores = {"NVDA": {"net_carry_annual": 0.02, "entry_impact_allowed": False}}
+    targets, _ = select_margin_hardened_shadow_targets(
+        {"NVDA": 0.00001}, scores,
+        {"NVDA": {"metadata_available": True, "margin_mode": "Cross Margin"}}, {}, {"NVDA": 0}, 8,
+    )
+    assert targets == {}
+
+
+def test_xyz_specification_index_parser_extracts_margin_and_discovery_fields(monkeypatch):
+    import scripts.binance_hl_carry_paper as paper
+
+    class Response:
+        text = '''<table><tbody>
+        <tr data-market-coin="xyz:NVDA"><td>NVDA</td><td>desc</td><td>NVDA / USD</td><td>10x</td><td>±10%</td><td>1</td><td>Cross Margin</td><td>24/5</td><td>weekend</td><td>0.5</td><td>1%</td></tr>
+        <tr data-market-coin="xyz:MUU"><td>MUU</td><td>desc</td><td>MUU / USD</td><td>10x</td><td>±10%</td><td>1</td><td>Normal Isolated</td><td>24/5</td><td>weekend</td><td>0.5</td><td>1%</td></tr>
+        </tbody></table>'''
+        def raise_for_status(self):
+            return None
+
+    monkeypatch.setattr(paper.requests, "get", lambda *args, **kwargs: Response())
+    rows = paper.fetch_xyz_specification_index()
+    assert rows["xyz:NVDA"]["margin_mode"] == "Cross Margin"
+    assert rows["xyz:NVDA"]["funding_rate_multiplier"] == "0.5"
+    assert rows["xyz:MUU"]["margin_mode"] == "Normal Isolated"
+
+
+def test_margin_hardened_shadow_does_not_enter_unverified_margin_mode():
+    from scripts.binance_hl_carry_paper import select_margin_hardened_shadow_targets
+
+    scores = {"NVDA": {"net_carry_annual": 0.02, "entry_impact_allowed": True}}
     targets, _ = select_margin_hardened_shadow_targets(
         {"NVDA": 0.00001}, scores,
         {"NVDA": {"metadata_available": True}}, {}, {"NVDA": 0}, 8,

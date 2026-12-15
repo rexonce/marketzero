@@ -8,6 +8,7 @@ two-venue displayed-book entry costs.
 from __future__ import annotations
 
 import argparse
+import html
 import json
 import re
 import sys
@@ -32,6 +33,50 @@ from scripts.validate_xstock_basis_carry import (
 
 BINANCE_SPOT = "https://data-api.binance.vision/api/v3"
 HL_INFO = "https://api.hyperliquid.xyz/info"
+XYZ_SPECIFICATION_INDEX = "https://docs.trade.xyz/consolidated-resources/specification-index.md"
+
+
+def _html_cell_text(value: str) -> str:
+    text = re.sub(r"<[^>]+>", " ", value)
+    return " ".join(html.unescape(text).split())
+
+
+def fetch_xyz_specification_index(timeout: float = 15.0) -> dict[str, dict]:
+    """Fetch current official trade[XYZ] contract specifications.
+
+    Hyperliquid's public metadata API omits margin mode for xyz markets. The
+    official specification index is therefore a required causal eligibility
+    input for cross-margin/backstop-aware research shadows.
+    """
+    response = requests.get(XYZ_SPECIFICATION_INDEX, timeout=timeout)
+    response.raise_for_status()
+    rows = re.findall(r'<tr data-market-coin="([^"]+)">(.*?)</tr>', response.text, flags=re.S)
+    out = {}
+    for coin, row in rows:
+        cells = re.findall(r"<td[^>]*>(.*?)</td>", row, flags=re.S)
+        if len(cells) < 11:
+            continue
+        values = [_html_cell_text(cell) for cell in cells[:11]]
+        out[html.unescape(coin)] = {
+            "instrument": values[0],
+            "underlying": values[2],
+            "max_leverage_spec": values[3],
+            "discovery_bound": values[4],
+            "discovery_bound_resets": values[5],
+            "margin_mode": values[6],
+            "external_session_hours": values[7],
+            "internal_session_hours": values[8],
+            "funding_rate_multiplier": values[9],
+            "mark_clamp": values[10],
+        }
+    if not out:
+        raise RuntimeError("no xyz specification rows parsed")
+    return out
+
+
+def cross_margin_verified(meta: dict) -> bool:
+    """Whether an authoritative causal contract spec verifies cross margin."""
+    return " ".join(str((meta or {}).get("margin_mode") or "").lower().split()) == "cross margin"
 
 # Publicly announced historical cross-venue split halt. trade[XYZ] settled all
 # xyz:SNDK positions shortly after the 2026-11-19 21:00 UTC Nasdaq close, while
@@ -371,7 +416,7 @@ def select_liquidity_margin_shadow_targets(
         if require_cross_margin:
             if not meta.get("metadata_available"):
                 continue
-            if meta.get("only_isolated") or meta.get("margin_mode") == "noCross":
+            if meta.get("only_isolated") or not cross_margin_verified(meta):
                 continue
         if not (row.get("spot_complete") and row.get("perp_complete")):
             continue
@@ -414,7 +459,7 @@ def select_net_capacity_shadow_targets(
         if require_cross_margin:
             if not meta.get("metadata_available"):
                 continue
-            if meta.get("only_isolated") or meta.get("margin_mode") == "noCross":
+            if meta.get("only_isolated") or not cross_margin_verified(meta):
                 continue
         if not (row.get("spot_complete") and row.get("perp_complete")):
             continue
@@ -460,8 +505,11 @@ def margin_metadata_state(meta: dict) -> str:
     """Causal contract metadata state: missing is not the same as ineligible."""
     if not meta or not meta.get("metadata_available"):
         return "missing"
-    if meta.get("only_isolated") or meta.get("margin_mode") == "noCross":
+    mode = " ".join(str(meta.get("margin_mode") or "").lower().split())
+    if meta.get("only_isolated") or mode in {"nocross", "normal isolated", "strict isolated", "isolated-only", "isolated only"}:
         return "ineligible"
+    if not cross_margin_verified(meta):
+        return "missing"
     return "eligible"
 
 
@@ -540,7 +588,7 @@ def select_margin_hardened_shadow_targets(
     positive = {
         base: float(row["net_carry_annual"])
         for base, row in scores.items()
-        if base not in targets and row.get("entry_impact_allowed", True) and row.get("net_carry_annual") is not None and float(row["net_carry_annual"]) > 0.0
+        if base not in targets and margin_metadata_state(forecasts.get(base) or {}) == "eligible" and row.get("entry_impact_allowed", True) and row.get("net_carry_annual") is not None and float(row["net_carry_annual"]) > 0.0
     }
     for base in sorted(positive, key=positive.get, reverse=True):
         if len(targets) >= int(max_active):
@@ -952,12 +1000,17 @@ def paper_cycle(cfg: Config, out_dir: Path, verbose: bool = True) -> dict:
     if fresh and not have:
         meta_contexts = {}
         meta_info = {}
+        specifications = {}
         try:
             meta, contexts = _post({"type": "metaAndAssetCtxs", "dex": "xyz"})
             meta_contexts = {u["name"]: contexts[i] for i, u in enumerate(meta["universe"])}
             meta_info = {u["name"]: u for u in meta["universe"]}
         except Exception as exc:
             errors["hl_context"] = str(exc)[:200]
+        try:
+            specifications = fetch_xyz_specification_index()
+        except Exception as exc:
+            errors["xyz_specifications"] = str(exc)[:200]
         for base in complete:
             funding = funding_rows[base]
             trailing[base] = trailing_settled_funding_mean(
@@ -968,8 +1021,10 @@ def paper_cycle(cfg: Config, out_dir: Path, verbose: bool = True) -> dict:
             ctx = meta_contexts.get(BINANCE_HL_UNIVERSE[base], {})
             info = meta_info.get(BINANCE_HL_UNIVERSE[base], {})
             coin = BINANCE_HL_UNIVERSE[base]
+            spec = specifications.get(coin, {})
             forecasts[base] = {
                 "metadata_available": coin in meta_info,
+                "specification_available": bool(spec),
                 "forecast_funding_rate": None if ctx.get("funding") in (None, "") else float(ctx["funding"]),
                 "oracle_price": None if ctx.get("oraclePx") in (None, "") else float(ctx["oraclePx"]),
                 "mark_price": None if ctx.get("markPx") in (None, "") else float(ctx["markPx"]),
@@ -978,7 +1033,11 @@ def paper_cycle(cfg: Config, out_dir: Path, verbose: bool = True) -> dict:
                 "max_leverage": info.get("maxLeverage"),
                 "margin_table_id": info.get("marginTableId"),
                 "only_isolated": info.get("onlyIsolated"),
-                "margin_mode": info.get("marginMode"),
+                "margin_mode": spec.get("margin_mode", info.get("marginMode")),
+                "discovery_bound": spec.get("discovery_bound"),
+                "discovery_bound_resets": spec.get("discovery_bound_resets"),
+                "funding_rate_multiplier": spec.get("funding_rate_multiplier"),
+                "mark_clamp": spec.get("mark_clamp"),
                 "estimated_maintenance_margin_rate": 0.5 / float(info.get("maxLeverage") or 1.0),
                 "capital_note": "spot leg requires full notional off-venue; leverage does not imply portfolio-margin credit against Binance bStock collateral",
             }
