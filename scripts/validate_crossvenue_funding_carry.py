@@ -211,9 +211,21 @@ def main() -> int:
             "funding_annualized_pct": float(frame["funding_return"].sum() / days * 365.0 * 100.0),
             "total_annualized_pct": float(frame["total_return"].sum() / days * 365.0 * 100.0),
         }
+    weighted_funding_bps = 0.0
+    weighted_price_bps = 0.0
+    for episode in episodes:
+        count = len(episode.get("selected") or [])
+        if count:
+            weighted_funding_bps += sum((detail.get("funding_bps") or 0.0) / count for detail in episode.get("position_details", {}).values())
+            weighted_price_bps += sum((detail.get("price_bps") or 0.0) / count for detail in episode.get("position_details", {}).values())
     payload = {
         "research_only": True,
         "live_trading_authorized": False,
+        "walk_forward_decomposition": {
+            "funding_bps_before_cost": weighted_funding_bps,
+            "price_bps": weighted_price_bps,
+            "gross_bps": weighted_funding_bps + weighted_price_bps,
+        },
         "parameters": vars(args) | {"artifact_root": str(args.artifact_root), "out": str(args.out)},
         "symbols_loaded": sorted(panel),
         "validation_start": str(common_start),
