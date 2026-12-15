@@ -1,0 +1,79 @@
+import json
+import subprocess
+import sys
+
+import numpy as np
+import pandas as pd
+
+from scripts.validate_binance_queue_execution import simulate_queue_execution, summarize_queue_execution
+
+
+def depth_frame(rows=80):
+    return pd.DataFrame([
+        {
+            "symbol": "X",
+            "time_ms": i * 1000,
+            "recv_ms": i * 1000,
+            "bids": [[99.0, 10.0], [98.0, 5.0]],
+            "asks": [[101.0, 10.0], [102.0, 5.0]],
+        }
+        for i in range(rows)
+    ])
+
+
+def trade_frame(rows):
+    return pd.DataFrame(rows, columns=["symbol", "recv_ms", "transact_time", "agg_trade_id", "price", "quantity", "is_buyer_maker"])
+
+
+def test_end_of_queue_buy_fills_only_after_visible_queue_is_consumed():
+    trades = trade_frame([
+        ["X", 5000, 5000, 1, 99.0, 5.0, True],
+        ["X", 6000, 6000, 2, 99.0, 6.0, True],
+    ])
+    episodes = simulate_queue_execution(depth_frame(), trades, episode_interval_seconds=10, timeout_seconds=60, markout_horizons_seconds=(30,))
+    first_buy = episodes[(episodes.start_ms == 0) & (episodes.side == "buy")].iloc[0]
+    assert first_buy["filled"] is True or bool(first_buy["filled"])
+    assert first_buy["fill_delay_seconds"] == 6.0
+
+
+def test_end_of_queue_times_out_when_visible_queue_is_not_consumed():
+    trades = trade_frame([
+        ["X", 5000, 5000, 1, 99.0, 5.0, True],
+    ])
+    episodes = simulate_queue_execution(depth_frame(), trades, episode_interval_seconds=10, timeout_seconds=60, markout_horizons_seconds=(30,))
+    first_buy = episodes[(episodes.start_ms == 0) & (episodes.side == "buy")].iloc[0]
+    assert not bool(first_buy["filled"])
+    assert first_buy["outcome"] == "timeout"
+
+
+def test_trade_through_level_implies_fill_without_cancellation():
+    trades = trade_frame([
+        ["X", 5000, 5000, 1, 98.5, 1.0, True],
+    ])
+    episodes = simulate_queue_execution(depth_frame(), trades, episode_interval_seconds=10, timeout_seconds=60, markout_horizons_seconds=(30,))
+    first_buy = episodes[(episodes.start_ms == 0) & (episodes.side == "buy")].iloc[0]
+    assert bool(first_buy["filled"])
+    assert first_buy["fill_delay_seconds"] == 5.0
+
+
+def test_sell_queue_uses_aggressive_buyer_side():
+    trades = trade_frame([
+        ["X", 5000, 5000, 1, 101.0, 11.0, False],
+    ])
+    episodes = simulate_queue_execution(depth_frame(), trades, episode_interval_seconds=10, timeout_seconds=60, markout_horizons_seconds=(30,))
+    first_sell = episodes[(episodes.start_ms == 0) & (episodes.side == "sell")].iloc[0]
+    assert bool(first_sell["filled"])
+    assert first_sell["fill_delay_seconds"] == 5.0
+
+
+def test_summary_and_empty_cli(tmp_path):
+    empty = summarize_queue_execution(pd.DataFrame())
+    assert empty["episodes"] == 0
+    path = tmp_path / "empty.jsonl"
+    path.write_text("")
+    completed = subprocess.run(
+        [sys.executable, "scripts/validate_binance_queue_execution.py", str(path)],
+        check=False, capture_output=True, text=True,
+    )
+    assert completed.returncode == 0, completed.stderr
+    assert json.loads(completed.stdout)["research_only"] is True
