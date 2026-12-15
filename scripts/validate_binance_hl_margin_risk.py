@@ -76,15 +76,23 @@ def simulate_isolated_short_margin(
     if leverage < 1.0 or max_leverage < leverage:
         raise ValueError("invalid leverage configuration")
 
-    missing = panel["funding_observed"].astype(int) == 0 if "funding_observed" in panel else pd.Series(False, index=panel.index)
-    missing = missing.copy()
-    missing.iloc[0] = False
+    funding_missing = panel["funding_observed"].astype(int) == 0 if "funding_observed" in panel else pd.Series(False, index=panel.index)
+    funding_missing = funding_missing.copy()
+    funding_missing.iloc[0] = False
+    price_missing = panel["price_observed"].astype(int) == 0 if "price_observed" in panel else pd.Series(False, index=panel.index)
+    price_missing = price_missing.copy()
+    if len(price_missing) and bool(price_missing.iloc[0]):
+        raise ValueError("entry boundary has no observed close price")
+    price_missing.iloc[0] = False
+    missing = funding_missing | price_missing
     coverage_censored = bool(missing.any())
     measurement_panel = panel
-    funding_censor_time = None
+    coverage_censor_time = None
+    funding_censor_time = pd.Timestamp(funding_missing[funding_missing].index[0]) if bool(funding_missing.any()) else None
+    price_censor_time = pd.Timestamp(price_missing[price_missing].index[0]) if bool(price_missing.any()) else None
     if coverage_censored:
-        funding_censor_time = pd.Timestamp(missing[missing].index[0])
-        measurement_panel = panel[panel.index < funding_censor_time]
+        coverage_censor_time = pd.Timestamp(missing[missing].index[0])
+        measurement_panel = panel[panel.index < coverage_censor_time]
         if not len(measurement_panel):
             measurement_panel = panel.iloc[:1]
 
@@ -136,6 +144,7 @@ def simulate_isolated_short_margin(
         "liquidated": liquidated,
         "coverage_censored": coverage_censored,
         "funding_censor_time": funding_censor_time,
+        "price_censor_time": price_censor_time,
         "liquidation_time": liquidation_time,
         "liquidation_price": liquidation_price,
         "liquidation_price_move_fraction": float(liquidation_price / p0 - 1.0) if liquidated_before_censor else None,
@@ -144,6 +153,7 @@ def simulate_isolated_short_margin(
         "equity_end_per_notional": float(equity.iloc[-1]),
         "maintenance_end_per_notional": float(maintenance.iloc[-1]),
         "missing_funding_hours": int((panel["funding_observed"] == 0).sum()) if "funding_observed" in panel else 0,
+        "missing_price_hours": int((panel["price_observed"] == 0).sum()) if "price_observed" in panel else 0,
         "bars": int(len(measurement_panel)),
         "sample_bars": int(len(panel)),
     }

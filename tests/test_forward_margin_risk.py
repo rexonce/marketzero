@@ -5,9 +5,10 @@ from scripts.forward_margin_risk import boundary_margin_panel, decision_context_
 
 
 def _decision(boundary="2026-01-01 01:00:00"):
+    observed = (pd.Timestamp(boundary) + pd.Timedelta(minutes=1)).strftime("%Y-%m-%dT%H:%M:%S+00:00")
     return {
         "decision_boundary": boundary,
-        "ts": "2026-01-01T01:01:00+00:00",
+        "ts": observed,
         "funding_forecasts": {"NVDA": {"max_leverage": 10, "metadata_available": True}},
         "net_margin_hardened_shadow": {
             "weights": {"NVDA": 0.125},
@@ -62,3 +63,24 @@ def test_decision_context_waits_for_observation_timestamp():
     assert ctx.loc[pd.Timestamp("2026-01-01 01:00:00"), "weight"] == 0.0
     assert ctx.loc[pd.Timestamp("2026-01-01 02:00:00"), "weight"] == 0.125
     assert ctx.loc[pd.Timestamp("2026-01-01 02:00:00"), "leverage"] == 3.0
+
+
+def test_forward_margin_replay_censors_candle_gap(tmp_path):
+    cache = tmp_path / "cache"
+    (cache / "binance").mkdir(parents=True)
+    (cache / "hl_candles").mkdir()
+    (cache / "hl_funding").mkdir()
+    opens = pd.to_datetime(["2026-01-01 00:00:00", "2026-01-01 01:00:00", "2026-01-01 03:00:00"])
+    ms = (opens.view("int64") // 1_000_000).astype(np.int64)
+    closes = [100.0, 100.0, 100.0]
+    pd.DataFrame({"open_time": ms, "close": closes}).to_csv(cache / "binance" / "nvda_binance_1h.csv", index=False)
+    pd.DataFrame({"t": ms, "c": closes}).to_csv(cache / "hl_candles" / "xyz_nvda_1h.csv", index=False)
+    pd.DataFrame({
+        "time": ["2026-01-01 02:00:00.010", "2026-01-01 03:00:00.010", "2026-01-01 04:00:00.010"],
+        "funding_rate": [0.0, 0.0, 0.0],
+    }).to_csv(cache / "hl_funding" / "xyz_nvda_funding.csv", index=False)
+    result = forward_margin_risk([_decision("2026-01-01 00:00:00")], cache, "net_margin_hardened_shadow")
+    episode = result["symbols"]["NVDA"]["episodes"][0]
+    assert episode["liquidated"] is None
+    assert episode["missing_price_hours"] == 1
+    assert episode["price_censor_time"] == pd.Timestamp("2026-01-01 03:00:00")

@@ -80,25 +80,37 @@ def decision_context_panel(
 
 
 def boundary_margin_panel(pair: pd.DataFrame, funding: pd.DataFrame) -> pd.DataFrame:
-    """Convert candle-open rows into exact decision-boundary mark/funding rows."""
+    """Convert candle-open rows into exact continuous close-time mark/funding rows."""
     if len(pair) < 2:
         return pd.DataFrame()
-    boundary_index = pair.index[1:].append(pd.DatetimeIndex([pair.index[-1] + pd.Timedelta(hours=1)]))
-    closes = np.r_[pair["close"].to_numpy(dtype=float)[:-1], float(pair["close"].iloc[-1])]
+    close_times = pair.index + pd.Timedelta(hours=1)
+    boundary_index = pd.date_range(close_times[0], close_times[-1], freq="h")
+    close_series = pd.Series(pair["close"].to_numpy(dtype=float), index=close_times)
+    closes = close_series.reindex(boundary_index)
     fund = funding.copy()
     fund["time"] = pd.to_datetime(fund["time"]).dt.floor("h")
-    rates = fund.groupby("time")["funding_rate"].sum().reindex(boundary_index)
+    fund["funding_rate"] = pd.to_numeric(fund["funding_rate"], errors="coerce")
+    rates = fund.groupby("time")["funding_rate"].sum(min_count=1).reindex(boundary_index)
     return pd.DataFrame({
-        "close": closes,
+        "close": closes.astype(float).to_numpy(),
         "funding_rate": rates.fillna(0.0).astype(float).to_numpy(),
         "funding_observed": rates.notna().astype(int).to_numpy(),
+        "price_observed": closes.notna().astype(int).to_numpy(),
     }, index=boundary_index)
 
 
-def margin_episodes(context: pd.DataFrame, boundary_index: pd.DatetimeIndex) -> list[dict]:
+def margin_episodes(
+    context: pd.DataFrame,
+    boundary_index: pd.DatetimeIndex,
+    price_observed: pd.Series | None = None,
+) -> list[dict]:
     """Segment the causal desired path into fixed-quantity isolated episodes."""
     ctx = context.reindex(boundary_index, method="ffill")
     ctx["weight"] = ctx["weight"].fillna(0.0)
+    if price_observed is not None:
+        ctx["price_observed"] = price_observed.reindex(boundary_index).fillna(0).astype(int)
+    else:
+        ctx["price_observed"] = 1
     episodes = []
     active_weight = 0.0
     active = None
@@ -109,7 +121,7 @@ def margin_episodes(context: pd.DataFrame, boundary_index: pd.DatetimeIndex) -> 
             episodes.append(active)
             active = None
             active_weight = 0.0
-        if target != 0.0 and target != active_weight:
+        if target != 0.0 and target != active_weight and int(row["price_observed"]) == 1:
             active = {
                 "start_time": ts,
                 "end_time": boundary_index[-1],
@@ -162,7 +174,7 @@ def forward_margin_risk(decisions: list[dict], data_dir: Path, portfolio: str = 
             continue
         context = decision_context_panel(decisions, pair.index, base, portfolio)
         panel = boundary_margin_panel(pair, funding)
-        episodes = margin_episodes(context, panel.index)
+        episodes = margin_episodes(context, panel.index, panel["price_observed"])
         try:
             impacts = entry_book_impact_bps(decisions, base, portfolio)
         except Exception:
@@ -177,6 +189,9 @@ def forward_margin_risk(decisions: list[dict], data_dir: Path, portfolio: str = 
                 continue
             sub = panel.loc[ep["start_time"]:ep["end_time"]]
             if len(sub) < 1:
+                continue
+            if int(sub["price_observed"].iloc[0]) == 0:
+                symbol_episodes.append({**ep, "error": "entry boundary has no observed close price", "liquidated": None})
                 continue
             sim = simulate_isolated_short_margin(
                 sub,
