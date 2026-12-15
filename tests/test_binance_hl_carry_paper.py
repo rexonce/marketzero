@@ -1124,3 +1124,13 @@ def test_dynamic_allocation_panel_loading_does_not_use_future_row_count(tmp_path
     }).to_csv(futures_dir / "ausdt_funding.csv", index=False)
     panels = load_full_history_panels(tmp_path, ["A"], pd.Timestamp("2026-06-01"), pd.Timestamp("2026-12-01"))
     assert list(panels) == ["A"]
+
+
+def test_forward_replay_never_enters_before_frozen_decision_boundary():
+    from scripts.replay_binance_samevenue_forward import first_executable_boundary
+
+    idx = pd.date_range("2026-12-15 04:00", periods=5, freq="h")
+    decision = {"created_utc": "2026-12-15T04:49:00+00:00", "decision_boundary": "2026-12-15T06:00:00"}
+    assert first_executable_boundary(idx, decision) == pd.Timestamp("2026-12-15 06:00")
+    decision["decision_boundary"] = "2026-12-15T04:00:00"
+    assert first_executable_boundary(idx, decision) == pd.Timestamp("2026-12-15 05:00")

@@ -30,12 +30,23 @@ def load_forward_decisions(path: Path) -> list[dict]:
 
 
 def first_executable_boundary(index: pd.DatetimeIndex, decision: dict) -> pd.Timestamp | None:
-    """First candle boundary after the immutable row was actually written."""
-    raw = decision.get("created_utc") or decision.get("ts") or decision.get("decision_boundary")
-    observed = pd.Timestamp(raw)
+    """First candle boundary at/after both row creation and the frozen activation boundary."""
+    raw_created = decision.get("created_utc") or decision.get("ts") or decision.get("decision_boundary")
+    observed = pd.Timestamp(raw_created)
     if observed.tzinfo is not None:
         observed = observed.tz_convert(None)
-    loc = int(index.searchsorted(observed, side="right"))
+    raw_boundary = decision.get("decision_boundary")
+    frozen = None
+    if raw_boundary:
+        frozen = pd.Timestamp(raw_boundary)
+        if frozen.tzinfo is not None:
+            frozen = frozen.tz_convert(None)
+    created = observed
+    observed = max(created, frozen) if frozen is not None else created
+    # A row written exactly at a candle open cannot be assumed to execute at
+    # that same open. A pre-written frozen activation boundary can.
+    side = "right" if frozen is None or created >= frozen else "left"
+    loc = int(index.searchsorted(observed, side=side))
     if loc >= len(index):
         return None
     return pd.Timestamp(index[loc])
