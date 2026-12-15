@@ -71,11 +71,10 @@ def extract_forecast_settlement_events(frame: pd.DataFrame, max_forecast_age_hou
 
     The OKX endpoint publishes both `prevFundingTime` and `nextFundingTime`.
     A post-transition row is accepted as the target settlement only when its
-    previous funding time is exactly the target boundary. If that field is
-    absent, consistent pre-boundary previous/next times can corroborate the
-    immediate next boundary. Rows without explicit schedule evidence are
-    dropped rather than guessed, because recorder gaps are otherwise
-    indistinguishable from funding-interval changes.
+    previous funding time is exactly the target boundary. Rows without that
+    explicit post-transition evidence are dropped rather than guessed,
+    because recorder gaps and schedule insertions are otherwise
+    indistinguishable from valid funding-boundary transitions.
     """
     events = []
     if frame.empty:
@@ -103,33 +102,20 @@ def extract_forecast_settlement_events(frame: pd.DataFrame, max_forecast_age_hou
             ]
             if post.empty:
                 continue
-            pre_prev = int(last_pre.get("prev_funding_time_ms") or 0)
-            pre_next = int(last_pre.get("next_funding_time_ms") or 0)
-            pre_interval = funding_time_ms - pre_prev if pre_prev > 0 else 0
-            pre_next_interval = pre_next - funding_time_ms if pre_next > funding_time_ms else 0
-            pre_schedule_consistent = pre_interval > 0 and pre_next_interval == pre_interval
             first_post = None
             post_funding_time = None
             pairing_evidence = None
             for _, candidate in post.iterrows():
                 candidate_funding_time = int(candidate["funding_time_ms"])
                 candidate_prev = int(candidate.get("prev_funding_time_ms") or 0)
-                if candidate_prev > 0:
-                    if candidate_prev != funding_time_ms:
-                        break
-                    first_post = candidate
-                    post_funding_time = candidate_funding_time
-                    pairing_evidence = "post_prev_funding_time"
+                if candidate_prev <= 0:
+                    continue
+                if candidate_prev != funding_time_ms:
                     break
-                if (
-                    pre_schedule_consistent
-                    and candidate_funding_time == pre_next
-                    and int(candidate["snapshot_ms"]) < candidate_funding_time
-                ):
-                    first_post = candidate
-                    post_funding_time = candidate_funding_time
-                    pairing_evidence = "pre_next_prev_funding_time"
-                    break
+                first_post = candidate
+                post_funding_time = candidate_funding_time
+                pairing_evidence = "post_prev_funding_time"
+                break
             if first_post is None:
                 continue
             predicted = numeric(last_pre["predicted"])

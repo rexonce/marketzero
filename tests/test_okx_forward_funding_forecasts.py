@@ -94,6 +94,20 @@ def test_unconfirmed_snapshot_does_not_hide_later_verified_settlement(tmp_path):
     assert events.iloc[0]["settlement_snapshot_ms"] == int(pd.Timestamp("2026-12-15T00:31:00Z").timestamp() * 1000)
 
 
+def test_inserted_boundary_without_post_confirmation_is_not_scored_later(tmp_path):
+    path = tmp_path / "metrics.jsonl"
+    midnight = int(pd.Timestamp("2026-12-15T00:00:00Z").timestamp() * 1000)
+    four = midnight + 4 * 3600 * 1000
+    eight = midnight + 8 * 3600 * 1000
+    write_snapshot(path, "2026-12-14T23:00:00Z", [asset("XUSDT", 0.001, midnight, 0.0005)])
+    inserted = asset("XUSDT", 0.0002, four, 0.0007, prev_time=0, next_time=0)
+    later = asset("XUSDT", 0.0002, eight, 0.0007, prev_time=0, next_time=0)
+    write_snapshot(path, "2026-12-15T00:30:00Z", [inserted])
+    write_snapshot(path, "2026-12-15T04:30:00Z", [later])
+    frame = load_forward_metrics([path])
+    assert extract_forecast_settlement_events(frame).empty
+
+
 def test_summary_strict_json_and_empty_cli(tmp_path):
     path = tmp_path / "empty.jsonl"
     path.write_text("")
