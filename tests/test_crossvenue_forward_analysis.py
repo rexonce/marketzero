@@ -2,6 +2,8 @@ import json
 import subprocess
 import sys
 
+import pytest
+
 from scripts.analyze_crossvenue_forward_snapshots import analyze_crossvenue_snapshots
 
 
@@ -131,5 +133,29 @@ def test_transient_basis_cost_uses_persistent_mean_not_zero(tmp_path):
     row = analyze_crossvenue_snapshots(path)["symbols"][0]
     assert row["direction"] == "long_okx_short_hl"
     assert row["latest_basis_bps"] == -12.0
-    assert row["basis_half_life_steps"] is not None
+    # Perfect sign alternation is oscillatory rather than exponentially
+    # decaying, so no positive-half-life estimate should be reported.
+    assert row["basis_half_life_steps"] is None
     assert row["selected_transient_basis_cost_bps"] > 0.0
+
+
+def test_flat_basis_history_has_no_identifiable_half_life(tmp_path):
+    path = tmp_path / "rows.jsonl"
+    write_rows(path, [
+        (f"2026-01-01T{hour:02d}:00:00+00:00", [asset("X", -0.05, cross_basis_bps=-10.0)])
+        for hour in range(12)
+    ])
+    row = analyze_crossvenue_snapshots(path)["symbols"][0]
+    assert row["basis_level_reversion_coef"] is None
+    assert row["basis_half_life_steps"] is None
+
+
+def test_positive_ar1_basis_reports_half_life(tmp_path):
+    path = tmp_path / "rows.jsonl"
+    bases = [-10.0 + 8.0 * (0.5 ** step) for step in range(12)]
+    write_rows(path, [
+        (f"2026-01-01T{hour:02d}:00:00+00:00", [asset("X", -0.05, cross_basis_bps=basis)])
+        for hour, basis in enumerate(bases)
+    ])
+    row = analyze_crossvenue_snapshots(path)["symbols"][0]
+    assert row["basis_half_life_steps"] == pytest.approx(1.0)

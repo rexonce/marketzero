@@ -90,15 +90,15 @@ def summarize_symbol(group: pd.DataFrame) -> dict:
     if len(basis_values) >= 10:
         lagged = basis_values[:-1]
         changes = np.diff(basis_values)
-        design = np.column_stack([np.ones(len(lagged)), lagged])
-        try:
-            basis_level_reversion_coef = float(np.linalg.lstsq(design, changes, rcond=None)[0][1])
-            if basis_level_reversion_coef <= -1.0:
-                basis_half_life_steps = 0.0
-            elif basis_level_reversion_coef < 0.0:
-                basis_half_life_steps = float(-np.log(2.0) / np.log(1.0 + basis_level_reversion_coef))
-        except np.linalg.LinAlgError:
-            pass
+        if float(np.std(lagged)) > 1e-12:
+            design = np.column_stack([np.ones(len(lagged)), lagged])
+            try:
+                basis_level_reversion_coef = float(np.linalg.lstsq(design, changes, rcond=None)[0][1])
+                ar1_coef = 1.0 + basis_level_reversion_coef
+                if 0.0 < ar1_coef < 1.0:
+                    basis_half_life_steps = float(-np.log(2.0) / np.log(ar1_coef))
+            except np.linalg.LinAlgError:
+                pass
     positive_basis_convergence_bps = max(basis_bps, 0.0) if np.isfinite(basis_bps) else np.nan
     reverse_basis_convergence_bps = max(-basis_bps, 0.0) if np.isfinite(basis_bps) else np.nan
     positive_total_bps = visible_roundtrip_bps + positive_basis_convergence_bps
