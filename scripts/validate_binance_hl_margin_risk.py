@@ -96,7 +96,9 @@ def simulate_isolated_short_margin(
         if not len(measurement_panel):
             measurement_panel = panel.iloc[:1]
 
-    p0 = float(measurement_panel["close"].iloc[0])
+    execution_prices = measurement_panel["execution_price"] if "execution_price" in measurement_panel else measurement_panel["close"]
+    funding_prices = measurement_panel["funding_price"] if "funding_price" in measurement_panel else measurement_panel["close"]
+    p0 = float(execution_prices.iloc[0])
     if p0 <= 0.0:
         raise ValueError("nonpositive entry price")
     quantity = 1.0 / p0
@@ -104,7 +106,7 @@ def simulate_isolated_short_margin(
     entry_fee = float(taker_fee_bps) / 10_000.0
     maintenance_rate = 0.5 / max_leverage
 
-    funding_payment = quantity * measurement_panel["close"] * measurement_panel["funding_rate"]
+    funding_payment = quantity * funding_prices * measurement_panel["funding_rate"]
     funding_payment = funding_payment.copy()
     funding_payment.iloc[0] = 0.0
     cumulative_funding = funding_payment.cumsum()
@@ -152,6 +154,8 @@ def simulate_isolated_short_margin(
         "unrealized_pnl_per_notional": float(unrealized.iloc[-1]),
         "equity_end_per_notional": float(equity.iloc[-1]),
         "maintenance_end_per_notional": float(maintenance.iloc[-1]),
+        "mark_snapshot_hours": int((panel["mark_snapshot_used"] == 1).sum()) if "mark_snapshot_used" in panel else 0,
+        "mean_mark_snapshot_lag_seconds": float(pd.to_numeric(panel["snapshot_lag_seconds"], errors="coerce").mean()) if "snapshot_lag_seconds" in panel else None,
         "missing_funding_hours": int((panel["funding_observed"] == 0).sum()) if "funding_observed" in panel else 0,
         "missing_price_hours": int((panel["price_observed"] == 0).sum()) if "price_observed" in panel else 0,
         "bars": int(len(measurement_panel)),

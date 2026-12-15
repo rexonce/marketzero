@@ -158,3 +158,109 @@ def test_decision_context_does_not_need_next_candle_open_row():
     ctx = decision_context_panel([_decision()], index, "NVDA", "net_margin_hardened_shadow")
     assert pd.Timestamp("2026-01-01 02:00:00") in ctx.index
     assert ctx.loc[pd.Timestamp("2026-01-01 02:00:00"), "weight"] == 0.125
+
+
+def _cross_context(prices_by_symbol, end="2026-01-01 04:00:00"):
+    idx = pd.date_range("2026-01-01 01:00:00", periods=5, freq="h")
+    out = {}
+    for symbol, prices in prices_by_symbol.items():
+        out[symbol] = {
+            "panel": pd.DataFrame({
+                "close": prices,
+                "funding_rate": 0.0,
+                "funding_observed": 1,
+                "price_observed": 1,
+            }, index=idx),
+            "episodes": [{
+                "start_time": pd.Timestamp("2026-01-01 01:00:00"),
+                "end_time": pd.Timestamp(end),
+                "weight": 0.5,
+                "leverage": 3.0,
+                "max_leverage": 10.0,
+                "perp_impact_bps": 0.0,
+            }],
+        }
+    return out
+
+
+def test_cross_margin_offsets_winning_and_losing_shorts():
+    from scripts.forward_margin_risk import simulate_cross_margin_account
+
+    contexts = _cross_context({
+        "A": [100.0, 130.0, 130.0, 130.0, 130.0],
+        "B": [100.0, 70.0, 70.0, 70.0, 70.0],
+    })
+    result = simulate_cross_margin_account(contexts)
+    assert result["liquidated"] is False
+    assert result["min_margin_ratio"] == pytest.approx(6.6667, rel=1e-3)
+
+
+def test_cross_margin_liquidates_when_all_shorts_adversely_gap():
+    from scripts.forward_margin_risk import simulate_cross_margin_account
+
+    contexts = _cross_context({
+        "A": [100.0, 140.0, 140.0, 140.0, 140.0],
+        "B": [100.0, 140.0, 140.0, 140.0, 140.0],
+    })
+    result = simulate_cross_margin_account(contexts)
+    assert result["liquidated"] is True
+    assert result["liquidation_time"] == pd.Timestamp("2026-01-01 02:00:00")
+
+
+def test_cross_margin_capital_efficient_withdrawal_is_less_safe_than_retention():
+    from scripts.forward_margin_risk import simulate_cross_margin_account
+
+    contexts = _cross_context({
+        "A": [100.0, 90.0, 90.0, 90.0, 90.0],
+        "B": [100.0, 90.0, 90.0, 90.0, 90.0],
+    })
+    efficient = simulate_cross_margin_account(contexts, collateral_policy="capital_efficient")
+    retained = simulate_cross_margin_account(contexts, collateral_policy="full_retention")
+    assert efficient["margin_withdrawn_per_paper_equity"] > 0.0
+    assert efficient["min_margin_ratio"] < retained["min_margin_ratio"]
+
+
+def test_cross_margin_missing_active_price_censors_verdict():
+    from scripts.forward_margin_risk import simulate_cross_margin_account
+
+    contexts = _cross_context({
+        "A": [100.0, 100.0, 100.0, 100.0, 100.0],
+        "B": [100.0, 100.0, 100.0, 100.0, 100.0],
+    })
+    contexts["A"]["panel"].loc[pd.Timestamp("2026-01-01 03:00:00"), "price_observed"] = 0
+    result = simulate_cross_margin_account(contexts)
+    assert result["liquidated"] is None
+    assert result["coverage_censored"] is True
+    assert result["censor_time"] == pd.Timestamp("2026-01-01 03:00:00")
+
+
+def test_boundary_panel_uses_causally_monitorable_mark_snapshot():
+    pair = pd.DataFrame({"close": [100.0, 110.0]}, index=pd.date_range("2026-01-01 00:00:00", periods=2, freq="h"))
+    funding = pd.DataFrame({"time": ["2026-01-01 02:00:00"], "funding_rate": [0.0]})
+    snapshots = pd.DataFrame({
+        "oracle_price": [101.0],
+        "mark_price": [105.0],
+    }, index=pd.to_datetime(["2026-01-01 02:03:00"]))
+    panel = boundary_margin_panel(pair, funding, snapshots)
+    ts = pd.Timestamp("2026-01-01 02:00:00")
+    assert panel.loc[ts, "close"] == 105.0
+    assert panel.loc[ts, "execution_price"] == 110.0
+    assert panel.loc[ts, "funding_price"] == 101.0
+    assert panel.loc[ts, "mark_snapshot_used"] == 1
+    assert panel.loc[ts, "snapshot_lag_seconds"] == 180.0
+
+
+def test_isolated_margin_uses_oracle_price_for_funding_notional():
+    from scripts.validate_binance_hl_margin_risk import simulate_isolated_short_margin
+
+    idx = pd.date_range("2026-01-01 01:00:00", periods=2, freq="h")
+    panel = pd.DataFrame({
+        "close": [100.0, 100.0],
+        "execution_price": [100.0, 100.0],
+        "funding_price": [100.0, 200.0],
+        "funding_rate": [0.0, 0.001],
+        "funding_observed": 1,
+        "price_observed": 1,
+    }, index=idx)
+    result = simulate_isolated_short_margin(panel, leverage=3.0, max_leverage=10.0, taker_fee_bps=0.0)
+    assert result["funding_cash_per_notional"] == pytest.approx(0.002)
