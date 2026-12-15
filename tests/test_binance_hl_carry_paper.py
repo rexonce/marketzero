@@ -337,3 +337,13 @@ def test_recorded_funding_takes_precedence_over_overlap_estimates():
     })
     merged = merge_recorded_and_reconstructed_funding(recorded, estimated).sort_values("calc_time")
     assert merged["last_funding_rate"].tolist() == [0.001, 0.003]
+
+
+def test_monthly_archive_refresh_preserves_daily_tail_rows():
+    from scripts.download_binance_equity_futures import merge_existing_archive
+
+    existing = pd.DataFrame({"open_time": [1, 2, 99], "close": [10.0, 20.0, 99.0]})
+    downloaded = pd.DataFrame({"open_time": [1, 2], "close": [10.5, 20.5]})
+    merged = merge_existing_archive(existing, downloaded)
+    assert merged["open_time"].tolist() == [1, 2, 99]
+    assert merged["close"].tolist() == [10.5, 20.5, 99.0]

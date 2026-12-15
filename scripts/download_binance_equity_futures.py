@@ -27,6 +27,16 @@ def fetch_zip_csv(url: str) -> pd.DataFrame | None:
         return pd.read_csv(fh)
 
 
+def merge_existing_archive(existing: pd.DataFrame | None, downloaded: pd.DataFrame) -> pd.DataFrame:
+    """Refresh downloaded rows while preserving append-only rows outside the month range."""
+    first_col = downloaded.columns[0]
+    if existing is None or not len(existing):
+        out = downloaded.copy()
+    else:
+        out = pd.concat([existing, downloaded], ignore_index=True)
+    return out.drop_duplicates(first_col, keep="last").sort_values(first_col).reset_index(drop=True)
+
+
 def download_symbol(base: str, months: list[str], out_dir: Path) -> tuple[str, dict[str, int]]:
     symbol = f"{base.upper()}USDT"
     result = {}
@@ -44,11 +54,12 @@ def download_symbol(base: str, months: list[str], out_dir: Path) -> tuple[str, d
             result[kind] = 0
             continue
         df = pd.concat(frames, ignore_index=True)
-        first_col = df.columns[0]
-        df = df.drop_duplicates().sort_values(first_col)
         suffix = "1h" if kind == "klines" else "funding"
         out_dir.mkdir(parents=True, exist_ok=True)
-        df.to_csv(out_dir / f"{symbol.lower()}_{suffix}.csv", index=False)
+        path = out_dir / f"{symbol.lower()}_{suffix}.csv"
+        existing = pd.read_csv(path) if path.exists() else None
+        df = merge_existing_archive(existing, df)
+        df.to_csv(path, index=False)
         result[kind] = len(df)
     return symbol, result
 
