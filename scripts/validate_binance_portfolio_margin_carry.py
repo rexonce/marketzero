@@ -109,11 +109,13 @@ def negative_balance_diagnostics(
     # use price movement inside the candle that starts at midnight.
     perp_start_ret = perp_close_ret.shift(1).fillna(0.0)
     if "perp_open" in steps:
-        # After inception, the current candle open is the exact boundary mark.
-        # Prefer it over the prior close so a missing 23:00 candle does not
-        # reuse a stale mark for the 00:00 assessment.
+        # Hourly archives cannot observe the exact 00:00 mark: the prior close is
+        # stale across any gap, while the current open is the first trade after
+        # the boundary. For a short-perp stress test, use the higher of those
+        # boundary candidates. This deliberately chooses the conservative cash
+        # stress rather than pretending either tick is exact exchange accounting.
         open_ret = steps["perp_open"] / float(steps["perp"].iloc[0]) - 1.0
-        perp_start_ret.iloc[1:] = open_ret.iloc[1:]
+        perp_start_ret.iloc[1:] = np.maximum(perp_start_ret.iloc[1:], open_ret.iloc[1:])
     funding_cash = steps["funding_ret"].cumsum()
     base_cash = cash_buffer + funding_cash - perp_start_ret
     midnight = steps.index.hour == 0
