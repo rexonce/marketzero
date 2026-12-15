@@ -132,7 +132,7 @@ def select_symbols(panel: dict[str, pd.DataFrame], boundary: pd.Timestamp, trail
     return selected, diagnostics
 
 
-def walk_forward(panel: dict[str, pd.DataFrame], start: pd.Timestamp, end: pd.Timestamp, rebalance_days: int, trailing_days: int, max_positions: int, cost_bps: float, min_positive_fraction: float, min_basis_z: float | None = None) -> tuple[pd.DataFrame, list[dict]]:
+def walk_forward(panel: dict[str, pd.DataFrame], start: pd.Timestamp, end: pd.Timestamp, rebalance_days: int, trailing_days: int, max_positions: int, cost_bps: float, min_positive_fraction: float, min_basis_z: float | None = None, execution_lag_bars: int = 0) -> tuple[pd.DataFrame, list[dict]]:
     boundaries = list(pd.date_range(start, end, freq=f"{rebalance_days}D"))
     if not boundaries or boundaries[-1] < end:
         boundaries.append(end)
@@ -149,21 +149,22 @@ def walk_forward(panel: dict[str, pd.DataFrame], start: pd.Timestamp, end: pd.Ti
             pieces = []
             position_details = {}
             episode_index = pd.DatetimeIndex(sorted({idx for frame in panel.values() for idx in frame.loc[(frame.index > left) & (frame.index <= right)].index}))
+            execution_time = left + pd.Timedelta(hours=4 * int(execution_lag_bars))
             for symbol in selected:
                 frame = panel[symbol]
-                if left not in frame.index:
+                if execution_time not in frame.index:
                     position_details[symbol] = {"status": "missing_exact_entry_close"}
                     continue
                 exit_status = "complete"
                 effective_right = right
                 if right not in frame.index:
-                    available = frame.loc[(frame.index > left) & (frame.index <= right)].index
+                    available = frame.loc[(frame.index > execution_time) & (frame.index <= right)].index
                     if len(available) == 0:
                         position_details[symbol] = {"status": "missing_forward_bars"}
                         continue
                     effective_right = available[-1]
                     exit_status = "partial_mark_to_last_available_close"
-                active = frame.loc[(frame.index > left) & (frame.index <= effective_right)]
+                active = frame.loc[(frame.index > execution_time) & (frame.index <= effective_right)]
                 if active.empty:
                     position_details[symbol] = {"status": "missing_forward_bars"}
                     continue
@@ -171,6 +172,7 @@ def walk_forward(panel: dict[str, pd.DataFrame], start: pd.Timestamp, end: pd.Ti
                 pieces.append(piece)
                 position_details[symbol] = {
                     "status": exit_status,
+                    "execution_time": str(execution_time),
                     "bars": int(len(active)),
                     "price_bps": float(active["price_return"].sum() * 10_000.0),
                     "funding_bps": float(active["funding_return"].sum() * 10_000.0),
@@ -250,6 +252,7 @@ def main() -> int:
     parser.add_argument("--cost-bps", type=float, default=10.0)
     parser.add_argument("--min-positive-fraction", type=float, default=0.7)
     parser.add_argument("--min-basis-z", type=float)
+    parser.add_argument("--execution-lag-bars", type=int, default=0)
     parser.add_argument("--out", type=Path, required=True)
     args = parser.parse_args()
     symbols = [x.upper() for x in args.symbols] if args.symbols else discover_symbols(args.artifact_root)
@@ -261,7 +264,7 @@ def main() -> int:
     # latest available end; symbols whose histories stop earlier simply become ineligible
     # or are marked partial instead of shortening the whole portfolio validation.
     common_end = max(frame.index[-1] for frame in panel.values())
-    series, episodes = walk_forward(panel, common_start, common_end, args.rebalance_days, args.trailing_days, args.max_positions, args.cost_bps, args.min_positive_fraction, args.min_basis_z)
+    series, episodes = walk_forward(panel, common_start, common_end, args.rebalance_days, args.trailing_days, args.max_positions, args.cost_bps, args.min_positive_fraction, args.min_basis_z, args.execution_lag_bars)
     symbol_summary = {}
     for symbol, frame in panel.items():
         days = max((frame.index[-1] - frame.index[0]).total_seconds() / 86400.0, 1e-9)
