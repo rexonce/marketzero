@@ -78,13 +78,15 @@ def build_diagnostics(panel: dict[str, pd.DataFrame], basis_series_by_symbol: di
         latest_basis = live_row.get("latest_basis_bps")
         live_mean = live_row.get("mean_basis_bps")
         live_std = live_row.get("basis_std_bps")
-        z = np.nan if latest_basis is None or live_mean is None or live_std in (None, 0.0) else (float(latest_basis) - float(live_mean)) / float(live_std)
+        gate_basis = live_row.get("median3_basis_bps") if live_row.get("median3_basis_bps") is not None else latest_basis
+        z = np.nan if gate_basis is None or live_mean is None or live_std in (None, 0.0) else (float(gate_basis) - float(live_mean)) / float(live_std)
         rows.append({
             "symbol": symbol,
             "live_basis_bps": latest_basis,
             "candle_basis_mean_bps": mean if np.isfinite(mean) else None,
             "candle_basis_std_bps": std if np.isfinite(std) else None,
             "live_basis_z": float(z) if np.isfinite(z) else None,
+            "gate_basis_bps": gate_basis,
             "live_basis_mean_bps": live_mean,
             "live_basis_std_bps": live_std,
             "candle_basis_z_diagnostic": None if latest_basis is None or not np.isfinite(std) or std == 0.0 else float((float(latest_basis) - mean) / std),

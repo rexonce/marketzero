@@ -148,6 +148,8 @@ def summarize_symbol(group: pd.DataFrame) -> dict:
         "sign_same_fraction": float(same_sign.mean()),
         "lag1_autocorr": finite_or_none(autocorr),
         "latest_basis_bps": finite_or_none(latest_market.get("cross_basis_bps")),
+        "median3_basis_bps": finite_or_none(basis_series.tail(3).median() if len(basis_series) else np.nan),
+        "median6_basis_bps": finite_or_none(basis_series.tail(6).median() if len(basis_series) else np.nan),
         "mean_basis_bps": finite_or_none(basis_series.mean() if len(basis_series) else np.nan),
         "basis_std_bps": finite_or_none(basis_series.std() if len(basis_series) else np.nan),
         "basis_lag1_autocorr": finite_or_none(basis_series.autocorr(1) if len(basis_series) > 3 else np.nan),
