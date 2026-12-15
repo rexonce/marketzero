@@ -1015,6 +1015,47 @@ def test_samevenue_forward_uses_common_coverage_end_and_flags_missing_symbol():
     assert missing["missing_symbols"] == ["B"]
 
 
+def test_samevenue_forward_negative_balance_uses_realized_wallet_cashflows():
+    import pytest
+
+    from scripts.replay_binance_samevenue_forward import replay_static_portfolio
+
+    idx = pd.date_range("2026-01-01 22:00", periods=26, freq="h")
+    move = np.linspace(0.0, 50.0, len(idx))
+    def panel(perp):
+        return pd.DataFrame({
+            "spot": perp,
+            "perp": perp,
+            "spot_open": perp,
+            "perp_open": perp,
+            "fund": 0.0,
+        }, index=idx)
+
+    panels = {"UP": panel(100.0 + move), "DOWN": panel(100.0 - move)}
+    decision = {"created_utc": "2026-01-01T21:30:00"}
+    adverse = replay_static_portfolio(
+        {"UP": panels["UP"]}, {"UP": 1.0}, decision, {}, {},
+        roundtrip_cost_bps=0.0, financing_annual_rate=0.0,
+    )
+    assert adverse["negative_balance_interest_pnl"] == pytest.approx(0.0)
+    assert adverse["negative_balance"]["interest_drag_total"] == pytest.approx(0.0)
+    assert adverse["portfolio_margin"]["min_unimmr"] > 1.05
+
+    fee_only = replay_static_portfolio(
+        {"UP": panels["UP"]}, {"UP": 1.0}, decision, {}, {},
+        roundtrip_cost_bps=28.0, financing_annual_rate=0.0,
+    )
+    assert fee_only["negative_balance_interest_pnl"] < 0.0
+    assert fee_only["negative_balance"]["interest_drag_total"] > 0.0
+
+    cash_buffered = replay_static_portfolio(
+        panels, {"UP": 0.5, "DOWN": 0.5}, decision, {}, {},
+        roundtrip_cost_bps=28.0, financing_annual_rate=0.0,
+    )
+    assert cash_buffered["cash_weight"] == pytest.approx(0.0)
+    assert cash_buffered["negative_balance"]["interest_drag_total"] > 0.0
+
+
 def test_basis_replay_charges_financing_only_while_position_open():
     import pytest
 

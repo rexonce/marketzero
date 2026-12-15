@@ -95,29 +95,20 @@ def negative_balance_diagnostics(
 ) -> tuple[pd.Series, dict]:
     """Approximate daily Portfolio-Margin negative-USDT-balance interest.
 
-    Positive funding and positive short-perp PnL increase USDT cash; adverse
-    short-perp PnL decreases it. Interest is charged only on the portion of a
-    negative balance above the venue/VIP threshold at 00:00 UTC.
-    Accrued interest itself increases the negative balance for later midnight
-    assessments. Exact collateral-index composition and intraday transfer/repay
-    behavior are still outside this scenario diagnostic.
+    Binance's futures wallet balance changes with realized PnL, funding, fees,
+    liquidation and transfers; it does not include unrealized PnL from an open
+    position. The cash balance here therefore includes funding and explicit
+    cashflow columns such as ``dividend_cash_ret``, ``fee_cash_ret`` or
+    ``realized_cash_ret``, but not mark-to-market short-perp losses. Interest
+    is charged only on the portion of a negative balance above the venue/VIP
+    threshold at 00:00 UTC and accrued interest compounds into later balances.
+    Exact transfer, aggregate-balance, auto-repay, liquidation-realization and
+    collateral-index behavior remain outside this scenario diagnostic.
     """
-    perp_close_ret = steps["perp"] / float(steps["perp"].iloc[0]) - 1.0
-    # Candle rows are indexed by open time but their close is not knowable until
-    # the end of that hour. The 00:00 balance assessment can use the prior
-    # candle close plus the funding settlement at the 00:00 boundary; it cannot
-    # use price movement inside the candle that starts at midnight.
-    perp_start_ret = perp_close_ret.shift(1).fillna(0.0)
-    if "perp_open" in steps:
-        # Hourly archives cannot observe the exact 00:00 mark: the prior close is
-        # stale across any gap, while the current open is the first trade after
-        # the boundary. For a short-perp stress test, use the higher of those
-        # boundary candidates. This deliberately chooses the conservative cash
-        # stress rather than pretending either tick is exact exchange accounting.
-        open_ret = steps["perp_open"] / float(steps["perp"].iloc[0]) - 1.0
-        perp_start_ret.iloc[1:] = np.maximum(perp_start_ret.iloc[1:], open_ret.iloc[1:])
-    funding_cash = steps["funding_ret"].cumsum()
-    base_cash = cash_buffer + funding_cash - perp_start_ret
+    base_cash = pd.Series(float(cash_buffer), index=steps.index)
+    for column in ["funding_ret", "dividend_cash_ret", "fee_cash_ret", "realized_cash_ret"]:
+        if column in steps:
+            base_cash = base_cash + steps[column].fillna(0.0).cumsum()
     midnight = steps.index.hour == 0
     interest = pd.Series(0.0, index=steps.index)
     chargeable = pd.Series(0.0, index=steps.index)
@@ -151,6 +142,67 @@ def negative_balance_diagnostics(
     return interest, detail
 
 
+def portfolio_margin_account_path(
+    aligned_steps: dict[str, pd.DataFrame],
+    weights: dict[str, float],
+    collateral_rates: dict[str, float] | None = None,
+    mmr: float = 0.05,
+    cash_buffer: float = 0.0,
+    interest: pd.Series | None = None,
+    entry_costs: dict[str, float] | None = None,
+) -> pd.DataFrame:
+    """Portfolio-level unified-margin path for simultaneously active legs.
+
+    Every leg must share the same hourly index. Inputs are fractions of total
+    portfolio equity; the bStock haircut is applied per asset while unallocated
+    cash counts at full value. This remains a scenario model: exact futures
+    notional tiers, open-order loss, collateral-index composition, forced
+    reduction sequencing, post-event drift of reinvested dividends, and
+    corporate-action pauses are not represented.
+    """
+    if not aligned_steps:
+        return pd.DataFrame()
+    index = next(iter(aligned_steps.values())).index
+    if any(not steps.index.equals(index) for steps in aligned_steps.values()):
+        raise ValueError("aligned_steps must share an identical index")
+    out = pd.DataFrame(index=index)
+    adjusted = pd.Series(float(cash_buffer), index=index)
+    maintenance = pd.Series(0.0, index=index)
+    collateral_rates = collateral_rates or {}
+    entry_costs = entry_costs or {}
+    for base, steps in aligned_steps.items():
+        weight = float(weights.get(base, 0.0))
+        if weight == 0.0:
+            continue
+        spot_ratio = steps["spot"] / float(steps["spot"].iloc[0])
+        perp_ratio = steps["perp"] / float(steps["perp"].iloc[0])
+        funding_cash = steps["funding_ret"].cumsum()
+        dividend_cash = (
+            steps["dividend_cash_ret"].fillna(0.0).cumsum()
+            if "dividend_cash_ret" in steps else 0.0
+        )
+        dividend_collateral = (
+            steps["dividend_collateral_ret"].fillna(0.0).cumsum()
+            if "dividend_collateral_ret" in steps else 0.0
+        )
+        collateral_rate = float(collateral_rates.get(base, 0.60))
+        adjusted = adjusted + weight * (
+            collateral_rate * (spot_ratio + dividend_collateral)
+            + funding_cash
+            + dividend_cash
+            - (perp_ratio - 1.0)
+        )
+        maintenance = maintenance + abs(weight) * float(mmr) * perp_ratio
+        adjusted = adjusted - float(entry_costs.get(base, 0.0))
+    if interest is not None:
+        aligned_interest = interest.reindex(index).fillna(0.0)
+        adjusted = adjusted - aligned_interest.cumsum()
+    out["adjusted_equity"] = adjusted
+    out["maintenance_margin"] = maintenance
+    out["unimmr"] = adjusted / maintenance.replace(0.0, np.nan)
+    return out
+
+
 def upward_liquidation_return(collateral_rate: float, mmr: float, cash_buffer: float = 0.0) -> float:
     """Approximate fixed-quantity upward price move at which adjusted equity meets maintenance.
 
@@ -166,6 +218,49 @@ def upward_liquidation_return(collateral_rate: float, mmr: float, cash_buffer: f
     return numerator / denominator if denominator > 0.0 else float("inf")
 
 
+def aggregate_negative_balance_diagnostics(
+    cash_paths: pd.DataFrame,
+    annual_interest_rate: float = 0.035,
+    cash_buffer: float = 0.0,
+    negative_threshold: float = 0.0,
+) -> tuple[pd.Series, dict]:
+    """Measure negative-balance interest after cross-position cash offsets.
+
+    ``cash_paths`` values are fractions of total portfolio equity. Columns are
+    independent position-level USDT cash contributions; positive and negative
+    columns offset before the venue-level negative-balance threshold is tested.
+    Accrued interest compounds into later midnight balances.
+    """
+    if cash_paths.empty:
+        total_cash = pd.Series(float(cash_buffer), index=cash_paths.index)
+    else:
+        total_cash = float(cash_buffer) + cash_paths.fillna(0.0).sum(axis=1)
+    interest = pd.Series(0.0, index=cash_paths.index)
+    chargeable = pd.Series(0.0, index=cash_paths.index)
+    cumulative_interest = 0.0
+    midnight_positions = np.flatnonzero(cash_paths.index.hour == 0)
+    for pos in midnight_positions:
+        cash_now = float(total_cash.iloc[pos]) - cumulative_interest
+        chargeable_now = max(-cash_now - float(negative_threshold), 0.0)
+        chargeable.iloc[pos] = chargeable_now
+        if chargeable_now > 0.0:
+            charge = chargeable_now * float(annual_interest_rate) / 365.0
+            interest.iloc[pos] = charge
+            cumulative_interest += charge
+    midnight_mask = cash_paths.index.hour == 0
+    midnight_chargeable = chargeable.loc[midnight_mask]
+    detail = {
+        "interest_drag_total": float(interest.sum()),
+        "max_chargeable_negative_balance": float(midnight_chargeable.max()) if len(midnight_chargeable) else 0.0,
+        "mean_chargeable_negative_balance": float(midnight_chargeable.mean()) if len(midnight_chargeable) else 0.0,
+        "negative_midnight_fraction": float((midnight_chargeable > 0.0).mean()) if len(midnight_chargeable) else 0.0,
+        "cash_buffer": float(cash_buffer),
+        "negative_threshold": float(negative_threshold),
+        "annual_interest_rate": float(annual_interest_rate),
+    }
+    return interest, detail
+
+
 def portfolio_margin_path(
     steps: pd.DataFrame,
     collateral_rate: float,
@@ -174,16 +269,29 @@ def portfolio_margin_path(
     interest: pd.Series | None = None,
     collateral_index_discount: float = 0.0,
 ) -> pd.DataFrame:
-    """Approximate unified-account equity and maintenance per initial pair notional."""
+    """Approximate unified-account equity and maintenance per initial pair notional.
+
+    Reinvested dividend collateral is included at its event-time value; exact
+    post-event price drift and corporate-action trading pauses are outside this
+    scenario approximation.
+    """
     out = pd.DataFrame(index=steps.index)
     spot_ratio = steps["spot"] / float(steps["spot"].iloc[0])
     perp_ratio = steps["perp"] / float(steps["perp"].iloc[0])
     funding_cash = steps["funding_ret"].cumsum()
+    dividend_cash = (
+        steps["dividend_cash_ret"].fillna(0.0).cumsum()
+        if "dividend_cash_ret" in steps else 0.0
+    )
+    dividend_collateral = (
+        steps["dividend_collateral_ret"].fillna(0.0).cumsum()
+        if "dividend_collateral_ret" in steps else 0.0
+    )
     interest_cash = interest.cumsum() if interest is not None else 0.0
-    futures_cash = funding_cash - (perp_ratio - 1.0) - interest_cash
+    futures_cash = funding_cash + dividend_cash - (perp_ratio - 1.0) - interest_cash
     collateral_value = (
         float(collateral_rate)
-        * spot_ratio
+        * (spot_ratio + dividend_collateral)
         * (1.0 - float(collateral_index_discount))
     )
     out["adjusted_equity"] = float(cash_buffer) + collateral_value + futures_cash

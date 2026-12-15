@@ -11,6 +11,11 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 import numpy as np
 import pandas as pd
 
+from scripts.validate_binance_portfolio_margin_carry import (
+    ORDINARY_PM_COLLATERAL_RATES,
+    aggregate_negative_balance_diagnostics,
+    portfolio_margin_account_path,
+)
 from scripts.validate_binance_samevenue_carry import (
     fixed_quantity_step_returns,
     load_dividend_events,
@@ -61,12 +66,18 @@ def replay_static_portfolio(
     split_events: dict[str, list[dict]],
     roundtrip_cost_bps: float = ROUNDTRIP_COST_BPS,
     financing_annual_rate: float = FINANCING_ANNUAL_RATE,
+    negative_balance_annual_rate: float = 0.035,
 ) -> dict:
     """Replay a frozen fixed-quantity portfolio once public archives become available."""
-    portfolio = None
     details = {}
     entry_times = {}
-    totals = {"price": 0.0, "funding": 0.0, "dividend": 0.0, "cost": 0.0, "financing": 0.0}
+    totals = {
+        "price": 0.0,
+        "funding": 0.0,
+        "dividend": 0.0,
+        "cost": 0.0,
+        "financing": 0.0,
+    }
     active = {
         base: panels[base].sort_index()
         for base, raw_weight in sorted(weights.items())
@@ -80,8 +91,9 @@ def replay_static_portfolio(
     coverage_end = min(panel.index.max() for panel in active.values())
     coverage_ends = {base: str(panel.index.max()) for base, panel in active.items()}
     unreplayed = []
-    for base, weight in sorted(weights.items()):
-        weight = float(weight)
+    legs = {}
+    for base, raw_weight in sorted(weights.items()):
+        weight = float(raw_weight)
         if weight == 0.0:
             continue
         panel = active[base]
@@ -106,17 +118,84 @@ def replay_static_portfolio(
             spot_entry_price=float(reference["spot_open"]),
             perp_entry_price=float(reference["perp_open"]),
         )
-        step = (z["price_ret"] + z["funding_ret"] + z["dividend_ret"]).astype(float) * weight
         cost = float(roundtrip_cost_bps) / 10_000.0 * abs(weight)
-        step.iloc[0] -= cost
-        elapsed_hours = step.index.to_series().diff().dt.total_seconds().fillna(3600.0) / 3600.0
+        elapsed_hours = z.index.to_series().diff().dt.total_seconds().fillna(3600.0) / 3600.0
         financing_step = -abs(weight) * float(financing_annual_rate) * elapsed_hours / (365.0 * 24.0)
+        legs[base] = {
+            "steps": z,
+            "weight": weight,
+            "cost": cost,
+            "financing_step": financing_step,
+        }
+        entry_times[base] = entry.isoformat()
+    if unreplayed:
+        return {"error": "incomplete frozen-portfolio replay", "unreplayed_symbols": sorted(unreplayed)}
+    if not legs:
+        return {}
+
+    union_index = sorted(set().union(*(state["steps"].index for state in legs.values())))
+    union_index = pd.DatetimeIndex(union_index)
+    cash_paths = pd.DataFrame(index=union_index)
+    for base, state in sorted(legs.items()):
+        z = state["steps"]
+        weight = float(state["weight"])
+        cash = z["funding_ret"].cumsum()
+        if "dividend_cash_ret" in z:
+            cash = cash + z["dividend_cash_ret"].fillna(0.0).cumsum()
+        cash = cash * weight
+        # The economic model conservatively charges the full round trip at
+        # entry. That overstates immediate wallet outflow if the exit half is
+        # not yet paid, but avoids understating negative-balance interest.
+        cash = cash - float(state["cost"])
+        cash_paths[base] = cash.reindex(union_index).ffill().fillna(0.0)
+    cash_weight = max(0.0, 1.0 - sum(abs(float(weight)) for weight in weights.values()))
+    interest, negative_detail = aggregate_negative_balance_diagnostics(
+        cash_paths,
+        annual_interest_rate=negative_balance_annual_rate,
+        cash_buffer=cash_weight,
+        negative_threshold=0.0,
+    )
+
+    common_index = None
+    for state in legs.values():
+        idx = state["steps"].index
+        common_index = idx if common_index is None else common_index.intersection(idx)
+    margin_output = {}
+    simultaneous_entries = len(set(entry_times.values())) == 1
+    if common_index is not None and len(common_index) and simultaneous_entries:
+        aligned = {base: state["steps"].loc[common_index] for base, state in legs.items()}
+        margin_path = portfolio_margin_account_path(
+            aligned,
+            weights,
+            collateral_rates={base: ORDINARY_PM_COLLATERAL_RATES.get(base, 0.50) for base in legs},
+            mmr=0.05,
+            cash_buffer=cash_weight,
+            interest=interest,
+            entry_costs={base: state["cost"] for base, state in legs.items()},
+        )
+        margin_output = {
+            "min_unimmr": float(margin_path["unimmr"].min()),
+            "end_unimmr": float(margin_path["unimmr"].iloc[-1]),
+            "breach_105_count": int((margin_path["unimmr"] < 1.05).sum()),
+            "min_adjusted_equity": float(margin_path["adjusted_equity"].min()),
+            "mmr_scenario": 0.05,
+        }
+    elif not simultaneous_entries:
+        margin_output = {"error": "positions do not share a simultaneous entry boundary"}
+
+    portfolio = None
+    for base, state in sorted(legs.items()):
+        z = state["steps"]
+        weight = float(state["weight"])
+        cost = float(state["cost"])
+        financing_step = state["financing_step"]
+        step = (z["price_ret"] + z["funding_ret"] + z["dividend_ret"]).astype(float) * weight
+        step.iloc[0] -= cost
         step = step + financing_step
         portfolio = step if portfolio is None else portfolio.add(step, fill_value=0.0)
-        entry_times[base] = entry.isoformat()
         details[base] = {
             "weight": weight,
-            "total": float(step.sum()),
+            "total_before_shared_negative_interest": float(step.sum()),
             "price": float(z["price_ret"].sum() * weight),
             "funding": float(z["funding_ret"].sum() * weight),
             "dividend": float(z["dividend_ret"].sum() * weight),
@@ -125,10 +204,11 @@ def replay_static_portfolio(
         }
         for key in ["price", "funding", "dividend", "cost", "financing"]:
             totals[key] += details[base][key]
-    if unreplayed:
-        return {"error": "incomplete frozen-portfolio replay", "unreplayed_symbols": sorted(unreplayed)}
     if portfolio is None or not len(portfolio):
         return {}
+    interest_step = interest.reindex(portfolio.index).fillna(0.0)
+    portfolio = portfolio - interest_step
+    negative_interest_pnl = -float(interest.sum())
     std = float(portfolio.std())
     return {
         "total_return": float(portfolio.sum()),
@@ -145,8 +225,18 @@ def replay_static_portfolio(
         "cost_pnl": totals["cost"],
         "financing_pnl": totals["financing"],
         "financing_annual_rate": float(financing_annual_rate),
+        "pairs_total_before_shared_negative_interest": float(sum(x["total_before_shared_negative_interest"] for x in details.values())),
+        "negative_balance_interest_pnl": negative_interest_pnl,
+        "negative_balance_annual_rate": float(negative_balance_annual_rate),
+        "negative_balance": negative_detail,
+        "cash_weight": float(cash_weight),
+        "portfolio_margin": margin_output,
         "pairs": details,
-        "cost_model": "28bps conservative full round trip charged at entry plus constant financing/opportunity-cost drag; no liquidation or margin distress model",
+        "cost_model": (
+            f"{float(roundtrip_cost_bps):.1f}bps conservative full round trip charged at entry plus constant financing/opportunity-cost drag, "
+            "portfolio-level negative-USDT-balance interest, and approximate unified-margin diagnostics; "
+            "unallocated cash is assumed to sit in the Portfolio-Margin account"
+        ),
     }
 
 

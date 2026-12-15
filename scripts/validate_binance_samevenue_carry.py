@@ -279,6 +279,8 @@ def fixed_quantity_step_returns(
     out.loc[out.index[0], "funding_ret"] = 0.0
     out["funding_ret"] = out["funding_ret"].fillna(0.0)
     out["dividend_ret"] = 0.0
+    out["dividend_cash_ret"] = 0.0
+    out["dividend_collateral_ret"] = 0.0
     # For ordinary equities Binance shorts pay the gross dividend adjustment while
     # the long bStock receives only the net reinvested amount. Quantities can
     # differ when spot/perp entry prices differ, so book the two legs explicitly.
@@ -302,6 +304,8 @@ def fixed_quantity_step_returns(
         gross_short_payment = cash_per_adjusted_unit * perp_qty
         net_spot_receipt = (1.0 - float(dividend_withholding_rate)) * cash_per_adjusted_unit * spot_qty
         out.iloc[loc, out.columns.get_loc("dividend_ret")] += net_spot_receipt - gross_short_payment
+        out.iloc[loc, out.columns.get_loc("dividend_cash_ret")] -= gross_short_payment
+        out.iloc[loc, out.columns.get_loc("dividend_collateral_ret")] += net_spot_receipt
     return out
 
 

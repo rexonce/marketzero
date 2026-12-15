@@ -4,7 +4,9 @@ import pytest
 
 from scripts.validate_binance_portfolio_margin_carry import (
     basis_diagnostics,
+    aggregate_negative_balance_diagnostics,
     negative_balance_diagnostics,
+    portfolio_margin_account_path,
     portfolio_margin_path,
 )
 from scripts.validate_binance_samevenue_carry import fixed_quantity_step_returns
@@ -21,9 +23,16 @@ def synthetic_panel(perp_prices, spot_prices=None, start="2026-01-01"):
     }, index=idx)
 
 
-def test_negative_balance_interest_only_when_short_perp_loses_cash():
+def test_negative_balance_interest_comes_from_realized_cashflows_not_unrealized_price_loss():
     panel = synthetic_panel([100.0 + 0.2 * i for i in range(72)])
     steps = fixed_quantity_step_returns(panel)
+    interest, detail = negative_balance_diagnostics(
+        steps, annual_interest_rate=0.0365, cash_buffer=0.0, negative_threshold=0.0
+    )
+    assert detail["interest_drag_total"] == 0.0
+    assert interest.abs().sum() == 0.0
+
+    steps.loc[steps.index[8], "realized_cash_ret"] = -0.02
     interest, detail = negative_balance_diagnostics(
         steps, annual_interest_rate=0.0365, cash_buffer=0.0, negative_threshold=0.0
     )
@@ -38,12 +47,26 @@ def test_negative_balance_interest_only_when_short_perp_loses_cash():
     assert buffered_interest.abs().sum() == 0.0
 
 
-def test_positive_funding_reduces_chargeable_negative_balance():
-    panel = synthetic_panel([100.0 + 0.2 * i for i in range(72)])
+def test_negative_funding_and_dividend_cashflows_can_create_negative_balance():
+    panel = synthetic_panel([100.0] * 72)
+    panel.loc[panel.index[8], "fund"] = -0.01
+    steps = fixed_quantity_step_returns(panel)
+    interest, detail = negative_balance_diagnostics(steps, annual_interest_rate=0.0365)
+    assert detail["interest_drag_total"] > 0.0
+
+    steps.loc[steps.index[16], "dividend_cash_ret"] = -0.01
+    _interest, dividend_detail = negative_balance_diagnostics(steps, annual_interest_rate=0.0365)
+    assert dividend_detail["max_chargeable_negative_balance"] > detail["max_chargeable_negative_balance"]
+
+
+def test_positive_funding_offsets_negative_realized_cashflows():
+    panel = synthetic_panel([100.0] * 72)
     panel.loc[panel.index[8], "fund"] = 0.01
     steps = fixed_quantity_step_returns(panel)
-    _interest, detail = negative_balance_diagnostics(steps, annual_interest_rate=0.0365)
-    assert detail["mean_chargeable_negative_balance"] < 0.05
+    steps.loc[steps.index[9], "realized_cash_ret"] = -0.005
+    interest, detail = negative_balance_diagnostics(steps, annual_interest_rate=0.0365)
+    assert detail["interest_drag_total"] == 0.0
+    assert interest.abs().sum() == 0.0
 
 
 def test_collateral_haircut_makes_upward_moves_reduce_adjusted_equity():
@@ -73,15 +96,6 @@ def test_upward_liquidation_threshold_depends_on_haircut_and_mmr():
     assert upward_liquidation_return(0.4, 0.10) == pytest.approx(0.30 / 0.70)
 
 
-def test_midnight_interest_uses_balance_at_start_of_midnight_candle():
-    perp = [100.0] * 24 + [200.0] * 48
-    panel = synthetic_panel(perp)
-    steps = fixed_quantity_step_returns(panel)
-    interest, _detail = negative_balance_diagnostics(steps, annual_interest_rate=0.0365)
-    assert interest.iloc[24] == 0.0
-    assert interest.iloc[48] > 0.0
-
-
 def test_funding_coverage_trim_drops_price_only_tail():
     from scripts.validate_binance_samevenue_carry import trim_panel_to_funding_coverage
 
@@ -102,27 +116,34 @@ def test_basis_horizons_require_exact_elapsed_hours_across_gaps():
     assert out["adverse_1h_max_bps"] == pytest.approx(100.0)
 
 
-def test_midnight_interest_uses_midnight_open_when_prior_candle_is_missing():
-    idx = pd.to_datetime(["2026-01-01 22:00", "2026-01-02 00:00"])
-    panel = pd.DataFrame({
-        "spot": 100.0,
-        "perp": [100.0, 200.0],
-        "perp_open": [100.0, 200.0],
-        "fund": 0.0,
-    }, index=idx)
-    steps = fixed_quantity_step_returns(panel)
-    interest, _detail = negative_balance_diagnostics(steps, annual_interest_rate=0.0365)
-    assert interest.iloc[1] > 0.0
+def test_portfolio_negative_balance_offsets_cash_across_positions():
+    idx = pd.date_range("2026-01-01", periods=49, freq="h")
+    adverse = pd.Series(np.linspace(0.0, -0.10, len(idx)), index=idx)
+    cash_paths = pd.DataFrame({"A": adverse, "B": -adverse}, index=idx)
+    interest, detail = aggregate_negative_balance_diagnostics(cash_paths, annual_interest_rate=0.0365)
+    assert detail["interest_drag_total"] == 0.0
+    assert interest.abs().sum() == 0.0
+
+    one_sided, one_detail = aggregate_negative_balance_diagnostics(
+        cash_paths[["A"]], annual_interest_rate=0.0365
+    )
+    assert one_detail["interest_drag_total"] > 0.0
+    assert one_sided.sum() > 0.0
 
 
-def test_midnight_interest_uses_conservative_boundary_mark_not_stale_close():
-    idx = pd.to_datetime(["2026-01-01 21:00", "2026-01-01 22:00", "2026-01-02 00:00"])
-    panel = pd.DataFrame({
-        "spot": 100.0,
-        "perp": [100.0, 150.0, 120.0],
-        "perp_open": [100.0, 150.0, 120.0],
-        "fund": 0.0,
-    }, index=idx)
-    steps = fixed_quantity_step_returns(panel)
-    interest, _detail = negative_balance_diagnostics(steps, annual_interest_rate=0.0365)
-    assert interest.iloc[2] > 0.0
+def test_portfolio_margin_account_offsets_opposing_fixed_quantity_legs():
+    idx = pd.date_range("2026-01-01", periods=3, freq="h")
+    up = synthetic_panel([100.0, 110.0, 121.0], spot_prices=[100.0, 110.0, 121.0])
+    down = synthetic_panel([100.0, 90.909091, 82.644628], spot_prices=[100.0, 90.909091, 82.644628])
+    steps = {
+        "UP": fixed_quantity_step_returns(up),
+        "DOWN": fixed_quantity_step_returns(down),
+    }
+    path = portfolio_margin_account_path(
+        steps,
+        {"UP": 0.5, "DOWN": 0.5},
+        collateral_rates={"UP": 1.0, "DOWN": 1.0},
+        mmr=0.05,
+    )
+    assert path["adjusted_equity"].iloc[-1] == pytest.approx(path["adjusted_equity"].iloc[0])
+    assert path["unimmr"].min() > 1.05
