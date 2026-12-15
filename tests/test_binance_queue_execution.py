@@ -46,6 +46,15 @@ def test_end_of_queue_times_out_when_visible_queue_is_not_consumed():
     assert first_buy["outcome"] == "timeout"
 
 
+def test_exact_queue_consumption_only_reaches_front_not_fill():
+    trades = trade_frame([
+        ["X", 5000, 5000, 1, 99.0, 10.0, True],
+    ])
+    episodes = simulate_queue_execution(depth_frame(), trades, episode_interval_seconds=10, timeout_seconds=60, markout_horizons_seconds=(30,))
+    first_buy = episodes[(episodes.start_ms == 0) & (episodes.side == "buy")].iloc[0]
+    assert not bool(first_buy["filled"])
+
+
 def test_trade_through_level_implies_fill_without_cancellation():
     trades = trade_frame([
         ["X", 5000, 5000, 1, 98.5, 1.0, True],

@@ -78,7 +78,7 @@ def simulate_passive_episode(
                 break
             if at_level:
                 consumed += float(trade.quantity)
-                if consumed >= queue_ahead:
+                if consumed > queue_ahead:
                     filled = True
                     fill_ms = int(trade.recv_ms)
                     break
