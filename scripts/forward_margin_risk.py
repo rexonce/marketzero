@@ -559,7 +559,7 @@ def forward_margin_risk(decisions: list[dict], data_dir: Path, portfolio: str = 
                 leverage=leverage,
                 max_leverage=max_leverage,
                 taker_fee_bps=4.5 + perp_impact,
-                evaluate_final_liquidation=bool(ep.get("open_ended", True)),
+                liquidation_exempt_time=None if ep.get("open_ended", True) else ep.get("end_time"),
             )
             symbol_episodes.append({
                 **ep,

@@ -59,7 +59,7 @@ def simulate_isolated_short_margin(
     leverage: float,
     max_leverage: float,
     taker_fee_bps: float = 4.5,
-    evaluate_final_liquidation: bool = True,
+    liquidation_exempt_time: pd.Timestamp | None = None,
 ) -> dict:
     """Stress-replay one isolated short perp margin account per unit initial notional.
 
@@ -115,9 +115,10 @@ def simulate_isolated_short_margin(
     equity = initial_margin - entry_fee + unrealized + cumulative_funding
     maintenance = maintenance_rate * quantity * measurement_panel["close"]
     margin_ratio = equity / maintenance
-    liquidated_mask = margin_ratio <= 1.0
-    if not evaluate_final_liquidation and len(liquidated_mask):
-        liquidated_mask.iloc[-1] = False
+    liquidation_evaluable = pd.Series(True, index=margin_ratio.index)
+    if liquidation_exempt_time is not None and pd.Timestamp(liquidation_exempt_time) in liquidation_evaluable.index:
+        liquidation_evaluable.loc[pd.Timestamp(liquidation_exempt_time)] = False
+    liquidated_mask = (margin_ratio <= 1.0) & liquidation_evaluable
     liquidated_before_censor = bool(liquidated_mask.any())
     liquidation_time = margin_ratio[liquidated_mask].index[0] if liquidated_before_censor else None
 
@@ -129,6 +130,7 @@ def simulate_isolated_short_margin(
         equity = equity.loc[measurement_panel.index]
         maintenance = maintenance.loc[measurement_panel.index]
         margin_ratio = margin_ratio.loc[measurement_panel.index]
+        liquidation_evaluable = liquidation_evaluable.loc[measurement_panel.index]
 
     liquidated = True if liquidated_before_censor else (None if coverage_censored else False)
     liquidation_price = float(measurement_panel["close"].iloc[-1]) if liquidated_before_censor else None
@@ -145,7 +147,7 @@ def simulate_isolated_short_margin(
         "entry_price": p0,
         "end_price": float(last["close"]),
         "max_adverse_price_move_fraction": float(measurement_panel["close"].max() / p0 - 1.0),
-        "min_margin_ratio": float(margin_ratio.min()),
+        "min_margin_ratio": float(margin_ratio[liquidation_evaluable].min()) if bool(liquidation_evaluable.any()) else None,
         "liquidated": liquidated,
         "coverage_censored": coverage_censored,
         "funding_censor_time": funding_censor_time,

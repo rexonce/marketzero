@@ -334,7 +334,7 @@ def test_isolated_explicit_exit_skips_final_close_liquidation_check():
         "price_observed": 1,
     }, index=idx)
     liquidated = simulate_isolated_short_margin(panel, leverage=3.0, max_leverage=10.0)
-    exited = simulate_isolated_short_margin(panel, leverage=3.0, max_leverage=10.0, evaluate_final_liquidation=False)
+    exited = simulate_isolated_short_margin(panel, leverage=3.0, max_leverage=10.0, liquidation_exempt_time=idx[-1])
     assert liquidated["liquidated"] is True
     assert exited["liquidated"] is False
 
@@ -351,3 +351,54 @@ def test_cross_margin_does_not_require_entry_hour_funding_for_new_short():
     result = simulate_cross_margin_account(contexts)
     assert result["liquidated"] is False
     assert result["coverage_censored"] is False
+
+
+def test_isolated_exit_exemption_does_not_skip_censored_early_liquidation():
+    from scripts.validate_binance_hl_margin_risk import simulate_isolated_short_margin
+
+    idx = pd.date_range("2026-01-01 01:00:00", periods=4, freq="h")
+    panel = pd.DataFrame({
+        "close": [100.0, 140.0, 140.0, 140.0],
+        "funding_rate": 0.0,
+        "funding_observed": 1,
+        "price_observed": [1, 1, 0, 1],
+    }, index=idx)
+    result = simulate_isolated_short_margin(
+        panel, leverage=3.0, max_leverage=10.0, taker_fee_bps=0.0,
+        liquidation_exempt_time=pd.Timestamp("2026-01-01 04:00:00"),
+    )
+    assert result["liquidated"] is True
+    assert result["liquidation_time"] == pd.Timestamp("2026-01-01 02:00:00")
+
+
+def test_isolated_exit_boundary_does_not_distort_min_margin_ratio():
+    from scripts.validate_binance_hl_margin_risk import simulate_isolated_short_margin
+
+    idx = pd.date_range("2026-01-01 01:00:00", periods=2, freq="h")
+    panel = pd.DataFrame({
+        "close": [100.0, 140.0],
+        "funding_rate": 0.0,
+        "funding_observed": 1,
+        "price_observed": 1,
+    }, index=idx)
+    result = simulate_isolated_short_margin(
+        panel, leverage=3.0, max_leverage=10.0, taker_fee_bps=0.0,
+        liquidation_exempt_time=idx[-1],
+    )
+    assert result["liquidated"] is False
+    assert result["min_margin_ratio"] > 1.0
+
+
+def test_isolated_min_ratio_survives_liquidation_before_sample_end():
+    from scripts.validate_binance_hl_margin_risk import simulate_isolated_short_margin
+
+    idx = pd.date_range("2026-01-01 01:00:00", periods=4, freq="h")
+    panel = pd.DataFrame({
+        "close": [100.0, 140.0, 90.0, 90.0],
+        "funding_rate": 0.0,
+        "funding_observed": 1,
+        "price_observed": 1,
+    }, index=idx)
+    result = simulate_isolated_short_margin(panel, leverage=3.0, max_leverage=10.0, taker_fee_bps=0.0)
+    assert result["liquidated"] is True
+    assert result["min_margin_ratio"] <= 1.0
