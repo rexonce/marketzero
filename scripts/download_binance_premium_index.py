@@ -84,7 +84,9 @@ def reconstruct_funding_from_premium(
     counts = pd.to_numeric(df.get("count", 1.0), errors="coerce").fillna(1.0)
     step = pd.Timedelta(hours=int(interval_hours))
     first = minute_mean.index.min().floor("D") + step
-    last = minute_mean.index.max().ceil("min")
+    # A one-minute bar stamped 23:59 covers through the following midnight,
+    # so a complete final archive day still supplies the midnight settlement.
+    last = minute_mean.index.max() + pd.Timedelta(minutes=1)
     boundaries = pd.date_range(first, last, freq=step)
     rows = []
     for end in boundaries:

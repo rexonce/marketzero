@@ -347,3 +347,12 @@ def test_monthly_archive_refresh_preserves_daily_tail_rows():
     merged = merge_existing_archive(existing, downloaded)
     assert merged["open_time"].tolist() == [1, 2, 99]
     assert merged["close"].tolist() == [10.5, 20.5, 99.0]
+
+
+def test_premium_reconstruction_includes_final_midnight_settlement():
+    from scripts.download_binance_premium_index import reconstruct_funding_from_premium
+
+    idx = pd.date_range("2026-12-13 16:00", periods=8 * 60, freq="min")
+    premium = pd.DataFrame({"open": 0.001, "high": 0.001, "low": 0.001, "close": 0.001, "count": 12}, index=idx)
+    out = reconstruct_funding_from_premium(premium, min_coverage=1.0)
+    assert pd.to_datetime(out["calc_time"], unit="ms").iloc[-1] == pd.Timestamp("2026-12-14 00:00")
