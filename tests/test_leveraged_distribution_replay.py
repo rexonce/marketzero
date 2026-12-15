@@ -1,6 +1,7 @@
+import pandas as pd
 import pytest
 
-from scripts.replay_leveraged_distribution_shadow import depth_vwap, evaluate_branch, event_multiplier_evidence, funding_cash, pair_after
+from scripts.replay_leveraged_distribution_shadow import depth_vwap, evaluate_branch, event_multiplier_evidence, funding_cash, pair_after, replay_freeze
 
 
 def quote(ms, bid, ask, qty=100.0):
@@ -286,3 +287,12 @@ def test_midhour_compact_file_is_merged_with_full_tape(tmp_path):
     compact.write_text(json.dumps({"recv_ms": 60_000}) + "\n")
     files = hourly_files_preferring_compact(tmp_path, "binance_spot_leveraged_stream", "binance_spot_execution_stream", 0, 1000)
     assert files == [compact]
+
+
+def test_replay_freeze_skips_event_before_first_exit(tmp_path):
+    future = (pd.Timestamp.now(tz="UTC") + pd.Timedelta(days=2)).isoformat()
+    freeze = freeze_row()
+    freeze["reference_time_utc"] = future
+    freeze["effective_discovery_utc"] = pd.Timestamp.now(tz="UTC").isoformat()
+    freeze["freeze_utc"] = freeze["effective_discovery_utc"]
+    assert replay_freeze(freeze, [], tmp_path, tmp_path) == []

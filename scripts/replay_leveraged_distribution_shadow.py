@@ -5,6 +5,7 @@ import argparse
 import bisect
 import json
 import sys
+import time
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
@@ -554,6 +555,9 @@ def evaluate_branch(
 
 def replay_freeze(freeze: dict, calendar_rows: list[dict], futures_dir: Path, spot_dir: Path, multiplier_path: Path | None = None) -> list[dict]:
     reference_ms = parse_ms(freeze["reference_time_utc"])
+    exit_values = [float(x) for x in freeze.get("exit_hours_relative_to_reference") or [24.0]]
+    if int(time.time() * 1000) < reference_ms + int(min(exit_values) * 3_600_000):
+        return []
     earliest = min(x["decision_ms"] for x in decision_times(freeze, calendar_rows)) if decision_times(freeze, calendar_rows) else reference_ms - 2 * 3_600_000
     latest = reference_ms + int(max(freeze.get("exit_hours_relative_to_reference") or [24.0]) * 3_600_000) + 600_000
     symbol = str(freeze["symbol"]).upper()
