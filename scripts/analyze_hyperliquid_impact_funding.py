@@ -61,10 +61,11 @@ def load_metric_rows(paths: list[Path], coins: set[str] | None = None) -> pd.Dat
                 "coin": coin,
                 "premium": premium,
                 "impact_premium": impact_premium,
+                "effective_premium": premium if np.isfinite(premium) else impact_premium,
                 "funding_context": None if asset.get("funding_1h") is None else float(asset["funding_1h"]),
             })
     if not rows:
-        return pd.DataFrame(columns=["time", "coin", "premium", "impact_premium", "funding_context"])
+        return pd.DataFrame(columns=["time", "coin", "premium", "impact_premium", "effective_premium", "funding_context"])
     return pd.DataFrame(rows).sort_values("time")
 
 
@@ -110,15 +111,13 @@ def evaluate_settlements(metrics: pd.DataFrame, funding: pd.DataFrame, min_sampl
                 "status": "insufficient_samples",
             })
             continue
-        premium_source = window["premium"].dropna()
-        if premium_source.empty:
-            premium_source = window["impact_premium"].dropna()
+        premium_source = window["effective_premium"].dropna()
         if premium_source.empty:
             rows.append({
                 "coin": settlement.coin,
                 "settlement_hour": settlement.settlement_hour.isoformat(),
                 "actual_rate": settlement.actual_rate,
-                "sample_count": int(len(window)),
+                "sample_count": 0,
                 "status": "missing_premium",
             })
             continue
@@ -130,7 +129,7 @@ def evaluate_settlements(metrics: pd.DataFrame, funding: pd.DataFrame, min_sampl
             "coin": settlement.coin,
             "settlement_hour": settlement.settlement_hour.isoformat(),
             "actual_rate": settlement.actual_rate,
-            "sample_count": int(len(window)),
+            "sample_count": int(len(premium_source)),
             "status": "evaluated",
             "mean_premium": premium,
             "mean_impact_premium": float(window["impact_premium"].dropna().mean()) if not window["impact_premium"].dropna().empty else None,
@@ -165,6 +164,7 @@ def summarize(rows: list[dict]) -> dict:
         vals = [row[key] for row in evaluated if row.get(key) is not None]
         return None if not vals else float(np.mean(vals))
     errors = [row["prediction_error"] for row in evaluated]
+    paired = [row for row in evaluated if row.get("abs_persistence_error") is not None]
     return {
         "settlement_count": len(rows),
         "evaluated_count": len(evaluated),
@@ -172,6 +172,9 @@ def summarize(rows: list[dict]) -> dict:
         "formula_bias": None if not errors else float(np.mean(errors)),
         "formula_max_abs_error": None if not errors else float(np.max(np.abs(errors))),
         "persistence_mae": mean_abs("abs_persistence_error"),
+        "paired_count": len(paired),
+        "paired_formula_mae": None if not paired else float(np.mean([row["abs_prediction_error"] for row in paired])),
+        "paired_persistence_mae": None if not paired else float(np.mean([row["abs_persistence_error"] for row in paired])),
         "last_context_mae": mean_abs("abs_last_context_error"),
     }
 
