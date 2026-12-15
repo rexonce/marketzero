@@ -62,8 +62,9 @@ def build_allocation_schedule(
     buffer: int = 0,
     static: bool = False,
     min_spot_volume: float = 0.0,
+    rebalance_days: int = 7,
 ) -> tuple[dict[str, pd.Series], list[dict]]:
-    boundaries = list(pd.date_range(start, end - pd.Timedelta(hours=1), freq="7D"))
+    boundaries = list(pd.date_range(start, end - pd.Timedelta(hours=1), freq=f"{int(rebalance_days)}D"))
     desired = {base: pd.Series(0.0, index=panel.index) for base, panel in panels.items()}
     current: list[str] = []
     rows = []
@@ -198,14 +199,18 @@ def run_validation(root: Path, universe_path: Path) -> dict:
     schedule_meta = {}
     configs = []
     for top_n in [8, 12, 16]:
-        configs.append((f"weekly_top{top_n}", top_n, 0, False, 0.0))
-        configs.append((f"weekly_top{top_n}_buffer{top_n // 2}", top_n, top_n // 2, False, 0.0))
+        configs.append((f"weekly_top{top_n}", top_n, 0, False, 0.0, 7))
+        configs.append((f"weekly_top{top_n}_buffer{top_n // 2}", top_n, top_n // 2, False, 0.0, 7))
+    for top_n in [8, 12]:
+        configs.append((f"monthly_liquid100k_top{top_n}", top_n, 0, False, 100_000.0, 28))
+        configs.append((f"monthly_liquid100k_top{top_n}_buffer{top_n // 2}", top_n, top_n // 2, False, 100_000.0, 28))
     for top_n in [4, 8, 12]:
-        configs.append((f"static_liquid100k_top{top_n}", top_n, 0, True, 100_000.0))
-    for name, top_n, buffer, static, liquidity in configs:
+        configs.append((f"static_liquid100k_top{top_n}", top_n, 0, True, 100_000.0, 7))
+    for name, top_n, buffer, static, liquidity, rebalance_days in configs:
         desired, rows = build_allocation_schedule(
             panels, root, start, end,
             top_n=top_n, buffer=buffer, static=static, min_spot_volume=liquidity,
+            rebalance_days=rebalance_days,
         )
         scenarios[name] = evaluate_allocation(panels, desired, dividend_events, evaluation_start=start)
         schedule_meta[name] = {

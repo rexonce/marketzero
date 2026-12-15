@@ -978,3 +978,15 @@ def test_samevenue_forward_replay_reports_financing_drag():
     )
     assert result["financing_pnl"] == pytest.approx(-2.0 * 0.035 / 8760.0)
     assert result["total_return"] == pytest.approx(result["financing_pnl"])
+
+
+def test_allocation_schedule_respects_monthly_rebalance_frequency(tmp_path):
+    from scripts.validate_binance_dynamic_allocation import build_allocation_schedule
+
+    idx = pd.date_range("2026-10-01", periods=24 * 62, freq="h")
+    panels = {"A": pd.DataFrame({"spot": 100.0, "perp": 100.0, "fund": 0.001}, index=idx)}
+    _desired, rows = build_allocation_schedule(
+        panels, tmp_path, pd.Timestamp("2026-10-15"), pd.Timestamp("2026-12-01"),
+        top_n=1, rebalance_days=28,
+    )
+    assert [row["boundary"][:10] for row in rows] == ["2026-10-15", "2026-11-12"]
