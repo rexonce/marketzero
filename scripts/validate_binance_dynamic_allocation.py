@@ -63,7 +63,7 @@ def build_allocation_schedule(
     static: bool = False,
     min_spot_volume: float = 0.0,
 ) -> tuple[dict[str, pd.Series], list[dict]]:
-    boundaries = list(pd.date_range(start, end - pd.Timedelta(days=7), freq="7D"))
+    boundaries = list(pd.date_range(start, end - pd.Timedelta(hours=1), freq="7D"))
     desired = {base: pd.Series(0.0, index=panel.index) for base, panel in panels.items()}
     current: list[str] = []
     rows = []
@@ -113,6 +113,7 @@ def evaluate_allocation(
     *,
     spot_cost_bps: float = 10.0,
     perp_cost_bps: float = 4.0,
+    evaluation_start: pd.Timestamp | None = None,
 ) -> dict:
     portfolio = None
     totals = {"price": 0.0, "funding": 0.0, "cost": 0.0, "dividend": 0.0}
@@ -145,10 +146,15 @@ def evaluate_allocation(
         used += 1
     if portfolio is None or not len(portfolio):
         return {}
+    if evaluation_start is not None:
+        portfolio = portfolio[portfolio.index >= evaluation_start]
+    if not len(portfolio):
+        return {}
     days = max((portfolio.index[-1] - portfolio.index[0]).total_seconds() / 86400.0, 1e-9)
     std = float(portfolio.std())
     return {
         "total_return": float(portfolio.sum()),
+        "bars": int(len(portfolio)),
         "annualized_simple_return": float(portfolio.sum() * 365.0 / days),
         "sharpe": float(portfolio.mean() / std * np.sqrt(24.0 * 365.0)) if std > 1e-12 else 0.0,
         "price_pnl": totals["price"],
@@ -196,7 +202,7 @@ def run_validation(root: Path, universe_path: Path) -> dict:
             panels, root, start, end,
             top_n=top_n, buffer=buffer, static=static, min_spot_volume=liquidity,
         )
-        scenarios[name] = evaluate_allocation(panels, desired, dividend_events)
+        scenarios[name] = evaluate_allocation(panels, desired, dividend_events, evaluation_start=start)
         schedule_meta[name] = {
             "mean_replacement_turnover_fraction": float(np.mean([row["replacement_turnover_fraction"] for row in rows])) if rows else 0.0,
             "rows": rows,

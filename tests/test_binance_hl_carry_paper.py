@@ -828,14 +828,43 @@ def test_samevenue_forward_static_replay_excludes_entry_settlement_and_charges_c
 
     from scripts.replay_binance_samevenue_forward import replay_static_portfolio
 
-    idx = pd.date_range("2026-12-15 04:00", periods=3, freq="h")
-    panel = pd.DataFrame({"spot": 100.0, "perp": 100.0, "fund": [0.01, 0.01, 0.0]}, index=idx)
+    idx = pd.date_range("2026-12-15 03:00", periods=4, freq="h")
+    panel = pd.DataFrame({"spot": 100.0, "perp": 100.0, "fund": [0.0, 0.01, 0.01, 0.0]}, index=idx)
     result = replay_static_portfolio(
         {"A": panel}, {"A": 1.0}, {"created_utc": "2026-12-15T03:59:00"}, {}, {}
     )
     assert result["funding_pnl"] == pytest.approx(0.01)
     assert result["cost_pnl"] == pytest.approx(-0.0028)
     assert result["total_return"] == pytest.approx(0.0072)
+
+
+def test_samevenue_forward_entry_sizes_from_prior_boundary_close_not_future_fill():
+    import pytest
+
+    from scripts.replay_binance_samevenue_forward import replay_static_portfolio
+
+    idx = pd.date_range("2026-12-15 03:00", periods=3, freq="h")
+    panel = pd.DataFrame({
+        "spot": [100.0, 200.0, 220.0],
+        "perp": [100.0, 100.0, 100.0],
+        "fund": 0.0,
+    }, index=idx)
+    result = replay_static_portfolio(
+        {"A": panel}, {"A": 1.0}, {"created_utc": "2026-12-15T03:59:00"}, {}, {}
+    )
+    # The 04:00 executable reference is the prior candle close. The entry-hour
+    # move 100 -> 200 and the next move 200 -> 220 are both included.
+    assert result["price_pnl"] == pytest.approx(1.20)
+
+
+def test_samevenue_forward_trims_price_tail_beyond_funding_coverage():
+    from scripts.replay_binance_samevenue_forward import trim_panel_to_funding_coverage
+
+    idx = pd.date_range("2026-12-15 03:00", periods=4, freq="h")
+    panel = pd.DataFrame({"spot": 100.0, "perp": 100.0, "fund": 0.0}, index=idx)
+    funding = pd.DataFrame({"time": [pd.Timestamp("2026-12-15 04:00:00.053")]})
+    trimmed = trim_panel_to_funding_coverage(panel, funding)
+    assert list(trimmed.index) == list(idx[:2])
 
 
 def test_basis_replay_models_samevenue_gross_dividend_payment():
@@ -870,3 +899,30 @@ def test_static_allocation_schedule_does_not_reselect_after_first_boundary(tmp_p
     assert rows[0]["selected"] == ["B"]
     assert all(row["selected"] == ["B"] for row in rows)
     assert desired["A"].abs().sum() == 0.0
+
+
+def test_allocation_evaluation_drops_warmup_bars_from_metrics():
+    from scripts.validate_binance_dynamic_allocation import evaluate_allocation
+
+    idx = pd.date_range("2026-10-01", periods=48, freq="h")
+    panel = pd.DataFrame({"spot": 100.0, "perp": 100.0, "fund": 0.0}, index=idx)
+    desired = {"A": pd.Series([0.0] * 24 + [1.0] * 24, index=idx)}
+    result = evaluate_allocation(
+        {"A": panel}, desired, {}, evaluation_start=pd.Timestamp("2026-10-02")
+    )
+    assert result["bars"] == 24
+
+
+def test_weekly_allocation_includes_final_partial_week_rebalance(tmp_path):
+    from scripts.validate_binance_dynamic_allocation import build_allocation_schedule
+
+    idx = pd.date_range("2026-10-01", periods=24 * 62, freq="h")
+    panels = {
+        "A": pd.DataFrame({"spot": 100.0, "perp": 100.0, "fund": 0.001}, index=idx),
+        "B": pd.DataFrame({"spot": 100.0, "perp": 100.0, "fund": 0.002}, index=idx),
+    }
+    _desired, rows = build_allocation_schedule(
+        panels, tmp_path, pd.Timestamp("2026-10-15"), pd.Timestamp("2026-12-01"),
+        top_n=1, static=False,
+    )
+    assert pd.Timestamp(rows[-1]["boundary"]) == pd.Timestamp("2026-11-26")

@@ -40,6 +40,14 @@ def first_executable_boundary(index: pd.DatetimeIndex, decision: dict) -> pd.Tim
     return pd.Timestamp(index[loc])
 
 
+def trim_panel_to_funding_coverage(panel: pd.DataFrame, funding: pd.DataFrame) -> pd.DataFrame:
+    """Drop price-only tail rows whose funding cashflows are not yet measurable."""
+    if not len(funding) or "time" not in funding:
+        return panel.iloc[:0]
+    coverage_end = pd.Timestamp(funding["time"].max()).floor("min")
+    return panel[panel.index <= coverage_end]
+
+
 def replay_static_portfolio(
     panels: dict[str, pd.DataFrame],
     weights: dict[str, float],
@@ -61,13 +69,22 @@ def replay_static_portfolio(
         entry = first_executable_boundary(panel.index, decision)
         if entry is None:
             continue
-        entry_panel = panel[panel.index >= entry]
+        entry_loc = int(panel.index.get_loc(entry))
+        if entry_loc <= 0:
+            continue
+        entry_panel = panel.iloc[entry_loc:]
         if len(entry_panel) < 2:
             continue
+        # Candle indexes are open times. At the first post-write boundary the
+        # executable reference price is the close of the preceding candle, not
+        # the unknown close of the candle that has just opened.
+        reference = panel.iloc[entry_loc - 1]
         z = fixed_quantity_step_returns(
             entry_panel,
             dividend_events=dividend_events.get(base, []),
             split_events=split_events.get(base, []),
+            spot_entry_price=float(reference["spot"]),
+            perp_entry_price=float(reference["perp"]),
         )
         step = (z["price_ret"] + z["funding_ret"] + z["dividend_ret"]).astype(float) * weight
         cost = float(roundtrip_cost_bps) / 10_000.0 * abs(weight)
@@ -122,7 +139,11 @@ def run_replay(root: Path, decision_path: Path, out_path: Path) -> dict:
     errors = {}
     for base in symbols:
         try:
-            panels[base], _ = load_pair(root, base, split_events)
+            panel, funding = load_pair(root, base, split_events)
+            panel = trim_panel_to_funding_coverage(panel, funding)
+            if len(panel) < 2:
+                raise RuntimeError("insufficient funding-covered price history")
+            panels[base] = panel
         except Exception as exc:  # noqa: BLE001 - report incomplete public archive coverage
             errors[base] = str(exc)[:200]
     portfolios = {}

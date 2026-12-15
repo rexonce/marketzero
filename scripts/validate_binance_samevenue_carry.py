@@ -234,16 +234,25 @@ def fixed_quantity_step_returns(
     dividend_events: list[dict] | None = None,
     split_events: list[dict] | None = None,
     dividend_withholding_rate: float = 0.30,
+    spot_entry_price: float | None = None,
+    perp_entry_price: float | None = None,
 ) -> pd.DataFrame:
     """Exact linear fixed-quantity price and funding cash per initial pair notional."""
     out = panel.copy()
-    spot0 = float(out["spot"].iloc[0])
-    perp0 = float(out["perp"].iloc[0])
+    spot0 = float(out["spot"].iloc[0]) if spot_entry_price is None else float(spot_entry_price)
+    perp0 = float(out["perp"].iloc[0]) if perp_entry_price is None else float(perp_entry_price)
     spot_qty = 1.0 / spot0
     perp_qty = 1.0 / perp0
     out["price_ret"] = (
         spot_qty * out["spot"].diff() - perp_qty * out["perp"].diff()
     ).fillna(0.0)
+    # When an explicit prior-boundary entry price is supplied, the first row's
+    # close-to-close diff is undefined but economically real: include the move
+    # from that executable boundary price to the first available candle close.
+    out.iloc[0, out.columns.get_loc("price_ret")] = (
+        spot_qty * (float(out["spot"].iloc[0]) - spot0)
+        - perp_qty * (float(out["perp"].iloc[0]) - perp0)
+    )
     # Positive funding is received by the short-perp leg. Funding rows are
     # aligned to candle-open boundaries, so the prior candle close is the price
     # at that boundary; using the same row's close would value cash one hour late.
