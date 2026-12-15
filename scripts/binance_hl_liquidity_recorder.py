@@ -22,6 +22,11 @@ from scripts.binance_hl_carry_paper import (
 )
 
 
+def hl_coin_for_base(base: str) -> str:
+    """Map validated carry-universe names explicitly and default other bStocks to xyz."""
+    return BINANCE_HL_UNIVERSE.get(base.upper(), f"xyz:{base.upper()}")
+
+
 def combined_two_leg_cost(spot_cost, perp_cost) -> float | None:
     """Preserve partial-depth rows instead of treating an unavailable venue as free."""
     if spot_cost is None or perp_cost is None:
@@ -39,7 +44,7 @@ def collect_binance_hl_liquidity(
 ) -> dict:
     rows = []
     for base in symbols:
-        coin = BINANCE_HL_UNIVERSE[base]
+        coin = hl_coin_for_base(base)
         try:
             response = requests.get(
                 f"{BINANCE_SPOT}/depth", params={"symbol": binance_symbol(base), "limit": 100}, timeout=10,
@@ -49,19 +54,24 @@ def collect_binance_hl_liquidity(
             hl_book = _post({"type": "l2Book", "coin": coin})
             impact = {}
             for target in target_notionals:
-                spot = _binance_book_cost(spot_book, "buy", target)
-                perp = _hl_book_cost(hl_book, "sell", target)
+                spot_entry = _binance_book_cost(spot_book, "buy", target)
+                perp_entry = _hl_book_cost(hl_book, "sell", target)
+                spot_exit = _binance_book_cost(spot_book, "sell", target)
+                perp_exit = _hl_book_cost(hl_book, "buy", target)
                 impact[str(float(target))] = {
                     "target_notional": float(target),
-                    "spot_buy_cost_bps": spot.get("cost_bps"),
-                    "perp_sell_cost_bps": perp.get("cost_bps"),
-                    "two_leg_impact_bps": combined_two_leg_cost(spot.get("cost_bps"), perp.get("cost_bps")),
-                    "spot_complete": bool(spot.get("complete")),
-                    "perp_complete": bool(perp.get("complete")),
-                    "spot_filled_notional": spot.get("filled_notional"),
-                    "perp_filled_notional": perp.get("filled_notional"),
-                    "spot_unfilled_notional": spot.get("unfilled_notional"),
-                    "perp_unfilled_notional": perp.get("unfilled_notional"),
+                    "spot_buy_cost_bps": spot_entry.get("cost_bps"),
+                    "perp_sell_cost_bps": perp_entry.get("cost_bps"),
+                    "two_leg_impact_bps": combined_two_leg_cost(spot_entry.get("cost_bps"), perp_entry.get("cost_bps")),
+                    "spot_sell_cost_bps": spot_exit.get("cost_bps"),
+                    "perp_buy_cost_bps": perp_exit.get("cost_bps"),
+                    "exit_two_leg_impact_bps": combined_two_leg_cost(spot_exit.get("cost_bps"), perp_exit.get("cost_bps")),
+                    "spot_complete": bool(spot_entry.get("complete") and spot_exit.get("complete")),
+                    "perp_complete": bool(perp_entry.get("complete") and perp_exit.get("complete")),
+                    "spot_filled_notional": min(float(spot_entry.get("filled_notional") or 0.0), float(spot_exit.get("filled_notional") or 0.0)),
+                    "perp_filled_notional": min(float(perp_entry.get("filled_notional") or 0.0), float(perp_exit.get("filled_notional") or 0.0)),
+                    "spot_unfilled_notional": max(float(spot_entry.get("unfilled_notional") or 0.0), float(spot_exit.get("unfilled_notional") or 0.0)),
+                    "perp_unfilled_notional": max(float(perp_entry.get("unfilled_notional") or 0.0), float(perp_exit.get("unfilled_notional") or 0.0)),
                 }
             base_row = {"symbol": base, "coin": coin, "impact_by_target": impact}
             first = impact[str(float(target_notionals[0]))]
