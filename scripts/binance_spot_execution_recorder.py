@@ -321,6 +321,31 @@ def fetch_agg_trades_row(session: requests.Session | None, base: str, after_agg_
     return row
 
 
+def load_last_agg_ids(out_dir: Path) -> dict[str, int]:
+    """Recover per-symbol aggregate-trade cursors from the existing local tape."""
+    cursors = {}
+    if not out_dir.exists():
+        return cursors
+    for path in sorted(out_dir.glob("binance_spot_execution_stream_*.jsonl")):
+        try:
+            with open(path, encoding="utf-8") as handle:
+                for line in handle:
+                    if "spot_agg_trades" not in line:
+                        continue
+                    try:
+                        row = json.loads(line)
+                    except json.JSONDecodeError:
+                        continue
+                    if row.get("type") != "spot_agg_trades" or not row.get("symbol"):
+                        continue
+                    ids = [int(trade["agg_id"]) for trade in row.get("trades") or [] if trade.get("agg_id") is not None]
+                    if ids:
+                        cursors[str(row["symbol"])] = max(int(cursors.get(str(row["symbol"]), 0)), max(ids))
+        except OSError:
+            continue
+    return cursors
+
+
 def record_spot_execution_data(
     out_dir: Path,
     depth_symbols: list[str],
@@ -336,7 +361,7 @@ def record_spot_execution_data(
     iteration = 0
     last_depth_unix = 0.0
     last_trade_unix = 0.0
-    last_agg_ids = {}
+    last_agg_ids = load_last_agg_ids(out_dir)
     try:
         while max_iterations is None or iteration < max_iterations:
             started = time.time()
@@ -381,8 +406,8 @@ def record_spot_execution_data(
                                 trade_row = future.result()
                                 trades = trade_row.get("trades") or []
                                 if trades:
-                                    last_agg_ids[symbol] = max(int(trade["agg_id"]) for trade in trades)
                                     writer.write(trade_row)
+                                    last_agg_ids[symbol] = max(int(trade["agg_id"]) for trade in trades)
                                     if symbol in LEVERAGED_DISTRIBUTION_BSTOCK_BASES:
                                         try:
                                             leveraged_writer.write(trade_row)

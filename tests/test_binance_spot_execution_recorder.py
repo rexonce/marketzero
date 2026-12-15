@@ -102,3 +102,17 @@ def test_parse_agg_trades_row_preserves_causal_trade_fields():
     assert row["type"] == "spot_agg_trades"
     assert row["symbol"] == "MU"
     assert row["trades"] == [{"agg_id": 9, "price": 100.5, "quantity": 0.2, "first_trade_id": 4, "last_trade_id": 5, "trade_time_ms": 1000, "buyer_maker": True}]
+
+
+def test_load_last_agg_ids_recovers_restart_cursor(tmp_path):
+    from scripts.binance_spot_execution_recorder import load_last_agg_ids
+
+    path = tmp_path / "binance_spot_execution_stream_20261215_21.jsonl"
+    rows = [
+        {"type": "spot_book_ticker", "symbols": {}},
+        {"type": "spot_agg_trades", "symbol": "MU", "trades": [{"agg_id": 8}, {"agg_id": 12}]},
+        {"type": "spot_agg_trades", "symbol": "MU", "trades": [{"agg_id": 10}]},
+        {"type": "spot_agg_trades", "symbol": "AVGO", "trades": [{"agg_id": 4}]},
+    ]
+    path.write_text("\n".join(json.dumps(row) for row in rows) + "\n")
+    assert load_last_agg_ids(tmp_path) == {"MU": 12, "AVGO": 4}
