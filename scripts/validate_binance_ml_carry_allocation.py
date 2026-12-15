@@ -111,6 +111,15 @@ def build_ml_allocation_schedule(
     return desired, rows
 
 
+def allocation_boundaries(start: pd.Timestamp, end: pd.Timestamp) -> list[pd.Timestamp]:
+    """Weekly decision boundaries; the final boundary may have a missing future label.
+
+    Missing outcomes are valid in test rows and are not used for prediction, so
+    truncating the grid merely to complete a label would skip a real rebalance.
+    """
+    return list(pd.date_range(start, end - pd.Timedelta(days=1), freq="7D"))
+
+
 def run_validation(root: Path, universe_path: Path, start: pd.Timestamp, end: pd.Timestamp, data_start: pd.Timestamp, min_median_spot_volume: float = 100_000.0) -> dict:
     symbols = json.loads(universe_path.read_text())["overlap_symbols"]
     panels = load_full_history_panels(root, symbols, data_start, end)
@@ -125,7 +134,7 @@ def run_validation(root: Path, universe_path: Path, start: pd.Timestamp, end: pd
             premium_frames[base] = monthly_premium_frame(root, base)
         except Exception:
             pass
-    boundaries = list(pd.date_range(start, end - pd.Timedelta(days=8), freq="7D"))
+    boundaries = allocation_boundaries(start, end)
     features = build_weekly_funding_features(panels, volume_frames, boundaries, premium_frames, include_target=True)
     dividend_events = merge_dividend_event_maps(
         load_dividend_events(root / "binance_equity_dividend_events_expanded.jsonl"),

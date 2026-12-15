@@ -1559,3 +1559,10 @@ def test_regime_validation_causal_training_and_zero_fills_missing_top5(monkeypat
     assert pd.Timestamp("2026-12-02") not in set(captured[0]["boundary"])
     all_rows = [row for row in out["results"] if row["universe"] == "all" and row["model"] == "mechanism_ridge"]
     assert all_rows[0]["top5_future_funding"] == pytest.approx(0.008)
+
+
+def test_ml_allocation_grid_includes_final_weekly_rebalance():
+    from scripts.validate_binance_ml_carry_allocation import allocation_boundaries
+
+    boundaries = allocation_boundaries(pd.Timestamp("2026-07-01"), pd.Timestamp("2026-12-01"))
+    assert boundaries[-2:] == [pd.Timestamp("2026-11-18"), pd.Timestamp("2026-11-25")]
