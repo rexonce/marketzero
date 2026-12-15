@@ -1695,6 +1695,37 @@ def test_entry_margin_fraction_uses_first_causal_activation_leverage():
     assert entry_margin_fraction(rows, "NVDA", "liquidity_shadow") == pytest.approx(0.0)
 
 
+def test_net_capacity_shadow_ranks_financing_and_impact_adjusted_carry():
+    from scripts.binance_hl_carry_paper import select_net_capacity_shadow_targets
+
+    trailing = {"A": 0.000009, "B": 0.000009, "C": 0.000002}
+    liquidity = {
+        "A": {"spot_complete": True, "perp_complete": True, "entry_two_leg_cost_bps": 1.0},
+        "B": {"spot_complete": True, "perp_complete": True, "entry_two_leg_cost_bps": 20.0},
+        "C": {"spot_complete": True, "perp_complete": True, "entry_two_leg_cost_bps": 1.0},
+    }
+    forecasts = {
+        key: {"metadata_available": True, "max_leverage": 10, "only_isolated": False}
+        for key in trailing
+    }
+    weights, scores = select_net_capacity_shadow_targets(trailing, liquidity, forecasts, 2)
+    assert weights == {"A": 0.5, "B": 0.5}
+    assert scores["A"]["net_carry_annual"] > scores["B"]["net_carry_annual"]
+    assert scores["B"]["amortized_roundtrip_cost_annual"] > scores["A"]["amortized_roundtrip_cost_annual"]
+    assert "C" not in weights
+
+
+def test_net_capacity_shadow_rejects_negative_net_carry_candidates():
+    from scripts.binance_hl_carry_paper import select_net_capacity_shadow_targets
+
+    trailing = {"A": 0.000002}
+    liquidity = {"A": {"spot_complete": True, "perp_complete": True, "entry_two_leg_cost_bps": 1.0}}
+    forecasts = {"A": {"metadata_available": True, "max_leverage": 10, "only_isolated": False}}
+    weights, scores = select_net_capacity_shadow_targets(trailing, liquidity, forecasts, 2)
+    assert weights == {}
+    assert scores["A"]["net_carry_annual"] < 0.0
+
+
 def test_elapsed_basis_changes_requires_exact_elapsed_hours():
     import scripts.validate_binance_hl_margin_risk as margin_risk
 

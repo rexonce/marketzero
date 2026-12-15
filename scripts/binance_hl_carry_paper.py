@@ -59,6 +59,15 @@ LIQUIDITY_SHADOW_CONFIG = {
     "require_cross_margin_perp": True,
 }
 
+NET_CAPACITY_SHADOW_CONFIG = {
+    "max_entry_two_leg_impact_bps": 25.0,
+    "candidate_count": 15,
+    "target_weight": 1.0 / 8.0,
+    "require_cross_margin_perp": True,
+    "holding_horizon_days": 90.0,
+    "safety_margin_annual": 0.01,
+}
+
 FROZEN_BINANCE_HL_CONFIG = {
     "selection_funding_hours": 336,
     "min_selection_funding_hours": 300,
@@ -354,6 +363,68 @@ def select_liquidity_margin_shadow_targets(
     return {base: weight for base in chosen}
 
 
+def select_net_capacity_shadow_targets(
+    trailing: dict[str, float],
+    liquidity: dict[str, dict],
+    forecasts: dict[str, dict],
+    max_active: int,
+    *,
+    max_impact_bps: float = 25.0,
+    require_cross_margin: bool = True,
+    holding_horizon_days: float = 90.0,
+    safety_margin_annual: float = 0.01,
+) -> tuple[dict[str, float], dict[str, dict]]:
+    """Rank candidates by financing-, fee-, and displayed-impact-adjusted carry.
+
+    Trailing funding is annualized from the hourly rate. Entry plus exit taker
+    fees and the captured two-leg displayed impact are amortized over the
+    ex ante holding horizon. This is a capacity screen, not a promise that the
+    full size can be executed inside the visible book in production.
+    """
+    scores = {}
+    for base, value in trailing.items():
+        row = liquidity.get(base) or {}
+        meta = forecasts.get(base) or {}
+        if not np.isfinite(value) or value <= 0.0 or row.get("error"):
+            continue
+        if require_cross_margin:
+            if not meta.get("metadata_available"):
+                continue
+            if meta.get("only_isolated") or meta.get("margin_mode") == "noCross":
+                continue
+        if not (row.get("spot_complete") and row.get("perp_complete")):
+            continue
+        impact = row.get("entry_two_leg_cost_bps")
+        if impact is None or not np.isfinite(float(impact)) or float(impact) > float(max_impact_bps):
+            continue
+        try:
+            leverage = float(meta.get("max_leverage") or 1.0)
+        except (TypeError, ValueError):
+            leverage = 1.0
+        leverage = max(1.0, leverage)
+        margin_fraction = 1.0 / leverage
+        funding_annual = float(value) * 24.0 * 365.0
+        roundtrip_cost_bps = (
+            2.0 * (float(FROZEN_BINANCE_HL_CONFIG["spot_cost_bps"]) + float(FROZEN_BINANCE_HL_CONFIG["perp_cost_bps"]))
+            + 2.0 * float(impact)
+        )
+        amortized_cost_annual = roundtrip_cost_bps / 10_000.0 * 365.0 / float(holding_horizon_days)
+        financing_annual = float(FROZEN_BINANCE_HL_CONFIG["financing_annual_rate"]) * (1.0 + margin_fraction)
+        net_annual = funding_annual - financing_annual - amortized_cost_annual - float(safety_margin_annual)
+        scores[base] = {
+            "net_carry_annual": net_annual,
+            "trailing_funding_annual": funding_annual,
+            "amortized_roundtrip_cost_annual": amortized_cost_annual,
+            "financing_with_minimum_margin_annual": financing_annual,
+            "entry_two_leg_cost_bps": float(impact),
+            "assumed_leverage": leverage,
+        }
+    positive = {base: row["net_carry_annual"] for base, row in scores.items() if row["net_carry_annual"] > 0.0}
+    chosen = sorted(positive, key=positive.get, reverse=True)[: int(max_active)]
+    weight = 1.0 / float(max_active)
+    return {base: weight for base in chosen}, scores
+
+
 def load_decisions(path: Path) -> list[dict]:
     if not path.exists():
         return []
@@ -365,6 +436,8 @@ def portfolio_weights(record: dict, portfolio: str = "primary") -> dict:
         return record.get("weights", {}) or {}
     if portfolio == "liquidity_shadow":
         return (record.get("liquidity_shadow", {}) or {}).get("weights", {}) or {}
+    if portfolio == "net_capacity_shadow":
+        return (record.get("net_capacity_shadow", {}) or {}).get("weights", {}) or {}
     raise ValueError(f"unknown forward paper portfolio: {portfolio}")
 
 
@@ -769,7 +842,13 @@ def paper_cycle(cfg: Config, out_dir: Path, verbose: bool = True) -> dict:
             (base for base, value in trailing.items() if np.isfinite(value) and value > 0.0),
             key=lambda base: trailing[base], reverse=True,
         )[: int(LIQUIDITY_SHADOW_CONFIG["candidate_count"])]
-        liquidity_bases = sorted(set(shadow_candidates) | {base for base, weight in targets.items() if weight != 0.0})
+        net_shadow_candidates = sorted(
+            (base for base, value in trailing.items() if np.isfinite(value) and value > 0.0),
+            key=lambda base: trailing[base], reverse=True,
+        )[: int(NET_CAPACITY_SHADOW_CONFIG["candidate_count"])]
+        liquidity_bases = sorted(
+            set(shadow_candidates) | set(net_shadow_candidates) | {base for base, weight in targets.items() if weight != 0.0}
+        )
         for base in liquidity_bases:
             try:
                 liquidity[base] = entry_liquidity_snapshot(
@@ -784,6 +863,14 @@ def paper_cycle(cfg: Config, out_dir: Path, verbose: bool = True) -> dict:
             int(FROZEN_BINANCE_HL_CONFIG["max_active_pairs"]),
             max_impact_bps=float(LIQUIDITY_SHADOW_CONFIG["max_entry_two_leg_impact_bps"]),
             require_cross_margin=bool(LIQUIDITY_SHADOW_CONFIG["require_cross_margin_perp"]),
+        )
+        net_capacity_targets, net_capacity_scores = select_net_capacity_shadow_targets(
+            trailing, liquidity, forecasts,
+            int(FROZEN_BINANCE_HL_CONFIG["max_active_pairs"]),
+            max_impact_bps=float(NET_CAPACITY_SHADOW_CONFIG["max_entry_two_leg_impact_bps"]),
+            require_cross_margin=bool(NET_CAPACITY_SHADOW_CONFIG["require_cross_margin_perp"]),
+            holding_horizon_days=float(NET_CAPACITY_SHADOW_CONFIG["holding_horizon_days"]),
+            safety_margin_annual=float(NET_CAPACITY_SHADOW_CONFIG["safety_margin_annual"]),
         )
         observed_ts = datetime.now(timezone.utc)
         rec = {
@@ -802,6 +889,12 @@ def paper_cycle(cfg: Config, out_dir: Path, verbose: bool = True) -> dict:
                 "config": dict(LIQUIDITY_SHADOW_CONFIG),
                 "weights": {base: float(liquidity_shadow_targets.get(base, 0.0)) for base in BINANCE_HL_UNIVERSE},
                 "caveat": "ex ante shadow only; not used for the frozen v1 paper position",
+            },
+            "net_capacity_shadow": {
+                "config": dict(NET_CAPACITY_SHADOW_CONFIG),
+                "weights": {base: float(net_capacity_targets.get(base, 0.0)) for base in BINANCE_HL_UNIVERSE},
+                "scores": net_capacity_scores,
+                "caveat": "ex ante capacity/financing-adjusted shadow only; visible-book impact is a point-in-time capacity diagnostic, not guaranteed executable depth",
             },
             "corporate_action_warnings": corporate_action_warnings(
                 out_dir.parent / "binance_corporate_actions_forward.jsonl",
@@ -825,6 +918,8 @@ def paper_cycle(cfg: Config, out_dir: Path, verbose: bool = True) -> dict:
     replay_impact = replay_forward_carry(decisions, data_dir, include_book_impact=True) if decisions else {}
     liquidity_shadow_replay = replay_forward_carry(decisions, data_dir, "liquidity_shadow") if decisions else {}
     liquidity_shadow_replay_impact = replay_forward_carry(decisions, data_dir, "liquidity_shadow", include_book_impact=True) if decisions else {}
+    net_capacity_replay = replay_forward_carry(decisions, data_dir, "net_capacity_shadow") if decisions else {}
+    net_capacity_replay_impact = replay_forward_carry(decisions, data_dir, "net_capacity_shadow", include_book_impact=True) if decisions else {}
     status = {
         "as_of": decision_key,
         "data_fresh": bool(fresh),
@@ -836,6 +931,8 @@ def paper_cycle(cfg: Config, out_dir: Path, verbose: bool = True) -> dict:
         "forward_replay_with_entry_book_impact": replay_impact,
         "liquidity_shadow_forward_replay": liquidity_shadow_replay,
         "liquidity_shadow_forward_replay_with_entry_book_impact": liquidity_shadow_replay_impact,
+        "net_capacity_shadow_forward_replay": net_capacity_replay,
+        "net_capacity_shadow_forward_replay_with_entry_book_impact": net_capacity_replay_impact,
         "dividend_archive": {
             "path": str(dividend_path),
             "refresh": dividend_refresh,
