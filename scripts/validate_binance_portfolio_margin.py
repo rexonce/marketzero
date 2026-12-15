@@ -179,7 +179,7 @@ def main() -> None:
     print(json.dumps({
         key: {
             "class": value["liquidity_class"],
-            "max_lev_abs": round(value["max_effective_leverage_abs"], 2),
+            "max_lev_abs": None if value["max_effective_leverage_abs"] is None else round(value["max_effective_leverage_abs"], 2),
             "restricted_frac_abs": round(value["restricted_fraction_abs"], 3),
         }
         for key, value in result["scenarios"].items()
