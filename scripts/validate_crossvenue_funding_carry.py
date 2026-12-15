@@ -241,7 +241,10 @@ def main() -> int:
     if not panel:
         raise ValueError("no overlapping cross-venue symbols")
     common_start = max(frame.index[0] for frame in panel.values()) + pd.Timedelta(days=args.trailing_days)
-    common_end = min(frame.index[-1] for frame in panel.values())
+    # Symbols may have different valid end times after funding-gap truncation. Use the
+    # latest available end; symbols whose histories stop earlier simply become ineligible
+    # or are marked partial instead of shortening the whole portfolio validation.
+    common_end = max(frame.index[-1] for frame in panel.values())
     series, episodes = walk_forward(panel, common_start, common_end, args.rebalance_days, args.trailing_days, args.max_positions, args.cost_bps, args.min_positive_fraction)
     symbol_summary = {}
     for symbol, frame in panel.items():
