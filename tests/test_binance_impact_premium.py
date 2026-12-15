@@ -101,3 +101,48 @@ def test_later_arriving_mark_with_earlier_exchange_time_does_not_leak(tmp_path):
     }) + "\n")
     result = analyze_impact_premium([depth], [marks], ["NVDA"], imn_usd=100.0, tolerance_ms=500)
     assert result["symbols"] == {}
+
+
+def test_impact_forecast_freeze_is_causal_and_weighted(tmp_path):
+    from scripts.freeze_binance_impact_funding_forecast import append_immutable, freeze_forecasts
+
+    depth = tmp_path / "depth.jsonl"
+    marks = tmp_path / "marks.jsonl"
+    depth_rows = []
+    for recv in [990.0, 999.0]:
+        depth_rows.append({
+            "recv_unix": recv,
+            "event": "depthUpdate",
+            "symbol": "NVDAUSDT",
+            "data": {"E": int(recv * 1000), "b": [["100.06", "100"]], "a": [["100.08", "100"]]},
+        })
+    depth.write_text("".join(json.dumps(row) + "\n" for row in depth_rows))
+    mark_rows = [
+        {"recv_unix": 998.9, "event": "markPriceUpdate", "symbol": "NVDAUSDT", "data": {"E": 998_900, "p": "100", "i": "100", "r": "0.0001", "T": "2000000"}},
+        {"recv_unix": 1000.7, "event": "markPriceUpdate", "symbol": "NVDAUSDT", "data": {"E": 999_000, "p": "101", "i": "100", "r": "0.0100", "T": "2000000"}},
+    ]
+    marks.write_text("".join(json.dumps(row) + "\n" for row in mark_rows))
+    cutoff_ms = 1_000_000
+    row = freeze_forecasts([depth], [marks], ["NVDA"], cutoff_ms, imn_usd=100.0, tolerance_ms=500)
+    out = row["symbols"]["NVDA"]
+    assert out["stream_funding_bps"] == pytest.approx(1.0)
+    assert out["seconds_to_funding"] == pytest.approx(1000.0)
+    assert out["forecasts_bps"]["stream_persistence"] == pytest.approx(1.0)
+    assert out["forecasts_bps"]["impact_latest"] is not None
+    state = tmp_path / "state.jsonl"
+    assert append_immutable(state, row) is True
+    assert append_immutable(state, row) is False
+    lines = state.read_text().strip().splitlines()
+    assert len(lines) == 1
+    json.loads(lines[0])
+
+
+def test_impact_forecast_freeze_strict_empty(tmp_path):
+    from scripts.freeze_binance_impact_funding_forecast import freeze_forecasts
+    import json as jsonlib
+
+    empty = tmp_path / "empty.jsonl"
+    empty.write_text("")
+    row = freeze_forecasts([empty], [empty], ["NVDA"], 1_000_000)
+    assert row["symbols"] == {}
+    jsonlib.dumps(row, allow_nan=False)

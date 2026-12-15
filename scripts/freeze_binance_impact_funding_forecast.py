@@ -1,0 +1,215 @@
+"""Freeze research-only impact-premium funding forecasts before a settlement."""
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+import time
+from pathlib import Path
+
+import numpy as np
+import pandas as pd
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+
+from scripts.analyze_binance_impact_premium import (
+    DEFAULT_IMN_USD,
+    build_impact_premium_observations,
+    load_depth_rows,
+    load_mark_rows,
+)
+
+DEFAULT_SYMBOLS = "NVDA,MU,AMD,TSLA,CRCL,SNDK,GOOGL,INTC,MRVL,EWY"
+FUNDING_INTERVAL_MS = 8 * 60 * 60 * 1000
+
+
+def finite_or_none(value) -> float | None:
+    try:
+        value = float(value)
+    except (TypeError, ValueError):
+        return None
+    return float(value) if np.isfinite(value) else None
+
+
+def json_safe(value):
+    if isinstance(value, dict):
+        return {str(key): json_safe(item) for key, item in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [json_safe(item) for item in value]
+    if isinstance(value, (np.integer,)):
+        return int(value)
+    if isinstance(value, (np.floating, float)):
+        return float(value) if np.isfinite(float(value)) else None
+    return value
+
+
+def window_values(frame: pd.DataFrame, column: str, cutoff_ms: int, window_ms: int) -> pd.Series:
+    values = frame.loc[frame["recv_ms"] >= int(cutoff_ms) - int(window_ms), column].dropna()
+    return values.astype(float)
+
+
+def weighted_forecast(stream_rate: float, future_estimate: float | None, elapsed_fraction: float) -> float | None:
+    if future_estimate is None or not np.isfinite(float(future_estimate)):
+        return None
+    return float(elapsed_fraction) * float(stream_rate) + (1.0 - float(elapsed_fraction)) * float(future_estimate)
+
+
+def funding_scalar_after_deadband(premium: float | None, coefficient: float = 1.0, deadband: float = 0.0005) -> float | None:
+    if premium is None or not np.isfinite(float(premium)):
+        return None
+    adjusted = float(premium) * float(coefficient)
+    excess = abs(adjusted) - float(deadband)
+    return float(np.sign(adjusted) * excess) if excess > 0.0 else 0.0
+
+
+def triangular_weighted_mean(times_ms: pd.Series, values: pd.Series, start_ms: int, interval_ms: int) -> float | None:
+    pair = pd.concat([times_ms, values], axis=1).dropna()
+    if pair.empty:
+        return None
+    weights = ((pair.iloc[:, 0].astype(float) - float(start_ms)) / float(interval_ms)).clip(lower=0.0)
+    total = float(weights.sum())
+    if total <= 0.0:
+        return None
+    return float(np.dot(pair.iloc[:, 1].astype(float), weights) / total)
+
+
+def summarize_symbol_forecast(frame: pd.DataFrame, symbol: str, cutoff_ms: int, interval_ms: int = FUNDING_INTERVAL_MS) -> dict:
+    frame = frame.loc[frame["recv_ms"] <= int(cutoff_ms)].sort_values("recv_ms")
+    if frame.empty:
+        return {"symbol": symbol, "error": "no causal observations before cutoff"}
+    latest = frame.iloc[-1]
+    next_funding_ms = int(latest.get("next_funding_ms") or 0)
+    if next_funding_ms <= 0:
+        return {"symbol": symbol, "error": "missing next funding timestamp"}
+    seconds_to_funding = (next_funding_ms - int(cutoff_ms)) / 1000.0
+    elapsed_fraction = min(1.0, max(0.0, 1.0 - (next_funding_ms - int(cutoff_ms)) / float(interval_ms)))
+    stream_rate = float(latest.get("funding_rate") or 0.0)
+    # Binance linearly time-weights premium samples toward the settlement. In the
+    # continuous triangular-weight approximation, the first fraction e of the
+    # interval therefore carries e^2 of the final settlement weight, not e.
+    elapsed_weight_fraction = elapsed_fraction * elapsed_fraction
+    windows = {}
+    for minutes in (15, 30, 60):
+        window_ms = minutes * 60 * 1000
+        full = window_values(frame, "instantaneous_funding_after_deadband", cutoff_ms, window_ms)
+        offhours = window_values(frame, "instantaneous_funding_offhours", cutoff_ms, window_ms)
+        windows[f"full_{minutes}m_rows"] = int(len(full))
+        windows[f"impact_{minutes}m_mean_bps"] = finite_or_none(full.mean() * 10_000.0) if len(full) else None
+        windows[f"impact_{minutes}m_median_bps"] = finite_or_none(full.median() * 10_000.0) if len(full) else None
+        windows[f"offhours_{minutes}m_mean_bps"] = finite_or_none(offhours.mean() * 10_000.0) if len(offhours) else None
+        windows[f"offhours_{minutes}m_median_bps"] = finite_or_none(offhours.median() * 10_000.0) if len(offhours) else None
+
+    full15 = window_values(frame, "instantaneous_funding_after_deadband", cutoff_ms, 15 * 60 * 1000)
+    full30 = window_values(frame, "instantaneous_funding_after_deadband", cutoff_ms, 30 * 60 * 1000)
+    off15 = window_values(frame, "instantaneous_funding_offhours", cutoff_ms, 15 * 60 * 1000)
+    off30 = window_values(frame, "instantaneous_funding_offhours", cutoff_ms, 30 * 60 * 1000)
+    premium15 = window_values(frame, "premium_index", cutoff_ms, 15 * 60 * 1000)
+    premium30 = window_values(frame, "premium_index", cutoff_ms, 30 * 60 * 1000)
+    settlement_start_ms = next_funding_ms - int(interval_ms)
+    interval_frame = frame.loc[frame["recv_ms"] >= settlement_start_ms]
+    observed_premium_tw = triangular_weighted_mean(interval_frame["recv_ms"], interval_frame["premium_index"], settlement_start_ms, interval_ms)
+
+    def mechanism_forecast(future_premium: float | None) -> float | None:
+        if future_premium is None or observed_premium_tw is None:
+            return None
+        combined_premium = weighted_forecast(observed_premium_tw, future_premium, elapsed_weight_fraction)
+        return funding_scalar_after_deadband(combined_premium)
+
+    forecasts_decimal = {
+        "stream_persistence": stream_rate,
+        "impact_latest": float(latest["instantaneous_funding_after_deadband"]),
+        "impact_15m_mean_unweighted": float(full15.mean()) if len(full15) else None,
+        "impact_15m_mean_weighted": weighted_forecast(stream_rate, float(full15.mean()) if len(full15) else None, elapsed_weight_fraction),
+        "impact_30m_median_weighted": weighted_forecast(stream_rate, float(full30.median()) if len(full30) else None, elapsed_weight_fraction),
+        "mechanism_15m_mean_weighted": mechanism_forecast(float(premium15.mean()) if len(premium15) else None),
+        "mechanism_30m_median_weighted": mechanism_forecast(float(premium30.median()) if len(premium30) else None),
+        "offhours_15m_mean_weighted": weighted_forecast(stream_rate, float(off15.mean()) if len(off15) else None, elapsed_weight_fraction),
+        "offhours_30m_median_weighted": weighted_forecast(stream_rate, float(off30.median()) if len(off30) else None, elapsed_weight_fraction),
+    }
+    forecasts = {name: finite_or_none(value * 10_000.0) if value is not None else None for name, value in forecasts_decimal.items()}
+    out = {
+        "symbol": symbol,
+        "latest_observation_utc": str(pd.to_datetime(int(latest["recv_ms"]), unit="ms", utc=True)),
+        "next_funding_ms": next_funding_ms,
+        "next_funding_utc": str(pd.to_datetime(next_funding_ms, unit="ms", utc=True)),
+        "seconds_to_funding": finite_or_none(seconds_to_funding),
+        "elapsed_interval_fraction": finite_or_none(elapsed_fraction),
+        "elapsed_settlement_weight_fraction": finite_or_none(elapsed_weight_fraction),
+        "stream_funding_bps": finite_or_none(stream_rate * 10_000.0),
+        "observed_triangular_premium_bps": finite_or_none(observed_premium_tw * 10_000.0) if observed_premium_tw is not None else None,
+        "impact_coverage_bid": finite_or_none(latest.get("impact_bid_coverage")),
+        "impact_coverage_ask": finite_or_none(latest.get("impact_ask_coverage")),
+        "impact_spread_bps": finite_or_none((float(latest["impact_ask"]) / float(latest["impact_bid"]) - 1.0) * 10_000.0) if latest.get("impact_bid") else None,
+        "forecasts_bps": forecasts,
+    }
+    out.update(windows)
+    return out
+
+
+def freeze_forecasts(
+    depth_paths: list[Path],
+    mark_paths: list[Path],
+    symbols: list[str],
+    cutoff_ms: int,
+    imn_usd: float = DEFAULT_IMN_USD,
+    tolerance_ms: int = 1_500,
+) -> dict:
+    symbol_set = {symbol.upper().removesuffix("USDT") for symbol in symbols}
+    depth = load_depth_rows(depth_paths, symbol_set)
+    marks = load_mark_rows(mark_paths, symbol_set)
+    depth = depth.loc[depth["recv_ms"] <= int(cutoff_ms)].copy() if not depth.empty else depth
+    marks = marks.loc[marks["recv_ms"] <= int(cutoff_ms)].copy() if not marks.empty else marks
+    observations = build_impact_premium_observations(depth, marks, symbol_set, imn_usd=imn_usd, tolerance_ms=tolerance_ms) if not depth.empty and not marks.empty else {}
+    return {
+        "event_type": "binance_impact_funding_forecast_freeze",
+        "research_only": True,
+        "cutoff_ms": int(cutoff_ms),
+        "cutoff_utc": str(pd.to_datetime(int(cutoff_ms), unit="ms", utc=True)),
+        "imn_usd": float(imn_usd),
+        "forecast_interval_ms": FUNDING_INTERVAL_MS,
+        "forecast_note": "weighted forecasts assume future instantaneous premium equals the frozen recent-window estimate; mechanism forecasts combine it with observed triangular-weighted premium and apply the funding deadband once, while legacy impact forecasts average after-deadband values diagnostically; they are not validated alpha",
+        "causality_note": "depth and mark rows after cutoff_ms are excluded before alignment, so no later-arriving mark can enter the freeze",
+        "symbols": {
+            symbol: summarize_symbol_forecast(frame, symbol, cutoff_ms)
+            for symbol, frame in sorted(observations.items())
+        },
+    }
+
+
+def append_immutable(path: Path, row: dict) -> bool:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    if path.exists():
+        with open(path, encoding="utf-8") as handle:
+            for line in handle:
+                try:
+                    existing = json.loads(line)
+                except json.JSONDecodeError:
+                    continue
+                if int(existing.get("cutoff_ms") or 0) == int(row["cutoff_ms"]):
+                    return False
+    with open(path, "a", encoding="utf-8") as handle:
+        handle.write(json.dumps(json_safe(row), allow_nan=False, separators=(",", ":")) + "\n")
+    return True
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--depth-paths", nargs="+", type=Path, required=True)
+    parser.add_argument("--mark-paths", nargs="+", type=Path, required=True)
+    parser.add_argument("--symbols", default=DEFAULT_SYMBOLS)
+    parser.add_argument("--cutoff-ms", type=int, default=None)
+    parser.add_argument("--imn-usd", type=float, default=DEFAULT_IMN_USD)
+    parser.add_argument("--tolerance-ms", type=int, default=1_500)
+    parser.add_argument("--state-out", type=Path, required=True)
+    args = parser.parse_args()
+    cutoff_ms = int(args.cutoff_ms if args.cutoff_ms is not None else time.time() * 1000.0)
+    symbols = [part.strip().upper() for part in args.symbols.split(",") if part.strip()]
+    row = freeze_forecasts(args.depth_paths, args.mark_paths, symbols, cutoff_ms, imn_usd=args.imn_usd, tolerance_ms=args.tolerance_ms)
+    appended = append_immutable(args.state_out, row)
+    row["appended_to_state"] = appended
+    print(json.dumps(json_safe(row), indent=2, allow_nan=False))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

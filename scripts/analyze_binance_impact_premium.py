@@ -163,13 +163,16 @@ def summarize_frame(frame: pd.DataFrame, symbol: str) -> dict:
     }
 
 
-def analyze_impact_premium(depth_paths: list[Path], mark_paths: list[Path], symbols: list[str], imn_usd: float = DEFAULT_IMN_USD, tolerance_ms: int = 1_500) -> dict:
+def build_impact_premium_observations(
+    depth: pd.DataFrame,
+    marks: pd.DataFrame,
+    symbols: list[str] | set[str],
+    imn_usd: float = DEFAULT_IMN_USD,
+    tolerance_ms: int = 1_500,
+) -> dict[str, pd.DataFrame]:
+    """Align depth rows to the latest already-received mark and compute impact premia."""
     symbol_set = {symbol.upper().removesuffix("USDT") for symbol in symbols}
-    depth = load_depth_rows(depth_paths, symbol_set)
-    marks = load_mark_rows(mark_paths, symbol_set)
-    if depth.empty or marks.empty:
-        return {"research_only": True, "symbols": {}, "error": "missing depth or mark stream rows"}
-    outputs = {}
+    observations = {}
     for symbol in sorted(symbol_set):
         dep = depth.loc[depth["symbol"] == symbol].copy()
         mar = marks.loc[marks["symbol"] == symbol, ["recv_ms", "mark", "index", "funding_rate", "next_funding_ms"]].copy()
@@ -196,7 +199,18 @@ def analyze_impact_premium(depth_paths: list[Path], mark_paths: list[Path], symb
         ]
         merged["instantaneous_funding_after_deadband"] = funding_after_deadband(merged["premium_index"])
         merged["instantaneous_funding_offhours"] = funding_after_deadband(merged["premium_index"], coefficient=0.5)
-        outputs[symbol] = summarize_frame(merged, symbol)
+        observations[symbol] = merged
+    return observations
+
+
+def analyze_impact_premium(depth_paths: list[Path], mark_paths: list[Path], symbols: list[str], imn_usd: float = DEFAULT_IMN_USD, tolerance_ms: int = 1_500) -> dict:
+    symbol_set = {symbol.upper().removesuffix("USDT") for symbol in symbols}
+    depth = load_depth_rows(depth_paths, symbol_set)
+    marks = load_mark_rows(mark_paths, symbol_set)
+    if depth.empty or marks.empty:
+        return {"research_only": True, "symbols": {}, "error": "missing depth or mark stream rows"}
+    observations = build_impact_premium_observations(depth, marks, symbol_set, imn_usd=imn_usd, tolerance_ms=tolerance_ms)
+    outputs = {symbol: summarize_frame(frame, symbol) for symbol, frame in observations.items()}
     return {
         "research_only": True,
         "imn_usd": float(imn_usd),
