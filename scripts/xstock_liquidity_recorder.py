@@ -22,9 +22,13 @@ from scripts.xstock_basis_paper import XSTOCK_BASIS_UNIVERSE
 
 
 def collect_xstock_liquidity(symbols: list[str], target_notional: float,
-                             pause_secs: float = 0.2) -> dict:
+                             pause_secs: float = 0.2,
+                             target_notionals: list[float] | None = None) -> dict:
     rows = []
     instruments = {}
+    targets = [float(target_notional)] if target_notionals is None else [float(x) for x in target_notionals]
+    if float(target_notional) not in targets:
+        targets.insert(0, float(target_notional))
     for symbol in symbols:
         try:
             if symbol not in instruments:
@@ -32,8 +36,22 @@ def collect_xstock_liquidity(symbols: list[str], target_notional: float,
             ctval = float(instruments[symbol].get("ctVal") or 1.0)
             spot_book = fetch_order_book_inst(xstock_inst_id(symbol), depth=20)
             perp_book = fetch_order_book_inst(swap_inst_id(symbol), depth=20)
-            spot = estimate_book_cost(spot_book, "buy", target_notional, 1.0)
-            perp = estimate_book_cost(perp_book, "sell", target_notional, ctval)
+            estimates = {}
+            for target in targets:
+                spot_est = estimate_book_cost(spot_book, "buy", target, 1.0)
+                perp_est = estimate_book_cost(perp_book, "sell", target, ctval)
+                estimates[target] = (spot_est, perp_est)
+            spot, perp = estimates[float(target_notional)]
+            impact_by_target = {}
+            for target, (spot_est, perp_est) in estimates.items():
+                impact_by_target[str(target)] = {
+                    "target_notional": float(target),
+                    "spot_buy_cost_bps": spot_est.get("cost_bps"),
+                    "perp_sell_cost_bps": perp_est.get("cost_bps"),
+                    "two_leg_impact_bps": float(spot_est.get("cost_bps", 0.0) + perp_est.get("cost_bps", 0.0)),
+                    "spot_complete": bool(spot_est.get("complete")),
+                    "perp_complete": bool(perp_est.get("complete")),
+                }
             funding = fetch_funding_rate_snapshot(symbol)
             rows.append({
                 "symbol": symbol,
@@ -46,6 +64,7 @@ def collect_xstock_liquidity(symbols: list[str], target_notional: float,
                 "two_leg_impact_bps": float(spot.get("cost_bps", 0.0) + perp.get("cost_bps", 0.0)),
                 "spot_complete": bool(spot.get("complete")),
                 "perp_complete": bool(perp.get("complete")),
+                "impact_by_target": impact_by_target,
                 "forecast_funding_rate": None if funding.get("fundingRate") in (None, "") else float(funding["fundingRate"]),
                 "funding_time": funding.get("fundingTime"),
                 "book_ts": max(int(spot_book.get("ts", 0)), int(perp_book.get("ts", 0))),
@@ -56,6 +75,7 @@ def collect_xstock_liquidity(symbols: list[str], target_notional: float,
     return {
         "ts": datetime.now(timezone.utc).isoformat(),
         "target_notional": float(target_notional),
+        "target_notionals": targets,
         "caveat": "displayed public book snapshot only; excludes fees, hidden liquidity, queue position, and adverse selection",
         "assets": rows,
     }
@@ -71,6 +91,7 @@ def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--symbols", default=",".join(XSTOCK_BASIS_UNIVERSE))
     ap.add_argument("--target-notional", type=float, default=12500.0)
+    ap.add_argument("--target-notionals", default="12500,25000,62500,125000")
     ap.add_argument("--out", default="artifacts/xstock_liquidity_5m.jsonl")
     ap.add_argument("--interval-secs", type=float, default=300.0)
     ap.add_argument("--pause-secs", type=float, default=0.2)
@@ -80,7 +101,8 @@ def main() -> int:
     out = Path(args.out)
     while True:
         started = time.time()
-        snap = collect_xstock_liquidity(symbols, args.target_notional, pause_secs=args.pause_secs)
+        extra_targets = [float(x.strip()) for x in args.target_notionals.split(",") if x.strip()]
+        snap = collect_xstock_liquidity(symbols, args.target_notional, pause_secs=args.pause_secs, target_notionals=extra_targets)
         append_snapshot(out, snap)
         print(json.dumps({"ts": snap["ts"], "n_ok": sum("error" not in x for x in snap["assets"])}), flush=True)
         if args.once:

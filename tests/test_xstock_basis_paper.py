@@ -67,3 +67,24 @@ def test_frozen_selection_requires_same_model_configuration():
     changed = dict(current, selection_funding_events=18)
     assert not frozen_selection_model_compatible(changed, current)
     assert not frozen_selection_model_compatible({}, current)
+
+
+def test_xstock_liquidity_records_multiple_target_sizes(monkeypatch):
+    import scripts.xstock_liquidity_recorder as rec
+
+    book = {
+        "bids": [["99.9", "100000"], ["99.8", "100000"]],
+        "asks": [["100.1", "100000"], ["100.2", "100000"]],
+        "ts": "1",
+    }
+    monkeypatch.setattr(rec, "fetch_swap_instrument", lambda symbol: {"ctVal": "1"})
+    monkeypatch.setattr(rec, "fetch_order_book_inst", lambda inst, depth=20: book)
+    monkeypatch.setattr(rec, "fetch_funding_rate_snapshot", lambda symbol: {"fundingRate": "0", "fundingTime": "1"})
+    out = rec.collect_xstock_liquidity(
+        ["NVDAUSDT"], 12500.0, pause_secs=0.0, target_notionals=[12500.0, 25000.0],
+    )
+    row = out["assets"][0]
+    assert out["target_notionals"] == [12500.0, 25000.0]
+    assert sorted(row["impact_by_target"]) == ["12500.0", "25000.0"]
+    assert row["impact_by_target"]["25000.0"]["target_notional"] == 25000.0
+    assert row["impact_by_target"]["25000.0"]["spot_complete"] is True
