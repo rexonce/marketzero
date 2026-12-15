@@ -26,6 +26,12 @@ def finite_or_none(value) -> float | None:
     return float(value) if np.isfinite(value) else None
 
 
+def last_valid_numeric(frame: pd.DataFrame, column: str) -> float | None:
+    values = pd.to_numeric(frame.get(column), errors="coerce") if column in frame else pd.Series(dtype=float)
+    values = values.dropna()
+    return float(values.iloc[-1]) if len(values) else None
+
+
 def load_crossvenue_snapshots(path: Path) -> pd.DataFrame:
     rows = []
     with open(path, encoding="utf-8") as handle:
@@ -107,10 +113,10 @@ def summarize_symbol(group: pd.DataFrame) -> dict:
         "breakeven_days_latest_cost": float(breakeven_days) if np.isfinite(breakeven_days) else None,
         "convergence_breakeven_days_latest_cost": float(convergence_breakeven_days) if np.isfinite(convergence_breakeven_days) else None,
         "direction": direction,
-        "okx_cross_mmr": latest.get("okx_cross_mmr"),
-        "okx_cross_imr": latest.get("okx_cross_imr"),
-        "okx_cross_max_leverage": latest.get("okx_cross_max_leverage"),
-        "okx_cross_tier_max_size": latest.get("okx_cross_tier_max_size"),
+        "okx_cross_mmr": last_valid_numeric(valid, "okx_cross_mmr"),
+        "okx_cross_imr": last_valid_numeric(valid, "okx_cross_imr"),
+        "okx_cross_max_leverage": last_valid_numeric(valid, "okx_cross_max_leverage"),
+        "okx_cross_tier_max_size": last_valid_numeric(valid, "okx_cross_tier_max_size"),
         "settled_fraction": float((valid["okx_settlement_state"] == "settled").mean()),
     }
     return out

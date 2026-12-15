@@ -53,3 +53,16 @@ def test_crossvenue_analysis_is_strict_json_when_fields_missing(tmp_path):
         check=False, capture_output=True, text=True,
     )
     assert completed.returncode == 0, completed.stderr
+
+
+def test_margin_tiers_use_last_valid_values(tmp_path):
+    path = tmp_path / "rows.jsonl"
+    first = asset("X", -0.05, okx_cross_mmr=0.01, okx_cross_tier_max_size=100.0)
+    second = asset("X", -0.05)
+    write_rows(path, [
+        ("2026-01-01T00:00:00+00:00", [first]),
+        ("2026-01-01T01:00:00+00:00", [second]),
+    ])
+    row = analyze_crossvenue_snapshots(path)["symbols"][0]
+    assert row["okx_cross_mmr"] == 0.01
+    assert row["okx_cross_tier_max_size"] == 100.0
