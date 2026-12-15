@@ -64,6 +64,21 @@ def funding_persistence_summary(panels: dict[str, pd.DataFrame], train_end: pd.T
     return out
 
 
+def training_spot_volume_usd(root: Path, symbols: list[str], train_end: pd.Timestamp) -> dict[str, float]:
+    out = {}
+    for base in symbols:
+        path = root / "binance_bstock_candles" / f"{base.lower()}busdt_1h.csv"
+        try:
+            df = pd.read_csv(path, usecols=["open_time", "quote_volume"])
+            df["date"] = pd.to_datetime(pd.to_numeric(df["open_time"]), unit="ms")
+            train = df[df["date"] < train_end]
+            if len(train):
+                out[base] = float(pd.to_numeric(train["quote_volume"], errors="coerce").mean())
+        except Exception:
+            continue
+    return out
+
+
 def run_validation(root: Path, universe_path: Path, dividend_path: Path) -> dict:
     symbols = json.loads(universe_path.read_text())["overlap_symbols"]
     split_events = load_split_events(root / "binance_corporate_actions_forward.jsonl")
@@ -109,6 +124,15 @@ def run_validation(root: Path, universe_path: Path, dividend_path: Path) -> dict
     scenarios["expanded_all_cohort_equalweight"] = evaluate_static_carry(
         cohort_panels, common, cohort, start, end, 28.0, **kwargs
     )
+    spot_volume = training_spot_volume_usd(root, cohort, train_end)
+    liquidity_selected = {}
+    for threshold in [50_000.0, 100_000.0, 500_000.0]:
+        liquid = {base for base, value in spot_volume.items() if value >= threshold}
+        liquid_ranked = [base for base in selected if base in liquid]
+        liquidity_selected[str(int(threshold))] = liquid_ranked[:24]
+        scenarios[f"expanded_liquid{int(threshold / 1000)}k_top24"] = evaluate_static_carry(
+            cohort_panels, common, liquid_ranked[:24], start, end, 28.0, **kwargs
+        )
     positive_train = [base for base, value in [(x[1], x[0]) for x in ranking] if base in cohort][:24]
     scenarios["positive_train_top24_sanity"] = evaluate_static_carry(
         cohort_panels, common, positive_train, start, end, 28.0, **kwargs
@@ -130,6 +154,8 @@ def run_validation(root: Path, universe_path: Path, dividend_path: Path) -> dict
         "original16_selected": original_selected,
         "dividend_event_symbol_count": len(dividend_events),
         "funding_persistence": funding_persistence_summary(cohort_panels, train_end, start, end),
+        "training_spot_volume_usd": spot_volume,
+        "liquidity_selected": liquidity_selected,
         "errors": errors,
         "scenarios": scenarios,
     }
