@@ -53,11 +53,12 @@ def summarize_execution_adjustment(observations: pd.DataFrame, feature_columns: 
         for feature in feature_columns:
             required = ["symbol", feature, target, "spread_bps"]
             data = observations[required + [f"{feature}_abs_q{q:g}" for q in quantiles]].replace([np.inf, -np.inf], np.nan).dropna(subset=required).copy()
-            if data.empty or data[feature].nunique() < 2:
+            if data.empty:
                 continue
             signed = np.sign(data[feature].to_numpy(dtype=float)) * data[target].to_numpy(dtype=float) * 10_000.0
             data["signed_forward_bps"] = signed
-            data["taker_net_bps"] = data["signed_forward_bps"] - data["spread_bps"].to_numpy(dtype=float) / 2.0
+            half_spread = data["spread_bps"].to_numpy(dtype=float) / 2.0
+            data["taker_net_bps"] = data["signed_forward_bps"] - np.where(data[feature].to_numpy(dtype=float) == 0.0, 0.0, half_spread)
             cohorts = [("all", data)]
             for quantile in quantiles:
                 threshold_column = f"{feature}_abs_q{quantile:g}"
@@ -84,7 +85,8 @@ def analyze_execution_adjusted_orderflow(paths: list[Path], horizon: int, quanti
     depth = load_depth_rows(paths)
     observations = build_deep_order_flow_observations(depth, trades, (5, 10, 30, 60), (int(horizon),))
     features = [feature for feature in DEFAULT_FEATURES if feature in observations.columns]
-    causal_required = ["observation_ms", "symbol"] + features
+    book_features = [feature for feature in ("depth_imbalance", "microprice_deviation_bps", "cumulative_depth_imbalance_5") if feature in observations.columns]
+    causal_required = ["observation_ms", "symbol"] + book_features
     thinned = thin_observations(observations, float(horizon), required_columns=causal_required)
     return {
         "research_only": True,
