@@ -387,3 +387,18 @@ def test_carry_loader_rejects_missing_funding_history(tmp_path):
         assert "no recorded or reconstructed funding" in str(exc)
     else:
         raise AssertionError("missing funding was silently treated as zero")
+
+
+def test_carry_loader_floors_settlement_timestamp_jitter(tmp_path):
+    from scripts.validate_binance_samevenue_carry import load_pair
+
+    idx = pd.date_range("2026-10-01 00:00", periods=2, freq="h")
+    (tmp_path / "binance_bstock_candles").mkdir()
+    (tmp_path / "binance_equity_futures").mkdir()
+    pd.DataFrame({"date": idx, "close": [100.0, 101.0]}).to_csv(tmp_path / "binance_bstock_candles" / "testbusdt_1h.csv", index=False)
+    open_ms = (idx.astype("int64") // 10**6).astype(int)
+    pd.DataFrame({"open_time": open_ms, "close": [100.0, 101.0]}).to_csv(tmp_path / "binance_equity_futures" / "testusdt_1h.csv", index=False)
+    settlement_ms = int(pd.Timestamp("2026-10-01 01:00:00.250").timestamp() * 1000)
+    pd.DataFrame({"calc_time": [settlement_ms], "last_funding_rate": [0.01]}).to_csv(tmp_path / "binance_equity_futures" / "testusdt_funding.csv", index=False)
+    panel, _ = load_pair(tmp_path, "TEST")
+    assert panel.iloc[1]["fund"] == 0.01

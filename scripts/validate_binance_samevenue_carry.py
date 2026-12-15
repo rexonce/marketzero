@@ -121,7 +121,10 @@ def load_pair(root: Path, base: str, split_events: dict[str, list[dict]] | None 
     funding = merge_recorded_and_reconstructed_funding(recorded, estimated)
     if not len(funding):
         raise RuntimeError(f"no recorded or reconstructed funding history for {base}")
-    funding["time"] = pd.to_datetime(pd.to_numeric(funding["calc_time"]), unit="ms")
+    # Settlement timestamps can carry sub-minute/ms jitter in the archive. The
+    # economically meaningful boundary is the settlement minute; preserving
+    # jitter would shift payment alignment to the following hourly candle.
+    funding["time"] = pd.to_datetime(pd.to_numeric(funding["calc_time"]), unit="ms").dt.floor("min")
     funding["funding_rate"] = pd.to_numeric(funding["last_funding_rate"], errors="coerce")
     perp = pd.read_csv(root / "binance_equity_futures" / f"{base.lower()}usdt_1h.csv")
     perp["date"] = pd.to_datetime(pd.to_numeric(perp["open_time"]), unit="ms")
