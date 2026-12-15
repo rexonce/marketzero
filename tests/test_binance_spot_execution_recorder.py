@@ -69,3 +69,13 @@ def test_recorder_writes_quote_and_depth_rows(tmp_path, monkeypatch):
     assert [row["type"] for row in rows] == ["spot_book_ticker", "spot_depth20"]
     assert rows[0]["symbols"]["NVDA"]["mid"] == 100.5
     assert rows[1]["symbol"] == "NVDA"
+
+
+def test_quote_only_recording_does_not_require_depth_symbols(tmp_path, monkeypatch):
+    fake = FakeSession()
+    monkeypatch.setattr("scripts.binance_spot_execution_recorder.requests.Session", lambda: fake)
+    monkeypatch.setattr("scripts.binance_spot_execution_recorder.time.sleep", lambda _: None)
+    record_spot_execution_data(tmp_path, [], max_iterations=1)
+    path = next(tmp_path.glob("binance_spot_execution_stream_*.jsonl"))
+    rows = [json.loads(line) for line in path.read_text().splitlines()]
+    assert [row["type"] for row in rows] == ["spot_book_ticker"]

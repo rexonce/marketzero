@@ -273,7 +273,7 @@ def record_spot_execution_data(
             started = time.time()
             try:
                 writer.write(fetch_book_ticker_row(session))
-                if started - last_depth_unix >= depth_interval_secs:
+                if depth_symbols and started - last_depth_unix >= depth_interval_secs:
                     with ThreadPoolExecutor(max_workers=min(8, len(depth_symbols))) as executor:
                         futures = {
                             executor.submit(fetch_depth_row, None, symbol, depth_limit): symbol
