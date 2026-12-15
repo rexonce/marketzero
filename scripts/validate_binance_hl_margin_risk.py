@@ -59,6 +59,7 @@ def simulate_isolated_short_margin(
     leverage: float,
     max_leverage: float,
     taker_fee_bps: float = 4.5,
+    evaluate_final_liquidation: bool = True,
 ) -> dict:
     """Stress-replay one isolated short perp margin account per unit initial notional.
 
@@ -115,6 +116,8 @@ def simulate_isolated_short_margin(
     maintenance = maintenance_rate * quantity * measurement_panel["close"]
     margin_ratio = equity / maintenance
     liquidated_mask = margin_ratio <= 1.0
+    if not evaluate_final_liquidation and len(liquidated_mask):
+        liquidated_mask.iloc[-1] = False
     liquidated_before_censor = bool(liquidated_mask.any())
     liquidation_time = margin_ratio[liquidated_mask].index[0] if liquidated_before_censor else None
 

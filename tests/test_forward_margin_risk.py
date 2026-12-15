@@ -307,3 +307,33 @@ def test_cross_margin_censors_open_ended_symbol_when_coverage_stops():
     assert result["liquidated"] is None
     assert result["coverage_censored"] is True
     assert result["censor_time"] == pd.Timestamp("2026-01-01 04:00:00")
+
+
+def test_cross_exit_executes_before_same_close_liquidation_check():
+    from scripts.forward_margin_risk import simulate_cross_margin_account
+
+    contexts = _cross_context({
+        "A": [100.0, 140.0, 140.0, 140.0, 140.0],
+        "B": [100.0, 140.0, 140.0, 140.0, 140.0],
+    })
+    for data in contexts.values():
+        data["episodes"][0]["end_time"] = pd.Timestamp("2026-01-01 02:00:00")
+        data["episodes"][0]["open_ended"] = False
+    result = simulate_cross_margin_account(contexts)
+    assert result["liquidated"] is False
+
+
+def test_isolated_explicit_exit_skips_final_close_liquidation_check():
+    from scripts.validate_binance_hl_margin_risk import simulate_isolated_short_margin
+
+    idx = pd.date_range("2026-01-01 01:00:00", periods=2, freq="h")
+    panel = pd.DataFrame({
+        "close": [100.0, 140.0],
+        "funding_rate": 0.0,
+        "funding_observed": 1,
+        "price_observed": 1,
+    }, index=idx)
+    liquidated = simulate_isolated_short_margin(panel, leverage=3.0, max_leverage=10.0)
+    exited = simulate_isolated_short_margin(panel, leverage=3.0, max_leverage=10.0, evaluate_final_liquidation=False)
+    assert liquidated["liquidated"] is True
+    assert exited["liquidated"] is False

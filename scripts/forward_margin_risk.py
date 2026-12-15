@@ -367,6 +367,17 @@ def simulate_cross_margin_account(
                 funding_price = float(row["funding_price"]) if "funding_price" in row else float(row["close"])
                 cash += ep["quantity"] * funding_price * float(row["funding_rate"])
 
+        # Close episodes after their final settlement at this boundary. The
+        # replay is close-to-close, so a causal close-time exit is applied
+        # before the same boundary's liquidation check; post-close mark movement
+        # must not liquidate a position the portfolio no longer holds.
+        for ep in list(active):
+            if ep["end_time"] == ts and not ep.get("open_ended", False):
+                row = price_rows[ep["symbol"]]
+                exit_price = float(row["execution_price"]) if "execution_price" in row else float(row["close"])
+                cash += ep["quantity"] * (ep["entry_price"] - exit_price)
+                active.remove(ep)
+
         if active:
             equity, maintenance, _, _ = account_values(price_rows)
             if maintenance > 0.0:
@@ -380,14 +391,6 @@ def simulate_cross_margin_account(
                     liquidation_time = ts
                     measured_end = ts
                     break
-
-        # Close episodes after their final settlement at this boundary.
-        for ep in list(active):
-            if ep["end_time"] == ts and not ep.get("open_ended", False):
-                row = price_rows[ep["symbol"]]
-                exit_price = float(row["execution_price"]) if "execution_price" in row else float(row["close"])
-                cash += ep["quantity"] * (ep["entry_price"] - exit_price)
-                active.remove(ep)
 
         # Open episodes, subtract entry fees, and deposit only the collateral
         # deficit required after existing cross collateral is netted. Deposits
@@ -555,6 +558,7 @@ def forward_margin_risk(decisions: list[dict], data_dir: Path, portfolio: str = 
                 leverage=leverage,
                 max_leverage=max_leverage,
                 taker_fee_bps=4.5 + perp_impact,
+                evaluate_final_liquidation=bool(ep.get("open_ended", True)),
             )
             symbol_episodes.append({
                 **ep,
