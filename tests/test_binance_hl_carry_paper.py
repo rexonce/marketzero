@@ -771,3 +771,27 @@ def test_cross_sectional_spearman_requires_cross_symbol_variation():
     })
     mean, se, n = cross_sectional_spearman(df, "x", "y")
     assert n == 1 and mean > 0.9 and se == 0.0
+
+
+def test_special_dividend_notice_parser_applies_amount_updates():
+    from scripts.parse_binance_special_dividends import parse_special_dividend_notices
+
+    first_text = (
+        "TradFi Perps Total Capital Gains Estimates (USD) Dividend Estimates (USD) "
+        "Total Estimated Dividend Amount (USD) EWYUSDT 10.0900 2.3720 12.4620 "
+        "2026-12-14 20:00 Special Dividend Funding is executed immediately right after standard funding."
+    )
+    update_text = (
+        "TradFi Perps Total Capital Gains Estimates (USD) Dividend Estimates (USD) "
+        "Total Estimated Dividend Amount (USD) EWYUSDT 10.0998 5.9818 16.0816"
+    )
+    rows = [
+        {"publish_ts": 1, "id": 1, "published_at": "a", "title": "Notice", "text": first_text},
+        {"publish_ts": 2, "id": 2, "published_at": "b", "title": "Updated Notice", "text": update_text},
+    ]
+    events = parse_special_dividend_notices(rows)
+    assert len(events) == 1
+    assert events[0]["symbol"] == "EWY"
+    assert events[0]["cash_amount_usd"] == 16.0816
+    assert events[0]["process_time_utc"] == "2026-12-15 01:00:00"
+    assert events[0]["source_announcement_id"] == 2
