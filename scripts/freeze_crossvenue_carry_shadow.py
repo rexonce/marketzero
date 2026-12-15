@@ -18,8 +18,15 @@ from scripts.validate_binance_samevenue_carry import LEVERAGED_OR_INVERSE_SYMBOL
 EXCLUDED_SYMBOLS = set(LEVERAGED_OR_INVERSE_SYMBOLS) | {"SNDK"}
 
 
+def as_naive_utc(value) -> pd.Timestamp:
+    ts = pd.Timestamp(value)
+    if ts.tzinfo is not None:
+        ts = ts.tz_convert("UTC").tz_localize(None)
+    return ts
+
+
 def next_boundary(created: pd.Timestamp, hours: int = 4) -> pd.Timestamp:
-    created = pd.Timestamp(created).tz_localize(None) if pd.Timestamp(created).tzinfo else pd.Timestamp(created)
+    created = as_naive_utc(created)
     boundary = created.normalize()
     while boundary <= created:
         boundary += pd.Timedelta(hours=int(hours))
@@ -120,6 +127,8 @@ def freeze_decision(
     created: pd.Timestamp,
     max_positions: int = 3,
 ) -> dict:
+    boundary = as_naive_utc(boundary)
+    created = as_naive_utc(created)
     if boundary <= created:
         raise ValueError("decision boundary must be in the future")
     boundary_key = boundary.isoformat()
@@ -154,10 +163,8 @@ def main() -> int:
     parser.add_argument("--boundary", default=None)
     parser.add_argument("--max-positions", type=int, default=3)
     args = parser.parse_args()
-    created = pd.Timestamp.utcnow().tz_localize(None)
-    boundary = pd.Timestamp(args.boundary).tz_localize(None) if args.boundary else next_boundary(created)
-    if pd.Timestamp(boundary).tzinfo:
-        boundary = pd.Timestamp(boundary).tz_localize(None)
+    created = as_naive_utc(pd.Timestamp.utcnow())
+    boundary = as_naive_utc(args.boundary) if args.boundary else next_boundary(created)
     record = freeze_decision(
         args.snapshots,
         args.decisions,

@@ -70,3 +70,14 @@ def test_freeze_decision_ignores_snapshots_after_creation(tmp_path):
     record = freeze_decision(snapshots, decisions, boundary=pd.Timestamp("2026-01-01 16:00"), created=created)
     assert "AMD" not in record["positions"]
     assert record["selection_data_window"]["end_utc"] < "2026-01-01 12:00:00"
+
+
+def test_offset_boundary_is_canonicalized_to_utc(tmp_path):
+    snapshots = tmp_path / "snapshots.jsonl"
+    decisions = tmp_path / "decisions.jsonl"
+    write_snapshots(snapshots)
+    created = pd.Timestamp("2026-01-01 12:00")
+    first = freeze_decision(snapshots, decisions, boundary=pd.Timestamp("2026-01-01T18:00:00+02:00"), created=created)
+    assert first["decision_boundary"] == "2026-01-01T16:00:00"
+    with pytest.raises(ValueError, match="immutable decision"):
+        freeze_decision(snapshots, decisions, boundary=pd.Timestamp("2026-01-01T16:00:00"), created=created)
