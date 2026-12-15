@@ -50,45 +50,53 @@ def decision_weights(decision: dict) -> dict[str, float]:
 def merge_live_streams(futures: pd.DataFrame, spot: pd.DataFrame) -> pd.DataFrame:
     if futures.empty or spot.empty:
         return pd.DataFrame()
+    if "perp_mid" not in futures:
+        return pd.DataFrame()
     perp = futures.loc[futures["perp_mid"].notna(), ["symbol", "second", "perp_bid", "perp_ask", "perp_mid"]]
+    if perp.empty:
+        return pd.DataFrame()
     perp = perp.sort_values("second").groupby(["symbol", "second"], as_index=False).last()
-    mark_columns = ["symbol", "second", "mark", "index", "funding_rate", "next_funding_ms"]
-    marks = futures.loc[futures["mark"].notna(), mark_columns]
-    marks = marks.sort_values("second").groupby(["symbol", "second"], as_index=False).last()
-    merged = spot.merge(perp, on=["symbol", "second"], how="inner").merge(marks, on=["symbol", "second"], how="left")
-    if merged.empty:
-        return merged
-    merged[["mark", "index", "funding_rate", "next_funding_ms"]] = merged.groupby("symbol")[["mark", "index", "funding_rate", "next_funding_ms"]].ffill()
+    merged = spot.merge(perp, on=["symbol", "second"], how="inner")
     return merged.dropna(subset=["spot_mid", "perp_mid"]).sort_values(["symbol", "second"]).reset_index(drop=True)
 
 
-def funding_event_proxies(frame: pd.DataFrame) -> list[dict]:
+def funding_event_proxies(futures: pd.DataFrame, symbol: str, start_second: int, end_second: int) -> list[dict]:
+    """Extract settlement proxies directly from the mark stream.
+
+    Funding evidence must not depend on whether the final pre-settlement mark
+    happened to share an integer second with both quote streams. Local receipt
+    time is used deliberately: a mark received only after the boundary was not
+    causally available at settlement.
+    """
     events = []
-    if frame.empty or "next_funding_ms" not in frame:
+    if futures.empty or "mark" not in futures or "next_funding_ms" not in futures:
+        return events
+    frame = futures.loc[(futures["symbol"] == symbol) & futures["mark"].notna()].copy()
+    if frame.empty:
         return events
     boundaries = sorted({
         int(value) for value in pd.to_numeric(frame["next_funding_ms"], errors="coerce").dropna()
-        if int(value) >= int(frame["second"].min()) * 1000 and int(value) <= int(frame["second"].max()) * 1000
+        if int(value) >= int(start_second) * 1000 and int(value) <= int(end_second) * 1000
     })
     for boundary_ms in boundaries:
-        boundary_second = boundary_ms // 1000
         targeted = frame.loc[pd.to_numeric(frame["next_funding_ms"], errors="coerce") == boundary_ms]
-        pre = targeted.loc[targeted["second"] < boundary_second]
+        pre = targeted.loc[targeted["recv_ms"] < boundary_ms]
         if pre.empty:
             continue
-        final = pre.iloc[-1]
+        final = pre.sort_values("recv_ms").iloc[-1]
         events.append({
             "settlement_ms": int(boundary_ms),
             "settlement_utc": str(pd.to_datetime(boundary_ms, unit="ms", utc=True)),
             "rate": float(final["funding_rate"]),
             "rate_bps": float(final["funding_rate"]) * 10_000.0,
-            "proxy_age_seconds": int(boundary_second - int(final["second"])),
-            "proxy_note": "final pre-boundary trailing markPrice stream funding rate; not yet an official archived settlement row",
+            "mark": float(final["mark"]),
+            "proxy_age_seconds": (int(boundary_ms) - int(final["recv_ms"])) / 1000.0,
+            "proxy_note": "final pre-boundary trailing markPrice stream funding rate by local receipt time; not yet an official archived settlement row",
         })
     return events
 
 
-def value_live_shadow(merged: pd.DataFrame, weights: dict[str, float]) -> dict:
+def value_live_shadow(merged: pd.DataFrame, futures: pd.DataFrame, weights: dict[str, float]) -> dict:
     symbols = {}
     portfolio_price = 0.0
     portfolio_funding = 0.0
@@ -104,10 +112,9 @@ def value_live_shadow(merged: pd.DataFrame, weights: dict[str, float]) -> dict:
         price_pnl = quantity * (float(end["spot_mid"]) - float(start["spot_mid"])) - quantity * (float(end["perp_mid"]) - float(start["perp_mid"]))
         funding_pnl = 0.0
         events = []
-        for event in funding_event_proxies(frame):
-            pre = frame.loc[frame["second"] < int(event["settlement_ms"] / 1000)].iloc[-1]
+        for event in funding_event_proxies(futures, symbol, int(start["second"]), int(end["second"])):
             # Positive perpetual funding is paid by longs and received by shorts.
-            funding_cash = float(event["rate"]) * quantity * float(pre["mark"] if np.isfinite(pre.get("mark", np.nan)) else pre["perp_mid"])
+            funding_cash = float(event["rate"]) * quantity * float(event["mark"])
             funding_pnl += funding_cash
             events.append({**event, "cash_fraction_of_portfolio": funding_cash})
         portfolio_price += price_pnl
@@ -155,6 +162,21 @@ def expand_paths(paths: list[Path]) -> list[Path]:
     return out
 
 
+def decision_activation_second(decision: dict) -> int:
+    candidates = []
+    for key in ("decision_boundary", "created_utc"):
+        if decision.get(key):
+            ts = pd.Timestamp(decision[key])
+            if ts.tzinfo is None:
+                ts = ts.tz_localize("UTC")
+            else:
+                ts = ts.tz_convert("UTC")
+            candidates.append(int(ts.timestamp()))
+    if not candidates:
+        return 0
+    return max(candidates)
+
+
 def replay_live_shadow(
     decisions_path: Path,
     futures_paths: list[Path],
@@ -173,15 +195,19 @@ def replay_live_shadow(
     futures = load_futures_rows(expand_paths(futures_paths), symbols)
     spot = load_spot_rows(expand_paths(spot_paths), symbols)
     merged = merge_live_streams(futures, spot)
+    activation_second = decision_activation_second(decision)
+    if activation_second:
+        merged = merged.loc[merged["second"] >= activation_second].copy()
     if merged.empty:
-        raise ValueError("no synchronized live spot/perp rows for frozen weights")
-    valuation = value_live_shadow(merged, weights)
+        raise ValueError("no synchronized live spot/perp rows for frozen weights after decision activation")
+    valuation = value_live_shadow(merged, futures, weights)
     seconds = merged.groupby("symbol")["second"].agg(["min", "max"])
     return {
         "research_only": True,
         "live_trading_authorized": False,
         "decision_boundary": decision.get("decision_boundary"),
         "decision_created_utc": decision.get("created_utc"),
+        "activation_utc": str(pd.to_datetime(activation_second, unit="s", utc=True)) if activation_second else None,
         "capture_start_utc": str(pd.to_datetime(int(seconds["min"].min()), unit="s", utc=True)),
         "capture_end_utc": str(pd.to_datetime(int(seconds["max"].max()), unit="s", utc=True)),
         "weights": weights,
@@ -208,7 +234,11 @@ def main() -> int:
     )
     text = json.dumps(result, indent=2, allow_nan=False)
     if args.out:
-        input_paths = {args.decisions.resolve(), *(path.resolve() for path in args.futures_paths), *(path.resolve() for path in args.spot_paths)}
+        input_paths = {
+            args.decisions.resolve(),
+            *(path.resolve() for path in expand_paths(args.futures_paths)),
+            *(path.resolve() for path in expand_paths(args.spot_paths)),
+        }
         if args.out.resolve() in input_paths:
             raise ValueError("--out must not overwrite immutable decisions or stream captures")
         args.out.parent.mkdir(parents=True, exist_ok=True)

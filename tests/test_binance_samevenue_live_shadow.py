@@ -7,7 +7,7 @@ import pytest
 from scripts.replay_binance_samevenue_live_shadow import replay_live_shadow
 
 
-def write_stream_files(tmp_path, boundary_ms=1_797_379_200_000):
+def write_stream_files(tmp_path, boundary_ms=1_797_379_200_000, include_boundary_quote=True):
     spot_path = tmp_path / "spot.jsonl"
     futures_path = tmp_path / "futures.jsonl"
     boundary = boundary_ms // 1000
@@ -18,14 +18,15 @@ def write_stream_files(tmp_path, boundary_ms=1_797_379_200_000):
         elapsed = sec - (boundary - 100)
         spot_mid = 100.0 + elapsed / 200.0
         perp_mid = 100.0 + elapsed / 400.0
-        spot_rows.append({
-            "ts": "x", "recv_ms": sec * 1000, "type": "spot_book_ticker",
-            "symbols": {"NVDA": {"bid": spot_mid - 0.01, "ask": spot_mid + 0.01, "bid_qty": 1, "ask_qty": 1}},
-        })
-        futures_rows.append({
-            "recv_unix": sec, "event": "bookTicker", "symbol": "NVDAUSDT",
-            "data": {"b": str(perp_mid - 0.01), "a": str(perp_mid + 0.01), "B": "1", "A": "1"},
-        })
+        if include_boundary_quote or sec != boundary - 1:
+            spot_rows.append({
+                "ts": "x", "recv_ms": sec * 1000, "type": "spot_book_ticker",
+                "symbols": {"NVDA": {"bid": spot_mid - 0.01, "ask": spot_mid + 0.01, "bid_qty": 1, "ask_qty": 1}},
+            })
+            futures_rows.append({
+                "recv_unix": sec, "event": "bookTicker", "symbol": "NVDAUSDT",
+                "data": {"b": str(perp_mid - 0.01), "a": str(perp_mid + 0.01), "B": "1", "A": "1"},
+            })
         target = boundary_ms if sec < boundary else boundary_ms + 8 * 3_600_000
         futures_rows.append({
             "recv_unix": sec, "event": "markPriceUpdate", "symbol": "NVDAUSDT",
@@ -82,3 +83,67 @@ def test_cli_refuses_to_overwrite_stream_capture(tmp_path):
     )
     assert completed.returncode != 0
     assert futures_path.read_text() == original
+
+
+
+def test_replay_ignores_capture_before_frozen_activation(tmp_path):
+    spot_path, futures_path = write_stream_files(tmp_path)
+    activation_iso = "2026-12-16T00:00:01+00:00"
+    decisions = tmp_path / "decisions.jsonl"
+    decisions.write_text(json.dumps({
+        "decision_boundary": activation_iso,
+        "created_utc": "2026-12-15T11:00:00+00:00",
+        "weights": {"NVDA": 1.0},
+    }) + "\n")
+    result = replay_live_shadow(decisions, [futures_path], [spot_path])
+    nvda = result["symbols"]["NVDA"]
+    assert nvda["start_utc"] == "2026-12-16 00:00:01+00:00"
+    assert nvda["funding_events"] == []
+
+
+def test_quote_only_capture_values_price_without_crashing(tmp_path):
+    spot_path, futures_path = write_stream_files(tmp_path)
+    quote_rows = []
+    for line in futures_path.read_text().splitlines():
+        row = json.loads(line)
+        if row["event"] == "bookTicker":
+            quote_rows.append(line)
+    futures_path.write_text("\n".join(quote_rows) + "\n")
+    decisions = tmp_path / "decisions.jsonl"
+    decisions.write_text(json.dumps({"decision_boundary": "2026-12-15T12:00:00", "created_utc": "2026-12-15T11:00:00+00:00", "weights": {"NVDA": 1.0}}) + "\n")
+    result = replay_live_shadow(decisions, [futures_path], [spot_path])
+    assert result["symbols"]["NVDA"]["price_pnl_bps_of_portfolio"] == pytest.approx(50.0)
+    assert result["symbols"]["NVDA"]["funding_events"] == []
+
+
+def test_final_mark_need_not_share_a_quote_second(tmp_path):
+    spot_path, futures_path = write_stream_files(tmp_path, include_boundary_quote=False)
+    decisions = tmp_path / "decisions.jsonl"
+    decisions.write_text(json.dumps({"decision_boundary": "2026-12-15T12:00:00", "created_utc": "2026-12-15T11:00:00+00:00", "weights": {"NVDA": 1.0}}) + "\n")
+    result = replay_live_shadow(decisions, [futures_path], [spot_path])
+    events = result["symbols"]["NVDA"]["funding_events"]
+    assert len(events) == 1
+    assert events[0]["rate_bps"] == pytest.approx(1.0)
+
+
+def test_cli_refuses_to_overwrite_capture_inside_input_directory(tmp_path):
+    spot_path, futures_path = write_stream_files(tmp_path)
+    capture_dir = tmp_path / "captures"
+    capture_dir.mkdir()
+    moved = capture_dir / "futures.jsonl"
+    moved.write_text(futures_path.read_text())
+    decisions = tmp_path / "decisions.jsonl"
+    decisions.write_text(json.dumps({"decision_boundary": "b", "weights": {"NVDA": 1.0}}) + "\n")
+    original = moved.read_text()
+    completed = subprocess.run(
+        [
+            sys.executable, "scripts/replay_binance_samevenue_live_shadow.py",
+            "--decisions", str(decisions),
+            "--futures-paths", str(capture_dir),
+            "--spot-paths", str(spot_path),
+            "--out", str(moved),
+        ],
+        cwd=str(__file__.split("/tests/")[0]), check=False, capture_output=True, text=True,
+    )
+    assert completed.returncode != 0
+    assert moved.read_text() == original
