@@ -1,0 +1,268 @@
+"""Replay frozen research-only OKX/Hyperliquid cross-venue carry shadows."""
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+
+import numpy as np
+import pandas as pd
+
+SNAPSHOT_TOLERANCE = pd.Timedelta(minutes=10)
+
+
+def as_utc(value) -> pd.Timestamp:
+    ts = pd.Timestamp(value)
+    if ts.tzinfo is None:
+        return ts.tz_localize("UTC")
+    return ts.tz_convert("UTC")
+
+
+def read_jsonl(path: Path) -> list[dict]:
+    rows = []
+    with open(path, encoding="utf-8") as handle:
+        for line in handle:
+            if line.strip():
+                try:
+                    rows.append(json.loads(line))
+                except json.JSONDecodeError:
+                    continue
+    return rows
+
+
+def load_snapshots(path: Path) -> pd.DataFrame:
+    rows = []
+    for payload in read_jsonl(path):
+        ts = as_utc(payload.get("ts"))
+        for asset in payload.get("assets", []):
+            row = {"ts": ts, "symbol": asset.get("symbol")}
+            for key in ["okx_mid", "hl_mid", "cross_basis_bps"]:
+                row[key] = pd.to_numeric(asset.get(key), errors="coerce")
+            rows.append(row)
+    frame = pd.DataFrame(rows)
+    if frame.empty:
+        return frame
+    return frame.dropna(subset=["ts", "symbol"]).drop_duplicates(["ts", "symbol"], keep="last").sort_values(["symbol", "ts"])
+
+
+def first_after(frame: pd.DataFrame, target: pd.Timestamp, tolerance: pd.Timedelta = SNAPSHOT_TOLERANCE) -> pd.Series | None:
+    after = frame.loc[frame["ts"] >= target]
+    if after.empty:
+        return None
+    row = after.iloc[0]
+    if row["ts"] - target > tolerance:
+        return None
+    return row
+
+
+def latest_at_or_before(frame: pd.DataFrame, target: pd.Timestamp, tolerance: pd.Timedelta = SNAPSHOT_TOLERANCE) -> pd.Series | None:
+    before = frame.loc[frame["ts"] <= target]
+    if before.empty:
+        return None
+    row = before.iloc[-1]
+    if target - row["ts"] > tolerance:
+        return None
+    return row
+
+
+def load_okx_funding(root: Path, symbol: str) -> pd.DataFrame:
+    for directory in ["okx_equity_commodity_funding_full", "okx_equity_commodity_funding"]:
+        path = root / directory / f"{symbol.lower()}_funding.csv"
+        if path.exists():
+            frame = pd.read_csv(path)
+            frame["time"] = pd.to_datetime(frame["calc_time"], utc=True)
+            frame["funding_rate"] = pd.to_numeric(frame["last_funding_rate"], errors="coerce")
+            return frame.dropna(subset=["time", "funding_rate"]).drop_duplicates("time", keep="last").sort_values("time")
+    return pd.DataFrame(columns=["time", "funding_rate"])
+
+
+def load_hl_funding(root: Path, base: str) -> pd.DataFrame:
+    path = root / "hyperliquid_funding" / f"xyz_{base.lower()}_funding.csv"
+    if not path.exists():
+        return pd.DataFrame(columns=["time", "funding_rate"])
+    frame = pd.read_csv(path)
+    frame["time"] = pd.to_datetime(frame["time"], utc=True)
+    frame["funding_rate"] = pd.to_numeric(frame.get("funding_rate", frame.get("fundingRate")), errors="coerce")
+    return frame.dropna(subset=["time", "funding_rate"]).drop_duplicates("time", keep="last").sort_values("time")
+
+
+def settlement_times(start: pd.Timestamp, end: pd.Timestamp, interval_hours: int) -> list[pd.Timestamp]:
+    interval = pd.Timedelta(hours=interval_hours)
+    first = (pd.Timestamp(start).floor(interval) + interval)
+    if first <= start:
+        first += interval
+    out = []
+    cursor = first
+    while cursor <= end:
+        out.append(cursor)
+        cursor += interval
+    return out
+
+
+def funding_events(
+    frame: pd.DataFrame,
+    funding: pd.DataFrame,
+    venue: str,
+    entry_ts: pd.Timestamp,
+    end_ts: pd.Timestamp,
+    quantity: float,
+    position_sign: float,
+    interval_hours: int,
+) -> tuple[float, list[dict], list[str]]:
+    """Exact positive-rate convention: longs pay positive funding, shorts receive it.
+
+    position_sign is +1 for long and -1 for short, so cash uses ``-position_sign``.
+    """
+    cash = 0.0
+    rows = []
+    missing = []
+    for ts in settlement_times(entry_ts, end_ts, interval_hours):
+        match = funding.loc[funding["time"] == ts]
+        if match.empty:
+            # Exchange timestamps can include small milliseconds. Treat rows within
+            # two seconds as the same settlement, but never invent missing funding.
+            near = funding.loc[(funding["time"] >= ts - pd.Timedelta(seconds=2)) & (funding["time"] <= ts + pd.Timedelta(seconds=2))]
+            match = near.tail(1)
+        if match.empty:
+            missing.append(str(ts))
+            continue
+        mark_row = latest_at_or_before(frame, ts)
+        if mark_row is None:
+            missing.append(str(ts) + ":mark")
+            continue
+        price_key = "okx_mid" if venue == "okx" else "hl_mid"
+        mark = float(mark_row[price_key])
+        if not np.isfinite(mark) or mark <= 0.0:
+            missing.append(str(ts) + ":mark")
+            continue
+        rate = float(match.iloc[-1]["funding_rate"])
+        event_cash = -float(position_sign) * quantity * mark * rate
+        cash += event_cash
+        rows.append({"venue": venue, "settlement_utc": str(ts), "rate": rate, "mark": mark, "cash": event_cash})
+    return cash, rows, missing
+
+
+def replay_decision(decision: dict, snapshots: pd.DataFrame, root: Path, end: pd.Timestamp | None = None) -> dict:
+    boundary = as_utc(decision["decision_boundary"])
+    positions = decision.get("positions") or {}
+    rows_out = []
+    portfolio_price = 0.0
+    portfolio_funding = 0.0
+    all_missing = []
+    for symbol, position in sorted(positions.items()):
+        okx_symbol = f"{symbol.upper()}USDT"
+        frame = snapshots.loc[snapshots["symbol"] == okx_symbol].copy()
+        if frame.empty:
+            rows_out.append({"symbol": symbol, "error": "no snapshots"})
+            continue
+        entry_row = first_after(frame, boundary)
+        if entry_row is None:
+            rows_out.append({"symbol": symbol, "error": "no causal entry snapshot"})
+            continue
+        entry_ts = pd.Timestamp(entry_row["ts"])
+        end_ts = min(as_utc(end), as_utc(frame["ts"].max())) if end else as_utc(frame["ts"].max())
+        final_row = latest_at_or_before(frame, end_ts, tolerance=pd.Timedelta(days=3650))
+        if final_row is None:
+            rows_out.append({"symbol": symbol, "error": "no final snapshot"})
+            continue
+        end_ts = pd.Timestamp(final_row["ts"])
+        weight = float(position.get("weight") or 0.0)
+        direction = str(position.get("direction") or "")
+        entry_okx = float(entry_row["okx_mid"])
+        entry_hl = float(entry_row["hl_mid"])
+        if weight <= 0.0 or entry_okx <= 0.0 or entry_hl <= 0.0 or direction not in {"long_okx_short_hl", "short_okx_long_hl"}:
+            rows_out.append({"symbol": symbol, "error": "unsupported position or invalid entry prices"})
+            continue
+        quantity = weight / ((entry_okx + entry_hl) / 2.0)
+        final_okx = float(final_row["okx_mid"])
+        final_hl = float(final_row["hl_mid"])
+        if direction == "long_okx_short_hl":
+            price_cash = quantity * (final_okx - entry_okx) + quantity * (entry_hl - final_hl)
+            okx_sign, hl_sign = 1.0, -1.0
+        else:
+            price_cash = quantity * (entry_okx - final_okx) + quantity * (final_hl - entry_hl)
+            okx_sign, hl_sign = -1.0, 1.0
+        okx_funding = load_okx_funding(root, okx_symbol)
+        hl_funding = load_hl_funding(root, symbol)
+        okx_cash, okx_events, okx_missing = funding_events(frame, okx_funding, "okx", entry_ts, end_ts, quantity, okx_sign, 8)
+        hl_cash, hl_events, hl_missing = funding_events(frame, hl_funding, "hl", entry_ts, end_ts, quantity, hl_sign, 1)
+        funding_cash = okx_cash + hl_cash
+        portfolio_price += price_cash
+        portfolio_funding += funding_cash
+        all_missing.extend([f"{symbol}:{x}" for x in okx_missing + hl_missing])
+        rows_out.append({
+            "symbol": symbol,
+            "direction": direction,
+            "weight": weight,
+            "quantity": quantity,
+            "entry_ts": str(entry_ts),
+            "end_ts": str(end_ts),
+            "entry_okx_mid": entry_okx,
+            "entry_hl_mid": entry_hl,
+            "final_okx_mid": final_okx,
+            "final_hl_mid": final_hl,
+            "price_cash": price_cash,
+            "funding_cash": funding_cash,
+            "total_cash": price_cash + funding_cash,
+            "price_bps_of_paper_equity": price_cash * 10_000.0,
+            "funding_bps_of_paper_equity": funding_cash * 10_000.0,
+            "total_bps_of_paper_equity": (price_cash + funding_cash) * 10_000.0,
+            "entry_basis_bps": (entry_hl / entry_okx - 1.0) * 10_000.0,
+            "final_basis_bps": (final_hl / final_okx - 1.0) * 10_000.0,
+            "funding_events": okx_events + hl_events,
+            "missing_funding_settlements": okx_missing + hl_missing,
+            "complete": not (okx_missing or hl_missing),
+        })
+    return {
+        "event_type": "crossvenue_carry_shadow_replay",
+        "research_only": True,
+        "live_trading_authorized": False,
+        "decision_boundary": decision.get("decision_boundary"),
+        "positions": rows_out,
+        "portfolio": {
+            "price_cash": portfolio_price,
+            "funding_cash": portfolio_funding,
+            "total_cash": portfolio_price + portfolio_funding,
+            "price_bps": portfolio_price * 10_000.0,
+            "funding_bps": portfolio_funding * 10_000.0,
+            "total_bps": (portfolio_price + portfolio_funding) * 10_000.0,
+            "complete": not all_missing,
+            "missing_funding_settlements": all_missing,
+        },
+        "method_note": "idealized mid-price fixed-unit replay using first snapshot at/after the frozen boundary; exact funding settlement rows are required and missing rows make the replay incomplete rather than zero",
+    }
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--decisions", type=Path, required=True)
+    parser.add_argument("--snapshots", type=Path, required=True)
+    parser.add_argument("--artifact-root", type=Path, default=Path("artifacts"))
+    parser.add_argument("--decision-boundary", default=None)
+    parser.add_argument("--end", default=None)
+    parser.add_argument("--out", type=Path, default=None)
+    args = parser.parse_args()
+    decisions = read_jsonl(args.decisions)
+    if args.decision_boundary:
+        selected = [row for row in decisions if row.get("decision_boundary") == args.decision_boundary]
+    else:
+        selected = [row for row in decisions if row.get("experiment") == "okx_hyperliquid_crossvenue_structural_funding_carry_shadow"][-1:]
+    if not selected:
+        raise ValueError("no matching crossvenue decision")
+    result = replay_decision(selected[-1], load_snapshots(args.snapshots), args.artifact_root, pd.Timestamp(args.end) if args.end else None)
+    text = json.dumps(result, indent=2, allow_nan=False)
+    if args.out:
+        inputs = {args.decisions.resolve(), args.snapshots.resolve()}
+        if args.out.resolve() in inputs:
+            raise ValueError("--out must not overwrite immutable inputs")
+        args.out.parent.mkdir(parents=True, exist_ok=True)
+        args.out.write_text(text + "\n")
+    print(text)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
