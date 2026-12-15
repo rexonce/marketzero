@@ -1693,3 +1693,35 @@ def test_entry_margin_fraction_uses_first_causal_activation_leverage():
     ]
     assert entry_margin_fraction(rows, "NVDA") == pytest.approx(0.1)
     assert entry_margin_fraction(rows, "NVDA", "liquidity_shadow") == pytest.approx(0.0)
+
+
+def test_elapsed_basis_changes_requires_exact_elapsed_hours():
+    import scripts.validate_binance_hl_margin_risk as margin_risk
+
+    idx = pd.to_datetime(["2026-12-01 00:00", "2026-12-01 01:00", "2026-12-01 03:00", "2026-12-02 00:00"])
+    basis = pd.Series([0.0, 0.1, 0.3, 0.2], index=idx)
+    assert margin_risk.elapsed_basis_changes(basis, 1).tolist() == [0.1]
+    assert margin_risk.elapsed_basis_changes(basis, 24).tolist() == [0.2]
+
+
+def test_margin_risk_rejects_missing_leverage_metadata(tmp_path):
+    import scripts.validate_binance_hl_margin_risk as margin_risk
+
+    decisions = [{
+        "decision_boundary": "2026-12-15T00:00:00",
+        "weights": {"NVDA": 1.0},
+        "funding_forecasts": {"NVDA": {"only_isolated": False}},
+    }]
+    rows = margin_risk.margin_risk_rows(decisions, tmp_path)
+    assert rows[0]["error"] == "missing leverage metadata"
+    assert "isolated_liquidation_buffer_fraction" not in rows[0]
+
+
+def test_worst_margin_risk_ratio_ignores_missing_values():
+    import scripts.validate_binance_hl_margin_risk as margin_risk
+
+    assert margin_risk.worst_risk_ratio([{}, {"historical_max_24h_over_isolated_buffer": None}]) is None
+    assert margin_risk.worst_risk_ratio([
+        {"historical_max_24h_over_isolated_buffer": float("nan")},
+        {"historical_max_24h_over_isolated_buffer": 0.4},
+    ]) == pytest.approx(0.4)

@@ -30,6 +30,30 @@ def load_basis_panel(cache: Path, base: str) -> pd.Series:
     return np.log(pair["close"] / pair["c"])
 
 
+
+
+def elapsed_basis_changes(basis: pd.Series, hours: int) -> pd.Series:
+    """Log-basis changes only between observations separated by exactly `hours`."""
+    values = {}
+    changes = []
+    for ts, value in basis.items():
+        previous_ts = pd.Timestamp(ts) - pd.Timedelta(hours=int(hours))
+        if previous_ts in values:
+            changes.append(float(value) - float(values[previous_ts]))
+        values[pd.Timestamp(ts)] = float(value)
+    return pd.Series(changes, dtype=float)
+
+
+def worst_risk_ratio(rows: list[dict]) -> float | None:
+    ratios = [
+        float(row["historical_max_24h_over_isolated_buffer"])
+        for row in rows
+        if row.get("historical_max_24h_over_isolated_buffer") is not None
+        and np.isfinite(float(row["historical_max_24h_over_isolated_buffer"]))
+    ]
+    return max(ratios) if ratios else None
+
+
 def margin_risk_rows(decisions: list[dict], cache: Path) -> list[dict]:
     if not decisions:
         return []
@@ -39,14 +63,21 @@ def margin_risk_rows(decisions: list[dict], cache: Path) -> list[dict]:
         if not weight:
             continue
         meta = (latest.get("funding_forecasts") or {}).get(base) or {}
-        max_leverage = float(meta.get("max_leverage") or 1.0)
-        initial_margin_rate = 1.0 / max_leverage
-        maintenance_margin_rate = initial_margin_rate / 2.0
-        isolated_buffer = initial_margin_rate - maintenance_margin_rate
         try:
+            raw_leverage = meta.get("max_leverage")
+            if raw_leverage in (None, ""):
+                raise ValueError("missing leverage metadata")
+            max_leverage = float(raw_leverage)
+            if not np.isfinite(max_leverage) or max_leverage < 1.0:
+                raise ValueError("invalid leverage metadata")
+            initial_margin_rate = 1.0 / max_leverage
+            maintenance_margin_rate = initial_margin_rate / 2.0
+            isolated_buffer = initial_margin_rate - maintenance_margin_rate
             basis = load_basis_panel(cache, base)
-            adverse_1h = -basis.diff().dropna()
-            adverse_24h = -basis.diff(24).dropna()
+            adverse_1h = -elapsed_basis_changes(basis, 1).dropna()
+            adverse_24h = -elapsed_basis_changes(basis, 24).dropna()
+            if adverse_1h.empty or adverse_24h.empty:
+                raise ValueError("insufficient contiguous elapsed-hour basis observations")
             row = {
                 "symbol": base,
                 "weight": float(weight),
@@ -86,7 +117,7 @@ def main() -> int:
     ap.add_argument("--out", default="artifacts/research_loop/binance_hl_margin_risk.json")
     args = ap.parse_args()
     rows = margin_risk_rows(load_decisions(Path(args.decisions)), Path(args.cache))
-    worst = max((x.get("historical_max_24h_over_isolated_buffer") or 0.0 for x in rows), default=0.0)
+    worst = worst_risk_ratio(rows)
     result = json_safe({
         "caveat": "short-sample basis diagnostic, not a liquidation simulator; excludes margin tiers, oracle/mark discontinuities, corporate-action halts, fees, funding credits, cross-margin offsets, and the fact that off-venue bStock collateral cannot automatically support Hyperliquid margin",
         "rows": rows,
