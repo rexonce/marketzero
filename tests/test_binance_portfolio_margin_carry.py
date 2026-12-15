@@ -89,3 +89,14 @@ def test_funding_coverage_trim_drops_price_only_tail():
     panel = pd.DataFrame({"spot": 100.0, "perp": 100.0, "fund": 0.0}, index=idx)
     funding = pd.DataFrame({"time": [pd.Timestamp("2026-12-15 04:00:00.053")]})
     assert list(trim_panel_to_funding_coverage(panel, funding).index) == list(idx[:2])
+
+
+def test_basis_horizons_require_exact_elapsed_hours_across_gaps():
+    idx = pd.to_datetime(["2026-01-01 00:00", "2026-01-01 01:00", "2026-01-01 03:00"])
+    panel = pd.DataFrame({
+        "spot": 100.0,
+        "perp": [100.0, 101.0, 105.0],
+        "fund": 0.0,
+    }, index=idx)
+    out = basis_diagnostics(panel)
+    assert out["adverse_1h_max_bps"] == pytest.approx(100.0)

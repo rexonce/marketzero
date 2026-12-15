@@ -80,9 +80,10 @@ def basis_diagnostics(panel: pd.DataFrame) -> dict:
         "max_rise_from_prior_low_bps": float((basis - basis.cummin()).max() * 10_000.0),
     }
     for hours in [1, 8, 24]:
-        diff = basis.diff(hours).dropna() * 10_000.0
-        out[f"adverse_{hours}h_p99_bps"] = float(diff.quantile(0.99))
-        out[f"adverse_{hours}h_max_bps"] = float(diff.max())
+        prior = pd.Series(basis.to_numpy(), index=basis.index + pd.Timedelta(hours=hours)).reindex(basis.index)
+        diff = (basis - prior).dropna() * 10_000.0
+        out[f"adverse_{hours}h_p99_bps"] = float(diff.quantile(0.99)) if len(diff) else float("nan")
+        out[f"adverse_{hours}h_max_bps"] = float(diff.max()) if len(diff) else float("nan")
     return out
 
 
