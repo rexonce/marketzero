@@ -462,17 +462,26 @@ def refresh_dividend_archive(
     return {"refreshed": True, "rows": len(rows), "age_hours": 0.0}
 
 
-def entry_book_impact_bps(decisions: list[dict], base: str, portfolio_name: str = "primary") -> tuple[float, float]:
-    """Displayed-book entry impact recorded when a forward position first turned on."""
+def entry_book_impact_bps(decisions: list[dict], base: str, portfolio_name: str = "primary") -> tuple[float, float] | None:
+    """Displayed-book entry impact recorded when a forward position first turned on.
+
+    A partial visible book cannot establish the full-entry price. Returning a
+    partial-fill average as if it priced the whole order would understate the
+    unknown impact, so incomplete or missing book coverage yields ``None``.
+    """
     previous = 0.0
     ordered = sorted(decisions, key=lambda rec: (pd.Timestamp(rec["decision_boundary"]), str(rec.get("ts") or "")))
     for rec in ordered:
         weight = float(portfolio_weights(rec, portfolio_name).get(base, 0.0))
         if previous == 0.0 and weight != 0.0:
             row = (rec.get("liquidity", {}) or {}).get(base, {}) or {}
-            spot = float(row.get("spot_buy_cost_bps") or 0.0)
-            perp = float(row.get("perp_sell_cost_bps") or 0.0)
-            return max(0.0, spot), max(0.0, perp)
+            if row.get("spot_complete") is not True or row.get("perp_complete") is not True:
+                return None
+            spot = row.get("spot_buy_cost_bps")
+            perp = row.get("perp_sell_cost_bps")
+            if spot is None or perp is None or not np.isfinite(float(spot)) or not np.isfinite(float(perp)):
+                return None
+            return max(0.0, float(spot)), max(0.0, float(perp))
         previous = weight
     return 0.0, 0.0
 
@@ -512,7 +521,13 @@ def replay_forward_carry(decisions: list[dict], data_dir: Path, portfolio_name: 
         desired = desired_panel_from_decisions(decisions, pair.index, base, portfolio_name)
         spot_impact = perp_impact = 0.0
         if include_book_impact:
-            spot_impact, perp_impact = entry_book_impact_bps(decisions, base, portfolio_name)
+            impacts = entry_book_impact_bps(decisions, base, portfolio_name)
+            if impacts is None:
+                return {
+                    "impact_pricing_complete": False,
+                    "reason": "at least one active entry could not be filled within the captured visible book",
+                }
+            spot_impact, perp_impact = impacts
         res = replay_fixed_quantity_basis_carry(
             pair, desired, cost_bps_per_leg=None,
             spot_cost_bps=float(FROZEN_BINANCE_HL_CONFIG["spot_cost_bps"]) + spot_impact,
@@ -547,6 +562,7 @@ def replay_forward_carry(decisions: list[dict], data_dir: Path, portfolio_name: 
         "funding_pnl": float(total_funding_pnl),
         "cost_pnl": float(total_cost_pnl),
         "financing_pnl": float(total_financing_pnl),
+        "impact_pricing_complete": True,
         "cost_model": "10bps Binance spot taker fee + 4.5bps Hyperliquid taker fee per entry/exit leg, optionally plus first-entry displayed-book impact symmetrically on exit; 3.5% annual financing/opportunity cost; 70% net bStock dividends credited approximately",
     }
 

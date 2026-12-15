@@ -1619,13 +1619,27 @@ def test_entry_book_impact_uses_first_causal_activation_snapshot():
         {
             "decision_boundary": "2026-12-15T00:00:00", "ts": "2026-12-15T00:05:00+00:00",
             "weights": {"NVDA": 0.0},
-            "liquidity": {"NVDA": {"spot_buy_cost_bps": 9.0, "perp_sell_cost_bps": 8.0}},
+            "liquidity": {"NVDA": {"spot_buy_cost_bps": 9.0, "perp_sell_cost_bps": 8.0, "spot_complete": True, "perp_complete": True}},
         },
         {
             "decision_boundary": "2026-12-15T01:00:00", "ts": "2026-12-15T01:05:00+00:00",
             "weights": {"NVDA": 0.125},
-            "liquidity": {"NVDA": {"spot_buy_cost_bps": 2.0, "perp_sell_cost_bps": 1.0}},
+            "liquidity": {"NVDA": {"spot_buy_cost_bps": 2.0, "perp_sell_cost_bps": 1.0, "spot_complete": True, "perp_complete": True}},
         },
     ]
     assert entry_book_impact_bps(rows, "NVDA") == (2.0, 1.0)
     assert entry_book_impact_bps(rows, "NVDA", "liquidity_shadow") == (0.0, 0.0)
+
+
+def test_entry_book_impact_rejects_partial_visible_book():
+    from scripts.binance_hl_carry_paper import entry_book_impact_bps
+
+    rows = [{
+        "decision_boundary": "2026-12-15T01:00:00", "ts": "2026-12-15T01:05:00+00:00",
+        "weights": {"NVDA": 0.125},
+        "liquidity": {"NVDA": {
+            "spot_buy_cost_bps": 2.0, "perp_sell_cost_bps": 1.0,
+            "spot_complete": False, "perp_complete": True,
+        }},
+    }]
+    assert entry_book_impact_bps(rows, "NVDA") is None
