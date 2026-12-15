@@ -18,7 +18,8 @@ from pathlib import Path
 
 import websockets
 
-STREAM_BASE = "wss://fstream.binancefuture.com/stream?streams="
+PUBLIC_STREAM_BASE = "wss://fstream.binance.com/public/stream?streams="
+MARKET_STREAM_BASE = "wss://fstream.binance.com/market/stream?streams="
 
 
 def normalize_combined_row(payload: dict, recv_unix: float) -> dict | None:
@@ -44,12 +45,18 @@ def should_record_quote(last_quote_unix: float | None, recv_unix: float, quote_i
     return last_quote_unix is None or float(recv_unix) - float(last_quote_unix) >= float(quote_interval_secs)
 
 
-def stream_url(symbols: list[str]) -> str:
-    streams = []
-    for symbol in symbols:
-        lower = symbol.lower()
-        streams.extend([f"{lower}@bookTicker", f"{lower}@aggTrade"])
-    return STREAM_BASE + "/".join(streams)
+def stream_url(symbols: list[str], endpoint: str) -> str:
+    if endpoint == "public":
+        streams = [f"{symbol.lower()}@bookTicker" for symbol in symbols]
+        return PUBLIC_STREAM_BASE + "/".join(streams)
+    if endpoint == "market":
+        streams = [f"{symbol.lower()}@aggTrade" for symbol in symbols]
+        return MARKET_STREAM_BASE + "/".join(streams)
+    raise ValueError("endpoint must be 'public' or 'market'")
+
+
+def stream_urls(symbols: list[str]) -> dict[str, str]:
+    return {"public": stream_url(symbols, "public"), "market": stream_url(symbols, "market")}
 
 
 class HourlyJsonlWriter:
@@ -95,11 +102,12 @@ async def record_streams(
     last_quote = {}
     rows_since_flush = 0
     last_flush_unix = time.time()
-    try:
+    async def consume(endpoint: str, url: str) -> None:
+        nonlocal rows_since_flush, last_flush_unix
         while True:
             try:
                 async with websockets.connect(
-                    stream_url(symbols), ping_interval=20, ping_timeout=20, max_queue=1000
+                    url, ping_interval=20, ping_timeout=20, max_queue=1000
                 ) as websocket:
                     async for raw in websocket:
                         recv_unix = time.time()
@@ -123,8 +131,12 @@ async def record_streams(
             except asyncio.CancelledError:
                 raise
             except Exception as exc:  # noqa: BLE001 - long-running recorder must reconnect
-                print(f"websocket reconnect after {type(exc).__name__}: {exc}", file=sys.stderr, flush=True)
+                print(f"{endpoint} websocket reconnect after {type(exc).__name__}: {exc}", file=sys.stderr, flush=True)
                 await asyncio.sleep(float(reconnect_delay_secs))
+
+    try:
+        urls = stream_urls(symbols)
+        await asyncio.gather(*(consume(endpoint, url) for endpoint, url in urls.items()))
     finally:
         writer.close()
 

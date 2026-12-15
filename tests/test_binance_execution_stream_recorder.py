@@ -29,12 +29,16 @@ def test_quote_throttle_uses_per_symbol_interval():
     assert should_record_quote(8.9, 10.0, 1.0)
 
 
-def test_stream_url_includes_trade_and_quote_streams():
-    url = stream_url(["NVDAUSDT", "CRCLUSDT"])
-    assert url.startswith("wss://fstream.binancefuture.com/stream?streams=")
-    assert "nvdausdt@bookTicker" in url
-    assert "nvdausdt@aggTrade" in url
-    assert "crclusdt@bookTicker" in url
+def test_stream_url_routes_public_and_market_streams():
+    public = stream_url(["NVDAUSDT", "CRCLUSDT"], "public")
+    market = stream_url(["NVDAUSDT", "CRCLUSDT"], "market")
+    assert public.startswith("wss://fstream.binance.com/public/stream?streams=")
+    assert market.startswith("wss://fstream.binance.com/market/stream?streams=")
+    assert "nvdausdt@bookTicker" in public
+    assert "nvdausdt@aggTrade" not in public
+    assert "nvdausdt@aggTrade" in market
+    assert "nvdausdt@bookTicker" not in market
+    assert "crclusdt@bookTicker" in public
 
 
 def test_hourly_gzip_writer_roundtrip(tmp_path):
