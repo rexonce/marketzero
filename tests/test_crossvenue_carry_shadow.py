@@ -1,0 +1,60 @@
+import json
+
+import pandas as pd
+import pytest
+
+from scripts.freeze_crossvenue_carry_shadow import freeze_decision, select_crossvenue_shadow
+
+
+def asset(symbol, spread, cost=1.0):
+    return {
+        "symbol": symbol,
+        "okx_hl_instant_spread_ann": spread,
+        "cross_basis_bps": -10.0,
+        "okx_buy_cost_bps": cost,
+        "okx_sell_cost_bps": cost,
+        "hl_buy_cost_bps": cost,
+        "hl_sell_cost_bps": cost,
+        "okx_buy_complete": True,
+        "okx_sell_complete": True,
+        "hl_buy_complete": True,
+        "hl_sell_complete": True,
+        "okx_settlement_state": "settled",
+    }
+
+
+def write_snapshots(path):
+    with open(path, "w", encoding="utf-8") as handle:
+        for hour in range(3):
+            handle.write(json.dumps({
+                "ts": f"2026-01-01T0{hour}:00:00+00:00",
+                "assets": [asset("MUUSDT", -0.055), asset("NVDAUSDT", 0.01)],
+            }) + "\n")
+
+
+def test_select_crossvenue_shadow_requires_stability_cost_and_eligibility(tmp_path):
+    path = tmp_path / "snapshots.jsonl"
+    write_snapshots(path)
+    from scripts.analyze_crossvenue_forward_snapshots import analyze_crossvenue_snapshots
+    analysis = analyze_crossvenue_snapshots(path)
+    positions, selected, meta = select_crossvenue_shadow(analysis)
+    assert list(positions) == ["MU"]
+    assert positions["MU"]["direction"] == "long_okx_short_hl"
+    assert positions["MU"]["weight"] == 0.25
+    assert meta["cash_weight"] == 0.75
+    nvda = next(row for row in meta["diagnostics"] if row["symbol"] == "NVDA")
+    assert "mean funding spread below threshold" in nvda["exclusion_reasons"]
+
+
+def test_freeze_decision_is_append_only_per_boundary(tmp_path):
+    snapshots = tmp_path / "snapshots.jsonl"
+    decisions = tmp_path / "decisions.jsonl"
+    write_snapshots(snapshots)
+    created = pd.Timestamp("2026-01-01 12:00")
+    boundary = pd.Timestamp("2026-01-01 16:00")
+    record = freeze_decision(snapshots, decisions, boundary=boundary, created=created)
+    assert record["research_only"] is True
+    assert decisions.exists()
+    with pytest.raises(ValueError, match="immutable decision"):
+        freeze_decision(snapshots, decisions, boundary=boundary, created=created)
+    assert len(decisions.read_text().strip().splitlines()) == 1
