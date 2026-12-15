@@ -1161,3 +1161,10 @@ def test_freeze_shadow_liquidity_excludes_cutoff_straddling_candle(tmp_path):
     pd.DataFrame(rows).to_csv(path / "abusdt_1h.csv", index=False)
     end = start + pd.Timedelta(days=14, minutes=30)
     assert robust_median_spot_volume(tmp_path, "A", end) == 1000.0
+
+
+def test_freeze_shadow_normalizes_timezone_aware_cli_timestamps():
+    from scripts.freeze_binance_samevenue_shadow import as_naive_utc
+
+    assert as_naive_utc("2026-12-15T06:00:00Z") == pd.Timestamp("2026-12-15 06:00")
+    assert as_naive_utc("2026-12-15T09:30:00+03:30") == pd.Timestamp("2026-12-15 06:00")

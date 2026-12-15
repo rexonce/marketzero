@@ -134,8 +134,15 @@ def load_panels(root: Path, symbols: list[str], end: pd.Timestamp, lookback_days
     return panels
 
 
+def as_naive_utc(value) -> pd.Timestamp:
+    ts = pd.Timestamp(value)
+    if ts.tzinfo is not None:
+        ts = ts.tz_convert("UTC").tz_localize(None)
+    return ts
+
+
 def next_decision_boundary(now: pd.Timestamp | None = None, minimum_lead_minutes: int = 30) -> pd.Timestamp:
-    now = pd.Timestamp.utcnow().tz_localize(None) if now is None else pd.Timestamp(now)
+    now = pd.Timestamp.utcnow().tz_localize(None) if now is None else as_naive_utc(now)
     boundary = now.floor("h") + pd.Timedelta(hours=1)
     if boundary - now < pd.Timedelta(minutes=minimum_lead_minutes):
         boundary += pd.Timedelta(hours=1)
@@ -152,8 +159,8 @@ def main() -> int:
     args = ap.parse_args()
     root = Path(args.artifact_root)
     created = pd.Timestamp.utcnow().tz_localize(None)
-    boundary = pd.Timestamp(args.boundary) if args.boundary else next_decision_boundary(created)
-    data_end = pd.Timestamp(args.data_end) if args.data_end else created.normalize()
+    boundary = as_naive_utc(args.boundary) if args.boundary else next_decision_boundary(created)
+    data_end = as_naive_utc(args.data_end) if args.data_end else created.normalize()
     if boundary <= created:
         raise ValueError("decision boundary must be in the future")
     if data_end >= boundary:
