@@ -32,7 +32,7 @@ def build_order_flow_observations(
         for symbol, group in trades.groupby("symbol")
     } if not trades.empty else {}
     for symbol, quote_group in quotes.groupby("symbol"):
-        quote_group = quote_group.sort_values("time_ms")
+        quote_group = quote_group.sort_values(["recv_ms", "time_ms"]) if "recv_ms" in quote_group else quote_group.sort_values("time_ms")
         quote_times = quote_group["recv_ms"].to_numpy(dtype=np.int64) if "recv_ms" in quote_group else quote_group["time_ms"].to_numpy(dtype=np.int64)
         mids = quote_group["mid"].to_numpy(dtype=float)
         bid_qty = quote_group["bid_qty"].to_numpy(dtype=float)
@@ -47,6 +47,8 @@ def build_order_flow_observations(
             signed_count = np.array([], dtype=float)
             qty = np.array([], dtype=float)
         else:
+            if "recv_ms" in trade_group:
+                trade_group = trade_group.sort_values(["recv_ms", "transact_time", "agg_trade_id"])
             trade_times = trade_group["recv_ms"].to_numpy(dtype=np.int64) if "recv_ms" in trade_group else trade_group["transact_time"].to_numpy(dtype=np.int64)
             aggressive_sign = np.where(trade_group["is_buyer_maker"].to_numpy(dtype=bool), -1.0, 1.0)
             qty = trade_group["quantity"].to_numpy(dtype=float)

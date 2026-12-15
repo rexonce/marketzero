@@ -93,3 +93,15 @@ def test_empty_feature_windows_still_emit_depth_imbalance():
     assert "depth_imbalance" in out.columns
     summary = summarize_order_flow_predictability(out)
     assert isinstance(summary, list)
+
+
+def test_out_of_order_trade_receipts_are_sorted_before_window_lookup():
+    quotes, trades = frames()
+    quotes["recv_ms"] = quotes["time_ms"]
+    trades["transact_time"] = [1000, 2000]
+    trades["recv_ms"] = [6500, 5500]
+    out = build_order_flow_observations(quotes, trades, feature_windows_seconds=(5,), horizons_seconds=(5,))
+    at5000 = out.loc[out.observation_ms == 5000].iloc[0]
+    at10000 = out.loc[out.observation_ms == 10000].iloc[0]
+    assert at5000["trade_count_5s"] == 0
+    assert at10000["trade_count_5s"] == 2
