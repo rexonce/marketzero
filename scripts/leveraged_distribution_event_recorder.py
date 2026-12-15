@@ -5,6 +5,7 @@ import argparse
 import json
 import sys
 import time
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -96,16 +97,17 @@ def collect_rows(symbols: list[str], ex_dates: set[str], year: int) -> list[dict
     captured = utc_now()
     rows = []
     errors = []
-    for symbol in symbols:
-        try:
+    tasks = []
+    with ThreadPoolExecutor(max_workers=8) as pool:
+        for symbol in symbols:
             if symbol in PROSHARES_SYMBOLS:
-                rows.extend(proshares_rows(symbol, year, captured, ex_dates))
-        except Exception as exc:  # noqa: BLE001 - one source must not erase the panel
-            errors.append({"symbol": symbol, "source": "proshares", "error": str(exc)[:300]})
-        try:
-            rows.extend(yahoo_rows(symbol, captured, ex_dates))
-        except Exception as exc:  # noqa: BLE001
-            errors.append({"symbol": symbol, "source": "yahoo", "error": str(exc)[:300]})
+                tasks.append((pool.submit(proshares_rows, symbol, year, captured, ex_dates), symbol, "proshares"))
+            tasks.append((pool.submit(yahoo_rows, symbol, captured, ex_dates), symbol, "yahoo"))
+        for future, symbol, source in tasks:
+            try:
+                rows.extend(future.result())
+            except Exception as exc:  # noqa: BLE001 - one source must not erase the panel
+                errors.append({"symbol": symbol, "source": source, "error": str(exc)[:300]})
     if errors:
         rows.append({"event_type": "distribution_recorder_errors", "captured_utc": captured, "errors": errors})
     return rows
