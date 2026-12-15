@@ -49,3 +49,17 @@ def test_hourly_gzip_writer_roundtrip(tmp_path):
     assert len(files) == 1
     with open(files[0], encoding="utf-8") as handle:
         assert json.loads(handle.readline()) == {"event": "aggTrade", "x": 1}
+
+
+def test_public_stream_can_include_partial_depth():
+    from scripts.binance_execution_stream_recorder import stream_url
+    url = stream_url(["NVDAUSDT"], "public", depth_levels=20, depth_update_ms=500)
+    assert "nvdausdt@bookTicker" in url
+    assert "nvdausdt@depth20@500ms" in url
+
+
+def test_depth_update_normalizes():
+    from scripts.binance_execution_stream_recorder import normalize_combined_row
+    row = normalize_combined_row({"stream": "nvdausdt@depth20@500ms", "data": {"e": "depthUpdate", "s": "NVDAUSDT", "b": [], "a": []}}, 1.0)
+    assert row is not None
+    assert row["event"] == "depthUpdate"

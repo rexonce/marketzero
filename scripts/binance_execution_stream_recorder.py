@@ -29,7 +29,7 @@ def normalize_combined_row(payload: dict, recv_unix: float) -> dict | None:
         return None
     event = data.get("e")
     symbol = data.get("s")
-    if event not in {"bookTicker", "aggTrade"} or not symbol:
+    if event not in {"bookTicker", "aggTrade", "depthUpdate"} or not symbol:
         return None
     return {
         "recv_unix": float(recv_unix),
@@ -45,9 +45,20 @@ def should_record_quote(last_quote_unix: float | None, recv_unix: float, quote_i
     return last_quote_unix is None or float(recv_unix) - float(last_quote_unix) >= float(quote_interval_secs)
 
 
-def stream_url(symbols: list[str], endpoint: str) -> str:
+def stream_url(
+    symbols: list[str],
+    endpoint: str,
+    depth_levels: int | None = None,
+    depth_update_ms: int = 500,
+) -> str:
     if endpoint == "public":
         streams = [f"{symbol.lower()}@bookTicker" for symbol in symbols]
+        if depth_levels is not None:
+            if depth_levels not in {5, 10, 20}:
+                raise ValueError("depth_levels must be 5, 10, or 20")
+            if depth_update_ms not in {100, 500}:
+                raise ValueError("depth_update_ms must be 100 or 500")
+            streams.extend(f"{symbol.lower()}@depth{int(depth_levels)}@{int(depth_update_ms)}ms" for symbol in symbols)
         return PUBLIC_STREAM_BASE + "/".join(streams)
     if endpoint == "market":
         streams = [f"{symbol.lower()}@aggTrade" for symbol in symbols]
@@ -55,8 +66,11 @@ def stream_url(symbols: list[str], endpoint: str) -> str:
     raise ValueError("endpoint must be 'public' or 'market'")
 
 
-def stream_urls(symbols: list[str]) -> dict[str, str]:
-    return {"public": stream_url(symbols, "public"), "market": stream_url(symbols, "market")}
+def stream_urls(symbols: list[str], depth_levels: int | None = None, depth_update_ms: int = 500) -> dict[str, str]:
+    return {
+        "public": stream_url(symbols, "public", depth_levels=depth_levels, depth_update_ms=depth_update_ms),
+        "market": stream_url(symbols, "market"),
+    }
 
 
 class HourlyJsonlWriter:
@@ -97,6 +111,8 @@ async def record_streams(
     out_dir: Path,
     quote_interval_secs: float = 1.0,
     reconnect_delay_secs: float = 5.0,
+    depth_levels: int | None = None,
+    depth_update_ms: int = 500,
 ) -> None:
     writer = HourlyJsonlWriter(out_dir)
     last_quote = {}
@@ -135,7 +151,7 @@ async def record_streams(
                 await asyncio.sleep(float(reconnect_delay_secs))
 
     try:
-        urls = stream_urls(symbols)
+        urls = stream_urls(symbols, depth_levels=depth_levels, depth_update_ms=depth_update_ms)
         await asyncio.gather(*(consume(endpoint, url) for endpoint, url in urls.items()))
     finally:
         writer.close()
@@ -147,12 +163,16 @@ def main() -> int:
     parser.add_argument("--out-dir", type=Path, default=Path("artifacts/binance_execution_stream"))
     parser.add_argument("--quote-interval-secs", type=float, default=1.0)
     parser.add_argument("--reconnect-delay-secs", type=float, default=5.0)
+    parser.add_argument("--depth-levels", type=int, choices=[5, 10, 20], default=None)
+    parser.add_argument("--depth-update-ms", type=int, choices=[100, 500], default=500)
     args = parser.parse_args()
     asyncio.run(record_streams(
         [symbol.upper() for symbol in args.symbols],
         args.out_dir,
         quote_interval_secs=args.quote_interval_secs,
         reconnect_delay_secs=args.reconnect_delay_secs,
+        depth_levels=args.depth_levels,
+        depth_update_ms=args.depth_update_ms,
     ))
     return 0
 
