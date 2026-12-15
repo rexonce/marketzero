@@ -277,6 +277,7 @@ def _binance_book_cost(book: dict, side: str, target_notional: float) -> dict:
         "cost_bps": max(0.0, adverse) * 10_000.0,
         "complete": remaining <= 1e-9,
         "spread_bps": (best_ask / best_bid - 1.0) * 10_000.0,
+        "filled_notional": max(0.0, quote_filled),
         "unfilled_notional": max(0.0, remaining),
     }
 

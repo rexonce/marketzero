@@ -624,3 +624,16 @@ def test_dividend_refresh_revised_amount_replaces_old_row(tmp_path):
     revised = {"symbol": "NVDA", "ex_date": "2026-12-02", "cash_amount_usd": 0.30}
     rows = merge_dividend_rows([old], [revised])
     assert rows == [revised]
+
+
+def test_hl_book_cost_reports_filled_and_unfilled_depth():
+    from scripts.crossvenue_perp_recorder import _hl_book_cost
+
+    book = {"levels": [
+        [{"px": "99.0", "sz": "1.0"}],
+        [{"px": "101.0", "sz": "1.0"}],
+    ]}
+    out = _hl_book_cost(book, "sell", 150.0)
+    assert out["complete"] is False
+    assert out["filled_notional"] == 99.0
+    assert out["unfilled_notional"] == 51.0
