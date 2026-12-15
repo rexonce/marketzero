@@ -82,6 +82,17 @@ def premium_feature_values(premium: pd.DataFrame | None, feature_end: pd.Timesta
     }
 
 
+def funding_cadence_hours(panel: pd.DataFrame, end: pd.Timestamp, default: float = 8.0) -> float:
+    if "fund_event" not in panel:
+        return float(default)
+    events = panel.index[(panel.index < end) & panel["fund_event"].notna()]
+    diffs = pd.Series(events).diff().dropna()
+    if not len(diffs):
+        return float(default)
+    cadence = diffs.median().total_seconds() / 3600.0
+    return float(cadence) if cadence > 0 else float(default)
+
+
 def funding_coverage_is_current(panel: pd.DataFrame, feature_end: pd.Timestamp, window: pd.Series) -> bool:
     """Whether observed settlement events cover a trailing funding window.
 
@@ -94,10 +105,7 @@ def funding_coverage_is_current(panel: pd.DataFrame, feature_end: pd.Timestamp, 
     events = panel.index[(panel.index < feature_end) & panel["fund_event"].notna()]
     if len(events) < 2:
         return False
-    diffs = pd.Series(events).diff().dropna()
-    if not len(diffs):
-        return False
-    cadence_hours = diffs.median().total_seconds() / 3600.0
+    cadence_hours = funding_cadence_hours(panel, feature_end)
     if cadence_hours <= 0:
         return False
     if feature_end - events.max() > pd.Timedelta(hours=cadence_hours) + pd.Timedelta(minutes=1):
@@ -137,7 +145,7 @@ def build_weekly_funding_features(
         for base, panel in panels.items():
             trailing = panel[(panel.index < feature_end) & (panel.index >= feature_end - pd.Timedelta(days=14))]["fund"]
             trailing_maps[base] = trailing
-            if len(trailing) >= int(14 * 24 * 0.74):
+            if len(trailing) >= int(14 * 24 * 0.74) and funding_coverage_is_current(panel, feature_end, trailing):
                 market_values.append(float(trailing.mean() * 8760.0))
         market_mean = float(np.mean(market_values)) if market_values else np.nan
         for base, panel in panels.items():
@@ -151,8 +159,17 @@ def build_weekly_funding_features(
                 continue
             if not funding_coverage_is_current(panel, feature_end, f14):
                 continue
-            target_observed = include_target and len(future) > 0
-            target_coverage = len(future) / float(forward_days * 24)
+            if "fund_event" in panel:
+                cadence_hours = funding_cadence_hours(panel, feature_end)
+                future_events = panel[
+                    (panel.index >= target_start) & (panel.index < target_start + forward_delta) & panel["fund_event"].notna()
+                ]
+                target_observed = include_target and len(future_events) > 0
+                expected_events = max(1.0, float(forward_days * 24) / cadence_hours)
+                target_coverage = min(1.0, len(future_events) / expected_events)
+            else:
+                target_observed = include_target and len(future) > 0
+                target_coverage = len(future) / float(forward_days * 24)
             hist = panel[panel.index < feature_end]
             if len(hist) < 8 * 24:
                 continue

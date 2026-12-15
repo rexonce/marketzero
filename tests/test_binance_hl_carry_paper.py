@@ -1405,3 +1405,20 @@ def test_premium_mechanism_features_are_causal():
     assert out["prem14"] == pytest.approx(0.001 * 1095.0)
     assert out["premend"] == pytest.approx(0.001 * 1095.0)
     assert out["premavail"] == pytest.approx(1.0)
+
+
+def test_funding_forecast_target_coverage_counts_settlements_not_price_candles():
+    from scripts.validate_binance_funding_forecast import build_weekly_funding_features
+
+    boundary = pd.Timestamp("2026-12-01")
+    idx = pd.date_range("2026-11-01", periods=40 * 24, freq="h")
+    past_events = pd.date_range(idx[0], boundary - pd.Timedelta(hours=8), freq="8h")
+    fund_event = pd.Series(np.nan, index=idx)
+    fund_event.loc[past_events] = 0.0
+    panel = pd.DataFrame({"spot": 100.0, "perp": 100.0, "fund": 0.0, "fund_event": fund_event}, index=idx)
+    vol = pd.DataFrame({"date": idx, "quote_volume": 1000.0})
+    premium = pd.DataFrame({"date": idx, "close": 0.0, "count": 720})
+    out = build_weekly_funding_features({"AAA": panel}, {"AAA": vol}, [boundary], {"AAA": premium}, forward_days=7)
+    row = out.iloc[0]
+    assert not np.isfinite(row["target"])
+    assert row["target_coverage"] == 0.0
