@@ -169,3 +169,24 @@ def test_duplicate_timed_etf_notice_preserves_processing_time(tmp_path):
     result = analyze_dividend_events([timed, untimed_newer], tmp_path)
     assert len(result["events"]) == 1
     assert result["events"][0]["symbol"] == "QQQ"
+
+
+
+def test_existing_process_time_is_not_overridden_by_duplicate_reference_time(tmp_path):
+    write_inputs(tmp_path)
+    import shutil
+    shutil.copy(tmp_path / "binance_bstock_candles" / "xyzbusdt_1h.csv", tmp_path / "binance_bstock_candles" / "qqqbusdt_1h.csv")
+    shutil.copy(tmp_path / "hyperliquid_candles" / "xyz_xyz_1h.csv", tmp_path / "hyperliquid_candles" / "xyz_qqq_1h.csv")
+    shutil.copy(tmp_path / "hyperliquid_funding" / "xyz_xyz_funding.csv", tmp_path / "hyperliquid_funding" / "xyz_qqq_funding.csv")
+    process_timed = {
+        "symbol": "QQQ", "ex_date": "2026-10-15", "cash_amount_usd": 1.0,
+        "captured_utc": "2026-10-02T00:00:00+00:00", "process_time_utc": "2026-10-15T01:00:00+00:00",
+    }
+    reference_timed = {
+        "symbol": "QQQ", "ex_date": "2026-10-15", "cash_amount_usd": 1.0,
+        "captured_utc": "2026-10-01T00:00:00+00:00", "reference_time_utc": "2026-10-15T00:30:00+00:00",
+    }
+    result = analyze_dividend_events([process_timed, reference_timed], tmp_path)
+    assert len(result["events"]) == 1
+    # A half-hour off-hour reference would use a stale candle; exact 01:00 processing uses the complete one.
+    assert result["events"][0]["event_funding_rows"] == 48

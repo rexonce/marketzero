@@ -224,9 +224,10 @@ def analyze_dividend_events(
         # Amount revision recency and venue-timing metadata can arrive in
         # different captures of the same economic event. Keep the latest usable
         # amount while preserving any explicitly supplied processing timestamp.
+        already_timed = bool(chosen.get("reference_time_utc") or chosen.get("process_time_utc"))
         for field in ("reference_time_utc", "process_time_utc"):
             timed = [item for item in items if item.get(field)]
-            if not chosen.get(field) and timed:
+            if not already_timed and not chosen.get(field) and timed:
                 chosen[field] = max(enumerate(timed), key=lambda pair: (capture_order(pair[1]), pair[0]))[1][field]
         deduped.append(chosen)
     rows = []
