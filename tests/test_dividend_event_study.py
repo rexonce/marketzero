@@ -152,3 +152,20 @@ def test_newer_missing_rate_does_not_erase_older_usable_capture(tmp_path):
     result = analyze_dividend_events([missing_rate], tmp_path)
     assert result["events"] == []
     assert result["missing"][0]["reason"] == "missing dividend rate"
+
+
+
+def test_duplicate_timed_etf_notice_preserves_processing_time(tmp_path):
+    write_inputs(tmp_path)
+    import shutil
+    shutil.copy(tmp_path / "binance_bstock_candles" / "xyzbusdt_1h.csv", tmp_path / "binance_bstock_candles" / "qqqbusdt_1h.csv")
+    shutil.copy(tmp_path / "hyperliquid_candles" / "xyz_xyz_1h.csv", tmp_path / "hyperliquid_candles" / "xyz_qqq_1h.csv")
+    shutil.copy(tmp_path / "hyperliquid_funding" / "xyz_xyz_funding.csv", tmp_path / "hyperliquid_funding" / "xyz_qqq_funding.csv")
+    timed = {
+        "symbol": "QQQ", "ex_date": "2026-10-15", "cash_amount_usd": 1.0,
+        "captured_utc": "2026-10-01T00:00:00+00:00", "process_time_utc": "2026-10-15T01:00:00+00:00",
+    }
+    untimed_newer = {"symbol": "QQQ", "ex_date": "2026-10-15", "cash_amount_usd": 1.0, "captured_utc": "2026-10-02T00:00:00+00:00"}
+    result = analyze_dividend_events([timed, untimed_newer], tmp_path)
+    assert len(result["events"]) == 1
+    assert result["events"][0]["symbol"] == "QQQ"

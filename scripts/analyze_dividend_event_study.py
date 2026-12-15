@@ -220,7 +220,15 @@ def analyze_dividend_events(
         items = grouped[key]
         usable = [item for item in items if item.get("cash_amount_usd", item.get("dividend_rate_usd")) is not None]
         pool = usable if usable else items
-        deduped.append(max(enumerate(pool), key=lambda pair: (capture_order(pair[1]), pair[0]))[1])
+        chosen = dict(max(enumerate(pool), key=lambda pair: (capture_order(pair[1]), pair[0]))[1])
+        # Amount revision recency and venue-timing metadata can arrive in
+        # different captures of the same economic event. Keep the latest usable
+        # amount while preserving any explicitly supplied processing timestamp.
+        for field in ("reference_time_utc", "process_time_utc"):
+            timed = [item for item in items if item.get(field)]
+            if not chosen.get(field) and timed:
+                chosen[field] = max(enumerate(timed), key=lambda pair: (capture_order(pair[1]), pair[0]))[1][field]
+        deduped.append(chosen)
     rows = []
     missing = []
     for event in deduped:
