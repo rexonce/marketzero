@@ -104,6 +104,22 @@ def first_rate_captures(rows: list[dict], candidates: set[str]) -> dict[str, dic
             first[key] = row
     return first
 
+def amount_source_rank(row: dict) -> int:
+    source = str(row.get("source") or "")
+    if source in {"proshares_official_distribution_api", "binance_square_distribution_notice", "binance_support_distribution_notice"}:
+        return 2
+    if source == "yahoo_public_chart_dividend_event":
+        return 1
+    return 1
+
+
+def rounded_same_amount(left: object, right: object) -> bool:
+    try:
+        return abs(float(left) - float(right)) <= 0.0005
+    except (TypeError, ValueError):
+        return False
+
+
 def latest_event_rows(rows: list[dict], candidates: set[str]) -> dict[str, dict]:
     """Latest capture per event, merged with the latest explicit amount revision.
 
@@ -129,8 +145,19 @@ def latest_event_rows(rows: list[dict], candidates: set[str]) -> dict[str, dict]
             if (priority, captured) >= (existing_priority, str(latest[key].get("captured_utc", ""))):
                 latest[key] = dict(row)
         rate = parse_rate(row)
-        if rate is not None and (key not in numeric or captured >= str(numeric[key].get("captured_utc", ""))):
-            numeric[key] = dict(row)
+        if rate is not None:
+            existing = numeric.get(key)
+            replace = existing is None
+            if existing is not None:
+                existing_captured = str(existing.get("captured_utc", ""))
+                rank = amount_source_rank(row)
+                existing_rank = amount_source_rank(existing)
+                if captured > existing_captured:
+                    replace = not (rank < existing_rank and rounded_same_amount(rate, parse_rate(existing)))
+                elif captured == existing_captured and rank >= existing_rank:
+                    replace = True
+            if replace:
+                numeric[key] = dict(row)
 
     out = {}
     for key, base in latest.items():

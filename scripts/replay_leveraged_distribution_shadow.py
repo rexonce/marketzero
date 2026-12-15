@@ -317,8 +317,30 @@ def first_positive_amount_ms(calendar_rows: list[dict], symbol: str, ex_date: st
 
 
 
+def amount_source_rank(row: dict) -> int:
+    source = str(row.get("source") or "")
+    if source in {"proshares_official_distribution_api", "binance_square_distribution_notice", "binance_support_distribution_notice"}:
+        return 2
+    if source == "yahoo_public_chart_dividend_event":
+        return 1
+    return 1
+
+
+def rounded_same_amount(left: object, right: object) -> bool:
+    try:
+        return abs(float(left) - float(right)) <= 0.0005
+    except (TypeError, ValueError):
+        return False
+
+
 def latest_amount_row(calendar_rows: list[dict], symbol: str, ex_date: str, asof_ms: int | None = None) -> dict | None:
-    """Latest explicit numeric amount knowable at asof, including zero revisions."""
+    """Latest explicit numeric amount knowable at asof, preferring exact issuer rows.
+
+    Yahoo chart events are rounded secondary evidence. A newer Yahoo row that is
+    merely the rounded form of an already captured issuer amount must not erase
+    the issuer precision; a materially different newer row can still represent a
+    revision and remains visible.
+    """
     best = None
     best_ms = None
     for row in calendar_rows:
@@ -331,7 +353,18 @@ def latest_amount_row(calendar_rows: list[dict], symbol: str, ex_date: str, asof
         ms = parse_ms(row.get("captured_utc"))
         if asof_ms is not None and ms > asof_ms:
             continue
-        if best is None or ms >= best_ms:
+        replace = best is None
+        if best is not None:
+            rank = amount_source_rank(row)
+            best_rank = amount_source_rank(best)
+            if ms > best_ms:
+                replace = not (
+                    rank < best_rank
+                    and rounded_same_amount(row.get("dividend_rate_usd"), best.get("dividend_rate_usd"))
+                )
+            elif ms == best_ms and rank >= best_rank:
+                replace = True
+        if replace:
             best = row
             best_ms = ms
     return best

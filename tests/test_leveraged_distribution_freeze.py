@@ -136,3 +136,14 @@ def test_exact_binance_timing_survives_generic_schedule_row():
         {"symbol": "TQQQ", "ex_date": "2026-12-23", "captured_utc": "2026-12-15T19:00:00+00:00", "dividend_rate_usd": None, "reference_time_utc": "2026-12-23T01:00:00+00:00", "source": "binance_bstock_support_notice"},
     ]
     assert latest_event_rows(rows, {"TQQQ"})["TQQQ|2026-12-23"]["reference_time_utc"] == "2026-12-23T01:00:00+00:00"
+
+
+def test_latest_event_rows_preserves_exact_issuer_amount_over_rounded_yahoo():
+    rows = [
+        {"symbol": "SQQQ", "ex_date": "2026-12-23", "dividend_rate_usd": 0.473413, "source": "proshares_official_distribution_api", "captured_utc": "2026-12-22T21:01:00+00:00"},
+        {"symbol": "SQQQ", "ex_date": "2026-12-23", "dividend_rate_usd": 0.473, "source": "yahoo_public_chart_dividend_event", "captured_utc": "2026-12-22T21:02:00+00:00"},
+    ]
+    out = latest_event_rows(rows, {"SQQQ"})
+    row = next(iter(out.values()))
+    assert row["dividend_rate_usd"] == 0.473413
+    assert row["dividend_amount_source"] == "proshares_official_distribution_api"

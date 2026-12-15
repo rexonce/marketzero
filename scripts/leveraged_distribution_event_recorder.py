@@ -112,26 +112,6 @@ def collect_rows(symbols: list[str], ex_dates: set[str], year: int) -> list[dict
                 rows.extend(future.result())
             except Exception as exc:  # noqa: BLE001 - one source must not erase the panel
                 errors.append({"symbol": symbol, "source": source, "error": str(exc)[:300]})
-    official_keys = {}
-    for row in rows:
-        if row.get("source") != "proshares_official_distribution_api":
-            continue
-        try:
-            official_keys[(row.get("symbol"), row.get("ex_date"))] = float(row.get("dividend_rate_usd"))
-        except (TypeError, ValueError):
-            continue
-    if official_keys:
-        deduped = []
-        for row in rows:
-            key = (row.get("symbol"), row.get("ex_date"))
-            if row.get("source") == "yahoo_public_chart_dividend_event" and key in official_keys:
-                try:
-                    if abs(float(row.get("dividend_rate_usd")) - official_keys[key]) <= 0.0005:
-                        continue
-                except (TypeError, ValueError):
-                    pass
-            deduped.append(row)
-        rows = deduped
     if errors:
         rows.append({"event_type": "distribution_recorder_errors", "captured_utc": captured, "errors": errors})
     if not rows:

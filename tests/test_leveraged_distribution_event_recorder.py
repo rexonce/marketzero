@@ -48,18 +48,3 @@ def test_yahoo_rows_filters_target_ex_date(monkeypatch):
     assert rows[0]["ex_date"] == "2026-12-29"
     assert rows[0]["dividend_rate_usd"] == 0.5
 
-
-def test_collect_rows_suppresses_rounded_yahoo_duplicate(monkeypatch):
-    import scripts.leveraged_distribution_event_recorder as rec
-
-    def fake_pro(symbol, year, captured, ex_dates):
-        return [{"symbol": symbol, "ex_date": "2026-12-23", "dividend_rate_usd": 0.473413, "source": "proshares_official_distribution_api", "captured_utc": "2026-12-22T21:00:01+00:00"}]
-
-    def fake_yahoo(symbol, captured, ex_dates):
-        return [{"symbol": symbol, "ex_date": "2026-12-23", "dividend_rate_usd": 0.473, "source": "yahoo_public_chart_dividend_event", "captured_utc": "2026-12-22T21:00:02+00:00"}]
-
-    monkeypatch.setattr(rec, "proshares_rows", fake_pro)
-    monkeypatch.setattr(rec, "yahoo_rows", fake_yahoo)
-    rows = rec.collect_rows(["SQQQ"], {"2026-12-23"}, 2026)
-    assert len(rows) == 1
-    assert rows[0]["source"] == "proshares_official_distribution_api"

@@ -433,3 +433,26 @@ def test_distribution_replay_fees_scale_with_exit_notional():
     spot_fee = 0.001 * (notional + 2 * notional)
     perp_fee = 0.0004 * (notional + 0.5 * notional)
     assert round((spot_fee + perp_fee) / notional * 10_000.0, 8) == 36.0
+
+
+def test_latest_amount_row_preserves_issuer_precision_over_later_rounded_yahoo():
+    from scripts.replay_leveraged_distribution_shadow import latest_amount_row
+
+    rows = [
+        {"symbol": "SQQQ", "ex_date": "2026-12-23", "dividend_rate_usd": 0.473, "source": "yahoo_public_chart_dividend_event", "captured_utc": "2026-12-22T21:00:00+00:00"},
+        {"symbol": "SQQQ", "ex_date": "2026-12-23", "dividend_rate_usd": 0.473413, "source": "proshares_official_distribution_api", "captured_utc": "2026-12-22T21:01:00+00:00"},
+        {"symbol": "SQQQ", "ex_date": "2026-12-23", "dividend_rate_usd": 0.473, "source": "yahoo_public_chart_dividend_event", "captured_utc": "2026-12-22T21:02:00+00:00"},
+    ]
+    row = latest_amount_row(rows, "SQQQ", "2026-12-23")
+    assert row["dividend_rate_usd"] == 0.473413
+
+
+def test_latest_amount_row_accepts_materially_revised_later_yahoo_amount():
+    from scripts.replay_leveraged_distribution_shadow import latest_amount_row
+
+    rows = [
+        {"symbol": "SQQQ", "ex_date": "2026-12-23", "dividend_rate_usd": 0.473413, "source": "proshares_official_distribution_api", "captured_utc": "2026-12-22T21:01:00+00:00"},
+        {"symbol": "SQQQ", "ex_date": "2026-12-23", "dividend_rate_usd": 0.5, "source": "yahoo_public_chart_dividend_event", "captured_utc": "2026-12-22T21:02:00+00:00"},
+    ]
+    row = latest_amount_row(rows, "SQQQ", "2026-12-23")
+    assert row["dividend_rate_usd"] == 0.5
