@@ -687,3 +687,16 @@ def test_crossvenue_shadow_fails_closed_when_margin_metadata_is_missing():
     }
     forecasts = {"A": {"only_isolated": False}, "B": {"metadata_available": True, "only_isolated": False}}
     assert select_liquidity_margin_shadow_targets(trailing, liquidity, forecasts, 2, 25.0, True) == {"B": 0.5}
+
+
+def test_us_equity_offhours_mask_covers_friday_close_to_sunday_open_et():
+    from scripts.download_binance_premium_index import us_equity_offhours_mask
+
+    idx = pd.to_datetime([
+        "2026-12-04 20:00",  # Friday 15:00 ET, still in the weekly trading cycle
+        "2026-12-05 01:00",  # Friday 20:00 ET, weekend off-hours begin
+        "2026-12-06 12:00",  # Saturday
+        "2026-12-14 00:30",  # Sunday 19:30 ET, still off-hours
+        "2026-12-14 01:00",  # Sunday 20:00 ET, weekly cycle resumes
+    ])
+    assert list(us_equity_offhours_mask(idx)) == [False, True, True, True, False]

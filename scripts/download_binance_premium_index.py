@@ -16,6 +16,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 import requests
+from zoneinfo import ZoneInfo
 
 ARCHIVE = "https://data.binance.vision/data/futures/um/daily/premiumIndexKlines"
 
@@ -64,12 +65,30 @@ def update_premium_cache(symbol: str, out_dir: Path, start: pd.Timestamp, end: p
     return existing.set_index("date").sort_index()
 
 
+def us_equity_offhours_mask(index: pd.DatetimeIndex, effective_start: pd.Timestamp | None = None) -> pd.Series:
+    """Approximate Binance's US-equity weekend Orderbook-EWMA off-hours window.
+
+    US equities trade in a Sunday 20:00 ET to Friday 20:00 ET weekly cycle.
+    Holidays and exchange-specific emergency closures are not included here;
+    those require Binance's point-in-time contract calendar.
+    """
+    effective_start = pd.Timestamp(effective_start or "2026-12-03 03:30:00")
+    utc = index.tz_localize("UTC") if index.tz is None else index.tz_convert("UTC")
+    ny = utc.tz_convert(ZoneInfo("America/New_York"))
+    weekday = pd.Series(ny.weekday, index=index)
+    minutes = pd.Series(ny.hour * 60 + ny.minute, index=index)
+    off = ((weekday == 4) & (minutes >= 20 * 60)) | (weekday == 5) | ((weekday == 6) & (minutes < 20 * 60))
+    active = pd.Series(index >= effective_start, index=index)
+    return off & active
+
+
 def reconstruct_funding_from_premium(
     premium: pd.DataFrame,
     interval_hours: int = 8,
     interest_rate: float = 0.0,
     clamp_width: float = 0.0005,
     min_coverage: float = 0.95,
+    apply_tradfi_offhours_coefficient: bool = True,
 ) -> pd.DataFrame:
     """Reconstruct Binance funding using its documented linearly weighted premium.
 
@@ -81,6 +100,13 @@ def reconstruct_funding_from_premium(
     """
     df = premium.copy().sort_index()
     minute_mean = df[["open", "high", "low", "close"]].astype(float).mean(axis=1)
+    if apply_tradfi_offhours_coefficient:
+        # Binance's 2026-12-03 clearing-rule update halves every raw Premium
+        # Index sample during TradFi underlying weekends/holidays/closures.
+        # The public minute archive stores the raw premium tape, so the
+        # coefficient must be applied here rather than being visible in the input.
+        offhours = us_equity_offhours_mask(minute_mean.index)
+        minute_mean = minute_mean.mask(offhours, minute_mean * 0.5)
     counts = pd.to_numeric(df.get("count", 1.0), errors="coerce").fillna(1.0)
     step = pd.Timedelta(hours=int(interval_hours))
     first = minute_mean.index.min().floor("D") + step
@@ -108,7 +134,7 @@ def reconstruct_funding_from_premium(
             "average_premium_index": avg_premium,
             "coverage": float(coverage),
             "mean_samples_per_minute": float(counts.loc[win.index].mean()),
-            "reconstruction_note": "zero-interest TradFi scenario; excludes maintenance-margin funding cap/floor and any special dividend funding",
+            "reconstruction_note": "zero-interest TradFi scenario with weekend off-hours premium halved after 2026-12-03 03:30 UTC; excludes holidays, maintenance-margin funding cap/floor and any special dividend funding",
         })
     return pd.DataFrame(rows)
 
