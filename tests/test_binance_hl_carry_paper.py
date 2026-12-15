@@ -795,3 +795,13 @@ def test_special_dividend_notice_parser_applies_amount_updates():
     assert events[0]["cash_amount_usd"] == 16.0816
     assert events[0]["process_time_utc"] == "2026-12-15 01:00:00"
     assert events[0]["source_announcement_id"] == 2
+
+
+def test_merged_dividend_maps_dedupe_same_symbol_ex_date():
+    from scripts.validate_binance_samevenue_carry import merge_dividend_event_maps
+
+    yahoo = {"EWY": [{"symbol": "EWY", "ex_date": "2026-12-15", "cash_amount_usd": 2.0}]}
+    binance = {"EWY": [{"symbol": "EWY", "ex_date": "2026-12-15", "cash_amount_usd": 16.0816, "event_type": "binance_special_dividend_funding"}]}
+    merged = merge_dividend_event_maps(yahoo, binance)
+    assert len(merged["EWY"]) == 1
+    assert merged["EWY"][0]["cash_amount_usd"] == 16.0816

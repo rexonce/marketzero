@@ -189,10 +189,21 @@ def select_by_training_funding(
 
 
 def merge_dividend_event_maps(*event_maps: dict[str, list[dict]]) -> dict[str, list[dict]]:
-    merged: dict[str, list[dict]] = {}
+    """Merge dividend sources while keeping one economic event per symbol/ex-date.
+
+    Venue-specific Binance notices are passed after generic Yahoo rows. When both
+    describe the same distribution date, the later venue-specific estimate wins;
+    otherwise a single held hedge would book the same cashflow twice.
+    """
+    by_key: dict[tuple[str, str], dict] = {}
     for event_map in event_maps:
         for symbol, rows in event_map.items():
-            merged.setdefault(symbol, []).extend(rows)
+            for row in rows:
+                key = (str(symbol).upper(), str(row.get("ex_date", "")))
+                by_key[key] = dict(row, symbol=str(symbol).upper())
+    merged: dict[str, list[dict]] = {}
+    for (symbol, _ex_date), row in sorted(by_key.items()):
+        merged.setdefault(symbol, []).append(row)
     return merged
 
 
