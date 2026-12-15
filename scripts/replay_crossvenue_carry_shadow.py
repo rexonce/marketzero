@@ -39,8 +39,12 @@ def load_snapshots(path: Path) -> pd.DataFrame:
         ts = as_utc(payload.get("ts"))
         for asset in payload.get("assets", []):
             row = {"ts": ts, "symbol": asset.get("symbol")}
-            for key in ["okx_mid", "hl_mid", "cross_basis_bps", "hl_last_settled_funding_1h", "hl_last_funding_time_ms"]:
+            for key in [
+                "okx_mid", "hl_mid", "cross_basis_bps", "hl_last_settled_funding_1h", "hl_last_funding_time_ms",
+                "okx_settled_funding_8h", "okx_funding_time_ms",
+            ]:
                 row[key] = pd.to_numeric(asset.get(key), errors="coerce")
+            row["okx_settlement_state"] = asset.get("okx_settlement_state")
             rows.append(row)
     frame = pd.DataFrame(rows)
     if frame.empty:
@@ -90,6 +94,32 @@ def load_embedded_hl_funding(frame: pd.DataFrame) -> pd.DataFrame:
     rows["time"] = pd.to_datetime(rows["hl_last_funding_time_ms"], unit="ms", utc=True)
     rows["funding_rate"] = pd.to_numeric(rows["hl_last_settled_funding_1h"], errors="coerce")
     return rows.dropna(subset=["time", "funding_rate"]).drop_duplicates("time", keep="last").sort_values("time")[["time", "funding_rate"]]
+
+
+def load_embedded_okx_funding(frame: pd.DataFrame) -> pd.DataFrame:
+    """Infer OKX settlements from funding-time transitions in forward snapshots.
+
+    OKX exposes the most recent settled rate but not its timestamp in the live
+    endpoint. When the next-settlement clock moves forward, the settled rate
+    visible after that transition corresponds to the prior clock target.
+    """
+    required = {"okx_funding_time_ms", "okx_settled_funding_8h"}
+    if frame.empty or not required.issubset(frame.columns):
+        return pd.DataFrame(columns=["time", "funding_rate"])
+    rows = frame.dropna(subset=["okx_funding_time_ms"]).sort_values("ts").copy()
+    events = {}
+    previous_target = None
+    for row in rows.itertuples():
+        target = int(row.okx_funding_time_ms)
+        if previous_target is not None and target > previous_target:
+            try:
+                rate = float(row.okx_settled_funding_8h)
+            except (TypeError, ValueError):
+                rate = np.nan
+            if np.isfinite(rate) and str(row.okx_settlement_state) == "settled":
+                events[pd.to_datetime(previous_target, unit="ms", utc=True)] = rate
+        previous_target = target
+    return pd.DataFrame({"time": list(events), "funding_rate": list(events.values())}).sort_values("time") if events else pd.DataFrame(columns=["time", "funding_rate"])
 
 
 def merge_funding_frames(primary: pd.DataFrame, fallback: pd.DataFrame) -> pd.DataFrame:
@@ -220,7 +250,7 @@ def replay_decision(decision: dict, snapshots: pd.DataFrame, root: Path, end: pd
         else:
             price_cash = quantity * (entry_okx - final_okx) + quantity * (final_hl - entry_hl)
             okx_sign, hl_sign = -1.0, 1.0
-        okx_funding = load_okx_funding(root, okx_symbol)
+        okx_funding = merge_funding_frames(load_embedded_okx_funding(frame), load_okx_funding(root, okx_symbol))
         hl_funding = merge_funding_frames(load_embedded_hl_funding(frame), load_hl_funding(root, symbol))
         okx_cash, okx_events, okx_missing = funding_events(frame, okx_funding, "okx", entry_ts, end_ts, quantity, okx_sign, 8)
         hl_cash, hl_events, hl_missing = funding_events(frame, hl_funding, "hl", entry_ts, end_ts, quantity, hl_sign, 1)

@@ -157,3 +157,15 @@ def test_embedded_hyperliquid_funding_supplements_csv(tmp_path):
     embedded = load_embedded_hl_funding(frame)
     assert len(embedded) == 12
     assert embedded["funding_rate"].iloc[0] == pytest.approx(0.0002)
+
+
+def test_embedded_okx_funding_infers_settlement_from_clock_transition():
+    from scripts.replay_crossvenue_carry_shadow import load_embedded_okx_funding
+    frame = pd.DataFrame([
+        {"ts": pd.Timestamp("2026-12-16 07:59", tz="UTC"), "okx_funding_time_ms": 1797379200000, "okx_settled_funding_8h": 0.001, "okx_settlement_state": "settled"},
+        {"ts": pd.Timestamp("2026-12-16 08:01", tz="UTC"), "okx_funding_time_ms": 1797408000000, "okx_settled_funding_8h": 0.002, "okx_settlement_state": "settled"},
+    ])
+    out = load_embedded_okx_funding(frame)
+    assert len(out) == 1
+    assert out.iloc[0]["time"] == pd.Timestamp(1797379200000, unit="ms", tz="UTC")
+    assert out.iloc[0]["funding_rate"] == pytest.approx(0.002)
