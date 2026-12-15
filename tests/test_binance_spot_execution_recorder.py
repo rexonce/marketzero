@@ -1,0 +1,64 @@
+import json
+
+from scripts.binance_spot_execution_recorder import (
+    bstock_symbol,
+    parse_book_ticker_rows,
+    parse_depth_row,
+    record_spot_execution_data,
+)
+
+
+def test_bstock_symbol_normalization():
+    assert bstock_symbol("nvda") == "NVDABUSDT"
+    assert bstock_symbol("NVDABUSDT") == "NVDABUSDT"
+
+
+def test_parse_book_ticker_rows_filters_tokenized_stocks():
+    row = parse_book_ticker_rows([
+        {"symbol": "NVDABUSDT", "bidPrice": "100.0", "bidQty": "2", "askPrice": "101.0", "askQty": "3"},
+        {"symbol": "BTCUSDT", "bidPrice": "1", "bidQty": "1", "askPrice": "2", "askQty": "1"},
+        {"symbol": "BADBUSDT", "bidPrice": "0", "bidQty": "1", "askPrice": "2", "askQty": "1"},
+    ], 123)
+    assert list(row["symbols"]) == ["NVDA"]
+    out = row["symbols"]["NVDA"]
+    assert out["mid"] == 100.5
+    assert round(out["spread_bps"], 5) == 100.0
+    assert row["recv_ms"] == 123
+
+
+def test_parse_depth_row_preserves_levels():
+    row = parse_depth_row("nvda", {"lastUpdateId": 7, "bids": [["100", "2"]], "asks": [["101", "3"]]}, 123)
+    assert row["symbol"] == "NVDA"
+    assert row["spot_symbol"] == "NVDABUSDT"
+    assert row["bids"] == [[100.0, 2.0]]
+    assert row["asks"] == [[101.0, 3.0]]
+    assert row["last_update_id"] == 7
+
+
+class FakeResponse:
+    def __init__(self, payload):
+        self.payload = payload
+
+    def raise_for_status(self):
+        return None
+
+    def json(self):
+        return self.payload
+
+
+class FakeSession:
+    def get(self, url, params=None, timeout=None):
+        if url.endswith("bookTicker"):
+            return FakeResponse([{"symbol": "NVDABUSDT", "bidPrice": "100", "bidQty": "2", "askPrice": "101", "askQty": "3"}])
+        return FakeResponse({"lastUpdateId": 1, "bids": [["100", "2"]], "asks": [["101", "3"]]})
+
+
+def test_recorder_writes_quote_and_depth_rows(tmp_path, monkeypatch):
+    monkeypatch.setattr("scripts.binance_spot_execution_recorder.requests.Session", lambda: FakeSession())
+    monkeypatch.setattr("scripts.binance_spot_execution_recorder.time.sleep", lambda _: None)
+    record_spot_execution_data(tmp_path, ["NVDA"], max_iterations=1)
+    path = next(tmp_path.glob("binance_spot_execution_stream_*.jsonl"))
+    rows = [json.loads(line) for line in path.read_text().splitlines()]
+    assert [row["type"] for row in rows] == ["spot_book_ticker", "spot_depth20"]
+    assert rows[0]["symbols"]["NVDA"]["mid"] == 100.5
+    assert rows[1]["symbol"] == "NVDA"
