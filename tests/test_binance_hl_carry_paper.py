@@ -240,3 +240,12 @@ def test_margin_union_grid_preserves_funding_when_other_pair_gapped():
     common = idx_a.union(idx_b)
     out = simulate_portfolio_margin_controls({"A": a, "B": b}, common, ["A", "B"], idx_a[0], 0.3)
     assert 0.0 < out["restricted_fraction_abs"] < 1.0
+
+
+def test_margin_first_restriction_is_reported_at_candle_close():
+    from scripts.validate_binance_portfolio_margin import simulate_portfolio_margin_controls
+
+    idx = pd.date_range("2026-10-16", periods=2, freq="h")
+    panel = pd.DataFrame({"spot": [100.0, 100.0], "perp": [100.0, 100.0], "fund": [0.0, 0.0]}, index=idx)
+    out = simulate_portfolio_margin_controls({"NVDA": panel}, idx, ["NVDA"], idx[0], 0.3)
+    assert out["first_restricted_abs"] == "2026-10-16 01:00:00"

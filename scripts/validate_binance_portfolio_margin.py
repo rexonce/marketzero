@@ -118,6 +118,10 @@ def simulate_portfolio_margin_controls(
     leverage_signed_trigger = out["effective_leverage_signed"] > threshold
     out["restricted_abs"] = ratio_trigger & leverage_abs_trigger
     out["restricted_signed"] = ratio_trigger & leverage_signed_trigger
+    first_restricted = out.index[out["restricted_abs"]].min() if out["restricted_abs"].any() else None
+    first_restricted_close = (
+        str(first_restricted + pd.Timedelta(hours=1)) if first_restricted is not None else None
+    )
     return {
         "collateral_rate": rate,
         "liquidity_class": klass,
@@ -131,7 +135,7 @@ def simulate_portfolio_margin_controls(
         "max_effective_leverage_signed": float(out["effective_leverage_signed"].max()),
         "restricted_fraction_abs": float(out["restricted_abs"].mean()),
         "restricted_fraction_signed": float(out["restricted_signed"].mean()),
-        "first_restricted_abs": str(out.index[out["restricted_abs"]].min()) if out["restricted_abs"].any() else None,
+        "first_restricted_abs": first_restricted_close,
         "caveat": "scenario approximation only; exact collateral ratios, equity definitions, liquidation, auto-deleveraging, interest, and production portfolio-margin netting are not available/modelled",
     }
 
