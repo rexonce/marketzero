@@ -157,3 +157,20 @@ def test_funding_uses_actual_execution_window_not_scheduled_target(tmp_path):
     assert item["expected_settlement_count"] == 1
     assert item["funding_coverage_complete"] is False
     assert item["complete"] is False
+
+
+def test_liquidity_cost_checks_only_the_relevant_book_side():
+    from scripts.replay_dividend_event_shadow import liquidity_cost
+
+    choice = {"impact_by_target": {"1000.0": {
+        "two_leg_impact_bps": 2.0,
+        "exit_two_leg_impact_bps": 3.0,
+        "spot_buy_complete": True,
+        "perp_sell_complete": True,
+        "spot_sell_complete": False,
+        "perp_buy_complete": True,
+        "spot_complete": False,
+        "perp_complete": True,
+    }}}
+    assert liquidity_cost(choice, 1000.0, "two_leg_impact_bps") == 2.0
+    assert liquidity_cost(choice, 1000.0, "exit_two_leg_impact_bps") is None

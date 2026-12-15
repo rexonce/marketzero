@@ -181,7 +181,16 @@ def liquidity_cost(row: dict | None, notional: float, key: str) -> float | None:
         choice = choices[nearest]
     else:
         return None
-    if choice.get("spot_complete") is False or choice.get("perp_complete") is False:
+    if key == "two_leg_impact_bps":
+        side_fields = ("spot_buy_complete", "perp_sell_complete")
+    elif key == "exit_two_leg_impact_bps":
+        side_fields = ("spot_sell_complete", "perp_buy_complete")
+    else:
+        side_fields = ()
+    if side_fields and any(field in choice for field in side_fields):
+        if any(choice.get(field) is False for field in side_fields):
+            return None
+    elif choice.get("spot_complete") is False or choice.get("perp_complete") is False:
         return None
     value = choice.get(key)
     return None if value is None else float(value)
