@@ -84,13 +84,15 @@ def test_exact_multiplier_credit_is_marked_from_exit_price():
     freeze = freeze_row()
     freeze["reference_time_utc"] = "1970-01-01T00:00:03+00:00"
     decision = {"branch": "test", "decision_ms": 1_000}
-    spots = [quote(2_000, 9.9, 10.0), quote(7_203_000, 10.5, 10.6)]
+    spots = [quote(2_000, 9.9, 10.0), quote(3_600_000, 10.2, 10.3), quote(7_203_000, 10.5, 10.6)]
     perps = [quote(2_100, 10.0, 10.1), quote(7_203_100, 10.4, 10.5)]
     series = [mult(0, 1.0), mult(3_600_000, 1.01)]
     result = evaluate_branch(freeze, decision, 2.0, spots, perps, [], series)
     assert result["multiplier_evidence"]["status"] == "observed"
     assert result["credit_usd_scenarios"]["exact_multiplier_mark"] == pytest.approx(10.5)
     assert result["total_bp_scenarios"]["exact_multiplier_mark"] == pytest.approx(105.0)
+    assert result["credit_usd_scenarios"]["exact_multiplier_rebalanced"] == pytest.approx(10.2)
+    assert result["exact_multiplier_credit_timing"] == "credited_before_exit"
 
 
 def test_depth_vwap_walks_levels_and_marks_insufficient():

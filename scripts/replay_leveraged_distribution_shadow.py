@@ -475,6 +475,24 @@ def decision_times(freeze: dict, calendar_rows: list[dict]) -> list[dict]:
     return out
 
 
+def first_quote_at_or_after(rows: list[dict], target_ms: int) -> dict | None:
+    for row in rows:
+        if int(row["recv_ms"]) >= int(target_ms):
+            return row
+    return None
+
+
+def multiplier_effective_ms(evidence: dict) -> int | None:
+    for key in ("increase_captured_utc", "pending_effective_at_utc"):
+        value = evidence.get(key)
+        if value:
+            try:
+                return parse_ms(value)
+            except Exception:
+                continue
+    return None
+
+
 def frozen_amount_captured_ms(freeze: dict) -> int | None:
     latest = freeze.get("calendar_event_latest_at_freeze") or {}
     value = latest.get("dividend_amount_captured_utc")
@@ -587,10 +605,24 @@ def evaluate_branch(
         ratio = float(multiplier_evidence.get("multiplier_ratio"))
     except (TypeError, ValueError):
         ratio = None
+    exact_extra_units = 0.0
+    exact_rebalanced_credit = None
+    exact_rebalance_time = None
+    exact_credit_timing = "unavailable"
     if ratio is not None and ratio > 1.0:
-        credits["exact_multiplier_mark"] = spot_units * (ratio - 1.0) * spot_exit["bid"]
+        exact_extra_units = spot_units * (ratio - 1.0)
+        credits["exact_multiplier_mark"] = exact_extra_units * spot_exit["bid"]
+        effective_ms = multiplier_effective_ms(multiplier_evidence)
+        if effective_ms is not None:
+            exact_rebalance_time = effective_ms
+            exact_credit_timing = "credited_before_exit" if effective_ms <= exit_pair["execution_ms"] else "credited_after_exit"
+            rebalance_quote = first_quote_at_or_after(spots, effective_ms)
+            if rebalance_quote is not None:
+                exact_rebalanced_credit = exact_extra_units * float(rebalance_quote["bid"])
+                exact_rebalance_time = int(rebalance_quote["recv_ms"])
     else:
         credits["exact_multiplier_mark"] = None
+    credits["exact_multiplier_rebalanced"] = exact_rebalanced_credit
     def total_bp(credit):
         if credit is None:
             return None
@@ -650,8 +682,11 @@ def evaluate_branch(
         "dividend_rate_source": amount_source,
         "credit_usd_scenarios": credits,
         "multiplier_evidence": multiplier_evidence,
+        "exact_multiplier_extra_units": exact_extra_units,
+        "exact_multiplier_credit_timing": exact_credit_timing,
+        "exact_multiplier_rebalance_execution_utc": None if exact_rebalance_time is None else iso_ms(int(exact_rebalance_time)),
         "total_bp_scenarios": {key: total_bp(value) for key, value in credits.items()},
-        "accounting_caveat": "cash-equivalent dividend scenarios do not yet model exact multiplier reinvestment price, adjustment time, extra-unit hedge drift, explicit commissions, financing, taxes beyond net70, or queue/adverse-selection execution",
+        "accounting_caveat": "cash-equivalent dividend scenarios do not yet model exact multiplier reinvestment price, settlement timing, extra-unit hedge drift, explicit commissions, financing, taxes beyond net70, or queue/adverse-selection execution",
     }
 
 
