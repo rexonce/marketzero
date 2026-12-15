@@ -1,5 +1,6 @@
 import numpy as np
 import pandas as pd
+import pytest
 
 from scripts.forward_margin_risk import boundary_margin_panel, decision_context_panel, forward_margin_risk, load_forward_inputs, margin_episodes
 
@@ -10,6 +11,7 @@ def _decision(boundary="2026-01-01 01:00:00"):
         "decision_boundary": boundary,
         "ts": observed,
         "funding_forecasts": {"NVDA": {"max_leverage": 10, "metadata_available": True}},
+        "liquidity": {"NVDA": {"spot_complete": True, "perp_complete": True, "perp_sell_cost_bps": 1.0}},
         "net_margin_hardened_shadow": {
             "weights": {"NVDA": 0.125},
             "scores": {"NVDA": {"assumed_leverage": 3.0}},
@@ -103,3 +105,22 @@ def test_blank_funding_rate_is_missing_not_observed_zero(tmp_path):
     pair, funding = load_forward_inputs(cache, "NVDA")
     panel = boundary_margin_panel(pair, funding)
     assert panel.loc[pd.Timestamp("2026-01-01 03:00:00"), "funding_observed"] == 0
+
+
+def test_reopened_episode_uses_its_own_recorded_perp_impact(tmp_path):
+    cache = _write_cache(
+        tmp_path,
+        [100.0, 100.0, 100.0, 100.0, 100.0, 100.0],
+        pd.date_range("2026-01-01 02:00:00.010", periods=6, freq="h"),
+    )
+    first = _decision("2026-01-01 01:00:00")
+    second = _decision("2026-01-01 02:00:00")
+    second["net_margin_hardened_shadow"]["weights"]["NVDA"] = 0.0
+    third = _decision("2026-01-01 03:00:00")
+    third["liquidity"]["NVDA"]["perp_sell_cost_bps"] = 20.0
+    result = forward_margin_risk([first, second, third], cache, "net_margin_hardened_shadow")
+    episodes = result["symbols"]["NVDA"]["episodes"]
+    assert len(episodes) == 2
+    assert episodes[0]["entry_fee_per_notional"] == pytest.approx(0.00055)
+    assert episodes[1]["entry_fee_per_notional"] == pytest.approx(0.00245)
+    assert episodes[1]["perp_impact_bps"] == 20.0

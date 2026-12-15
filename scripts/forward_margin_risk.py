@@ -21,13 +21,23 @@ from scripts.binance_hl_carry_paper import (
     NET_CAPACITY_SHADOW_CONFIG,
     NET_MARGIN_HARDENED_SHADOW_CONFIG,
     FROZEN_BINANCE_HL_CONFIG,
-    entry_book_impact_bps,
     load_decisions,
     portfolio_recorded,
     portfolio_weights,
 )
 from scripts.validate_binance_funding_forecast import json_safe
 from scripts.validate_binance_hl_margin_risk import simulate_isolated_short_margin
+
+
+def _record_perp_impact_context(rec: dict, base: str) -> float:
+    row = (rec.get("liquidity", {}) or {}).get(base, {}) or {}
+    if row.get("spot_complete") is not True or row.get("perp_complete") is not True:
+        return float("nan")
+    try:
+        impact = float(row.get("perp_sell_cost_bps"))
+    except (TypeError, ValueError):
+        return float("nan")
+    return impact if np.isfinite(impact) else float("nan")
 
 
 def _record_leverage_context(rec: dict, base: str, portfolio: str) -> tuple[float, float]:
@@ -58,6 +68,7 @@ def decision_context_panel(
     weight = pd.Series(0.0, index=index)
     leverage = pd.Series(np.nan, index=index)
     max_leverage = pd.Series(np.nan, index=index)
+    perp_impact = pd.Series(np.nan, index=index)
     lag = int(FROZEN_BINANCE_HL_CONFIG["execution_lag_bars"])
     rows = sorted(decisions, key=lambda rec: (pd.Timestamp(rec["decision_boundary"]), str(rec.get("ts") or "")))
     for rec in rows:
@@ -76,7 +87,13 @@ def decision_context_panel(
         lev, max_lev = _record_leverage_context(rec, base, portfolio)
         leverage.iloc[loc:] = lev
         max_leverage.iloc[loc:] = max_lev
-    return pd.DataFrame({"weight": weight, "leverage": leverage, "max_leverage": max_leverage}, index=index)
+        perp_impact.iloc[loc:] = _record_perp_impact_context(rec, base)
+    return pd.DataFrame({
+        "weight": weight,
+        "leverage": leverage,
+        "max_leverage": max_leverage,
+        "perp_impact_bps": perp_impact,
+    }, index=index)
 
 
 def boundary_margin_panel(pair: pd.DataFrame, funding: pd.DataFrame) -> pd.DataFrame:
@@ -128,6 +145,7 @@ def margin_episodes(
                 "weight": target,
                 "leverage": row["leverage"],
                 "max_leverage": row["max_leverage"],
+                "perp_impact_bps": row.get("perp_impact_bps", float("nan")),
             }
             active_weight = target
     if active is not None:
@@ -175,11 +193,6 @@ def forward_margin_risk(decisions: list[dict], data_dir: Path, portfolio: str = 
         context = decision_context_panel(decisions, pair.index, base, portfolio)
         panel = boundary_margin_panel(pair, funding)
         episodes = margin_episodes(context, panel.index, panel["price_observed"])
-        try:
-            impacts = entry_book_impact_bps(decisions, base, portfolio)
-        except Exception:
-            impacts = None
-        perp_impact = float(impacts[1]) if impacts is not None else 0.0
         symbol_episodes = []
         for ep in episodes:
             leverage = float(ep.get("leverage", float("nan")))
@@ -193,13 +206,20 @@ def forward_margin_risk(decisions: list[dict], data_dir: Path, portfolio: str = 
             if int(sub["price_observed"].iloc[0]) == 0:
                 symbol_episodes.append({**ep, "error": "entry boundary has no observed close price", "liquidated": None})
                 continue
+            try:
+                perp_impact = float(ep.get("perp_impact_bps"))
+            except (TypeError, ValueError):
+                perp_impact = float("nan")
+            impact_complete = np.isfinite(perp_impact)
+            if not impact_complete:
+                perp_impact = 0.0
             sim = simulate_isolated_short_margin(
                 sub,
                 leverage=leverage,
                 max_leverage=max_leverage,
                 taker_fee_bps=4.5 + perp_impact,
             )
-            symbol_episodes.append({**ep, **sim})
+            symbol_episodes.append({**ep, **sim, "impact_pricing_complete": impact_complete})
         if symbol_episodes:
             rows[base] = {
                 "episode_count": len(symbol_episodes),
