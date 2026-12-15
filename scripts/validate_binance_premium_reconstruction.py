@@ -31,13 +31,15 @@ def validate_symbol(root: Path, symbol: str) -> dict:
     if not len(merged):
         return {"symbol": symbol, "error": "no overlapping reconstructed/actual funding rows"}
     err = merged["last_funding_rate_reconstructed"] - merged["last_funding_rate_actual"]
+    correlation = merged["last_funding_rate_reconstructed"].corr(merged["last_funding_rate_actual"])
+    correlation = float(correlation) if np.isfinite(correlation) else None
     return {
         "symbol": symbol,
         "rows": int(len(merged)),
         "mae_bp": float((err.abs() * 1e4).mean()),
         "max_abs_error_bp": float((err.abs() * 1e4).max()),
         "bias_bp": float((err * 1e4).mean()),
-        "correlation": float(merged["last_funding_rate_reconstructed"].corr(merged["last_funding_rate_actual"])),
+        "correlation": correlation,
         "within_archive_rounding_0p01bp": float((err.abs() <= 1e-6 + 1e-12).mean()),
         "mean_coverage": float(merged["coverage"].mean()),
     }
@@ -61,7 +63,7 @@ def main() -> int:
     if valid:
         result["aggregate"] = {
             "mean_mae_bp": float(np.mean([x["mae_bp"] for x in valid])),
-            "mean_correlation": float(np.mean([x["correlation"] for x in valid])),
+            "mean_correlation": float(np.mean([x["correlation"] for x in valid if x["correlation"] is not None])) if any(x["correlation"] is not None for x in valid) else None,
             "mean_within_archive_rounding": float(np.mean([x["within_archive_rounding_0p01bp"] for x in valid])),
             "rows": int(sum(x["rows"] for x in valid)),
         }

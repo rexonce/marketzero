@@ -356,3 +356,18 @@ def test_premium_reconstruction_includes_final_midnight_settlement():
     premium = pd.DataFrame({"open": 0.001, "high": 0.001, "low": 0.001, "close": 0.001, "count": 12}, index=idx)
     out = reconstruct_funding_from_premium(premium, min_coverage=1.0)
     assert pd.to_datetime(out["calc_time"], unit="ms").iloc[-1] == pd.Timestamp("2026-12-14 00:00")
+
+
+def test_premium_validation_allows_undefined_constant_correlation(tmp_path):
+    from scripts.validate_binance_premium_reconstruction import validate_symbol
+
+    root = tmp_path
+    (root / "binance_equity_futures").mkdir()
+    (root / "binance_equity_funding_reconstructed").mkdir()
+    row = {"calc_time": [1_700_000_000_000], "last_funding_rate": [0.001]}
+    pd.DataFrame(row).to_csv(root / "binance_equity_futures" / "nvdausdt_funding.csv", index=False)
+    recon_row = {**row, "average_premium_index": [0.001], "coverage": [1.0]}
+    pd.DataFrame(recon_row).to_csv(root / "binance_equity_funding_reconstructed" / "nvdausdt_funding_reconstructed.csv", index=False)
+    out = validate_symbol(root, "NVDAUSDT")
+    assert out["correlation"] is None
+    assert out["mae_bp"] == 0.0
