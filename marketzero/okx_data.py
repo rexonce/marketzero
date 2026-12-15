@@ -525,6 +525,19 @@ def okx_klines_cache_path(symbol: str, cache_dir: Path | str, bar: str = "4H",
     return Path(cache_dir) / f"{symbol.lower()}_{bar.lower()}{suffix}.csv"
 
 
+def _adjusted_history_stale(old: pd.DataFrame, fresh: pd.DataFrame) -> bool:
+    """Whether revised adjusted candles disagree on overlapping timestamps."""
+    common = old.index.intersection(fresh.index)
+    if not len(common) or "close" not in old or "close" not in fresh:
+        return False
+    before = pd.to_numeric(old.loc[common, "close"], errors="coerce").to_numpy(dtype=float)
+    after = pd.to_numeric(fresh.loc[common, "close"], errors="coerce").to_numpy(dtype=float)
+    valid = np.isfinite(before) & np.isfinite(after) & (np.abs(before) > 1e-12)
+    if not np.any(valid):
+        return False
+    return bool(np.max(np.abs(after[valid] / before[valid] - 1.0)) > 1e-9)
+
+
 def update_okx_klines_cache(symbol: str, cache_dir: Path | str, bar: str = "4H",
                             limit: int = 300, pause_secs: float = 0.06,
                             adjust: str | None = None,
@@ -540,18 +553,27 @@ def update_okx_klines_cache(symbol: str, cache_dir: Path | str, bar: str = "4H",
     time.sleep(max(0.0, float(pause_secs)))
     if path.exists():
         old = pd.read_csv(path, index_col=0, parse_dates=True)
-        if start is not None and len(old):
-            start_ts = pd.Timestamp(start)
-            if start_ts.tzinfo is not None:
-                start_ts = start_ts.tz_convert("UTC").tz_localize(None)
-            oldest = pd.Timestamp(old.index.min())
-            if oldest > start_ts:
-                older = fetch_swap_klines_before(
-                    symbol, int(oldest.value // 1_000_000), start_ts,
-                    bar=bar, limit=limit, pause_secs=pause_secs, adjust=adjust,
-                )
-                old = pd.concat([old, older])
-        fresh = pd.concat([old, fresh])
+        if adjust is not None and len(old) and _adjusted_history_stale(old, fresh):
+            # Equity-perp corporate actions can rewrite the historical adjusted
+            # price scale. Keeping pre-revision rows would splice two different
+            # scales and fabricate a jump, so refresh the whole cached span.
+            fresh = fetch_swap_klines_since(
+                symbol, pd.Timestamp(old.index.min()), bar=bar, limit=limit,
+                pause_secs=pause_secs, adjust=adjust,
+            )
+        else:
+            if start is not None and len(old):
+                start_ts = pd.Timestamp(start)
+                if start_ts.tzinfo is not None:
+                    start_ts = start_ts.tz_convert("UTC").tz_localize(None)
+                oldest = pd.Timestamp(old.index.min())
+                if oldest > start_ts:
+                    older = fetch_swap_klines_before(
+                        symbol, int(oldest.value // 1_000_000), start_ts,
+                        bar=bar, limit=limit, pause_secs=pause_secs, adjust=adjust,
+                    )
+                    old = pd.concat([old, older])
+            fresh = pd.concat([old, fresh])
         fresh = fresh[~fresh.index.duplicated(keep="last")].sort_index()
     if not len(fresh):
         raise ValueError(f"no confirmed OKX klines for {symbol}")
@@ -632,18 +654,24 @@ def update_xstock_klines_cache(symbol: str, cache_dir: Path | str, bar: str = "4
     time.sleep(max(0.0, float(pause_secs)))
     if path.exists():
         old = pd.read_csv(path, index_col=0, parse_dates=True)
-        if start is not None and len(old):
-            start_ts = pd.Timestamp(start)
-            if start_ts.tzinfo is not None:
-                start_ts = start_ts.tz_convert("UTC").tz_localize(None)
-            oldest = pd.Timestamp(old.index.min())
-            if oldest > start_ts:
-                older = fetch_xstock_klines_before(
-                    symbol, int(oldest.value // 1_000_000), start_ts,
-                    bar=bar, limit=limit, pause_secs=pause_secs, adjust=adjust,
-                )
-                old = pd.concat([old, older])
-        fresh = pd.concat([old, fresh])
+        if adjust is not None and len(old) and _adjusted_history_stale(old, fresh):
+            fresh = fetch_xstock_klines_since(
+                symbol, pd.Timestamp(old.index.min()), bar=bar, limit=limit,
+                pause_secs=pause_secs, adjust=adjust,
+            )
+        else:
+            if start is not None and len(old):
+                start_ts = pd.Timestamp(start)
+                if start_ts.tzinfo is not None:
+                    start_ts = start_ts.tz_convert("UTC").tz_localize(None)
+                oldest = pd.Timestamp(old.index.min())
+                if oldest > start_ts:
+                    older = fetch_xstock_klines_before(
+                        symbol, int(oldest.value // 1_000_000), start_ts,
+                        bar=bar, limit=limit, pause_secs=pause_secs, adjust=adjust,
+                    )
+                    old = pd.concat([old, older])
+            fresh = pd.concat([old, fresh])
         fresh = fresh[~fresh.index.duplicated(keep="last")].sort_index()
     if not len(fresh):
         raise ValueError(f"no confirmed OKX xstock klines for {symbol}")
