@@ -813,3 +813,26 @@ def test_normalize_usdt_symbol_preserves_usdc_contracts():
     assert normalize_usdt_symbol("BTC") == "BTCUSDT"
     assert normalize_usdt_symbol("BTCUSDT") == "BTCUSDT"
     assert normalize_usdt_symbol("BTCUSDC") == "BTCUSDC"
+
+
+def test_samevenue_forward_entry_uses_post_write_boundary():
+    from scripts.replay_binance_samevenue_forward import first_executable_boundary
+
+    idx = pd.date_range("2026-12-15 03:00", periods=3, freq="h")
+    assert first_executable_boundary(idx, {"created_utc": "2026-12-15T03:59:00"}) == pd.Timestamp("2026-12-15 04:00")
+    assert first_executable_boundary(idx, {"created_utc": "2026-12-15T04:00:00"}) == pd.Timestamp("2026-12-15 05:00")
+
+
+def test_samevenue_forward_static_replay_excludes_entry_settlement_and_charges_cost():
+    import pytest
+
+    from scripts.replay_binance_samevenue_forward import replay_static_portfolio
+
+    idx = pd.date_range("2026-12-15 04:00", periods=3, freq="h")
+    panel = pd.DataFrame({"spot": 100.0, "perp": 100.0, "fund": [0.01, 0.01, 0.0]}, index=idx)
+    result = replay_static_portfolio(
+        {"A": panel}, {"A": 1.0}, {"created_utc": "2026-12-15T03:59:00"}, {}, {}
+    )
+    assert result["funding_pnl"] == pytest.approx(0.01)
+    assert result["cost_pnl"] == pytest.approx(-0.0028)
+    assert result["total_return"] == pytest.approx(0.0072)

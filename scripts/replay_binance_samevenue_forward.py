@@ -1,0 +1,171 @@
+"""Delayed public-archive replay for frozen Binance same-venue carry decisions."""
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+
+import numpy as np
+import pandas as pd
+
+from scripts.validate_binance_samevenue_carry import (
+    fixed_quantity_step_returns,
+    load_dividend_events,
+    load_pair,
+    load_split_events,
+    merge_dividend_event_maps,
+)
+
+ROUNDTRIP_COST_BPS = 28.0
+
+
+def load_forward_decisions(path: Path) -> list[dict]:
+    if not path.exists():
+        return []
+    return [json.loads(line) for line in path.read_text().splitlines() if line.strip()]
+
+
+def first_executable_boundary(index: pd.DatetimeIndex, decision: dict) -> pd.Timestamp | None:
+    """First candle boundary after the immutable row was actually written."""
+    raw = decision.get("created_utc") or decision.get("ts") or decision.get("decision_boundary")
+    observed = pd.Timestamp(raw)
+    if observed.tzinfo is not None:
+        observed = observed.tz_convert(None)
+    loc = int(index.searchsorted(observed, side="right"))
+    if loc >= len(index):
+        return None
+    return pd.Timestamp(index[loc])
+
+
+def replay_static_portfolio(
+    panels: dict[str, pd.DataFrame],
+    weights: dict[str, float],
+    decision: dict,
+    dividend_events: dict[str, list[dict]],
+    split_events: dict[str, list[dict]],
+    roundtrip_cost_bps: float = ROUNDTRIP_COST_BPS,
+) -> dict:
+    """Replay a frozen fixed-quantity portfolio once public archives become available."""
+    portfolio = None
+    details = {}
+    entry_times = {}
+    totals = {"price": 0.0, "funding": 0.0, "dividend": 0.0, "cost": 0.0}
+    for base, weight in sorted(weights.items()):
+        weight = float(weight)
+        if weight == 0.0 or base not in panels:
+            continue
+        panel = panels[base].sort_index()
+        entry = first_executable_boundary(panel.index, decision)
+        if entry is None:
+            continue
+        entry_panel = panel[panel.index >= entry]
+        if len(entry_panel) < 2:
+            continue
+        z = fixed_quantity_step_returns(
+            entry_panel,
+            dividend_events=dividend_events.get(base, []),
+            split_events=split_events.get(base, []),
+        )
+        step = (z["price_ret"] + z["funding_ret"] + z["dividend_ret"]).astype(float) * weight
+        cost = float(roundtrip_cost_bps) / 10_000.0 * abs(weight)
+        step.iloc[0] -= cost
+        portfolio = step if portfolio is None else portfolio.add(step, fill_value=0.0)
+        entry_times[base] = entry.isoformat()
+        details[base] = {
+            "weight": weight,
+            "total": float(step.sum()),
+            "price": float(z["price_ret"].sum() * weight),
+            "funding": float(z["funding_ret"].sum() * weight),
+            "dividend": float(z["dividend_ret"].sum() * weight),
+            "cost": -cost,
+        }
+        for key in ["price", "funding", "dividend", "cost"]:
+            totals[key] += details[base][key]
+    if portfolio is None or not len(portfolio):
+        return {}
+    std = float(portfolio.std())
+    return {
+        "total_return": float(portfolio.sum()),
+        "sharpe": float(portfolio.mean() / std * np.sqrt(24.0 * 365.0)) if std > 1e-12 else 0.0,
+        "bars": int(len(portfolio)),
+        "start": str(portfolio.index[0]),
+        "end": str(portfolio.index[-1]),
+        "entry_times": entry_times,
+        "price_pnl": totals["price"],
+        "funding_pnl": totals["funding"],
+        "dividend_pnl": totals["dividend"],
+        "cost_pnl": totals["cost"],
+        "pairs": details,
+        "cost_model": "28bps conservative full round trip charged at entry; no liquidation or margin distress model",
+    }
+
+
+def run_replay(root: Path, decision_path: Path, out_path: Path) -> dict:
+    decisions = load_forward_decisions(decision_path)
+    if not decisions:
+        raise RuntimeError(f"no forward decisions in {decision_path}")
+    decision = decisions[-1]
+    split_events = load_split_events(root / "binance_corporate_actions_forward.jsonl")
+    dividend_events = merge_dividend_event_maps(
+        load_dividend_events(root / "binance_equity_dividend_events_expanded.jsonl"),
+        load_dividend_events(root / "binance_special_dividend_events.jsonl"),
+    )
+    symbols = sorted({
+        symbol
+        for portfolio in decision.get("portfolios", {}).values()
+        for symbol in portfolio.get("weights", {})
+    })
+    panels = {}
+    errors = {}
+    for base in symbols:
+        try:
+            panels[base], _ = load_pair(root, base, split_events)
+        except Exception as exc:  # noqa: BLE001 - report incomplete public archive coverage
+            errors[base] = str(exc)[:200]
+    portfolios = {}
+    for name, spec in decision.get("portfolios", {}).items():
+        portfolios[name] = replay_static_portfolio(
+            panels, spec.get("weights", {}), decision, dividend_events, split_events
+        )
+    result = {
+        "decision_boundary": decision.get("decision_boundary"),
+        "decision_created_utc": decision.get("created_utc"),
+        "research_only": True,
+        "validation_passed": False,
+        "caveat": "delayed public-archive prospective replay; Binance realtime futures data remain unavailable from this region, so this is not executable production monitoring",
+        "symbols": symbols,
+        "errors": errors,
+        "portfolios": portfolios,
+        "ts": pd.Timestamp.utcnow().isoformat(),
+    }
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    out_path.write_text(json.dumps(result, indent=2, allow_nan=False))
+    return result
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--artifact-root", default="artifacts")
+    ap.add_argument("--decisions", default="artifacts/binance_samevenue_forward/decisions.jsonl")
+    ap.add_argument("--out", default="artifacts/binance_samevenue_forward/status.json")
+    args = ap.parse_args()
+    result = run_replay(Path(args.artifact_root), Path(args.decisions), Path(args.out))
+    print(json.dumps({
+        "decision_boundary": result["decision_boundary"],
+        "portfolios": {
+            name: None if not replay else {
+                "total_pct": round(replay["total_return"] * 100.0, 4),
+                "bars": replay["bars"],
+                "end": replay["end"],
+            }
+            for name, replay in result["portfolios"].items()
+        },
+    }, indent=2))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
