@@ -990,3 +990,62 @@ def test_allocation_schedule_respects_monthly_rebalance_frequency(tmp_path):
         top_n=1, rebalance_days=28,
     )
     assert [row["boundary"][:10] for row in rows] == ["2026-10-15", "2026-11-12"]
+
+
+def test_trailing_spot_volume_uses_median_not_event_spike_mean(tmp_path):
+    from scripts.validate_binance_dynamic_allocation import trailing_spot_volume
+
+    path = tmp_path / "binance_bstock_candles"
+    path.mkdir()
+    start = pd.Timestamp("2026-10-01")
+    rows = []
+    for i in range(14 * 24):
+        rows.append({
+            "open_time": int((start + pd.Timedelta(hours=i)).timestamp() * 1000),
+            "quote_volume": 1000.0 if i else 1_000_000.0,
+        })
+    pd.DataFrame(rows).to_csv(path / "abusdt_1h.csv", index=False)
+    assert trailing_spot_volume(tmp_path, "A", start + pd.Timedelta(days=14)) == 1000.0
+
+
+def test_financing_gated_shadow_keeps_cash_and_excludes_leveraged_symbols(tmp_path):
+    from scripts.freeze_binance_samevenue_shadow import select_financing_gated_carry
+
+    end = pd.Timestamp("2026-12-15")
+    idx = pd.date_range(end - pd.Timedelta(days=7), periods=7 * 24 + 1, freq="h")
+    spot_path = tmp_path / "binance_bstock_candles"
+    spot_path.mkdir()
+    panels = {}
+    for base, fund, volume in [("AAA", 0.000008, 200_000.0), ("SOXL", 0.00002, 200_000.0), ("BBB", 0.000001, 200_000.0)]:
+        panels[base] = pd.DataFrame({"spot": 100.0, "perp": 100.0, "fund": fund}, index=idx)
+        pd.DataFrame({
+            "open_time": [int(x.timestamp() * 1000) for x in idx],
+            "quote_volume": volume,
+        }).to_csv(spot_path / f"{base.lower()}busdt_1h.csv", index=False)
+    weights, selected, meta = select_financing_gated_carry(
+        panels, tmp_path, end,
+        financing_annual_rate=0.035, roundtrip_cost_bps=28.0,
+        horizon_days=90, safety_margin_annual=0.01,
+    )
+    assert [x["symbol"] for x in selected] == ["AAA"]
+    assert weights == {"AAA": 0.25}
+    assert meta["cash_weight"] == 0.75
+    assert meta["required_trailing_funding_annual"] > 0.05
+
+
+def test_financing_gated_shadow_can_select_cash_when_no_candidate_passes(tmp_path):
+    from scripts.freeze_binance_samevenue_shadow import select_financing_gated_carry
+
+    end = pd.Timestamp("2026-12-15")
+    idx = pd.date_range(end - pd.Timedelta(days=7), periods=7 * 24 + 1, freq="h")
+    spot_path = tmp_path / "binance_bstock_candles"
+    spot_path.mkdir()
+    pd.DataFrame({
+        "open_time": [int(x.timestamp() * 1000) for x in idx],
+        "quote_volume": 200_000.0,
+    }).to_csv(spot_path / "aaabusdt_1h.csv", index=False)
+    panels = {"AAA": pd.DataFrame({"spot": 100.0, "perp": 100.0, "fund": 0.0}, index=idx)}
+    weights, selected, meta = select_financing_gated_carry(panels, tmp_path, end)
+    assert weights == {}
+    assert selected == []
+    assert meta["cash_weight"] == 1.0

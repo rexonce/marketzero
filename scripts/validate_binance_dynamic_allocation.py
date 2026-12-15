@@ -12,6 +12,7 @@ import numpy as np
 import pandas as pd
 
 from scripts.validate_binance_samevenue_carry import (
+    LEVERAGED_OR_INVERSE_SYMBOLS,
     load_dividend_events,
     load_pair,
     load_split_events,
@@ -35,7 +36,10 @@ def trailing_spot_volume(root: Path, base: str, boundary: pd.Timestamp, days: in
         window = df[(df["date"] < boundary) & (df["date"] >= boundary - pd.Timedelta(days=days))]
         if not len(window):
             return float("nan")
-        return float(pd.to_numeric(window["quote_volume"], errors="coerce").mean())
+        # Median hourly volume is a conservative liquidity screen. Mean volume is
+        # dominated by a few launch/event spikes and can make a thinly traded token
+        # appear continuously executable.
+        return float(pd.to_numeric(window["quote_volume"], errors="coerce").median())
     except Exception:
         return float("nan")
 
@@ -171,26 +175,33 @@ def evaluate_allocation(
     }
 
 
-def load_full_history_panels(root: Path, symbols: list[str], start: pd.Timestamp,
+def load_full_history_panels(root: Path, symbols: list[str], data_start: pd.Timestamp,
                              end: pd.Timestamp, min_rows: int = 1400) -> dict[str, pd.DataFrame]:
     split_events = load_split_events(root / "binance_corporate_actions_forward.jsonl")
     panels = {}
     for base in symbols:
         try:
             panel, _ = load_pair(root, base, split_events)
-            panel = panel[(panel.index >= pd.Timestamp("2026-10-01")) & (panel.index < end)]
-            if len(panel) >= int(min_rows) and panel.index.min() <= start:
+            panel = panel[(panel.index >= data_start) & (panel.index < end)]
+            if len(panel) >= int(min_rows):
                 panels[base] = panel
         except Exception:
             continue
     return panels
 
 
-def run_validation(root: Path, universe_path: Path) -> dict:
+def run_validation(
+    root: Path,
+    universe_path: Path,
+    start: pd.Timestamp | None = None,
+    end: pd.Timestamp | None = None,
+    data_start: pd.Timestamp | None = None,
+) -> dict:
     symbols = json.loads(universe_path.read_text())["overlap_symbols"]
-    start = pd.Timestamp("2026-10-15")
-    end = pd.Timestamp("2026-12-01")
-    panels = load_full_history_panels(root, symbols, pd.Timestamp("2026-10-01"), end)
+    start = pd.Timestamp("2026-08-01") if start is None else pd.Timestamp(start)
+    end = pd.Timestamp("2026-12-01") if end is None else pd.Timestamp(end)
+    data_start = pd.Timestamp("2026-06-01") if data_start is None else pd.Timestamp(data_start)
+    panels = load_full_history_panels(root, symbols, data_start, end)
     dividend_events = merge_dividend_event_maps(
         load_dividend_events(root / "binance_equity_dividend_events_expanded.jsonl"),
         load_dividend_events(root / "binance_special_dividend_events.jsonl"),
@@ -206,20 +217,24 @@ def run_validation(root: Path, universe_path: Path) -> dict:
         configs.append((f"monthly_liquid100k_top{top_n}_buffer{top_n // 2}", top_n, top_n // 2, False, 100_000.0, 28))
     for top_n in [4, 8, 12]:
         configs.append((f"static_liquid100k_top{top_n}", top_n, 0, True, 100_000.0, 7))
+    stockonly_panels = {base: panel for base, panel in panels.items() if base not in LEVERAGED_OR_INVERSE_SYMBOLS}
+    for top_n in [3, 4]:
+        configs.append((f"static_stockonly_liquid100k_top{top_n}", top_n, 0, True, 100_000.0, 7))
     for name, top_n, buffer, static, liquidity, rebalance_days in configs:
+        scenario_panels = stockonly_panels if name.startswith("static_stockonly_") else panels
         desired, rows = build_allocation_schedule(
-            panels, root, start, end,
+            scenario_panels, root, start, end,
             top_n=top_n, buffer=buffer, static=static, min_spot_volume=liquidity,
             rebalance_days=rebalance_days,
         )
-        scenarios[name] = evaluate_allocation(panels, desired, dividend_events, evaluation_start=start)
+        scenarios[name] = evaluate_allocation(scenario_panels, desired, dividend_events, evaluation_start=start)
         schedule_meta[name] = {
             "mean_replacement_turnover_fraction": float(np.mean([row["replacement_turnover_fraction"] for row in rows])) if rows else 0.0,
             "rows": rows,
         }
     return {
-        "caveat": "exact fixed-quantity hourly replay on a full-history survivor cohort; ordinary/ETF dividend approximation, execution participation, liquidation, margin, and corporate-action pauses remain unresolved",
-        "start": str(start), "end": str(end), "cohort_count": len(panels),
+        "caveat": "exact fixed-quantity hourly replay on the currently active overlap universe with point-in-time listing eligibility; delisted-contract survivorship, ordinary/ETF dividend approximation, execution participation/depth, liquidation, margin, and corporate-action pauses remain unresolved",
+        "start": str(start), "end": str(end), "data_start": str(data_start), "cohort_count": len(panels),
         "scenarios": scenarios,
         "schedules": schedule_meta,
     }
@@ -230,8 +245,14 @@ def main() -> int:
     ap.add_argument("--artifact-root", default="artifacts")
     ap.add_argument("--universe", default="artifacts/binance_carry_universe.json")
     ap.add_argument("--out", default="artifacts/research_loop/binance_dynamic_allocation_validation.json")
+    ap.add_argument("--start", default=None)
+    ap.add_argument("--end", default=None)
+    ap.add_argument("--data-start", default=None)
     args = ap.parse_args()
-    result = run_validation(Path(args.artifact_root), Path(args.universe))
+    result = run_validation(
+        Path(args.artifact_root), Path(args.universe),
+        start=args.start, end=args.end, data_start=args.data_start,
+    )
     out = Path(args.out)
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(json.dumps(result, indent=2, allow_nan=False))
