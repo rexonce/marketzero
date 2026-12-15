@@ -30,10 +30,13 @@ ORIGINAL16 = {
 
 
 def full_history_cohort(panels: dict[str, pd.DataFrame], required_start: pd.Timestamp,
-                        min_rows: int) -> list[str]:
+                        min_rows: int, required_end: pd.Timestamp | None = None) -> list[str]:
     out = []
     for base, panel in panels.items():
-        if len(panel) >= int(min_rows) and panel.index.min() <= required_start:
+        window = panel
+        if required_end is not None:
+            window = window[(window.index >= required_start) & (window.index < required_end)]
+        if len(window) >= int(min_rows) and panel.index.min() <= required_start:
             out.append(base)
     return sorted(out)
 
@@ -104,7 +107,7 @@ def run_validation(root: Path, universe_path: Path, dividend_path: Path) -> dict
     required_start = pd.Timestamp("2026-10-01")
     # 2026-10-01 through 2026-11-30 inclusive is 1,464 hourly rows. Requiring
     # 1,400 allows small exchange gaps but excludes late listings.
-    cohort = full_history_cohort(panels, required_start, 1400)
+    cohort = full_history_cohort(panels, required_start, 1400, end)
     cohort_panels = {base: panels[base] for base in cohort}
 
     def scenario_common(selected_symbols: list[str]) -> pd.DatetimeIndex:
