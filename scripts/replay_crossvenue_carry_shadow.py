@@ -212,6 +212,13 @@ def replay_decision(decision: dict, snapshots: pd.DataFrame, root: Path, end: pd
     position_errors = []
     portfolio_price = 0.0
     portfolio_funding = 0.0
+    portfolio_visible_cost_bp = 0.0
+    cost_missing = []
+    diagnostics = {
+        str(row.get("symbol")): row
+        for row in ((decision.get("selection_meta") or {}).get("diagnostics") or [])
+        if row.get("symbol")
+    }
     all_missing = []
 
     def reject_position(symbol: str, reason: str) -> None:
@@ -268,6 +275,15 @@ def replay_decision(decision: dict, snapshots: pd.DataFrame, root: Path, end: pd
         funding_cash = okx_cash + hl_cash
         portfolio_price += price_cash
         portfolio_funding += funding_cash
+        visible_roundtrip_cost = (diagnostics.get(symbol) or {}).get("visible_roundtrip_cost_bps")
+        try:
+            visible_roundtrip_cost = None if visible_roundtrip_cost is None else float(visible_roundtrip_cost)
+        except (TypeError, ValueError):
+            visible_roundtrip_cost = None
+        if visible_roundtrip_cost is None:
+            cost_missing.append(symbol)
+        else:
+            portfolio_visible_cost_bp += weight * visible_roundtrip_cost
         all_missing.extend([f"{symbol}:{x}" for x in okx_missing + hl_missing])
         rows_out.append({
             "symbol": symbol,
@@ -286,6 +302,8 @@ def replay_decision(decision: dict, snapshots: pd.DataFrame, root: Path, end: pd
             "price_bps_of_paper_equity": price_cash * 10_000.0,
             "funding_bps_of_paper_equity": funding_cash * 10_000.0,
             "total_bps_of_paper_equity": (price_cash + funding_cash) * 10_000.0,
+            "estimated_roundtrip_visible_cost_bps": visible_roundtrip_cost,
+            "estimated_cost_bps_of_paper_equity": None if visible_roundtrip_cost is None else weight * visible_roundtrip_cost,
             "entry_basis_bps": (entry_hl / entry_okx - 1.0) * 10_000.0,
             "final_basis_bps": (final_hl / final_okx - 1.0) * 10_000.0,
             "funding_events": okx_events + hl_events,
@@ -305,11 +323,15 @@ def replay_decision(decision: dict, snapshots: pd.DataFrame, root: Path, end: pd
             "price_bps": portfolio_price * 10_000.0,
             "funding_bps": portfolio_funding * 10_000.0,
             "total_bps": (portfolio_price + portfolio_funding) * 10_000.0,
+            "estimated_roundtrip_visible_cost_bps": portfolio_visible_cost_bp,
+            "total_bps_after_estimated_visible_cost": (portfolio_price + portfolio_funding) * 10_000.0 - portfolio_visible_cost_bp,
+            "cost_complete": not cost_missing,
+            "cost_missing_symbols": cost_missing,
             "complete": not all_missing and not position_errors,
             "missing_funding_settlements": all_missing,
             "position_errors": position_errors,
         },
-        "method_note": "idealized mid-price fixed-unit replay using first snapshot at/after the frozen boundary; exact funding settlement rows are required and missing rows make the replay incomplete rather than zero",
+        "method_note": "idealized mid-price fixed-unit replay using first snapshot at/after the frozen boundary; exact funding settlement rows are required and missing rows make the replay incomplete rather than zero; cost-adjusted output conservatively subtracts the frozen visible round-trip estimate even before the final exit",
     }
 
 
