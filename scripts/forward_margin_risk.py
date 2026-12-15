@@ -133,7 +133,7 @@ def margin_episodes(
     active = None
     for ts, row in ctx.iterrows():
         target = float(row["weight"]) if np.isfinite(float(row["weight"])) else 0.0
-        if active_weight != 0.0 and target != active_weight:
+        if active_weight != 0.0 and target != active_weight and int(row["price_observed"]) == 1:
             active["end_time"] = ts
             episodes.append(active)
             active = None
@@ -219,7 +219,12 @@ def forward_margin_risk(decisions: list[dict], data_dir: Path, portfolio: str = 
                 max_leverage=max_leverage,
                 taker_fee_bps=4.5 + perp_impact,
             )
-            symbol_episodes.append({**ep, **sim, "impact_pricing_complete": impact_complete})
+            symbol_episodes.append({
+                **ep,
+                **sim,
+                "episode_end_time": ep["end_time"],
+                "impact_pricing_complete": impact_complete,
+            })
         if symbol_episodes:
             rows[base] = {
                 "episode_count": len(symbol_episodes),

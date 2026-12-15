@@ -124,3 +124,30 @@ def test_reopened_episode_uses_its_own_recorded_perp_impact(tmp_path):
     assert episodes[0]["entry_fee_per_notional"] == pytest.approx(0.00055)
     assert episodes[1]["entry_fee_per_notional"] == pytest.approx(0.00245)
     assert episodes[1]["perp_impact_bps"] == 20.0
+
+
+def test_gap_does_not_close_position_until_next_observed_boundary(tmp_path):
+    cache = tmp_path / "cache"
+    (cache / "binance").mkdir(parents=True)
+    (cache / "hl_candles").mkdir()
+    (cache / "hl_funding").mkdir()
+    opens = pd.to_datetime([
+        "2026-01-01 00:00:00", "2026-01-01 01:00:00",
+        "2026-01-01 03:00:00", "2026-01-01 04:00:00",
+    ])
+    ms = (opens.view("int64") // 1_000_000).astype(np.int64)
+    closes = [100.0] * 4
+    pd.DataFrame({"open_time": ms, "close": closes}).to_csv(cache / "binance" / "nvda_binance_1h.csv", index=False)
+    pd.DataFrame({"t": ms, "c": closes}).to_csv(cache / "hl_candles" / "xyz_nvda_1h.csv", index=False)
+    pd.DataFrame({
+        "time": pd.date_range("2026-01-01 01:00:00.010", periods=5, freq="h").strftime("%Y-%m-%d %H:%M:%S.%f"),
+        "funding_rate": [0.0] * 5,
+    }).to_csv(cache / "hl_funding" / "xyz_nvda_funding.csv", index=False)
+    entry = _decision("2026-01-01 00:00:00")
+    exit_row = _decision("2026-01-01 01:00:00")
+    exit_row["net_margin_hardened_shadow"]["weights"]["NVDA"] = 0.0
+    result = forward_margin_risk([entry, exit_row], cache, "net_margin_hardened_shadow")
+    episode = result["symbols"]["NVDA"]["episodes"][0]
+    assert episode["episode_end_time"] == pd.Timestamp("2026-01-01 04:00:00")
+    assert episode["liquidated"] is None
+    assert episode["price_censor_time"] == pd.Timestamp("2026-01-01 03:00:00")
