@@ -122,3 +122,23 @@ def test_mark_forward_fills_across_quote_only_seconds(tmp_path):
     out = result["symbols"]["NVDA"]
     assert out["paired_seconds"] == 10
     assert out["mean_funding_bps_per_event"] == 1.0
+
+def test_topbook_cost_is_unit_consistent_when_perp_is_cheap(tmp_path):
+    fut = tmp_path / "fut.jsonl"
+    spot = tmp_path / "spot.jsonl"
+    write_futures(fut)
+    rows = []
+    for line in fut.read_text().splitlines():
+        row = json.loads(line)
+        if row["event"] == "bookTicker":
+            row["data"]["b"] = "89.94"
+            row["data"]["a"] = "90.00"
+        rows.append(row)
+    fut.write_text("".join(json.dumps(row) + "\n" for row in rows))
+    write_spot(spot)
+    result = analyze_samevenue_microstructure([fut], [spot], ["NVDA"], [2])
+    out = result["symbols"]["NVDA"]
+    independent_notional_cost = 2.0 * (
+        (0.02 / 100.0) * 10_000.0 + (0.06 / 89.97) * 10_000.0
+    )
+    assert out["estimated_topbook_roundtrip_cost_bps"] < independent_notional_cost

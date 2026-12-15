@@ -262,7 +262,7 @@ def summarize_symbol(frame: pd.DataFrame, symbol: str, horizons: list[int]) -> d
     mark_index = (frame["mark"] / frame["index"] - 1.0) * 10_000.0
     funding_bps = frame["funding_rate"] * 10_000.0
     valid_funding = funding_bps.dropna()
-    entry_halfspread = (frame["spot_ask"] / frame["spot_mid"] - 1.0) * 10_000.0 + (1.0 - frame["perp_bid"] / frame["perp_mid"]) * 10_000.0
+    entry_halfspread = (frame["spot_ask"] - frame["spot_mid"] + frame["perp_mid"] - frame["perp_bid"]) / frame["spot_mid"] * 10_000.0
     out.update({
         "mean_perp_spot_basis_bps": finite_or_none(basis.mean()),
         "median_perp_spot_basis_bps": finite_or_none(basis.median()),
