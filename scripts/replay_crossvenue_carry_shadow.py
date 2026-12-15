@@ -11,6 +11,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 import numpy as np
 import pandas as pd
 
+from scripts.analyze_crossvenue_forward_snapshots import base_fee_roundtrip_bps
+
 SNAPSHOT_TOLERANCE = pd.Timedelta(minutes=10)
 
 
@@ -45,6 +47,7 @@ def load_snapshots(path: Path) -> pd.DataFrame:
             ]:
                 row[key] = pd.to_numeric(asset.get(key), errors="coerce")
             row["okx_settlement_state"] = asset.get("okx_settlement_state")
+            row["hl_growth_mode"] = asset.get("hl_growth_mode")
             rows.append(row)
     frame = pd.DataFrame(rows)
     if frame.empty:
@@ -330,15 +333,28 @@ def replay_decision(decision: dict, snapshots: pd.DataFrame, root: Path, end: pd
         funding_cash = okx_cash + hl_cash
         portfolio_price += price_cash
         portfolio_funding += funding_cash
-        visible_roundtrip_cost = (diagnostics.get(symbol) or {}).get("visible_roundtrip_cost_bps")
+        diagnostic = diagnostics.get(symbol) or {}
+        visible_roundtrip_cost = diagnostic.get("visible_roundtrip_cost_bps")
         try:
             visible_roundtrip_cost = None if visible_roundtrip_cost is None else float(visible_roundtrip_cost)
         except (TypeError, ValueError):
             visible_roundtrip_cost = None
-        if visible_roundtrip_cost is None:
+        frozen_taker_cost = diagnostic.get("taker_total_roundtrip_cost_bps")
+        try:
+            frozen_taker_cost = None if frozen_taker_cost is None else float(frozen_taker_cost)
+        except (TypeError, ValueError):
+            frozen_taker_cost = None
+        growth_mode = entry_row.get("hl_growth_mode") or diagnostic.get("fee_mode")
+        if growth_mode in {"growth", "standard_or_unknown"}:
+            growth_mode = "enabled" if growth_mode == "growth" else "disabled"
+        maker_fee_bp, taker_fee_bp, fee_mode = base_fee_roundtrip_bps(growth_mode)
+        estimated_taker_roundtrip_cost = frozen_taker_cost
+        if estimated_taker_roundtrip_cost is None and visible_roundtrip_cost is not None:
+            estimated_taker_roundtrip_cost = visible_roundtrip_cost + taker_fee_bp
+        if estimated_taker_roundtrip_cost is None:
             cost_missing.append(symbol)
         else:
-            portfolio_visible_cost_bp += weight * visible_roundtrip_cost
+            portfolio_visible_cost_bp += weight * estimated_taker_roundtrip_cost
         all_missing.extend([f"{symbol}:{x}" for x in okx_missing + hl_missing])
         rows_out.append({
             "symbol": symbol,
@@ -358,7 +374,11 @@ def replay_decision(decision: dict, snapshots: pd.DataFrame, root: Path, end: pd
             "funding_bps_of_paper_equity": funding_cash * 10_000.0,
             "total_bps_of_paper_equity": (price_cash + funding_cash) * 10_000.0,
             "estimated_roundtrip_visible_cost_bps": visible_roundtrip_cost,
-            "estimated_cost_bps_of_paper_equity": None if visible_roundtrip_cost is None else weight * visible_roundtrip_cost,
+            "base_taker_fee_roundtrip_bps": taker_fee_bp,
+            "base_maker_fee_roundtrip_bps": maker_fee_bp,
+            "fee_mode": fee_mode,
+            "estimated_taker_total_roundtrip_cost_bps": estimated_taker_roundtrip_cost,
+            "estimated_cost_bps_of_paper_equity": None if estimated_taker_roundtrip_cost is None else weight * estimated_taker_roundtrip_cost,
             "entry_basis_bps": (entry_hl / entry_okx - 1.0) * 10_000.0,
             "exit_policy": exit_info,
             "final_basis_bps": (final_hl / final_okx - 1.0) * 10_000.0,
@@ -379,15 +399,15 @@ def replay_decision(decision: dict, snapshots: pd.DataFrame, root: Path, end: pd
             "price_bps": portfolio_price * 10_000.0,
             "funding_bps": portfolio_funding * 10_000.0,
             "total_bps": (portfolio_price + portfolio_funding) * 10_000.0,
-            "estimated_roundtrip_visible_cost_bps": portfolio_visible_cost_bp,
-            "total_bps_after_estimated_visible_cost": (portfolio_price + portfolio_funding) * 10_000.0 - portfolio_visible_cost_bp,
+            "estimated_taker_total_roundtrip_cost_bps": portfolio_visible_cost_bp,
+            "total_bps_after_estimated_taker_cost": (portfolio_price + portfolio_funding) * 10_000.0 - portfolio_visible_cost_bp,
             "cost_complete": not cost_missing and not position_errors,
             "cost_missing_symbols": cost_missing,
             "complete": not all_missing and not position_errors,
             "missing_funding_settlements": all_missing,
             "position_errors": position_errors,
         },
-        "method_note": "idealized mid-price fixed-unit replay using first snapshot at/after the frozen boundary; exact funding settlement rows are required and missing rows make the replay incomplete rather than zero; cost-adjusted output conservatively subtracts the frozen visible round-trip estimate even before the final exit",
+        "method_note": "idealized mid-price fixed-unit replay using first snapshot at/after the frozen boundary; exact funding settlement rows are required and missing rows make the replay incomplete rather than zero; cost-adjusted output conservatively subtracts visible impact plus base-tier taker open/close fees even before the final exit",
     }
 
 

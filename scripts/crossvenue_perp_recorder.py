@@ -136,6 +136,7 @@ def collect_crossvenue_snapshot(symbol_map: dict[str, str], target_notional: flo
                                 pause_secs: float = 0.15) -> dict:
     meta, contexts = _post({"type": "metaAndAssetCtxs", "dex": "xyz"})
     hl_ctx = {u["name"]: contexts[i] for i, u in enumerate(meta["universe"])}
+    hl_meta = {u["name"]: u for u in meta["universe"]}
     rows = []
     instruments = {}
     position_tiers = {}
@@ -154,6 +155,7 @@ def collect_crossvenue_snapshot(symbol_map: dict[str, str], target_notional: flo
             okx_funding = fetch_funding_rate_snapshot(okx_symbol)
             hl_book = _post({"type":"l2Book", "coin": hl_coin})
             hl = hl_ctx.get(hl_coin, {})
+            hl_spec = hl_meta.get(hl_coin, {})
             hl_last_funding = _latest_hl_funding(hl_coin)
             okx_buy = estimate_book_cost(okx_book, "buy", target_notional, ctval)
             okx_sell = estimate_book_cost(okx_book, "sell", target_notional, ctval)
@@ -194,6 +196,9 @@ def collect_crossvenue_snapshot(symbol_map: dict[str, str], target_notional: flo
                 "hl_oracle": None if hl.get("oraclePx") in (None, "") else float(hl["oraclePx"]),
                 "hl_mark": None if hl.get("markPx") in (None, "") else float(hl["markPx"]),
                 "hl_day_notional_volume": None if hl.get("dayNtlVlm") in (None, "") else float(hl["dayNtlVlm"]),
+                "hl_growth_mode": hl_spec.get("growthMode", "disabled"),
+                "hl_deployer_fee_scale": None if hl_spec.get("deployerFeeScale") in (None, "") else float(hl_spec["deployerFeeScale"]),
+                "hl_last_fee_scale_change_time": hl_spec.get("lastFeeScaleChangeTime"),
                 "okx_best_bid": okx_top.get("best_bid"),
                 "okx_best_ask": okx_top.get("best_ask"),
                 "okx_mid": okx_top.get("mid"),

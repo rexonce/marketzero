@@ -53,6 +53,7 @@ def load_crossvenue_snapshots(path: Path, before: pd.Timestamp | None = None) ->
                     "okx_cross_imr", "okx_cross_mmr", "okx_cross_max_leverage", "okx_cross_tier_max_size", "okx_cross_tier_error",
                     "okx_buy_complete", "okx_sell_complete", "hl_buy_complete", "hl_sell_complete",
                     "okx_settlement_state", "okx_funding_method", "hl_day_notional_volume",
+                    "hl_growth_mode", "hl_deployer_fee_scale", "hl_last_fee_scale_change_time",
                 ]:
                     row[key] = asset.get(key)
                 rows.append(row)
@@ -61,6 +62,25 @@ def load_crossvenue_snapshots(path: Path, before: pd.Timestamp | None = None) ->
         return frame
     frame = frame.dropna(subset=["ts", "symbol"]).drop_duplicates(["ts", "symbol"], keep="last")
     return frame.sort_values(["symbol", "ts"]).reset_index(drop=True)
+
+
+def base_fee_roundtrip_bps(hl_growth_mode: object) -> tuple[float, float, str]:
+    """Base-tier open-plus-close fees on both venues, in basis points.
+
+    Visible-book costs measure price impact only. OKX's published base TradFi
+    schedule is 2bp maker / 5bp taker per trade. trade[XYZ] growth mode is
+    0.3bp maker / 0.9bp taker per trade; non-growth HIP-3 markets are 3bp
+    maker / 9bp taker. Unknown growth state intentionally uses the higher
+    standard HIP-3 fee so validation does not silently assume a discount.
+    """
+    growth = str(hl_growth_mode or "disabled") == "enabled"
+    okx_maker_per_trade = 2.0
+    okx_taker_per_trade = 5.0
+    hl_maker_per_trade = 0.3 if growth else 3.0
+    hl_taker_per_trade = 0.9 if growth else 9.0
+    maker = 2.0 * (okx_maker_per_trade + hl_maker_per_trade)
+    taker = 2.0 * (okx_taker_per_trade + hl_taker_per_trade)
+    return maker, taker, ("growth" if growth else "standard_or_unknown")
 
 
 def summarize_symbol(group: pd.DataFrame) -> dict:
@@ -81,6 +101,11 @@ def summarize_symbol(group: pd.DataFrame) -> dict:
     reverse_entry_bps = numeric(latest_market.get("okx_buy_cost_bps")) + numeric(latest_market.get("hl_sell_cost_bps"))
     partial_visible_roundtrip_bps = positive_entry_bps + reverse_entry_bps
     visible_roundtrip_bps = partial_visible_roundtrip_bps if visible_book_complete else np.nan
+    growth_values = valid["hl_growth_mode"].dropna() if "hl_growth_mode" in valid else pd.Series(dtype=object)
+    hl_growth_mode = growth_values.iloc[-1] if len(growth_values) else None
+    maker_fee_roundtrip_bps, taker_fee_roundtrip_bps, fee_mode = base_fee_roundtrip_bps(hl_growth_mode)
+    taker_roundtrip_bps = visible_roundtrip_bps + taker_fee_roundtrip_bps if np.isfinite(visible_roundtrip_bps) else np.nan
+    passive_fee_floor_bps = maker_fee_roundtrip_bps
     basis_bps = numeric(latest_market.get("cross_basis_bps"))
     basis_series = pd.to_numeric(group.set_index("ts")["cross_basis_bps"], errors="coerce").dropna()
     basis_values = basis_series.to_numpy(dtype=float)
@@ -178,6 +203,12 @@ def summarize_symbol(group: pd.DataFrame) -> dict:
         "visible_book_complete": bool(visible_book_complete),
         "partial_visible_roundtrip_cost_bps": finite_or_none(partial_visible_roundtrip_bps),
         "selected_roundtrip_cost_bps": finite_or_none(selected_roundtrip_bps),
+        "hl_growth_mode": hl_growth_mode,
+        "fee_mode": fee_mode,
+        "maker_fee_roundtrip_bps": maker_fee_roundtrip_bps,
+        "taker_fee_roundtrip_bps": taker_fee_roundtrip_bps,
+        "passive_fee_floor_roundtrip_bps": passive_fee_floor_bps,
+        "taker_total_roundtrip_cost_bps": finite_or_none(taker_roundtrip_bps),
         "positive_basis_convergence_cost_bps": finite_or_none(positive_basis_convergence_bps),
         "reverse_basis_convergence_cost_bps": finite_or_none(reverse_basis_convergence_bps),
         "selected_convergence_total_cost_bps": finite_or_none(selected_convergence_total_bps),
@@ -212,7 +243,7 @@ def analyze_crossvenue_snapshots(path: Path, asof: pd.Timestamp | None = None) -
         "target_notional_mismatch": latest_targets if len(unique_targets) > 1 else None,
         "start_utc": str(frame["ts"].min()),
         "end_utc": str(frame["ts"].max()),
-        "cost_note": "roundtrip cost is the sum of visible-book entry and exit costs on both venues when all four target-size fills are complete; incomplete books do not produce breakeven estimates; fees, transfer latency, funding settlement timing, liquidation reserves are not included; the convergence-adjusted column conservatively assumes adverse current basis fully converges",
+        "cost_note": "visible roundtrip cost is the sum of visible-book entry and exit impact on both venues when all four target-size fills are complete; taker total cost adds published base-tier OKX plus trade[XYZ] open/close fees. Passive fee floor is maker fees only and excludes adverse selection, queue uncertainty, transfer latency, funding settlement timing, and liquidation reserves; unknown growth-mode state conservatively uses standard HIP-3 fees. The convergence-adjusted column conservatively assumes adverse current basis fully converges",
         "symbols": sorted(symbols, key=lambda row: row.get("breakeven_days_latest_cost") if row.get("breakeven_days_latest_cost") is not None else float("inf")),
     }
 

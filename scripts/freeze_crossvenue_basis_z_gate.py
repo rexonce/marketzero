@@ -96,6 +96,10 @@ def build_diagnostics(panel: dict[str, pd.DataFrame], basis_series_by_symbol: di
             "latest_instant_spread_ann": live_row.get("latest_spread_ann"),
             "fresh_instant_spread": live_row.get("fresh_spread"),
             "visible_roundtrip_cost_bps": live_row.get("selected_roundtrip_cost_bps"),
+            "taker_total_roundtrip_cost_bps": live_row.get("taker_total_roundtrip_cost_bps"),
+            "passive_fee_floor_roundtrip_bps": live_row.get("passive_fee_floor_roundtrip_bps"),
+            "taker_fee_roundtrip_bps": live_row.get("taker_fee_roundtrip_bps"),
+            "fee_mode": live_row.get("fee_mode"),
             "visible_book_complete": live_row.get("visible_book_complete"),
             "history_end_utc": str(frame.index.max()),
             "latest_snapshot_utc": live_row.get("latest_snapshot_utc"),
@@ -133,8 +137,8 @@ def freeze_basis_z_decision(snapshot_path: Path, artifact_root: Path, decisions_
             reasons.append("latest instant funding spread not supportive")
         if not row["visible_book_complete"]:
             reasons.append("incomplete visible book")
-        if row["visible_roundtrip_cost_bps"] is None or row["visible_roundtrip_cost_bps"] > max_cost_bps:
-            reasons.append("visible cost above gate")
+        if row["taker_total_roundtrip_cost_bps"] is None or row["taker_total_roundtrip_cost_bps"] > max_cost_bps:
+            reasons.append("base-tier taker cost above gate")
         row["eligible"] = not reasons
         row["exclusion_reasons"] = reasons
         if not reasons:
@@ -189,7 +193,7 @@ def freeze_basis_z_decision(snapshot_path: Path, artifact_root: Path, decisions_
             "selection_data_window": {"start_utc": analysis.get("start_utc"), "end_utc": analysis.get("end_utc")},
         },
         "causal_note": "selection uses candle/funding history and live order-book snapshots strictly before creation, which is strictly before the immutable execution boundary; unallocated weight is cash",
-        "cost_note": "visible-book costs exclude fees, transfer latency, hidden liquidity, liquidation reserves, corporate-action adjustment risk, and market impact beyond the fixed target size",
+        "cost_note": "selection cost includes visible-book impact plus published base-tier OKX and trade[XYZ] taker open/close fees; it still excludes transfer latency, hidden liquidity, liquidation reserves, corporate-action adjustment risk, and market impact beyond the fixed target size",
     }
     decisions_path.parent.mkdir(parents=True, exist_ok=True)
     if decisions_path.exists():
