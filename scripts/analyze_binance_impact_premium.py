@@ -18,8 +18,14 @@ def iter_jsonl(paths: list[Path]):
         for file_path in resolved:
             with open(file_path) as handle:
                 for line in handle:
-                    if line.strip():
+                    if not line.strip():
+                        continue
+                    try:
                         yield json.loads(line)
+                    except json.JSONDecodeError:
+                        # The live recorder can be midway through appending the
+                        # final line while a causal freeze reads the hour file.
+                        continue
 
 
 def load_depth_rows(paths: list[Path], symbols: set[str]) -> pd.DataFrame:

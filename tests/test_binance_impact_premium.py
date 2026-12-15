@@ -5,7 +5,7 @@ import sys
 import pytest
 import pandas as pd
 
-from scripts.analyze_binance_impact_premium import analyze_impact_premium, impact_price, instantaneous_premium
+from scripts.analyze_binance_impact_premium import analyze_impact_premium, impact_price, instantaneous_premium, iter_jsonl
 
 
 def write_depth(path):
@@ -367,3 +367,9 @@ def test_evaluate_report_refuses_to_overwrite_mark_capture(tmp_path):
             main()
     finally:
         _sys.argv = old
+
+
+def test_iter_jsonl_skips_partial_trailing_line(tmp_path):
+    path = tmp_path / "tape.jsonl"
+    path.write_text('{"event":"depthUpdate","symbol":"NVDAUSDT"}\n{"event":"depthUpda')
+    assert list(iter_jsonl([path])) == [{"event": "depthUpdate", "symbol": "NVDAUSDT"}]
