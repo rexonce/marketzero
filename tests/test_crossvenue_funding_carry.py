@@ -27,3 +27,18 @@ def test_summary_reports_negative_cost_adjusted_returns():
     summary = summarize_series(pd.Series([-0.001] * 10, index=idx))
     assert summary["total_return"] == pytest.approx(-0.01)
     assert summary["annualized_simple"] < 0
+
+
+def test_drawdown_includes_initial_capital():
+    idx = pd.date_range("2026-01-01", periods=2, freq="4h")
+    summary = summarize_series(pd.Series([-0.01, 0.005], index=idx))
+    assert summary["max_drawdown"] == pytest.approx(-0.01)
+
+
+def test_expected_settlement_count_boundaries():
+    from scripts.validate_crossvenue_funding_carry import expected_settlement_count
+    start = pd.Timestamp("2026-01-01T00:00:00")
+    end = pd.Timestamp("2026-01-01T04:00:00")
+    assert expected_settlement_count(start, end, 1) == 4
+    assert expected_settlement_count(start, end, 8) == 0
+    assert expected_settlement_count(start, end + pd.Timedelta(hours=4), 8) == 1

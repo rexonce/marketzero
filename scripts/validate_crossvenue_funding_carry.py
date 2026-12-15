@@ -14,6 +14,17 @@ import pandas as pd
 LEVERAGED_OR_INVERSE = {"SOXL", "SOXS", "TQQQ", "SQQQ", "MUU", "MVLL", "INTW", "SKUU", "SKDD", "KORU", "TMF", "UVXY"}
 
 
+def expected_settlement_count(start: pd.Timestamp, end: pd.Timestamp, interval_hours: int) -> int:
+    """Count exact settlement boundaries strictly after start and at/before end."""
+    first_epoch = int(start.timestamp() // 3600)
+    last_epoch = int(end.timestamp() // 3600)
+    count = 0
+    for hour in range(first_epoch + 1, last_epoch + 1):
+        if hour % interval_hours == 0:
+            count += 1
+    return count
+
+
 def load_symbol_frame(symbol: str, artifact_root: Path) -> pd.DataFrame:
     lower = symbol.lower()
     okx_path = artifact_root / "okx_equity_commodity_candles" / f"{lower}usdt_4h.csv"
@@ -48,6 +59,12 @@ def load_symbol_frame(symbol: str, artifact_root: Path) -> pd.DataFrame:
         previous = frame.index[pos]
         in_interval_hl = hl_funding.loc[(hl_funding.index > previous) & (hl_funding.index <= timestamp)]
         in_interval_okx = okx_funding.loc[(okx_funding.index > previous) & (okx_funding.index <= timestamp)]
+        expected_hl = expected_settlement_count(previous, timestamp, 1)
+        expected_okx = expected_settlement_count(previous, timestamp, 8)
+        if len(in_interval_hl) != expected_hl or len(in_interval_okx) != expected_okx:
+            # A missing settlement is not zero cash. Treat the symbol as unusable rather
+            # than silently inventing carry in either direction.
+            return pd.DataFrame()
         hl_sum = float(in_interval_hl.sum())
         okx_sum = float(in_interval_okx.sum())
         hl_values.append(hl_sum)
@@ -114,8 +131,8 @@ def walk_forward(panel: dict[str, pd.DataFrame], start: pd.Timestamp, end: pd.Ti
             for symbol in selected:
                 frame = panel[symbol]
                 active = frame.loc[(frame.index > left) & (frame.index <= right)]
-                if active.empty:
-                    position_details[symbol] = {"status": "missing_forward_bars"}
+                if active.empty or left not in frame.index or right not in frame.index:
+                    position_details[symbol] = {"status": "missing_exact_execution_close"}
                     continue
                 piece = active["total_return"] * weight
                 pieces.append(piece)
@@ -139,6 +156,9 @@ def walk_forward(panel: dict[str, pd.DataFrame], start: pd.Timestamp, end: pd.Ti
             else:
                 episode.update({"position_details": position_details, "cost_bps": 0.0, "gross_bps": 0.0, "net_bps": 0.0})
         else:
+            cash_index = sorted({idx for frame in panel.values() for idx in frame.loc[(frame.index > left) & (frame.index <= right)].index})
+            if cash_index:
+                returns.append(pd.Series(0.0, index=pd.DatetimeIndex(cash_index)))
             episode.update({"position_details": {}, "cost_bps": 0.0, "gross_bps": 0.0, "net_bps": 0.0})
         episodes.append(episode)
     if returns:
@@ -157,8 +177,9 @@ def summarize_series(series: pd.Series) -> dict:
     annualized_simple = total / elapsed_days * 365.0
     std = float(series.std())
     sharpe = float(series.mean() / std * np.sqrt(365.0 * 6.0)) if std > 0 else None
-    equity = (1.0 + series).cumprod()
-    drawdown = float((equity / equity.cummax() - 1.0).min())
+    equity_values = np.concatenate([[1.0], (1.0 + series).cumprod().to_numpy()])
+    peaks = np.maximum.accumulate(equity_values)
+    drawdown = float(np.min(equity_values / peaks - 1.0))
     return {
         "status": "ok",
         "bars": int(len(series)),
