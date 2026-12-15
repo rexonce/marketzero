@@ -49,10 +49,18 @@ def evaluate_forecast_boundaries(
     train_boundaries = list(pd.date_range(pd.Timestamp("2026-07-01"), train_end - pd.Timedelta(days=8), freq="7D"))
     train = build_weekly_funding_features(panels, volume_frames, train_boundaries, premium_frames, include_target=True)
     test = build_weekly_funding_features(panels, volume_frames, boundaries, premium_frames, include_target=True)
-    model, used_train = train_funding_forecast_model(train)
     rows = []
     selections = {}
+    train_rows_by_boundary = {}
     for boundary, group in test.groupby("boundary"):
+        # A training row's target spans seven days after its boundary. Even when
+        # the caller supplies a later train_end, a row whose outcome was not
+        # complete by the scored decision boundary must remain invisible.
+        usable_train = train[train["boundary"] + pd.Timedelta(days=7) <= pd.Timestamp(boundary)]
+        if usable_train["boundary"].nunique() < 6:
+            continue
+        model, used_train = train_funding_forecast_model(usable_train)
+        train_rows_by_boundary[pd.Timestamp(boundary).isoformat()] = int(len(used_train))
         group = group.copy()
         group["prediction"] = model.predict(group[FEATURE_COLUMNS])
         liquidity = {
@@ -90,7 +98,7 @@ def evaluate_forecast_boundaries(
     return json_safe({
         "eval_end": str(eval_end),
         "train_end": str(train_end),
-        "train_rows": int(len(used_train)),
+        "train_rows_by_boundary": train_rows_by_boundary,
         "test_rows": int(len(test)),
         "boundaries": [str(x) for x in boundaries],
         "results": rows,
