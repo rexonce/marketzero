@@ -759,3 +759,15 @@ def test_full_history_cohort_requires_start_and_rows():
         "C": pd.DataFrame({"x": 1.0}, index=idx[:1400]),
     }
     assert full_history_cohort(panels, pd.Timestamp("2026-10-01"), 1400) == ["A", "C"]
+
+
+def test_cross_sectional_spearman_requires_cross_symbol_variation():
+    from scripts.validate_binance_positioning_funding import cross_sectional_spearman
+
+    df = pd.DataFrame({
+        "settlement": [pd.Timestamp("2026-01-01")] * 8,
+        "x": [1, 2, 3, 4, 5, 6, 7, 8],
+        "y": [2, 1, 4, 3, 6, 5, 8, 7],
+    })
+    mean, se, n = cross_sectional_spearman(df, "x", "y")
+    assert n == 1 and mean > 0.9 and se == 0.0
