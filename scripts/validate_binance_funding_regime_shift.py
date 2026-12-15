@@ -83,6 +83,7 @@ def evaluate_forecast_boundaries(
         for universe_name, frame in [("all", group), ("production_eligible", group[group["production_eligible"]])]:
             if len(frame) < 5:
                 continue
+            target_eval = frame["target"].fillna(0.0)
             for model_name, column in [("mechanism_ridge", "prediction"), ("trailing14", "fund14")]:
                 top = frame.nlargest(5, column)
                 rows.append({
@@ -90,8 +91,8 @@ def evaluate_forecast_boundaries(
                     "universe": universe_name,
                     "model": model_name,
                     "symbols": int(len(frame)),
-                    "rank_ic": float(frame[column].corr(frame["target"], method="spearman")),
-                    "top5_future_funding": float(top["target"].mean()),
+                    "rank_ic": float(frame[column].corr(target_eval, method="spearman")),
+                    "top5_future_funding": float(target_eval.loc[top.index].mean()),
                     "mean_target_coverage": float(frame["target_coverage"].mean()),
                     "missing_target_symbols": int(frame["target"].isna().sum()),
                 })

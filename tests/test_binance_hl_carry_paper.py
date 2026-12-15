@@ -1511,3 +1511,51 @@ def test_ml_allocation_keeps_fixed_position_weight_when_count_changes(monkeypatc
     assert second_weight == pytest.approx(0.5)
     assert schedule[0]["selected"] == ["AAA"]
     assert set(schedule[1]["selected"]) == {"AAA", "BBB"}
+
+
+def test_regime_validation_causal_training_and_zero_fills_missing_top5(monkeypatch, tmp_path):
+    import scripts.validate_binance_funding_regime_shift as regime
+    from scripts.validate_binance_funding_forecast import FEATURE_COLUMNS
+
+    symbols = ["AAA", "BBB", "CCC", "DDD", "EEE"]
+    universe = tmp_path / "universe.json"
+    universe.write_text(json.dumps({"overlap_symbols": symbols}))
+    monkeypatch.setattr(regime, "load_panels", lambda root, syms, start, end: {x: object() for x in syms})
+    monkeypatch.setattr(regime, "spot_volume_frame", lambda root, base: (_ for _ in ()).throw(RuntimeError("unused")))
+    monkeypatch.setattr(regime, "monthly_premium_frame", lambda root, base: (_ for _ in ()).throw(RuntimeError("unused")))
+    monkeypatch.setattr(regime, "robust_median_spot_volume", lambda root, base, boundary: 1_000_000.0)
+
+    eval_boundary = pd.Timestamp("2026-12-03")
+
+    def fake_build(panels, volume_frames, boundaries, premium_frames, include_target=True):
+        rows = []
+        for boundary in boundaries:
+            for i, symbol in enumerate(symbols):
+                rows.append({
+                    "boundary": pd.Timestamp(boundary), "symbol": symbol,
+                    "target": np.nan if pd.Timestamp(boundary) == eval_boundary and i == 0 else 0.01,
+                    "target_coverage": 1.0, "fund7": 0.01, "fund14": 0.01,
+                    **{column: 0.0 for column in FEATURE_COLUMNS},
+                })
+        return pd.DataFrame(rows)
+
+    captured = []
+
+    class StaticModel:
+        def predict(self, frame):
+            return frame["fund7"].to_numpy(dtype=float)
+
+    def fake_train(features):
+        captured.append(features.copy())
+        return StaticModel(), features
+
+    monkeypatch.setattr(regime, "build_weekly_funding_features", fake_build)
+    monkeypatch.setattr(regime, "train_funding_forecast_model", fake_train)
+    out = regime.evaluate_forecast_boundaries(
+        tmp_path, universe, pd.Timestamp("2026-12-15"), [eval_boundary], train_end=pd.Timestamp("2026-12-15")
+    )
+    assert len(captured) == 1
+    assert bool((captured[0]["boundary"] + pd.Timedelta(days=7) <= eval_boundary).all())
+    assert pd.Timestamp("2026-12-02") not in set(captured[0]["boundary"])
+    all_rows = [row for row in out["results"] if row["universe"] == "all" and row["model"] == "mechanism_ridge"]
+    assert all_rows[0]["top5_future_funding"] == pytest.approx(0.008)
