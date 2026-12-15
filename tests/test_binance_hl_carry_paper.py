@@ -1786,3 +1786,13 @@ def test_liquidity_shadow_respects_explicit_candidate_universe():
     assert select_liquidity_margin_shadow_targets(
         trailing, liquidity, forecasts, 2, candidates={"A"}
     ) == {"A": 0.5}
+
+
+def test_shadow_portfolio_recorded_only_after_definition_exists():
+    from scripts.binance_hl_carry_paper import portfolio_recorded
+
+    before = {"weights": {"NVDA": 0.125}}
+    after = {"weights": {"NVDA": 0.125}, "net_capacity_shadow": {"weights": {}}}
+    assert not portfolio_recorded(before, "net_capacity_shadow")
+    assert portfolio_recorded(after, "net_capacity_shadow")
+    assert portfolio_recorded(before, "primary")

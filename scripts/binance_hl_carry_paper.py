@@ -540,6 +540,17 @@ def refresh_dividend_archive(
     return {"refreshed": True, "rows": len(rows), "age_hours": 0.0}
 
 
+def portfolio_recorded(record: dict, portfolio: str = "primary") -> bool:
+    """Whether a decision row was written after this portfolio definition existed."""
+    if portfolio == "primary":
+        return True
+    if portfolio == "liquidity_shadow":
+        return "liquidity_shadow" in record
+    if portfolio == "net_capacity_shadow":
+        return "net_capacity_shadow" in record
+    raise ValueError(f"unknown forward paper portfolio: {portfolio}")
+
+
 def entry_book_impact_bps(decisions: list[dict], base: str, portfolio_name: str = "primary") -> tuple[float, float] | None:
     """Displayed-book entry impact recorded when a forward position first turned on.
 
@@ -584,6 +595,7 @@ def entry_margin_fraction(decisions: list[dict], base: str, portfolio_name: str 
 
 
 def replay_forward_carry(decisions: list[dict], data_dir: Path, portfolio_name: str = "primary", include_book_impact: bool = False) -> dict:
+    decisions = [rec for rec in decisions if portfolio_recorded(rec, portfolio_name)]
     if not decisions:
         return {}
     first = min(pd.Timestamp(x["decision_boundary"]) for x in decisions) - pd.Timedelta(hours=4)
