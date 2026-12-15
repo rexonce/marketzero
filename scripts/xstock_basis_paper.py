@@ -234,6 +234,10 @@ def replay_forward_basis(decisions: list[dict], data_dir: Path) -> dict:
     first = min(pd.Timestamp(x["decision_boundary"]) for x in decisions) - pd.Timedelta(hours=4)
     portfolio = None
     total_gross = None
+    total_price_pnl = 0.0
+    total_funding_pnl = 0.0
+    total_cost_pnl = 0.0
+    total_dividend_pnl = 0.0
     for base in decisions[-1].get("weights", {}):
         try:
             perp = pd.read_csv(
@@ -264,6 +268,10 @@ def replay_forward_basis(decisions: list[dict], data_dir: Path) -> dict:
             perp_cost_bps=float(FROZEN_XSTOCK_BASIS_CONFIG["perp_cost_bps"]),
             return_series=True,
         )
+        total_price_pnl += float(res.get("price_pnl", 0.0))
+        total_funding_pnl += float(res.get("funding_pnl", 0.0))
+        total_cost_pnl += float(res.get("cost_pnl", 0.0))
+        total_dividend_pnl += float(res.get("dividend_pnl", 0.0))
         step = res["step_pnl"]
         portfolio = step if portfolio is None else portfolio.add(step, fill_value=0.0)
         total_gross = desired.abs() if total_gross is None else total_gross.add(desired.abs(), fill_value=0.0)
@@ -278,6 +286,10 @@ def replay_forward_basis(decisions: list[dict], data_dir: Path) -> dict:
         "max_drawdown": dd,
         "mean_gross_pair_notional": float(total_gross.mean()) if total_gross is not None else 0.0,
         "bars": int(len(portfolio)),
+        "price_pnl": float(total_price_pnl),
+        "funding_pnl": float(total_funding_pnl),
+        "cost_pnl": float(total_cost_pnl),
+        "dividend_pnl": float(total_dividend_pnl),
     }
 
 

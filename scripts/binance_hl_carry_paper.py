@@ -418,6 +418,9 @@ def replay_forward_carry(decisions: list[dict], data_dir: Path) -> dict:
     portfolio = None
     gross = None
     total_dividend_pnl = 0.0
+    total_price_pnl = 0.0
+    total_funding_pnl = 0.0
+    total_cost_pnl = 0.0
     dividend_events = load_dividend_events(data_dir.parent.parent / "binance_equity_dividend_events.jsonl")
     for base in decisions[-1].get("weights", {}):
         coin = BINANCE_HL_UNIVERSE.get(base)
@@ -450,6 +453,9 @@ def replay_forward_carry(decisions: list[dict], data_dir: Path) -> dict:
             halt_intervals=CORPORATE_ACTION_HALT_INTERVALS.get(base),
         )
         total_dividend_pnl += float(res.get("dividend_pnl", 0.0))
+        total_price_pnl += float(res.get("price_pnl", 0.0))
+        total_funding_pnl += float(res.get("funding_pnl", 0.0))
+        total_cost_pnl += float(res.get("cost_pnl", 0.0))
         step = res["step_pnl"]
         portfolio = step if portfolio is None else portfolio.add(step, fill_value=0.0)
         gross = desired.abs() if gross is None else gross.add(desired.abs(), fill_value=0.0)
@@ -464,6 +470,9 @@ def replay_forward_carry(decisions: list[dict], data_dir: Path) -> dict:
         "mean_gross_pair_notional": float(gross.mean()) if gross is not None else 0.0,
         "bars": int(len(portfolio)),
         "dividend_pnl": float(total_dividend_pnl),
+        "price_pnl": float(total_price_pnl),
+        "funding_pnl": float(total_funding_pnl),
+        "cost_pnl": float(total_cost_pnl),
         "cost_model": "10bps Binance spot taker + 4.5bps Hyperliquid taker per entry/exit leg; 70% net bStock dividends credited approximately",
     }
 
