@@ -666,8 +666,6 @@ def replay_forward_carry(decisions: list[dict], data_dir: Path, portfolio_name: 
         gross = active if gross is None else gross.add(active, fill_value=0.0)
     if portfolio is None or not len(portfolio):
         return {}
-    if not len(portfolio):
-        return {}
     equity = 1.0 + portfolio.cumsum()
     std = float(portfolio.std())
     return {
