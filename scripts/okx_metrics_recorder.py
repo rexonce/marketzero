@@ -98,6 +98,10 @@ def collect_metrics_snapshot(symbols: list[str], instruments: dict | None = None
                 "ask_depth_10bps_usdt": round(book_depth_notional(book["asks"], mid, ctval), 2),
                 "next_funding_rate": _float_or_none(funding.get("fundingRate")),
                 "funding_time": funding.get("fundingTime"),
+                "funding_premium": _float_or_none(funding.get("premium")),
+                "funding_interest_rate": _float_or_none(funding.get("interestRate")),
+                "max_funding_rate": _float_or_none(funding.get("maxFundingRate")),
+                "min_funding_rate": _float_or_none(funding.get("minFundingRate")),
                 "settled_funding_rate": (
                     _float_or_none(funding.get("settFundingRate"))
                     if funding.get("settState") == "settled" else None

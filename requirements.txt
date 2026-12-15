@@ -1,5 +1,6 @@
 numpy>=1.26
 pandas>=2.0
+pyarrow>=14.0
 requests>=2.31
 PyYAML>=6.0
 matplotlib>=3.8

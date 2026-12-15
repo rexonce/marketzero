@@ -265,3 +265,136 @@ def test_fetch_funding_archive_month_parses_zip(monkeypatch):
     assert len(df) == 1
     assert df.iloc[0]["funding_rate"] == 0.0001
     assert str(df.iloc[0]["calc_time"]) == "2026-12-11 16:00:00"
+
+
+def test_update_klines_cache_backfills_adjusted_start(monkeypatch, tmp_path):
+    import pandas as pd
+    import marketzero.okx_data as od
+
+    def fake_fetch(symbol, bar="4H", limit=300, adjust=None, after_ms=None):
+        base = pd.Timestamp("2026-12-14 16:00") if after_ms is None else pd.to_datetime(int(after_ms), unit="ms") - pd.Timedelta(hours=4)
+        rows = []
+        for k in range(int(limit)):
+            ts = base - pd.Timedelta(hours=4 * k)
+            rows.append({
+                "date": ts, "open": 1.0, "high": 1.0, "low": 1.0,
+                "close": 1.0, "volume": 1.0, "volume_quote": 1.0,
+            })
+        df = pd.DataFrame(rows).drop_duplicates("date").sort_values("date").set_index("date")
+        return df
+
+    monkeypatch.setattr(od, "fetch_swap_klines", fake_fetch)
+    df = od.update_okx_klines_cache(
+        "NVDAUSDT", tmp_path, adjust="forward", start="2026-12-14 00:00"
+    )
+    assert df.index.min() <= pd.Timestamp("2026-12-14 00:00")
+    assert (tmp_path / "nvdausdt_4h_forward.csv").exists()
+
+
+def test_update_xstock_cache_can_backfill_start(monkeypatch, tmp_path):
+    import pandas as pd
+    import marketzero.okx_data as od
+
+    def fake_fetch(symbol, bar="4H", limit=300, adjust=None, after_ms=None):
+        base = pd.Timestamp("2026-12-14 16:00") if after_ms is None else pd.to_datetime(int(after_ms), unit="ms") - pd.Timedelta(hours=4)
+        rows = []
+        for k in range(int(limit)):
+            ts = base - pd.Timedelta(hours=4 * k)
+            rows.append({"date": ts, "open": 1.0, "high": 1.0, "low": 1.0, "close": 1.0, "volume": 1.0, "volume_quote": 1.0})
+        return pd.DataFrame(rows).drop_duplicates("date").sort_values("date").set_index("date")
+
+    monkeypatch.setattr(od, "fetch_xstock_klines", fake_fetch)
+    df = od.update_xstock_klines_cache(
+        "NVDAUSDT", tmp_path, adjust="forward", start="2026-12-14 00:00"
+    )
+    assert df.index.min() <= pd.Timestamp("2026-12-14 00:00")
+    assert (tmp_path / "xnvdausdt_4h_forward.csv").exists()
+
+
+def test_reconstruct_weighted_funding_uses_recent_linear_weights():
+    import pandas as pd
+    from marketzero.okx_data import reconstruct_weighted_funding_rates
+    n = 8 * 60
+    premium = pd.DataFrame({
+        "calc_time": pd.date_range("2026-01-01", periods=n, freq="min"),
+        "premium": [0.0] * (n - 1) + [1.0],
+    })
+    out = reconstruct_weighted_funding_rates(premium, clamp_rate=0.0)
+    expected = n / (n * (n + 1) / 2)
+    assert out.iloc[-1]["weighted_premium"] == expected
+    assert out.iloc[-1]["funding_rate"] == expected
+
+
+def test_reconstruct_weighted_funding_applies_interest_clamp():
+    import pandas as pd
+    from marketzero.okx_data import reconstruct_weighted_funding_rates
+    n = 8 * 60
+    premium = pd.DataFrame({
+        "calc_time": pd.date_range("2026-01-01", periods=n, freq="min"),
+        "premium": [0.001] * n,
+    })
+    out = reconstruct_weighted_funding_rates(premium, interest_rate=0.0)
+    assert out.iloc[-1]["funding_rate"] == 0.0005
+
+
+def test_update_okx_funding_cache_backfills_short_fresh_history(tmp_path, monkeypatch):
+    import pandas as pd
+    import marketzero.okx_data as od
+
+    fresh = pd.DataFrame({
+        "calc_time": pd.to_datetime(["2026-03-30"]),
+        "last_funding_rate": [0.002],
+    })
+    backfill = pd.DataFrame({
+        "calc_time": pd.to_datetime(["2026-01-01", "2026-02-01", "2026-03-30"]),
+        "last_funding_rate": [0.001, 0.0015, 0.002],
+    })
+    monkeypatch.setattr(od, "fetch_funding_history", lambda *a, **k: fresh.copy())
+    calls = []
+    monkeypatch.setattr(
+        od, "fetch_funding_history_since",
+        lambda symbol, start, **kwargs: calls.append(pd.Timestamp(start)) or backfill.copy(),
+    )
+    out = od.update_okx_funding_cache(
+        "BTCUSDT", tmp_path, pause_secs=0.0, min_events=3, backfill_start="2026-01-01"
+    )
+    assert calls == [pd.Timestamp("2026-01-01")]
+    assert len(out) == 3
+
+
+def test_corporate_actions_for_symbol_matches_spot_and_perp():
+    from marketzero.okx_data import corporate_actions_for_symbol
+    events = [{
+        "underlying": "NVDA",
+        "instruments": [{"instId": "NVDA-USDT-SWAP"}, {"instId": "XNVDA-USDT"}],
+    }, {
+        "underlying": "TSLA",
+        "instruments": [{"instId": "TSLA-USDT-SWAP"}, {"instId": "XTSLA-USDT"}],
+    }]
+    got = corporate_actions_for_symbol("NVDAUSDT", events)
+    assert len(got) == 1
+    assert got[0]["underlying"] == "NVDA"
+
+
+def test_select_numeric_tier_uses_covering_size():
+    from marketzero.okx_data import select_numeric_tier
+    tiers = [
+        {"tier": "2", "maxSz": "100", "imr": "0.05"},
+        {"tier": "1", "maxSz": "10", "imr": "0.02"},
+    ]
+    assert select_numeric_tier(tiers, 9.0)["tier"] == "1"
+    assert select_numeric_tier(tiers, 10.0)["tier"] == "1"
+    assert select_numeric_tier(tiers, 11.0)["tier"] == "2"
+    assert select_numeric_tier(tiers, 101.0)["tier"] == "2"
+    assert select_numeric_tier([], 1.0) == {}
+
+
+def test_adjusted_history_stale_detects_revised_overlap():
+    import pandas as pd
+    from marketzero.okx_data import _adjusted_history_stale
+    idx = pd.date_range("2026-01-01", periods=3, freq="h")
+    old = pd.DataFrame({"close": [100.0, 101.0, 102.0]}, index=idx)
+    same = pd.DataFrame({"close": [101.0, 102.0]}, index=idx[1:])
+    revised = pd.DataFrame({"close": [50.5, 51.0]}, index=idx[1:])
+    assert not _adjusted_history_stale(old, same)
+    assert _adjusted_history_stale(old, revised)

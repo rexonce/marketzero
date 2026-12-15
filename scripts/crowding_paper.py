@@ -75,10 +75,11 @@ def _status_path(out_dir: Path) -> Path:
 
 
 def load_okx_universe_with_quote_volume(cfg: Config, data_dir: Path, symbols: list[str],
-                                        kline_adjust: str | None = None):
+                                        kline_adjust: str | None = None,
+                                        kline_start: str | pd.Timestamp | None = None):
     frames = {
         sym: update_okx_klines_cache(
-            sym, data_dir / "klines", bar="4H", adjust=kline_adjust
+            sym, data_dir / "klines", bar="4H", adjust=kline_adjust, start=kline_start
         )
         for sym in symbols
     }

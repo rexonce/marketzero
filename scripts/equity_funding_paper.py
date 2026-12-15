@@ -167,8 +167,11 @@ def paper_cycle(cfg: Config, out_dir: Path, verbose: bool = True) -> dict:
     data_dir = out_dir / "okx_cache"
     decisions = _load_decisions(_decisions_path(out_dir))
     symbols = _pinned_universe_symbols(decisions) or list(EQUITY_CARRY_UNIVERSE)
+    kline_start = None
+    if decisions and decisions[0].get("date"):
+        kline_start = pd.Timestamp(decisions[0]["date"]) - pd.Timedelta(days=1)
     universe, quote_volume = load_okx_universe_with_quote_volume(
-        cfg, data_dir, symbols, kline_adjust="forward"
+        cfg, data_dir, symbols, kline_adjust="forward", kline_start=kline_start
     )
     funding_rates, funding_frames = load_equity_funding_panel(universe, data_dir)
     active0 = universe.active.astype(bool)
