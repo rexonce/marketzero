@@ -274,3 +274,16 @@ def test_margin_nonpositive_equity_is_strict_json_safe():
     assert out["nonpositive_equity_seen"] is True
     assert out["max_effective_leverage_abs"] is None
     json.dumps(out, allow_nan=False)
+
+
+def test_editorial_parentheses_do_not_suppress_action_warning(tmp_path):
+    from datetime import datetime, timezone
+    from scripts.binance_hl_carry_paper import corporate_action_warnings
+
+    path = tmp_path / "actions.jsonl"
+    path.write_text(json.dumps({
+        "code": "update", "published_at": "2026-12-01T00:00:00+00:00",
+        "symbols": ["NVDA"], "title": "(Update) NVIDIA Corporation NVDA cash dividend",
+    }) + "\n")
+    warnings = corporate_action_warnings(path, ["NVDA"], datetime(2026, 12, 2, tzinfo=timezone.utc))
+    assert [x["article_code"] for x in warnings] == ["update"]

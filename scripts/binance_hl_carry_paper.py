@@ -456,8 +456,10 @@ def corporate_action_warnings(
         # name (for example SNXX references SNDK). When the title names primary
         # symbols in parentheses, restrict the warning to those instruments.
         title_symbols = set(re.findall(r"\(([A-Z0-9]{2,6})\)", (row.get("title") or "").upper()))
-        if title_symbols:
-            symbols = sorted(set(symbols) & title_symbols)
+        row_symbols = set(row.get("symbols") or [])
+        primary_symbols = row_symbols & title_symbols
+        if primary_symbols:
+            symbols = sorted(set(symbols) & primary_symbols)
         if not symbols:
             continue
         if not row.get("published_at"):
