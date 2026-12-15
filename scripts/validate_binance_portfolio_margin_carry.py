@@ -76,6 +76,20 @@ def json_float_or_none(value: float) -> float | None:
     return value if np.isfinite(value) else None
 
 
+def json_safe(value):
+    if isinstance(value, dict):
+        return {str(k): json_safe(v) for k, v in value.items()}
+    if isinstance(value, list):
+        return [json_safe(v) for v in value]
+    if isinstance(value, tuple):
+        return [json_safe(v) for v in value]
+    if isinstance(value, (np.integer,)):
+        return int(value)
+    if isinstance(value, (np.floating, float)):
+        return float(value) if np.isfinite(float(value)) else None
+    return value
+
+
 def basis_diagnostics(panel: pd.DataFrame) -> dict:
     basis = panel["perp"] / panel["spot"] - 1.0
     out = {
@@ -398,7 +412,7 @@ def main() -> None:
     result = run_validation(Path(args.artifact_root))
     out = Path(args.out)
     out.parent.mkdir(parents=True, exist_ok=True)
-    out.write_text(json.dumps(result, indent=2, allow_nan=False))
+    out.write_text(json.dumps(json_safe(result), indent=2, allow_nan=False))
     worst_negative = sorted(
         (
             (v["negative_balance"]["interest_drag_annualized"], k)

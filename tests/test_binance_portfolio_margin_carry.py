@@ -144,6 +144,20 @@ def test_unbounded_upward_liquidation_is_strict_json_safe():
     json.dumps(out, allow_nan=False)
 
 
+def test_gapped_symbol_output_is_strict_json_safe_after_sanitizing():
+    import json
+    from scripts.validate_binance_portfolio_margin_carry import evaluate_symbol, json_safe
+
+    idx = pd.date_range("2026-01-01 01:00", periods=25, freq="5min")
+    panel = pd.DataFrame({
+        "spot": 100.0,
+        "perp": 95.0,
+        "fund": 0.0,
+    }, index=idx)
+    out = evaluate_symbol(panel, idx[0], None, 0.035, 0.0, 0.0, symbol="NVDA")
+    json.dumps(json_safe(out), allow_nan=False)
+
+
 def test_margin_accounting_scales_short_exposure_by_equal_unit_quantity():
     idx = pd.to_datetime(["2026-01-01 00:00", "2026-01-02 00:00"])
     panel = pd.DataFrame({
