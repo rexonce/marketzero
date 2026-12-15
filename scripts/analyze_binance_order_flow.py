@@ -102,12 +102,13 @@ def build_order_flow_observations(
     return pd.concat(rows, ignore_index=True) if rows else pd.DataFrame()
 
 
-def summarize_order_flow_predictability(observations: pd.DataFrame) -> list[dict]:
+def summarize_order_flow_predictability(observations: pd.DataFrame, feature_columns: list[str] | None = None) -> list[dict]:
     if observations.empty:
         return []
-    feature_columns = sorted(
-        [c for c in observations.columns if c.startswith(("obi_", "count_imbalance_", "volume_intensity_"))] + ["depth_imbalance"]
-    )
+    if feature_columns is None:
+        feature_columns = sorted(
+            [c for c in observations.columns if c.startswith(("obi_", "count_imbalance_", "volume_intensity_"))] + ["depth_imbalance"]
+        )
     horizon_columns = sorted([c for c in observations.columns if c.startswith("fwd_")], key=lambda c: int(c.removeprefix("fwd_").removesuffix("s")))
     rows = []
     for symbol, group in observations.groupby("symbol"):
