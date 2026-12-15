@@ -198,7 +198,7 @@ def forward_margin_risk(decisions: list[dict], data_dir: Path, portfolio: str = 
             leverage = float(ep.get("leverage", float("nan")))
             max_leverage = float(ep.get("max_leverage", float("nan")))
             if not np.isfinite(leverage) or not np.isfinite(max_leverage) or leverage < 1.0 or max_leverage < leverage:
-                symbol_episodes.append({**ep, "error": "missing or invalid leverage context"})
+                symbol_episodes.append({**ep, "error": "missing or invalid leverage context", "liquidated": None})
                 continue
             sub = panel.loc[ep["start_time"]:ep["end_time"]]
             if len(sub) < 1:
