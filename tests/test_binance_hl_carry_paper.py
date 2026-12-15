@@ -1341,3 +1341,19 @@ def test_funding_forecast_shadow_records_cash_when_current_universe_empty(tmp_pa
     assert weights == {}
     assert selected == []
     assert meta["cash_weight"] == 1.0
+
+
+def test_forward_replay_summarizes_parallel_experiments_independently():
+    from scripts.replay_binance_samevenue_forward import summarize_latest_experiments
+
+    decisions = [
+        {"experiment": "a", "decision_boundary": "06", "created_utc": "05"},
+        {"experiment": "b", "decision_boundary": "06", "created_utc": "05:01"},
+    ]
+    replays = [
+        {"decision_boundary": "06", "decision_created_utc": "05", "portfolios": {"pa": {"total_return": 1}}},
+        {"decision_boundary": "06", "decision_created_utc": "05:01", "portfolios": {"pb": {"total_return": 2}}},
+    ]
+    out = summarize_latest_experiments(decisions, replays)
+    assert out["a"]["portfolios"] == {"pa": {"total_return": 1}}
+    assert out["b"]["portfolios"] == {"pb": {"total_return": 2}}

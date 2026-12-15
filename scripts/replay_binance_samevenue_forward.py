@@ -157,6 +157,19 @@ def replay_static_portfolio(
     }
 
 
+def summarize_latest_experiments(decisions: list[dict], decision_replays: list[dict]) -> dict:
+    """Latest replay for each experiment, keyed independently of append order."""
+    experiments = {}
+    for item, replay in zip(decisions, decision_replays):
+        experiment = item.get("experiment") or "unknown_experiment"
+        experiments[experiment] = {
+            "decision_boundary": replay.get("decision_boundary"),
+            "decision_created_utc": replay.get("decision_created_utc"),
+            "portfolios": replay.get("portfolios", {}),
+        }
+    return experiments
+
+
 def run_replay(root: Path, decision_path: Path, out_path: Path) -> dict:
     decisions = load_forward_decisions(decision_path)
     if not decisions:
@@ -191,11 +204,13 @@ def run_replay(root: Path, decision_path: Path, out_path: Path) -> dict:
                 panels, spec.get("weights", {}), item, dividend_events, split_events
             )
         decision_replays.append({
+            "experiment": item.get("experiment"),
             "decision_boundary": item.get("decision_boundary"),
             "decision_created_utc": item.get("created_utc"),
             "portfolios": item_portfolios,
         })
     latest = decision_replays[-1]
+    experiments = summarize_latest_experiments(decisions, decision_replays)
     result = {
         "decision_boundary": latest["decision_boundary"],
         "decision_created_utc": latest["decision_created_utc"],
@@ -205,6 +220,7 @@ def run_replay(root: Path, decision_path: Path, out_path: Path) -> dict:
         "symbols": symbols,
         "errors": errors,
         "portfolios": latest["portfolios"],
+        "experiments": experiments,
         "decision_replays": decision_replays,
         "ts": pd.Timestamp.utcnow().isoformat(),
     }
@@ -220,18 +236,20 @@ def main() -> int:
     ap.add_argument("--out", default="artifacts/binance_samevenue_forward/status.json")
     args = ap.parse_args()
     result = run_replay(Path(args.artifact_root), Path(args.decisions), Path(args.out))
-    print(json.dumps({
-        "decision_boundary": result["decision_boundary"],
-        "portfolios": {
-            name: None if not replay else (
+    experiment_portfolios = {}
+    for experiment, summary in result["experiments"].items():
+        for name, replay in summary["portfolios"].items():
+            key = f"{experiment}:{name}"
+            experiment_portfolios[key] = None if not replay else (
                 {"error": replay["error"]} if "error" in replay else {
                     "total_pct": round(replay["total_return"] * 100.0, 4),
                     "bars": replay["bars"],
                     "end": replay["end"],
                 }
             )
-            for name, replay in result["portfolios"].items()
-        },
+    print(json.dumps({
+        "decision_boundary": result["decision_boundary"],
+        "portfolios": experiment_portfolios,
     }, indent=2))
     return 0
 
