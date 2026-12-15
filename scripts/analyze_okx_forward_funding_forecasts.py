@@ -69,9 +69,13 @@ def load_forward_metrics(paths: list[Path]) -> pd.DataFrame:
 def extract_forecast_settlement_events(frame: pd.DataFrame, max_forecast_age_hours: float = 2.0) -> pd.DataFrame:
     """Pair the last pre-settlement forecast with the first post-transition settled rate.
 
-    A settlement is recognized only after `funding_time` advances beyond the
-    target boundary and the public endpoint reports `settled`; this prevents a
-    still-processing row from reusing the previous settlement as the target.
+    The OKX endpoint publishes both `prevFundingTime` and `nextFundingTime`.
+    A post-transition row is accepted as the target settlement only when its
+    previous funding time is exactly the target boundary. If that field is
+    absent, consistent pre-boundary previous/next times can corroborate the
+    immediate next boundary. Rows without explicit schedule evidence are
+    dropped rather than guessed, because recorder gaps are otherwise
+    indistinguishable from funding-interval changes.
     """
     events = []
     if frame.empty:
@@ -79,11 +83,6 @@ def extract_forecast_settlement_events(frame: pd.DataFrame, max_forecast_age_hou
     max_age_ms = int(float(max_forecast_age_hours) * 3600.0 * 1000.0)
     for symbol, group in frame.groupby("symbol"):
         group = group.sort_values("snapshot_ms")
-        unique_times = sorted(int(value) for value in group["funding_time_ms"].unique())
-        positive_gaps = [right - left for left, right in zip(unique_times, unique_times[1:]) if right > left]
-        # OKX perpetual funding intervals are normally hourly/four-hourly/eight-hourly.
-        # A larger observed gap is evidence of missing recorder coverage, not a valid interval.
-        inferred_interval_ms = min((gap for gap in positive_gaps if gap <= 8 * 3600 * 1000), default=None)
         for funding_time_ms, pre_group in group.groupby("funding_time_ms"):
             funding_time_ms = int(funding_time_ms)
             pre = pre_group.loc[
@@ -93,25 +92,35 @@ def extract_forecast_settlement_events(frame: pd.DataFrame, max_forecast_age_hou
             if pre.empty:
                 continue
             last_pre = pre.iloc[-1]
-            explicit_next = int(last_pre.get("next_funding_time_ms") or 0)
-            funding_interval_ms = explicit_next - funding_time_ms if explicit_next > funding_time_ms else inferred_interval_ms
             forecast_age_ms = funding_time_ms - int(last_pre["snapshot_ms"])
-            if funding_interval_ms is None or funding_interval_ms <= 0:
-                continue
             if forecast_age_ms < 0 or forecast_age_ms > max_age_ms:
                 continue
-            expected_next_time = funding_time_ms + funding_interval_ms if funding_interval_ms is not None else None
             post = group.loc[
                 (group["snapshot_ms"] > funding_time_ms)
                 & (group["funding_time_ms"] > funding_time_ms)
                 & (group["settlement_state"] == "settled")
                 & group["settled"].notna()
             ]
-            if expected_next_time is not None:
-                post = post.loc[post["funding_time_ms"] == expected_next_time]
             if post.empty:
                 continue
             first_post = post.iloc[0]
+            post_funding_time = int(first_post["funding_time_ms"])
+            post_prev = int(first_post.get("prev_funding_time_ms") or 0)
+            pre_prev = int(last_pre.get("prev_funding_time_ms") or 0)
+            pre_next = int(last_pre.get("next_funding_time_ms") or 0)
+            pairing_evidence = None
+            if post_prev > 0:
+                if post_prev != funding_time_ms:
+                    continue
+                pairing_evidence = "post_prev_funding_time"
+            elif pre_prev > 0 and pre_next > funding_time_ms:
+                pre_interval = funding_time_ms - pre_prev
+                next_interval = pre_next - funding_time_ms
+                if pre_interval <= 0 or next_interval != pre_interval or post_funding_time != pre_next:
+                    continue
+                pairing_evidence = "pre_next_prev_funding_time"
+            else:
+                continue
             predicted = numeric(last_pre["predicted"])
             realized = numeric(first_post["settled"])
             prior = numeric(last_pre["settled"])
@@ -128,7 +137,9 @@ def extract_forecast_settlement_events(frame: pd.DataFrame, max_forecast_age_hou
                 "prior_settled": prior,
                 "error": realized - predicted,
                 "prior_error": realized - prior if np.isfinite(prior) else np.nan,
-                "funding_interval_hours": funding_interval_ms / 3600.0 / 1000.0 if funding_interval_ms is not None else None,
+                "next_funding_time_ms": post_funding_time,
+                "funding_interval_hours": (post_funding_time - funding_time_ms) / 3600.0 / 1000.0,
+                "pairing_evidence": pairing_evidence,
             })
     return pd.DataFrame(events).sort_values(["funding_time_ms", "symbol"]).reset_index(drop=True) if events else pd.DataFrame()
 
