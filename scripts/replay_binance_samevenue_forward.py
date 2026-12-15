@@ -124,7 +124,6 @@ def run_replay(root: Path, decision_path: Path, out_path: Path) -> dict:
     decisions = load_forward_decisions(decision_path)
     if not decisions:
         raise RuntimeError(f"no forward decisions in {decision_path}")
-    decision = decisions[-1]
     split_events = load_split_events(root / "binance_corporate_actions_forward.jsonl")
     dividend_events = merge_dividend_event_maps(
         load_dividend_events(root / "binance_equity_dividend_events_expanded.jsonl"),
@@ -132,7 +131,8 @@ def run_replay(root: Path, decision_path: Path, out_path: Path) -> dict:
     )
     symbols = sorted({
         symbol
-        for portfolio in decision.get("portfolios", {}).values()
+        for item in decisions
+        for portfolio in item.get("portfolios", {}).values()
         for symbol in portfolio.get("weights", {})
     })
     panels = {}
@@ -146,20 +146,29 @@ def run_replay(root: Path, decision_path: Path, out_path: Path) -> dict:
             panels[base] = panel
         except Exception as exc:  # noqa: BLE001 - report incomplete public archive coverage
             errors[base] = str(exc)[:200]
-    portfolios = {}
-    for name, spec in decision.get("portfolios", {}).items():
-        portfolios[name] = replay_static_portfolio(
-            panels, spec.get("weights", {}), decision, dividend_events, split_events
-        )
+    decision_replays = []
+    for item in decisions:
+        item_portfolios = {}
+        for name, spec in item.get("portfolios", {}).items():
+            item_portfolios[name] = replay_static_portfolio(
+                panels, spec.get("weights", {}), item, dividend_events, split_events
+            )
+        decision_replays.append({
+            "decision_boundary": item.get("decision_boundary"),
+            "decision_created_utc": item.get("created_utc"),
+            "portfolios": item_portfolios,
+        })
+    latest = decision_replays[-1]
     result = {
-        "decision_boundary": decision.get("decision_boundary"),
-        "decision_created_utc": decision.get("created_utc"),
+        "decision_boundary": latest["decision_boundary"],
+        "decision_created_utc": latest["decision_created_utc"],
         "research_only": True,
         "validation_passed": False,
         "caveat": "delayed public-archive prospective replay; Binance realtime futures data remain unavailable from this region, so this is not executable production monitoring",
         "symbols": symbols,
         "errors": errors,
-        "portfolios": portfolios,
+        "portfolios": latest["portfolios"],
+        "decision_replays": decision_replays,
         "ts": pd.Timestamp.utcnow().isoformat(),
     }
     out_path.parent.mkdir(parents=True, exist_ok=True)
