@@ -1,0 +1,227 @@
+"""Walk-forward cross-sectional validation of causal equity-perp funding forecasts."""
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+
+import numpy as np
+import pandas as pd
+
+from scripts.validate_binance_samevenue_carry import load_pair, load_split_events
+
+FEATURE_COLUMNS = [
+    "fund7", "fund14", "fund28", "fundsd14", "fundpos14",
+    "mom7", "mom14", "vol7", "vol14", "basis14", "basissd14",
+    "medvol14", "age", "marketfund14",
+]
+
+
+def spot_volume_frame(root: Path, base: str) -> pd.DataFrame:
+    path = root / "binance_bstock_candles" / f"{base.lower()}busdt_1h.csv"
+    df = pd.read_csv(path, usecols=["open_time", "quote_volume"])
+    df["date"] = pd.to_datetime(pd.to_numeric(df["open_time"]), unit="ms")
+    df["quote_volume"] = pd.to_numeric(df["quote_volume"], errors="coerce")
+    return df[["date", "quote_volume"]].dropna()
+
+
+def build_weekly_funding_features(
+    panels: dict[str, pd.DataFrame],
+    volume_frames: dict[str, pd.DataFrame],
+    boundaries: list[pd.Timestamp],
+    *,
+    forward_days: int = 7,
+) -> pd.DataFrame:
+    """Build strictly causal weekly features and next-week mean funding targets.
+
+    All trailing features use rows with timestamp `< boundary`; the target uses
+    rows `>= boundary` and `< boundary + forward_days`. Candle timestamps are
+    bar-open times, so this convention does not consume the boundary candle.
+    """
+    rows = []
+    forward_delta = pd.Timedelta(days=forward_days)
+    for boundary in boundaries:
+        market_values = []
+        trailing_maps = {}
+        for base, panel in panels.items():
+            trailing = panel[(panel.index < boundary) & (panel.index >= boundary - pd.Timedelta(days=14))]["fund"]
+            trailing_maps[base] = trailing
+            if len(trailing) >= int(14 * 24 * 0.74):
+                market_values.append(float(trailing.mean() * 8760.0))
+        market_mean = float(np.mean(market_values)) if market_values else np.nan
+        for base, panel in panels.items():
+            if len(panel) < 100:
+                continue
+            future = panel[(panel.index >= boundary) & (panel.index < boundary + forward_delta)]["fund"]
+            f7 = panel[(panel.index < boundary) & (panel.index >= boundary - pd.Timedelta(days=7))]["fund"]
+            f14 = trailing_maps.get(base, pd.Series(dtype=float))
+            f28 = panel[(panel.index < boundary) & (panel.index >= boundary - pd.Timedelta(days=28))]["fund"]
+            if len(f14) < int(14 * 24 * 0.74) or len(future) < int(forward_days * 24 * 0.60):
+                continue
+            hist = panel[panel.index < boundary]
+            if len(hist) < 8 * 24:
+                continue
+            returns = hist["perp"].pct_change()
+
+            def momentum(days: int) -> float:
+                window = hist[hist.index >= boundary - pd.Timedelta(days=days)]["perp"]
+                if len(window) < int(days * 12):
+                    return np.nan
+                return float(window.iloc[-1] / window.iloc[0] - 1.0)
+
+            def volatility(days: int) -> float:
+                window = returns[returns.index >= boundary - pd.Timedelta(days=days)]
+                if len(window) < int(days * 12):
+                    return np.nan
+                return float(window.std() * np.sqrt(8760.0))
+
+            basis = hist["perp"] / hist["spot"] - 1.0
+            basis14 = basis[basis.index >= boundary - pd.Timedelta(days=14)]
+            volume = volume_frames.get(base)
+            if volume is not None and len(volume):
+                vol_window = volume[(volume["date"] < boundary) & (volume["date"] >= boundary - pd.Timedelta(days=14))]["quote_volume"]
+                median_volume = float(vol_window.median() / 1000.0) if len(vol_window) else np.nan
+            else:
+                median_volume = np.nan
+            rows.append({
+                "boundary": boundary,
+                "symbol": base,
+                "target": float(future.mean() * 8760.0),
+                "fund7": float(f7.mean() * 8760.0),
+                "fund14": float(f14.mean() * 8760.0),
+                "fund28": float(f28.mean() * 8760.0) if len(f28) else np.nan,
+                "fundsd14": float(f14.std() * 8760.0),
+                "fundpos14": float((f14 > 0.0).mean()),
+                "mom7": momentum(7),
+                "mom14": momentum(14),
+                "vol7": volatility(7),
+                "vol14": volatility(14),
+                "basis14": float(basis14.mean()) if len(basis14) else np.nan,
+                "basissd14": float(basis14.std()) if len(basis14) else np.nan,
+                "medvol14": float(np.log1p(median_volume)) if np.isfinite(median_volume) else np.nan,
+                "age": float((boundary - panel.index.min()).days),
+                "marketfund14": market_mean,
+            })
+    return pd.DataFrame(rows).replace([np.inf, -np.inf], np.nan).dropna()
+
+
+def walkforward_ridge_forecast(
+    data: pd.DataFrame,
+    feature_columns: list[str] | None = None,
+    *,
+    min_train_weeks: int = 6,
+    top_n: int = 5,
+) -> tuple[pd.DataFrame, dict]:
+    """Expanding-window ridge forecast; each test week uses only earlier weeks."""
+    from sklearn.linear_model import RidgeCV
+    from sklearn.pipeline import make_pipeline
+    from sklearn.preprocessing import StandardScaler
+
+    feature_columns = list(FEATURE_COLUMNS if feature_columns is None else feature_columns)
+    rows = []
+    for boundary in sorted(data["boundary"].unique()):
+        train = data[data["boundary"] < boundary]
+        test = data[data["boundary"] == boundary]
+        if train["boundary"].nunique() < int(min_train_weeks) or len(test) < 15:
+            continue
+        model = make_pipeline(StandardScaler(), RidgeCV(alphas=np.logspace(-3.0, 3.0, 13)))
+        model.fit(train[feature_columns], train["target"])
+        prediction = model.predict(test[feature_columns])
+        baseline = test["fund14"].to_numpy(dtype=float)
+        target = test["target"].to_numpy(dtype=float)
+
+        def rank_ic(values: np.ndarray) -> float:
+            return float(pd.Series(values).corr(pd.Series(target), method="spearman"))
+
+        test_with_prediction = test.assign(prediction=prediction)
+        rows.append({
+            "boundary": pd.Timestamp(boundary).isoformat(),
+            "symbols": int(len(test)),
+            "rank_ic_model": rank_ic(prediction),
+            "rank_ic_trailing14": rank_ic(baseline),
+            "top5_future_funding_model": float(test_with_prediction.nlargest(int(top_n), "prediction")["target"].mean()),
+            "top5_future_funding_trailing14": float(test.nlargest(int(top_n), "fund14")["target"].mean()),
+            "mae_model": float(np.mean(np.abs(prediction - target))),
+            "mae_trailing14": float(np.mean(np.abs(baseline - target))),
+        })
+    weekly = pd.DataFrame(rows)
+    if not len(weekly):
+        return weekly, {}
+    diff_ic = weekly["rank_ic_model"] - weekly["rank_ic_trailing14"]
+    diff_top = weekly["top5_future_funding_model"] - weekly["top5_future_funding_trailing14"]
+    summary = {
+        "weeks": int(len(weekly)),
+        "mean_rank_ic_model": float(weekly["rank_ic_model"].mean()),
+        "mean_rank_ic_trailing14": float(weekly["rank_ic_trailing14"].mean()),
+        "mean_rank_ic_improvement": float(diff_ic.mean()),
+        "rank_ic_improvement_t_naive": float(diff_ic.mean() / (diff_ic.std() / np.sqrt(len(weekly)))) if len(weekly) > 1 and diff_ic.std() > 0 else 0.0,
+        "mean_top5_future_funding_model": float(weekly["top5_future_funding_model"].mean()),
+        "mean_top5_future_funding_trailing14": float(weekly["top5_future_funding_trailing14"].mean()),
+        "top5_improvement_t_naive": float(diff_top.mean() / (diff_top.std() / np.sqrt(len(weekly)))) if len(weekly) > 1 and diff_top.std() > 0 else 0.0,
+        "mean_mae_model": float(weekly["mae_model"].mean()),
+        "mean_mae_trailing14": float(weekly["mae_trailing14"].mean()),
+        "caveat": "small expanding weekly sample; naive t statistics ignore serial correlation, model-selection bias, execution cost, financing, and multiple comparisons",
+    }
+    return weekly, summary
+
+
+def load_panels(root: Path, symbols: list[str], start: pd.Timestamp, end: pd.Timestamp) -> dict[str, pd.DataFrame]:
+    split_events = load_split_events(root / "binance_corporate_actions_forward.jsonl")
+    panels = {}
+    for base in symbols:
+        try:
+            panel, _ = load_pair(root, base, split_events)
+            panel = panel[(panel.index >= start) & (panel.index < end)]
+            if len(panel) >= 100:
+                panels[base] = panel
+        except Exception:
+            continue
+    return panels
+
+
+def run_validation(root: Path, universe_path: Path, start: pd.Timestamp, end: pd.Timestamp) -> dict:
+    symbols = json.loads(universe_path.read_text())["overlap_symbols"]
+    panels = load_panels(root, symbols, start, end)
+    boundaries = list(pd.date_range(start + pd.Timedelta(days=30), end - pd.Timedelta(days=8), freq="7D"))
+    volume_frames = {}
+    for base in panels:
+        try:
+            volume_frames[base] = spot_volume_frame(root, base)
+        except Exception:
+            pass
+    features = build_weekly_funding_features(panels, volume_frames, boundaries)
+    weekly, summary = walkforward_ridge_forecast(features, FEATURE_COLUMNS)
+    return {
+        "start": str(start),
+        "end": str(end),
+        "panel_count": len(panels),
+        "feature_rows": int(len(features)),
+        "feature_columns": FEATURE_COLUMNS,
+        "weekly": weekly.to_dict("records"),
+        "summary": summary,
+    }
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--artifact-root", default="artifacts")
+    ap.add_argument("--universe", default="artifacts/binance_carry_universe.json")
+    ap.add_argument("--start", default="2026-06-01")
+    ap.add_argument("--end", default="2026-12-01")
+    ap.add_argument("--out", default="artifacts/research_loop/binance_funding_forecast_validation.json")
+    args = ap.parse_args()
+    result = run_validation(
+        Path(args.artifact_root), Path(args.universe), pd.Timestamp(args.start), pd.Timestamp(args.end)
+    )
+    out = Path(args.out)
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(json.dumps(result, indent=2, allow_nan=False))
+    print(json.dumps(result["summary"], indent=2))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

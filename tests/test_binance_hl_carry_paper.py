@@ -1049,3 +1049,52 @@ def test_financing_gated_shadow_can_select_cash_when_no_candidate_passes(tmp_pat
     assert weights == {}
     assert selected == []
     assert meta["cash_weight"] == 1.0
+
+
+def test_funding_forecast_features_are_strictly_causal():
+    import pytest
+
+    from scripts.validate_binance_funding_forecast import build_weekly_funding_features
+
+    boundary = pd.Timestamp("2026-08-01")
+    idx = pd.date_range("2026-06-01", periods=70 * 24, freq="h")
+    fund = pd.Series(0.001, index=idx)
+    fund[idx >= boundary] = 10.0
+    panel = pd.DataFrame({"spot": 100.0, "perp": 100.0, "fund": fund}, index=idx)
+    vol = pd.DataFrame({"date": idx, "quote_volume": 1000.0})
+    out = build_weekly_funding_features({"AAA": panel}, {"AAA": vol}, [boundary], forward_days=7)
+    row = out.iloc[0]
+    assert row["fund7"] == pytest.approx(0.001 * 8760.0)
+    assert row["target"] == pytest.approx(10.0 * 8760.0)
+
+
+def test_walkforward_funding_forecast_uses_only_earlier_weeks():
+    from scripts.validate_binance_funding_forecast import walkforward_ridge_forecast
+
+    rows = []
+    for week in range(8):
+        boundary = pd.Timestamp("2026-07-01") + pd.Timedelta(days=7 * week)
+        for n in range(15):
+            signal = (n + week) % 3
+            rows.append({
+                "boundary": boundary,
+                "symbol": f"S{n}",
+                "target": 0.01 * signal,
+                "fund7": 0.01 * signal,
+                "fund14": 0.01 * signal,
+                "fund28": 0.01 * signal,
+                "fundsd14": 0.0,
+                "fundpos14": 1.0,
+                "mom7": 0.0,
+                "mom14": 0.0,
+                "vol7": 0.1,
+                "vol14": 0.1,
+                "basis14": 0.0,
+                "basissd14": 0.0,
+                "medvol14": 1.0,
+                "age": 100.0,
+                "marketfund14": 0.0,
+            })
+    weekly, summary = walkforward_ridge_forecast(pd.DataFrame(rows), min_train_weeks=6)
+    assert list(weekly["boundary"]) == [str(pd.Timestamp("2026-08-12").isoformat()), str(pd.Timestamp("2026-08-19").isoformat())]
+    assert summary["weeks"] == 2
