@@ -411,7 +411,7 @@ def test_carry_evaluation_includes_opening_hour_and_zero_drawdown_baseline():
     panel = pd.DataFrame({"spot": [100.0, 99.0, 98.0], "perp": [100.0, 100.0, 100.0], "fund": [0.0, 0.0, 0.0]}, index=idx)
     out = evaluate_static_carry({"NVDA": panel}, idx, ["NVDA"], idx[0], None, 0.0, charge_cost=False)
     assert np.isclose(out["pairs"]["NVDA"]["max_drawdown"], 0.02)
-    assert np.isclose(out["days"], 3.0 / 24.0)
+    assert np.isclose(out["days"], 2.0 / 24.0)
 
 
 

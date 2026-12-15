@@ -247,7 +247,13 @@ def evaluate_static_carry(
         bar_seconds = float(pd.Series(portfolio.index).diff().dropna().dt.total_seconds().median())
     else:
         bar_seconds = 3600.0
-    elapsed_seconds = (portfolio.index[-1] - portfolio.index[0]).total_seconds() + bar_seconds
+    entry_baseline_row = quantity_start is None or pd.Timestamp(quantity_start) == pd.Timestamp(start)
+    elapsed_seconds = (portfolio.index[-1] - portfolio.index[0]).total_seconds()
+    if not entry_baseline_row:
+        # A continuing hedge already exists at the first candle boundary, so the
+        # first candle itself is part of the holding period. A fresh hedge is only
+        # established at the first candle close, which is already the first diff row.
+        elapsed_seconds += bar_seconds
     days = max(elapsed_seconds / 86400.0, 1e-9)
     return {
         "total_return": float(portfolio.sum()),
