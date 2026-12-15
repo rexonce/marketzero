@@ -82,6 +82,23 @@ def summarize_symbol(group: pd.DataFrame) -> dict:
     partial_visible_roundtrip_bps = positive_entry_bps + reverse_entry_bps
     visible_roundtrip_bps = partial_visible_roundtrip_bps if visible_book_complete else np.nan
     basis_bps = numeric(latest_market.get("cross_basis_bps"))
+    basis_series = pd.to_numeric(group["cross_basis_bps"], errors="coerce").dropna()
+    basis_values = basis_series.to_numpy(dtype=float)
+    basis_mean = float(np.mean(basis_values)) if len(basis_values) else np.nan
+    basis_level_reversion_coef = np.nan
+    basis_half_life_steps = np.nan
+    if len(basis_values) >= 10:
+        lagged = basis_values[:-1]
+        changes = np.diff(basis_values)
+        design = np.column_stack([np.ones(len(lagged)), lagged])
+        try:
+            basis_level_reversion_coef = float(np.linalg.lstsq(design, changes, rcond=None)[0][1])
+            if basis_level_reversion_coef <= -1.0:
+                basis_half_life_steps = 0.0
+            elif basis_level_reversion_coef < 0.0:
+                basis_half_life_steps = float(-np.log(2.0) / np.log(1.0 + basis_level_reversion_coef))
+        except np.linalg.LinAlgError:
+            pass
     positive_basis_convergence_bps = max(basis_bps, 0.0) if np.isfinite(basis_bps) else np.nan
     reverse_basis_convergence_bps = max(-basis_bps, 0.0) if np.isfinite(basis_bps) else np.nan
     positive_total_bps = visible_roundtrip_bps + positive_basis_convergence_bps
@@ -89,6 +106,18 @@ def summarize_symbol(group: pd.DataFrame) -> dict:
     direction = "short_okx_long_hl" if latest_spread >= 0.0 else "long_okx_short_hl"
     selected_roundtrip_bps = visible_roundtrip_bps
     selected_convergence_total_bps = positive_total_bps if latest_spread >= 0.0 else reverse_total_bps
+    if np.isfinite(basis_bps) and np.isfinite(basis_mean):
+        # For long-OKX/short-HL the relative PnL is approximately negative the
+        # change in HL-minus-OKX basis; adverse mean reversion is therefore a
+        # latest basis below its own persistent mean. The reverse position has
+        # the opposite exposure. This is a transient stress diagnostic, unlike
+        # the stricter zero-convergence stress above.
+        if direction == "long_okx_short_hl":
+            transient_basis_cost_bps = max(0.0, basis_mean - basis_bps)
+        else:
+            transient_basis_cost_bps = max(0.0, basis_bps - basis_mean)
+    else:
+        transient_basis_cost_bps = np.nan
     annual_fraction = abs(latest_spread)
     breakeven_days = (
         selected_roundtrip_bps / 10_000.0 / (annual_fraction / 365.0)
@@ -118,8 +147,12 @@ def summarize_symbol(group: pd.DataFrame) -> dict:
         "sign_same_fraction": float(same_sign.mean()),
         "lag1_autocorr": finite_or_none(autocorr),
         "latest_basis_bps": finite_or_none(latest_market.get("cross_basis_bps")),
-        "mean_basis_bps": finite_or_none(pd.to_numeric(valid["cross_basis_bps"], errors="coerce").mean()),
-        "basis_std_bps": finite_or_none(pd.to_numeric(valid["cross_basis_bps"], errors="coerce").std()),
+        "mean_basis_bps": finite_or_none(basis_series.mean() if len(basis_series) else np.nan),
+        "basis_std_bps": finite_or_none(basis_series.std() if len(basis_series) else np.nan),
+        "basis_lag1_autocorr": finite_or_none(basis_series.autocorr(1) if len(basis_series) > 3 else np.nan),
+        "basis_level_reversion_coef": finite_or_none(basis_level_reversion_coef),
+        "basis_half_life_steps": finite_or_none(basis_half_life_steps),
+        "selected_transient_basis_cost_bps": finite_or_none(transient_basis_cost_bps),
         "positive_entry_cost_bps": finite_or_none(positive_entry_bps),
         "reverse_entry_cost_bps": finite_or_none(reverse_entry_bps),
         "visible_book_complete": bool(visible_book_complete),

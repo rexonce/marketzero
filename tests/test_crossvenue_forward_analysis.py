@@ -119,3 +119,17 @@ def test_latest_basis_matches_newest_market_snapshot(tmp_path):
     row = analyze_crossvenue_snapshots(path)["symbols"][0]
     assert row["latest_basis_bps"] == 7.0
     assert row["selected_convergence_total_cost_bps"] == row["selected_roundtrip_cost_bps"]
+
+
+def test_transient_basis_cost_uses_persistent_mean_not_zero(tmp_path):
+    path = tmp_path / "rows.jsonl"
+    bases = [-12.0, -8.0] * 5 + [-12.0]
+    write_rows(path, [
+        (f"2026-01-01T{hour:02d}:00:00+00:00", [asset("X", -0.05, cross_basis_bps=basis)])
+        for hour, basis in enumerate(bases)
+    ])
+    row = analyze_crossvenue_snapshots(path)["symbols"][0]
+    assert row["direction"] == "long_okx_short_hl"
+    assert row["latest_basis_bps"] == -12.0
+    assert row["basis_half_life_steps"] is not None
+    assert row["selected_transient_basis_cost_bps"] > 0.0
