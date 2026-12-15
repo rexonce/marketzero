@@ -720,9 +720,15 @@ def test_known_tradfi_equity_defaults_to_offhours_but_crypto_does_not():
     assert not default_us_equity_tradfi("BTCUSDT")
 
 
-def test_binance_metrics_archive_parser_sorts_and_types_rows(tmp_path):
-    from scripts.download_binance_equity_metrics import download_daily_metrics
+def test_binance_metrics_archive_parser_types_rows():
+    import io
 
-    # Network-independent contract check: expected schema is stable and numeric.
-    cols = ["create_time", "symbol", "sum_open_interest", "sum_open_interest_value"]
-    assert cols[0] == "create_time"
+    from scripts.download_binance_equity_metrics import parse_metrics_csv
+
+    raw = io.StringIO(
+        "create_time,symbol,sum_open_interest,sum_open_interest_value,count_toptrader_long_short_ratio,sum_toptrader_long_short_ratio,count_long_short_ratio,sum_taker_long_short_vol_ratio\n"
+        "2026-11-01 01:05:00,NVDAUSDT,327300.46,66936217.07,3.49,1.73,3.10,67.69\n"
+    )
+    row = parse_metrics_csv(raw).iloc[0]
+    assert row["create_time"] == pd.Timestamp("2026-11-01 01:05:00")
+    assert row["sum_open_interest"] == 327300.46

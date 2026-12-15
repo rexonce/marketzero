@@ -20,6 +20,17 @@ COLUMNS = [
 ]
 
 
+def parse_metrics_csv(source) -> pd.DataFrame:
+    df = pd.read_csv(source)
+    missing = [c for c in COLUMNS if c not in df.columns]
+    if missing:
+        raise RuntimeError(f"metrics archive missing columns {missing}")
+    df["create_time"] = pd.to_datetime(df["create_time"])
+    for col in COLUMNS[2:]:
+        df[col] = pd.to_numeric(df[col], errors="coerce")
+    return df[COLUMNS]
+
+
 def download_daily_metrics(symbol: str, day: pd.Timestamp, timeout: float = 20.0) -> pd.DataFrame | None:
     day = pd.Timestamp(day).normalize()
     name = f"{symbol.upper()}-metrics-{day.date()}"
@@ -30,14 +41,7 @@ def download_daily_metrics(symbol: str, day: pd.Timestamp, timeout: float = 20.0
     response.raise_for_status()
     with zipfile.ZipFile(io.BytesIO(response.content)) as zf:
         inner = zf.namelist()[0]
-        df = pd.read_csv(zf.open(inner))
-    missing = [c for c in COLUMNS if c not in df.columns]
-    if missing:
-        raise RuntimeError(f"{name} missing columns {missing}")
-    df["create_time"] = pd.to_datetime(df["create_time"])
-    for col in COLUMNS[2:]:
-        df[col] = pd.to_numeric(df[col], errors="coerce")
-    return df[COLUMNS]
+        return parse_metrics_csv(zf.open(inner))
 
 
 def update_metrics_cache(symbol: str, out_dir: Path, start: pd.Timestamp, end: pd.Timestamp,
