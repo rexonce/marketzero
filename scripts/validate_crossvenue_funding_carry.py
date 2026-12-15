@@ -123,10 +123,6 @@ def select_symbols(panel: dict[str, pd.DataFrame], boundary: pd.Timestamp, trail
     diagnostics = {}
     scored = []
     for symbol, frame in panel.items():
-        execution_time = boundary + pd.Timedelta(hours=4 * int(execution_lag_bars))
-        if execution_time not in frame.index:
-            diagnostics[symbol] = {"status": "missing_exact_entry_close"}
-            continue
         if min_basis_z is not None and boundary not in frame.index:
             diagnostics[symbol] = {"status": "missing_exact_signal_close"}
             continue
@@ -165,6 +161,9 @@ def walk_forward(panel: dict[str, pd.DataFrame], start: pd.Timestamp, end: pd.Ti
             position_details = {}
             episode_index = pd.DatetimeIndex(sorted({idx for frame in panel.values() for idx in frame.loc[(frame.index > left) & (frame.index <= right)].index}))
             execution_time = left + pd.Timedelta(hours=4 * int(execution_lag_bars))
+            # The ranked portfolio is fixed at the signal boundary. If a selected leg
+            # cannot execute at the delayed entry close, that slot stays cash; we do not
+            # use future fill knowledge to promote a lower-ranked candidate.
             for symbol in selected:
                 frame = panel[symbol]
                 if execution_time not in frame.index:
