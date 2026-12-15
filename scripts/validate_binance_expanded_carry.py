@@ -102,10 +102,14 @@ def run_validation(root: Path, universe_path: Path, dividend_path: Path) -> dict
     # 1,400 allows small exchange gaps but excludes late listings.
     cohort = full_history_cohort(panels, required_start, 1400)
     cohort_panels = {base: panels[base] for base in cohort}
-    common = None
-    for panel in cohort_panels.values():
-        common = panel.index if common is None else common.intersection(panel.index)
-    common = common.sort_values() if common is not None else pd.DatetimeIndex([])
+
+    def scenario_common(selected_symbols: list[str]) -> pd.DatetimeIndex:
+        common = None
+        for base in selected_symbols:
+            panel = cohort_panels[base]
+            common = panel.index if common is None else common.intersection(panel.index)
+        return common.sort_values() if common is not None else pd.DatetimeIndex([])
+
     dividend_events = load_dividend_events(dividend_path)
     kwargs = {"dividend_events": dividend_events, "split_events": split_events}
 
@@ -116,13 +120,13 @@ def run_validation(root: Path, universe_path: Path, dividend_path: Path) -> dict
     scenarios = {}
     for top_n in [8, 16, 24]:
         scenarios[f"expanded_top{top_n}"] = evaluate_static_carry(
-            cohort_panels, common, selected[:top_n], start, end, 28.0, **kwargs
+            cohort_panels, scenario_common(selected[:top_n]), selected[:top_n], start, end, 28.0, **kwargs
         )
     scenarios["original16_universe_top8"] = evaluate_static_carry(
-        cohort_panels, common, original_selected, start, end, 28.0, **kwargs
+        cohort_panels, scenario_common(original_selected), original_selected, start, end, 28.0, **kwargs
     )
     scenarios["expanded_all_cohort_equalweight"] = evaluate_static_carry(
-        cohort_panels, common, cohort, start, end, 28.0, **kwargs
+        cohort_panels, scenario_common(cohort), cohort, start, end, 28.0, **kwargs
     )
     spot_volume = training_spot_volume_usd(root, cohort, train_end)
     liquidity_selected = {}
@@ -131,11 +135,11 @@ def run_validation(root: Path, universe_path: Path, dividend_path: Path) -> dict
         liquid_ranked = [base for base in selected if base in liquid]
         liquidity_selected[str(int(threshold))] = liquid_ranked[:24]
         scenarios[f"expanded_liquid{int(threshold / 1000)}k_top24"] = evaluate_static_carry(
-            cohort_panels, common, liquid_ranked[:24], start, end, 28.0, **kwargs
+            cohort_panels, scenario_common(liquid_ranked[:24]), liquid_ranked[:24], start, end, 28.0, **kwargs
         )
     positive_train = [base for base, value in [(x[1], x[0]) for x in ranking] if base in cohort][:24]
     scenarios["positive_train_top24_sanity"] = evaluate_static_carry(
-        cohort_panels, common, positive_train, start, end, 28.0, **kwargs
+        cohort_panels, scenario_common(positive_train), positive_train, start, end, 28.0, **kwargs
     )
     for scenario in scenarios.values():
         if scenario:
