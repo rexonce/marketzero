@@ -234,6 +234,18 @@ def depth_execution_summary(futures_depth: pd.DataFrame, spot_depth: pd.DataFram
     return out
 
 
+def future_value_by_second(frame: pd.DataFrame, column: str, horizon_seconds: int) -> pd.Series:
+    out = pd.Series(np.nan, index=frame.index, dtype=float)
+    values = frame[column].to_numpy(dtype=float)
+    seconds = frame["second"].to_numpy(dtype=int)
+    positions = {int(sec): idx for idx, sec in enumerate(seconds)}
+    for idx, sec in enumerate(seconds):
+        future_idx = positions.get(int(sec + horizon_seconds))
+        if future_idx is not None:
+            out.iloc[idx] = values[future_idx]
+    return out
+
+
 def forward_returns(frame: pd.DataFrame, column: str, horizon_seconds: int) -> pd.Series:
     grouped = frame[column]
     current_second = frame["second"].to_numpy()
@@ -295,9 +307,11 @@ def summarize_symbol(frame: pd.DataFrame, symbol: str, horizons: list[int]) -> d
         # Fixed-unit conservative round trip: buy spot at ask and short perp at bid,
         # then later sell spot at bid and buy back perp at ask. This deliberately
         # includes crossing both top-of-book spreads but not depth impact.
+        future_spot_bid = future_value_by_second(frame, "spot_bid", horizon)
+        future_perp_ask = future_value_by_second(frame, "perp_ask", horizon)
         roundtrip = (
-            frame["spot_bid"].shift(-horizon) - frame["spot_ask"]
-            + frame["perp_bid"] - frame["perp_ask"].shift(-horizon)
+            future_spot_bid - frame["spot_ask"]
+            + frame["perp_bid"] - future_perp_ask
         ) / frame["spot_ask"] * 10_000.0
         valid_roundtrip = roundtrip.dropna()
         out[f"conservative_roundtrip_mean_{horizon}s_bps"] = finite_or_none(valid_roundtrip.mean() if len(valid_roundtrip) else np.nan)

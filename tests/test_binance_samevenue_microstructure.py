@@ -145,3 +145,12 @@ def test_topbook_cost_is_unit_consistent_when_perp_is_cheap(tmp_path):
         (0.02 / 100.0) * 10_000.0 + (0.06 / 89.97) * 10_000.0
     )
     assert out["estimated_topbook_roundtrip_cost_bps"] < independent_notional_cost
+
+def test_future_value_by_second_respects_time_gaps():
+    import pandas as pd
+    from scripts.analyze_binance_samevenue_microstructure import future_value_by_second
+    frame = pd.DataFrame({"second": [1, 2, 4, 5], "x": [10.0, 20.0, 40.0, 50.0]})
+    assert pd.isna(future_value_by_second(frame, "x", 2).iloc[0])
+    assert future_value_by_second(frame, "x", 2).iloc[1] == 40.0
+    assert pd.isna(future_value_by_second(frame, "x", 2).iloc[2])
+    assert pd.isna(future_value_by_second(frame, "x", 2).iloc[3])
