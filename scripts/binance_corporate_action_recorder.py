@@ -160,8 +160,7 @@ def refresh_special_dividend_events(source_path: Path, out_path: Path) -> int:
     events = parse_special_dividend_notices(rows)
     out_path.parent.mkdir(parents=True, exist_ok=True)
     tmp = out_path.with_suffix(out_path.suffix + ".tmp")
-    tmp.write_text("".join(json.dumps(row) + "
-" for row in events))
+    tmp.write_text("".join(json.dumps(row) + "\n" for row in events))
     tmp.replace(out_path)
     return len(events)
 
