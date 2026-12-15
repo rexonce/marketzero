@@ -97,3 +97,19 @@ def test_replay_credits_net_spot_dividend_without_derivative_pass_through():
     )
     assert np.isclose(out["dividend_pnl"], 0.7 * 0.25 / 100.0)
     assert np.isclose(out["total_return_on_pair_notional"], out["dividend_pnl"])
+
+
+def test_dividend_belongs_to_pre_boundary_position_not_new_fill():
+    idx = pd.date_range("2026-12-06 20:00", periods=4, freq="4h")
+    pair = pd.DataFrame({"close": [100.0] * 4, "close_spot": [100.0] * 4, "funding": [0.0] * 4}, index=idx)
+    dividend = 0.7 * 0.25 / 100.0
+
+    entering = pd.Series([0.0, 1.0, 1.0, 1.0], index=idx)
+    entering_amounts = np.array([0.0, 0.25, 0.0, 0.0])
+    out = replay_fixed_quantity_basis_carry(pair, entering, cost_bps_per_leg=0.0, dividend_amounts=entering_amounts)
+    assert out["dividend_pnl"] == 0.0
+
+    exiting = pd.Series([1.0, 1.0, 0.0, 0.0], index=idx)
+    exiting_amounts = np.array([0.0, 0.0, 0.25, 0.0])
+    out = replay_fixed_quantity_basis_carry(pair, exiting, cost_bps_per_leg=0.0, dividend_amounts=exiting_amounts)
+    assert np.isclose(out["dividend_pnl"], dividend)

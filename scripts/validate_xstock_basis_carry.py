@@ -177,6 +177,11 @@ def replay_fixed_quantity_basis_carry(
             # the event-time mark price, while quantity remains fixed from entry.
             payment = pos * float(funding[i]) * (boundary_perp / entry_perp)
             funding_pnl[i] += payment
+        if contiguous[i] and pos != 0.0 and dividend_amounts is not None and dividend_amounts[i] != 0.0:
+            # Tokenized spot dividends are reinvested net of withholding. Derivative
+            # venues that do not pass through a fixed dividend payment leave this as
+            # asymmetric cash/unit benefit for a long-spot carry episode.
+            dividend_pnl[i] += pos * float(dividend_net_fraction) * float(dividend_amounts[i]) / entry_spot
         target = float(want[i])
         if target != pos:
             if pos != 0.0:
@@ -189,11 +194,6 @@ def replay_fixed_quantity_basis_carry(
                 perp_qty = target / entry_perp
             pos = target
         active[i] = abs(pos)
-        if contiguous[i] and pos != 0.0 and dividend_amounts is not None and dividend_amounts[i] != 0.0:
-            # Tokenized spot dividends are reinvested net of withholding. Derivative
-            # venues that do not pass through a fixed dividend payment leave this as
-            # asymmetric cash/unit benefit for a long-spot carry episode.
-            dividend_pnl[i] += pos * float(dividend_net_fraction) * float(dividend_amounts[i]) / entry_spot
         if pos != 0.0 and contiguous[i]:
             # Fixed-quantity episode PnL measured from entry; delta can drift after
             # entry, which is intentional rather than assuming free continuous rebalancing.
