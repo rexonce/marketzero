@@ -117,7 +117,12 @@ def merge_recorded_and_reconstructed_funding(recorded: pd.DataFrame, reconstruct
     return pd.concat([rec[cols], est.loc[keep.fillna(False), cols]], ignore_index=True)
 
 
-def load_pair(root: Path, base: str, split_events: dict[str, list[dict]] | None = None) -> tuple[pd.DataFrame, pd.DataFrame]:
+def load_pair(
+    root: Path,
+    base: str,
+    split_events: dict[str, list[dict]] | None = None,
+    dividend_events: dict[str, list[dict]] | None = None,
+) -> tuple[pd.DataFrame, pd.DataFrame]:
     spot = pd.read_csv(
         root / "binance_bstock_candles" / f"{base.lower()}busdt_1h.csv",
         parse_dates=["date"],
@@ -132,7 +137,8 @@ def load_pair(root: Path, base: str, split_events: dict[str, list[dict]] | None 
     # Settlement timestamps can carry sub-minute/ms jitter in the archive. The
     # economically meaningful boundary is the settlement minute; preserving
     # jitter would shift payment alignment to the following hourly candle.
-    funding["time"] = pd.to_datetime(pd.to_numeric(funding["calc_time"]), unit="ms").dt.floor("min")
+    funding["time_exact"] = pd.to_datetime(pd.to_numeric(funding["calc_time"]), unit="ms")
+    funding["time"] = funding["time_exact"].dt.floor("min")
     funding["funding_rate"] = pd.to_numeric(funding["last_funding_rate"], errors="coerce")
     perp = pd.read_csv(root / "binance_equity_futures" / f"{base.lower()}usdt_1h.csv")
     daily_path = root / "binance_equity_futures_daily" / f"{base.lower()}usdt_1h.csv"
@@ -154,14 +160,31 @@ def load_pair(root: Path, base: str, split_events: dict[str, list[dict]] | None 
     out = adjust_for_splits(out, base, split_events or {})
     out["fund"] = 0.0
     out["fund_event"] = np.nan
+    out["special_fund_event"] = np.nan
+    special_times = []
+    for event in (dividend_events or {}).get(base, []):
+        try:
+            special_time = pd.Timestamp(event["special_funding_time"])
+            if special_time.tzinfo is not None:
+                special_time = special_time.tz_convert("UTC").tz_localize(None)
+            special_times.append(special_time.floor("min"))
+        except (KeyError, TypeError, ValueError):
+            continue
     funding = funding.dropna(subset=["funding_rate"]).sort_values("time")
-    for ts, rate in zip(funding["time"], funding["funding_rate"]):
+    for ts, exact_ts, rate in zip(funding["time"], funding["time_exact"], funding["funding_rate"]):
         # The payment is only knowable at its settlement timestamp. Assign it to
-        # the first available candle boundary at/after that timestamp.
+        # the first available candle boundary at/after that timestamp. Dividend
+        # atoms are excluded from ordinary funding because their gross short-perp
+        # payment and net long-bStock receipt are modeled explicitly downstream;
+        # otherwise recorded atoms would be charged twice.
         loc = out.index.searchsorted(ts, side="left")
         if loc < len(out):
-            out.iloc[loc, out.columns.get_loc("fund")] += float(rate)
-            out.iloc[loc, out.columns.get_loc("fund_event")] = float(rate)
+            is_special = float(rate) < 0.0 and any(abs((exact_ts - special_time).total_seconds()) <= 120.0 for special_time in special_times)
+            if is_special:
+                out.iloc[loc, out.columns.get_loc("special_fund_event")] = float(rate)
+            else:
+                out.iloc[loc, out.columns.get_loc("fund")] += float(rate)
+                out.iloc[loc, out.columns.get_loc("fund_event")] = float(rate)
     return out, funding
 
 
@@ -173,13 +196,18 @@ def trim_panel_to_funding_coverage(panel: pd.DataFrame, funding: pd.DataFrame) -
     return panel[panel.index <= coverage_end]
 
 
-def load_panels(root: Path, symbols: list[str], include_funding: bool = False):
+def load_panels(
+    root: Path,
+    symbols: list[str],
+    include_funding: bool = False,
+    dividend_events: dict[str, list[dict]] | None = None,
+):
     panels = {}
     funding_map = {}
     split_events = load_split_events(root / "binance_corporate_actions_forward.jsonl")
     for base in symbols:
         try:
-            panels[base], funding_map[base] = load_pair(root, base, split_events)
+            panels[base], funding_map[base] = load_pair(root, base, split_events, dividend_events)
         except Exception as exc:
             print(f"skip {base}: {exc}")
     common = None
@@ -258,8 +286,12 @@ def fixed_quantity_step_returns(
     out = panel.copy()
     spot0 = float(out["spot"].iloc[0]) if spot_entry_price is None else float(spot_entry_price)
     perp0 = float(out["perp"].iloc[0]) if perp_entry_price is None else float(perp_entry_price)
+    # Binance equity perps are unit-contracts on the same underlying share. The
+    # hedge therefore fixes a unit quantity, not equal dollar notionals; using
+    # inverse prices on both legs would silently open a basis-ratio-dependent
+    # residual position whenever spot and perp entry prices differ.
     spot_qty = 1.0 / spot0
-    perp_qty = 1.0 / perp0
+    perp_qty = spot_qty
     out["price_ret"] = (
         spot_qty * out["spot"].diff() - perp_qty * out["perp"].diff()
     ).fillna(0.0)
@@ -286,6 +318,8 @@ def fixed_quantity_step_returns(
     # distribution benefit is omitted conservatively rather than mis-modeled.
     for event in dividend_events or []:
         settlement = pd.Timestamp(event["special_funding_time"])
+        if settlement.tzinfo is not None:
+            settlement = settlement.tz_convert("UTC").tz_localize(None)
         loc = out.index.searchsorted(settlement, side="left")
         if loc <= 0 or loc >= len(out):
             continue
@@ -385,17 +419,17 @@ def evaluate_static_carry(
 
 
 def run_validation(root: Path) -> dict:
-    panels, common = load_panels(root, SYMBOLS)
-    if common is None or not len(common):
-        raise RuntimeError("no overlapping Binance spot/perp panels")
-    train_end = pd.Timestamp("2026-10-15")
-    start = pd.Timestamp("2026-10-16")
-    selected, ranking = select_by_training_funding(panels, train_end, 8)
     dividend_events = merge_dividend_event_maps(
         load_dividend_events(root / "binance_equity_dividend_events.jsonl"),
         load_dividend_events(root / "binance_special_dividend_events.jsonl"),
     )
     split_events = load_split_events(root / "binance_corporate_actions_forward.jsonl")
+    panels, common = load_panels(root, SYMBOLS, dividend_events=dividend_events)
+    if common is None or not len(common):
+        raise RuntimeError("no overlapping Binance spot/perp panels")
+    train_end = pd.Timestamp("2026-10-15")
+    start = pd.Timestamp("2026-10-16")
+    selected, ranking = select_by_training_funding(panels, train_end, 8)
     carry_kwargs = {"dividend_events": dividend_events, "split_events": split_events}
     scenarios = {}
     # Cost ladder from exact public execution measurement: conservative taker,

@@ -597,8 +597,9 @@ def test_dividend_cashflows_use_separate_spot_and_perp_quantities():
     panel = pd.DataFrame({"spot": [100.0, 100.0, 100.0], "perp": [200.0, 200.0, 200.0], "fund": [0.0, 0.0, 0.0]}, index=idx)
     event = {"symbol": "NVDA", "cash_amount_usd": 1.0, "special_funding_time": "2026-12-07 01:00:00"}
     out = fixed_quantity_step_returns(panel, dividend_events=[event])
-    # 0.01 spot units receive 70% net; 0.005 perp units pay gross.
-    assert np.isclose(out["dividend_ret"].sum(), 0.007 - 0.005)
+    # The hedge fixes 0.01 units on both legs even when the perp trades at a
+    # different price: spot receives 70% net and the same 0.01 perp units pay gross.
+    assert np.isclose(out["dividend_ret"].sum(), 0.007 - 0.010)
 
 
 def test_leveraged_etf_dividend_adjustment_is_not_charged():
@@ -1984,3 +1985,30 @@ def test_margin_hardened_shadow_does_not_enter_above_impact_cap():
         {"NVDA": {"metadata_available": True}}, {}, {"NVDA": 0}, 8,
     )
     assert targets == {}
+
+def test_recorded_dividend_atom_is_not_double_counted(tmp_path):
+    import pandas as pd
+    from scripts.validate_binance_samevenue_carry import load_pair
+
+    root = tmp_path
+    (root / "binance_bstock_candles").mkdir()
+    (root / "binance_equity_futures").mkdir()
+    idx = pd.date_range("2026-10-08 23:00", periods=3, freq="h")
+    spot = pd.DataFrame({"date": idx, "open": [100.0, 100.0, 100.0], "close": [100.0, 100.0, 100.0]})
+    spot.to_csv(root / "binance_bstock_candles" / "nvdabusdt_1h.csv", index=False)
+    perp = pd.DataFrame({"open_time": [int(x.timestamp() * 1000) for x in idx], "open": [100.0, 100.0, 100.0], "close": [100.0, 100.0, 100.0]})
+    perp.to_csv(root / "binance_equity_futures" / "nvdausdt_1h.csv", index=False)
+    atom_ms = int(pd.Timestamp("2026-10-09 00:00:01", tz="UTC").timestamp() * 1000)
+    regular_ms = int(pd.Timestamp("2026-10-09 00:00:00", tz="UTC").timestamp() * 1000)
+    funding = pd.DataFrame({"calc_time": [regular_ms, atom_ms], "last_funding_rate": [0.0001, -0.0025]})
+    funding.to_csv(root / "binance_equity_futures" / "nvdausdt_funding.csv", index=False)
+    events = {"NVDA": [{"cash_amount_usd": 0.25, "special_funding_time": "2026-10-09T00:00:00+00:00"}]}
+    panel, _ = load_pair(root, "NVDA", dividend_events=events)
+    assert panel["fund"].sum() == pytest.approx(0.0001)
+    assert panel["special_fund_event"].iloc[1] == pytest.approx(-0.0025)
+    from scripts.validate_binance_samevenue_carry import fixed_quantity_step_returns
+    out = fixed_quantity_step_returns(panel, dividend_events=events["NVDA"], dividend_withholding_rate=0.30)
+    # The recorded atom is excluded from ordinary funding, then the gross/net event
+    # economics are represented once in dividend_ret. With equal quantities and price
+    # one, only the 30% withholding leakage remains.
+    assert out["dividend_ret"].sum() == pytest.approx(-0.00075)
