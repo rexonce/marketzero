@@ -396,3 +396,30 @@ def test_rebalance_rejects_insufficient_visible_liquidity():
     result = evaluate_branch(freeze, decision, 2.0, spots, perps, [], [mult(0, 1.0), mult(3_600_000, 1.01)])
     assert result["exact_multiplier_rebalanced_usd"] is None
     assert result["exact_multiplier_rebalance_status"] == "insufficient_visible_liquidity"
+
+
+def test_rebalance_depth_cannot_reuse_stale_higher_bids():
+    freeze = freeze_row()
+    freeze["reference_time_utc"] = "1970-01-01T00:00:03+00:00"
+    decision = {"branch": "test", "decision_ms": 1_000}
+    # Current top liquidity is only 0.5 at 10.2. A stale depth snapshot has one
+    # unit at 10.3, which must not be counted because the newer quote rules it out.
+    spots = [quote(2_000, 9.9, 10.0, qty=100.0), quote(3_600_000, 10.2, 10.3, qty=0.5), quote(7_203_000, 10.5, 10.6, qty=100.0)]
+    perps = [quote(2_100, 10.0, 10.1), quote(7_203_100, 10.4, 10.5)]
+    depth = {"recv_ms": 3_599_000, "bids": [[10.3, 10.0], [10.0, 10.0]], "asks": []}
+    result = evaluate_branch(freeze, decision, 2.0, spots, perps, [], [mult(0, 1.0), mult(3_600_000, 1.01)], spot_depths=[depth])
+    # 0.5 units at the current 10.2 bid plus the residual 0.5 at the lower 10.0 depth level.
+    assert result["exact_multiplier_rebalanced_usd"] == pytest.approx(10.1)
+
+
+def test_repeated_pending_poll_keeps_first_seen_time():
+    freeze = freeze_row()
+    freeze["reference_time_utc"] = "1970-01-01T00:00:03+00:00"
+    decision = {"branch": "test", "decision_ms": 1_000}
+    spots = [quote(2_000, 9.9, 10.0), quote(3_610_000, 10.2, 10.3), quote(3_700_000, 11.0, 11.1), quote(7_203_000, 10.5, 10.6)]
+    perps = [quote(2_100, 10.0, 10.1), quote(7_203_100, 10.4, 10.5)]
+    first = mult(3_610_000, 1.0, pending=1.01)
+    repeat = mult(3_700_000, 1.0, pending=1.01)
+    result = evaluate_branch(freeze, decision, 2.0, spots, perps, [], [mult(0, 1.0), first, repeat])
+    assert result["exact_multiplier_rebalance_execution_utc"] == "1970-01-01T01:00:10+00:00"
+    assert result["exact_multiplier_rebalanced_usd"] == pytest.approx(10.2)

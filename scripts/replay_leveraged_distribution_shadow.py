@@ -427,13 +427,16 @@ def event_multiplier_evidence(series: list[dict], reference_ms: int, window_ms: 
         except (TypeError, ValueError):
             pending = None
         if pending is not None and pending > base_value * (1.0 + 1e-12):
-            scheduled = {
-                "status": "scheduled",
-                "post_event_multiplier": pending,
-                "multiplier_ratio": pending / base_value,
-                "pending_effective_at_utc": row.get("pending_effective_at_utc"),
-                "scheduled_first_seen_utc": iso_ms(captured),
-            }
+            pending_key = (pending, row.get("pending_effective_at_utc"))
+            previous_key = None if scheduled is None else (float(scheduled["post_event_multiplier"]), scheduled.get("pending_effective_at_utc"))
+            if pending_key != previous_key:
+                scheduled = {
+                    "status": "scheduled",
+                    "post_event_multiplier": pending,
+                    "multiplier_ratio": pending / base_value,
+                    "pending_effective_at_utc": row.get("pending_effective_at_utc"),
+                    "scheduled_first_seen_utc": iso_ms(captured),
+                }
         else:
             scheduled = None
     if scheduled is not None:
@@ -644,9 +647,22 @@ def evaluate_branch(
                     exact_rebalance_status = "complete_visible_top_liquidity"
                 else:
                     rebalance_depth = nearest_depth(spot_depths or [], int(rebalance_quote["recv_ms"]))
-                    depth_sale = depth_vwap_units((rebalance_depth or {}).get("bids") or [], exact_extra_units)
+                    # Bids at or above the newer top bid cannot be counted again:
+                    # if they still existed they would already be represented in
+                    # the current quote's best bid/quantity. Only lower depth
+                    # levels can conservatively fill the residual.
+                    lower_depth = [
+                        (float(price), float(quantity))
+                        for price, quantity in ((rebalance_depth or {}).get("bids") or [])
+                        if float(price) < rebalance_price * (1.0 - 1e-12)
+                    ]
+                    residual_units = max(0.0, exact_extra_units - max(0.0, visible_units))
+                    depth_sale = depth_vwap_units(lower_depth, residual_units)
                     if depth_sale["complete"] and depth_sale["vwap"] is not None:
-                        exact_rebalanced_credit = exact_extra_units * float(depth_sale["vwap"])
+                        exact_rebalanced_credit = (
+                            max(0.0, visible_units) * rebalance_price
+                            + residual_units * float(depth_sale["vwap"])
+                        )
                         exact_rebalance_status = "complete_depth_liquidity"
                     else:
                         exact_rebalance_status = "insufficient_visible_liquidity"
