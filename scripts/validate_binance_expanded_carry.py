@@ -1,0 +1,130 @@
+"""Validate Binance bStock/perp carry across the full discovered pair universe."""
+from __future__ import annotations
+
+import argparse
+import json
+from pathlib import Path
+
+import numpy as np
+import pandas as pd
+
+from scripts.validate_binance_samevenue_carry import (
+    evaluate_static_carry,
+    load_dividend_events,
+    load_pair,
+    load_split_events,
+    select_by_training_funding,
+)
+
+ORIGINAL16 = {
+    "AMD", "CRCL", "GOOGL", "INTC", "LITE", "MRVL", "MSTR", "MU",
+    "NVDA", "SKHY", "SNDK", "SOXL", "SOXS", "SPCX", "TSLA", "QQQ",
+}
+
+
+def full_history_cohort(panels: dict[str, pd.DataFrame], required_start: pd.Timestamp,
+                        min_rows: int) -> list[str]:
+    out = []
+    for base, panel in panels.items():
+        if len(panel) >= int(min_rows) and panel.index.min() <= required_start:
+            out.append(base)
+    return sorted(out)
+
+
+def run_validation(root: Path, universe_path: Path, dividend_path: Path) -> dict:
+    symbols = json.loads(universe_path.read_text())["overlap_symbols"]
+    split_events = load_split_events(root / "binance_corporate_actions_forward.jsonl")
+    panels = {}
+    errors = {}
+    for base in symbols:
+        try:
+            panel, _ = load_pair(root, base, split_events)
+            if len(panel):
+                panels[base] = panel
+        except Exception as exc:  # noqa: BLE001 - incomplete listings stay out of the full-history cohort
+            errors[base] = str(exc)[:200]
+    if not panels:
+        raise RuntimeError("no expanded Binance carry panels")
+
+    train_end = pd.Timestamp("2026-10-16")
+    start = pd.Timestamp("2026-10-16")
+    end = pd.Timestamp("2026-12-01")
+    required_start = pd.Timestamp("2026-10-01")
+    # 2026-10-01 through 2026-11-30 inclusive is 1,464 hourly rows. Requiring
+    # 1,400 allows small exchange gaps but excludes late listings.
+    cohort = full_history_cohort(panels, required_start, 1400)
+    cohort_panels = {base: panels[base] for base in cohort}
+    common = None
+    for panel in cohort_panels.values():
+        common = panel.index if common is None else common.intersection(panel.index)
+    common = common.sort_values() if common is not None else pd.DatetimeIndex([])
+    dividend_events = load_dividend_events(dividend_path)
+    kwargs = {"dividend_events": dividend_events, "split_events": split_events}
+
+    selected, ranking = select_by_training_funding(cohort_panels, train_end, 24)
+    original_selected, _ = select_by_training_funding(
+        {b: p for b, p in cohort_panels.items() if b in ORIGINAL16}, train_end, 8
+    )
+    scenarios = {}
+    for top_n in [8, 16, 24]:
+        scenarios[f"expanded_top{top_n}"] = evaluate_static_carry(
+            cohort_panels, common, selected[:top_n], start, end, 28.0, **kwargs
+        )
+    scenarios["original16_universe_top8"] = evaluate_static_carry(
+        cohort_panels, common, original_selected, start, end, 28.0, **kwargs
+    )
+    scenarios["expanded_all_cohort_equalweight"] = evaluate_static_carry(
+        cohort_panels, common, cohort, start, end, 28.0, **kwargs
+    )
+    positive_train = [base for base, value in [(x[1], x[0]) for x in ranking] if base in cohort][:24]
+    scenarios["positive_train_top24_sanity"] = evaluate_static_carry(
+        cohort_panels, common, positive_train, start, end, 28.0, **kwargs
+    )
+    for scenario in scenarios.values():
+        if scenario:
+            scenario["capital_adjusted_spot_plus_50pct_margin"] = {
+                "total_return_on_capital": scenario["total_return"] / 1.5,
+                "annualized_simple_return_on_capital": scenario["annualized_simple_return"] / 1.5,
+            }
+    return {
+        "caveat": "full-history cohort excludes late listings and dead/removed pairs; ticker overlap does not prove identical economic reference; dividends outside Yahoo coverage, product-specific leveraged/inverse ETF treatment, halts, collateral liquidation, liquidity, and exact margin rules remain unresolved",
+        "universe_count": len(symbols),
+        "loaded_pair_count": len(panels),
+        "full_history_cohort_count": len(cohort),
+        "full_history_cohort": cohort,
+        "training_ranking_top24": ranking[:24],
+        "selected_top24": selected,
+        "original16_selected": original_selected,
+        "dividend_event_symbol_count": len(dividend_events),
+        "errors": errors,
+        "scenarios": scenarios,
+    }
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--artifact-root", default="artifacts")
+    ap.add_argument("--universe", default="artifacts/binance_carry_universe.json")
+    ap.add_argument("--dividends", default="artifacts/binance_equity_dividend_events_expanded.jsonl")
+    ap.add_argument("--out", default="artifacts/research_loop/binance_expanded_carry_validation.json")
+    args = ap.parse_args()
+    result = run_validation(Path(args.artifact_root), Path(args.universe), Path(args.dividends))
+    out = Path(args.out)
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(json.dumps(result, indent=2, allow_nan=False))
+    printable = {
+        k: {
+            "total_pct": round(v["total_return"] * 100, 3),
+            "ann_pct": round(v["annualized_simple_return"] * 100, 2),
+            "sharpe": round(v["sharpe"], 2),
+            "funding_pct": round(v["mean_funding_pnl"] * 100, 3),
+            "price_pct": round(v["mean_price_pnl"] * 100, 3),
+        }
+        for k, v in result["scenarios"].items() if v
+    }
+    print(json.dumps({"cohort": result["full_history_cohort_count"], "scenarios": printable}, indent=2))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

@@ -747,3 +747,15 @@ def test_coingecko_rwa_classification_distinguishes_equity_and_crypto(monkeypatc
             ]}
     monkeypatch.setattr(dpi.requests, "get", lambda *a, **k: Resp())
     assert dpi.fetch_binance_rwa_symbols() == {"SPYUSDT"}
+
+
+def test_full_history_cohort_requires_start_and_rows():
+    from scripts.validate_binance_expanded_carry import full_history_cohort
+
+    idx = pd.date_range("2026-10-01", periods=1401, freq="h")
+    panels = {
+        "A": pd.DataFrame({"x": 1.0}, index=idx),
+        "B": pd.DataFrame({"x": 1.0}, index=idx[100:]),
+        "C": pd.DataFrame({"x": 1.0}, index=idx[:1400]),
+    }
+    assert full_history_cohort(panels, pd.Timestamp("2026-10-01"), 1400) == ["A", "C"]
