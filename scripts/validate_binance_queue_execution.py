@@ -158,6 +158,11 @@ def simulate_queue_execution(
     return pd.DataFrame(rows)
 
 
+def finite_mean_or_none(series: pd.Series) -> float | None:
+    values = pd.to_numeric(series, errors="coerce").dropna()
+    return float(values.mean()) if len(values) else None
+
+
 def summarize_queue_execution(episodes: pd.DataFrame, horizon_seconds: int = 60) -> dict:
     if episodes.empty:
         return {"symbols": [], "episodes": 0, "horizons": {}}
@@ -186,8 +191,8 @@ def summarize_queue_execution(episodes: pd.DataFrame, horizon_seconds: int = 60)
                 "median_fill_delay_seconds": float(group["fill_delay_seconds"].median()) if group["filled"].any() else None,
                 "median_queue_ahead": float(group["queue_ahead"].median()),
                 "mean_initial_spread_bps": float(group["initial_spread_bps"].mean()),
-                "filled_mean_net_markout_bps": float(group.loc[group["filled"] & group[key].notna(), key].mean()) if len(valid) else None,
-                "timeout_mean_adverse_bps": float(timeout_adverse.mean()) if len(timeout_adverse) else None,
+                "filled_mean_net_markout_bps": finite_mean_or_none(group.loc[group["filled"] & group[key].notna(), key]),
+                "timeout_mean_adverse_bps": finite_mean_or_none(timeout_adverse),
             })
         return rows
 

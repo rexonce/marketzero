@@ -66,6 +66,21 @@ def test_sell_queue_uses_aggressive_buyer_side():
     assert first_sell["fill_delay_seconds"] == 5.0
 
 
+def test_summary_timeout_only_markouts_are_null_not_nan():
+    episodes = pd.DataFrame([
+        {
+            "symbol": "X", "side": "buy", "filled": False, "fill_delay_seconds": np.nan,
+            "queue_ahead": 1.0, "initial_spread_bps": 1.0,
+            "net_markout_30s_bps": 0.5, "adverse_30s_bps": 1.0,
+        }
+    ])
+    out = summarize_queue_execution(episodes, 30)
+    row = out["symbols"][0]
+    assert row["filled_mean_net_markout_bps"] is None
+    assert row["timeout_mean_adverse_bps"] == 1.0
+    json.dumps(out, allow_nan=False)
+
+
 def test_summary_and_empty_cli(tmp_path):
     empty = summarize_queue_execution(pd.DataFrame())
     assert empty["episodes"] == 0
