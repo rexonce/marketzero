@@ -247,9 +247,8 @@ def evaluate_static_carry(
         bar_seconds = float(pd.Series(portfolio.index).diff().dropna().dt.total_seconds().median())
     else:
         bar_seconds = 3600.0
-    entry_baseline_row = quantity_start is None or pd.Timestamp(quantity_start) == pd.Timestamp(start)
-    duration_rows = max(len(portfolio) - int(entry_baseline_row), 1)
-    days = max(duration_rows * bar_seconds / 86400.0, 1e-9)
+    elapsed_seconds = (portfolio.index[-1] - portfolio.index[0]).total_seconds() + bar_seconds
+    days = max(elapsed_seconds / 86400.0, 1e-9)
     return {
         "total_return": float(portfolio.sum()),
         "annualized_simple_return": float(portfolio.sum() * 365.0 / days),
