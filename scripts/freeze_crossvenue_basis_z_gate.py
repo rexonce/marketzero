@@ -32,13 +32,15 @@ def next_boundary(created: pd.Timestamp, hours: int = 4) -> pd.Timestamp:
     return boundary
 
 
-def candle_basis_stats(frame: pd.DataFrame) -> tuple[float, float]:
+def candle_basis_stats(frame: pd.DataFrame, asof: pd.Timestamp) -> tuple[float, float]:
     basis = frame["basis_bps"].dropna()
     if len(basis) < 60:
         return (np.nan, np.nan)
-    regular_index = pd.date_range(basis.index.min(), basis.index.max(), freq="4h")
-    regular = basis.reindex(regular_index)
-    window = regular.tail(84).dropna()
+    required_end = asof.floor("4h")
+    if basis.index.max() < required_end:
+        return (np.nan, np.nan)
+    regular_index = pd.date_range(basis.index.max() - pd.Timedelta(hours=4 * 83), basis.index.max(), freq="4h")
+    window = basis.reindex(regular_index).dropna()
     if len(window) < 60:
         return (np.nan, np.nan)
     return float(window.mean()), float(window.std())
@@ -53,7 +55,7 @@ def build_diagnostics(panel: dict[str, pd.DataFrame], analysis: dict, asof: pd.T
             continue
         history = frame.loc[(frame.index < asof) & (frame.index >= asof - pd.Timedelta(days=trailing_days))]
         metrics = trailing_metrics(history, trailing_days)
-        mean, std = candle_basis_stats(frame.loc[frame.index < asof])
+        mean, std = candle_basis_stats(frame.loc[frame.index < asof], asof)
         latest_basis = live_row.get("latest_basis_bps")
         z = np.nan if latest_basis is None or not np.isfinite(std) or std == 0.0 else (float(latest_basis) - mean) / std
         rows.append({
@@ -67,6 +69,8 @@ def build_diagnostics(panel: dict[str, pd.DataFrame], analysis: dict, asof: pd.T
             "visible_roundtrip_cost_bps": live_row.get("selected_roundtrip_cost_bps"),
             "visible_book_complete": live_row.get("visible_book_complete"),
             "history_end_utc": str(frame.index.max()),
+            "latest_snapshot_utc": live_row.get("latest_snapshot_utc"),
+            "snapshot_age_seconds": None if not live_row.get("latest_snapshot_utc") else max(0.0, (asof - pd.Timestamp(live_row["latest_snapshot_utc"])).total_seconds()),
         })
     return rows
 
@@ -83,6 +87,8 @@ def freeze_basis_z_decision(snapshot_path: Path, artifact_root: Path, decisions_
         reasons = []
         if row["live_basis_z"] is None or row["live_basis_z"] < threshold:
             reasons.append("live basis z below gate")
+        if row["snapshot_age_seconds"] is None or row["snapshot_age_seconds"] > 15 * 60:
+            reasons.append("stale live order-book snapshot")
         if row["trailing_funding_annual"] is None or row["trailing_funding_annual"] <= 0.0:
             reasons.append("trailing funding not positive")
         if row["trailing_funding_positive_fraction"] is None or row["trailing_funding_positive_fraction"] < 0.7:
@@ -127,6 +133,15 @@ def freeze_basis_z_decision(snapshot_path: Path, artifact_root: Path, decisions_
         "cost_note": "visible-book costs exclude fees, transfer latency, hidden liquidity, liquidation reserves, corporate-action adjustment risk, and market impact beyond the fixed target size",
     }
     decisions_path.parent.mkdir(parents=True, exist_ok=True)
+    if decisions_path.exists():
+        with decisions_path.open(encoding="utf-8") as handle:
+            for line in handle:
+                try:
+                    existing = json.loads(line)
+                except json.JSONDecodeError:
+                    continue
+                if existing.get("decision_boundary") == record["decision_boundary"]:
+                    raise ValueError(f"decision boundary already frozen in {decisions_path}: {record['decision_boundary']}")
     with decisions_path.open("a", encoding="utf-8") as handle:
         handle.write(json.dumps(record, separators=(",", ":"), allow_nan=False) + "\n")
     return record

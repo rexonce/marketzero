@@ -136,6 +136,7 @@ def summarize_symbol(group: pd.DataFrame) -> dict:
     margin_frame = valid.iloc[0:0] if target_tier_unsupported else valid
     out = {
         "symbol": str(valid["symbol"].iloc[-1]),
+        "latest_snapshot_utc": str(pd.Timestamp(latest_market["ts"])),
         "snapshots": int(len(valid)),
         "duration_hours": float(duration_hours),
         "mean_spread_ann": float(spread.mean()),
