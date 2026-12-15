@@ -33,6 +33,8 @@ class TableParser(HTMLParser):
             self.current_cell.append(data)
 
     def handle_endtag(self, tag):
+        if tag in {"br", "p", "div"} and self.current_cell is not None:
+            self.current_cell.append(" ")
         if tag in {"td", "th"} and self.current_cell is not None:
             text = html.unescape("".join(self.current_cell))
             self.current_row.append(" ".join(text.split()))
@@ -82,7 +84,7 @@ def parse_specification_table(page: str) -> list[dict]:
 def download_specifications(timeout_secs: float = 20.0, url: str = SPEC_URL) -> dict:
     response = requests.get(url, timeout=timeout_secs)
     response.raise_for_status()
-    page = response.text
+    page = response.content.decode("utf-8")
     rows = parse_specification_table(page)
     return {
         "source_url": url,
