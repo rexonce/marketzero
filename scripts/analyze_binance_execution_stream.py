@@ -29,9 +29,11 @@ def load_stream_rows(paths: list[Path]) -> tuple[pd.DataFrame, pd.DataFrame]:
                 symbol = row.get("symbol") or data.get("s")
                 if row.get("event") == "bookTicker":
                     try:
+                        event_ms = int(data.get("T", data.get("E")))
                         quotes.append({
                             "symbol": symbol,
-                            "time_ms": int(data.get("T", data.get("E"))),
+                            "time_ms": event_ms,
+                            "recv_ms": int(float(row.get("recv_unix", event_ms / 1000.0)) * 1000.0),
                             "bid": float(data["b"]),
                             "ask": float(data["a"]),
                             "bid_qty": float(data.get("B", 0.0)),
@@ -41,8 +43,10 @@ def load_stream_rows(paths: list[Path]) -> tuple[pd.DataFrame, pd.DataFrame]:
                         continue
                 elif row.get("event") == "aggTrade":
                     try:
+                        transact_ms = int(data["T"])
                         trades.append({
                             "symbol": symbol,
+                            "recv_ms": int(float(row.get("recv_unix", transact_ms / 1000.0)) * 1000.0),
                             "agg_trade_id": int(data["a"]),
                             "price": float(data["p"]),
                             "quantity": float(data["q"]),

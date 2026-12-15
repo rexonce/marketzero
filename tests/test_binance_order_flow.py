@@ -56,3 +56,15 @@ def test_order_flow_cli_empty_is_strict_json(tmp_path):
     )
     assert completed.returncode == 0, completed.stderr
     assert json.loads(completed.stdout)["observation_rows"] == 0
+
+
+def test_late_arriving_trade_does_not_leak_into_signal():
+    quotes, trades = frames()
+    quotes["recv_ms"] = quotes["time_ms"]
+    trades["recv_ms"] = [6000, 6000]
+    out = build_order_flow_observations(quotes, trades, feature_windows_seconds=(5,), horizons_seconds=(5,))
+    row = out.loc[out.observation_ms == 5000].iloc[0]
+    assert row["trade_count_5s"] == 0
+    assert np.isnan(row["obi_5s"])
+    later = out.loc[out.observation_ms == 10000].iloc[0]
+    assert later["trade_count_5s"] == 2

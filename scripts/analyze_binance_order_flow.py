@@ -33,7 +33,7 @@ def build_order_flow_observations(
     } if not trades.empty else {}
     for symbol, quote_group in quotes.groupby("symbol"):
         quote_group = quote_group.sort_values("time_ms")
-        quote_times = quote_group["time_ms"].to_numpy(dtype=np.int64)
+        quote_times = quote_group["recv_ms"].to_numpy(dtype=np.int64) if "recv_ms" in quote_group else quote_group["time_ms"].to_numpy(dtype=np.int64)
         mids = quote_group["mid"].to_numpy(dtype=float)
         bid_qty = quote_group["bid_qty"].to_numpy(dtype=float)
         ask_qty = quote_group["ask_qty"].to_numpy(dtype=float)
@@ -47,14 +47,15 @@ def build_order_flow_observations(
             signed_count = np.array([], dtype=float)
             qty = np.array([], dtype=float)
         else:
-            trade_times = trade_group["transact_time"].to_numpy(dtype=np.int64)
+            trade_times = trade_group["recv_ms"].to_numpy(dtype=np.int64) if "recv_ms" in trade_group else trade_group["transact_time"].to_numpy(dtype=np.int64)
             aggressive_sign = np.where(trade_group["is_buyer_maker"].to_numpy(dtype=bool), -1.0, 1.0)
             qty = trade_group["quantity"].to_numpy(dtype=float)
             signed_qty = aggressive_sign * qty
             signed_count = aggressive_sign
         base = pd.DataFrame({
             "symbol": symbol,
-            "time_ms": quote_times,
+            "time_ms": quote_group["time_ms"].to_numpy(dtype=np.int64),
+            "observation_ms": quote_times,
             "mid": mids,
             "spread_bps": spread_bps,
             "depth_imbalance": depth_imb,
@@ -131,7 +132,7 @@ def analyze_order_flow(paths: list[Path], feature_windows: tuple[int, ...], hori
         "quote_rows": int(len(quotes)),
         "trade_rows": int(len(trades)),
         "observation_rows": int(len(observations)),
-        "method": "causal aggressor-signed trailing order-flow features at exact quote timestamps with strict future midpoint labels; rank IC is predictive evidence, not net execution PnL",
+        "method": "causal aggressor-signed trailing order-flow features at quote receipt times with strict future midpoint labels; rank IC is predictive evidence, not net execution PnL",
         "results": summarize_order_flow_predictability(observations),
     }
 
