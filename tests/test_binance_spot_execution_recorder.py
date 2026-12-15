@@ -11,24 +11,29 @@ from scripts.binance_spot_execution_recorder import (
 def test_bstock_symbol_normalization():
     assert bstock_symbol("nvda") == "NVDABUSDT"
     assert bstock_symbol("NVDABUSDT") == "NVDABUSDT"
+    assert bstock_symbol("NVDAB") == "NVDABUSDT"
 
 
 def test_parse_book_ticker_rows_filters_tokenized_stocks():
     row = parse_book_ticker_rows([
         {"symbol": "NVDABUSDT", "bidPrice": "100.0", "bidQty": "2", "askPrice": "101.0", "askQty": "3"},
         {"symbol": "BTCUSDT", "bidPrice": "1", "bidQty": "1", "askPrice": "2", "askQty": "1"},
+        {"symbol": "BNBUSDT", "bidPrice": "1", "bidQty": "1", "askPrice": "2", "askQty": "1"},
+        {"symbol": "TRBUSDT", "bidPrice": "1", "bidQty": "1", "askPrice": "2", "askQty": "1"},
         {"symbol": "BADBUSDT", "bidPrice": "0", "bidQty": "1", "askPrice": "2", "askQty": "1"},
     ], 123)
     assert list(row["symbols"]) == ["NVDA"]
     out = row["symbols"]["NVDA"]
+    assert out["token"] == "NVDAB"
     assert out["mid"] == 100.5
     assert round(out["spread_bps"], 5) == 100.0
     assert row["recv_ms"] == 123
 
 
 def test_parse_depth_row_preserves_levels():
-    row = parse_depth_row("nvda", {"lastUpdateId": 7, "bids": [["100", "2"]], "asks": [["101", "3"]]}, 123)
+    row = parse_depth_row("NVDABUSDT", {"lastUpdateId": 7, "bids": [["100", "2"]], "asks": [["101", "3"]]}, 123)
     assert row["symbol"] == "NVDA"
+    assert row["token"] == "NVDAB"
     assert row["spot_symbol"] == "NVDABUSDT"
     assert row["bids"] == [[100.0, 2.0]]
     assert row["asks"] == [[101.0, 3.0]]
@@ -54,7 +59,9 @@ class FakeSession:
 
 
 def test_recorder_writes_quote_and_depth_rows(tmp_path, monkeypatch):
-    monkeypatch.setattr("scripts.binance_spot_execution_recorder.requests.Session", lambda: FakeSession())
+    fake = FakeSession()
+    monkeypatch.setattr("scripts.binance_spot_execution_recorder.requests.Session", lambda: fake)
+    monkeypatch.setattr("scripts.binance_spot_execution_recorder.requests.get", fake.get)
     monkeypatch.setattr("scripts.binance_spot_execution_recorder.time.sleep", lambda _: None)
     record_spot_execution_data(tmp_path, ["NVDA"], max_iterations=1)
     path = next(tmp_path.glob("binance_spot_execution_stream_*.jsonl"))

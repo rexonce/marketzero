@@ -12,6 +12,7 @@ import argparse
 import json
 import sys
 import time
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -22,6 +23,139 @@ import requests
 from scripts.binance_execution_stream_recorder import HourlyJsonlWriter
 
 SPOT_MIRROR_BASE = "https://data-api.binance.vision"
+# Binance's bStock landing page listed these issued token tickers on 2026-12-15.
+# Plain `endswith("BUSDT")` is not a safe classifier because ordinary crypto
+# assets such as BNBUSDT/TRBUSDT/CKBUSDT also end in BUSDT. Keep the immutable
+# research universe explicit rather than silently relabelling crypto pairs.
+AUTHORITATIVE_BSTOCK_TOKENS_2026_12_15 = frozenset({
+    'MUB',
+    'CRCLB',
+    'NVDAB',
+    'SNDKB',
+    'TSLAB',
+    'SPCXB',
+    'AMDB',
+    'EWYB',
+    'INTCB',
+    'MSTRB',
+    'LITEB',
+    'METAB',
+    'MSFTB',
+    'PLTRB',
+    'QQQB',
+    'CBRSB',
+    'COINB',
+    'DRAMB',
+    'GLWB',
+    'GOOGLB',
+    'NBISB',
+    'QCOMB',
+    'SOXLB',
+    'SPYB',
+    'WDCB',
+    'SKHYB',
+    'AAOIB',
+    'ARMB',
+    'AVGOB',
+    'BABAB',
+    'HOODB',
+    'IBMB',
+    'MRVLB',
+    'NOKB',
+    'TSMB',
+    'RKLBB',
+    'AXTIB',
+    'CRWVB',
+    'INTWB',
+    'KORUB',
+    'MUUB',
+    'MVLLB',
+    'ORCLB',
+    'QNTB',
+    'SNXXB',
+    'TQQQB',
+    'AAPLB',
+    'AMATB',
+    'AMZNB',
+    'BEB',
+    'DELLB',
+    'FLNCB',
+    'GSB',
+    'PYPLB',
+    'SMHB',
+    'SOXSB',
+    'ASMLB',
+    'ASTSB',
+    'BMNRB',
+    'COHRB',
+    'CRDOB',
+    'IRENB',
+    'NFLXB',
+    'SMCIB',
+    'USARB',
+    'ALABB',
+    'GMEB',
+    'DJTB',
+    'CRWDB',
+    'MRNAB',
+    'SQQQB',
+    'STXB',
+    'CRMB',
+    'HIMSB',
+    'BNCB',
+    'GPROB',
+    'RDDTB',
+    'AGPUB',
+    'AMCB',
+    'CYPHB',
+    'ADBEB',
+    'FWDIB',
+    'HPEB',
+    'PDDB',
+    'SHAZB',
+    'WENB',
+    'ZMB',
+    'USDEB',
+    'SECZB',
+    'LLYB',
+    'JPMB',
+    'BBB',
+    'MDBB',
+    'PENGB',
+    'UVXYB',
+    'BOTB',
+    'KSTRB',
+    'TMFB',
+    'VSTB',
+    'BRKBB',
+    'APPB',
+    'BSPB',
+    'GEVB',
+    'SKDDB',
+    'SKUUB',
+    'EWJB',
+    'EWTB',
+    'EWZB',
+    'EWZSB',
+    'IWMB',
+    'MELIB',
+    'NUB',
+    'ANTB',
+    'SOXXB',
+    'ARTYB',
+    'FRHCB',
+    'IBITB',
+    'IGVB',
+    'TTWOB',
+    'TENCENTB',
+    'MINIMAXB',
+    'ZHIPUB',
+    'XIAOMIB',
+    'ZHONGJIB',
+    'COSTB'
+})
+
+
 DEFAULT_DEPTH_SYMBOLS = "AMD,CRCL,EWY,GOOGL,INTC,MU,MSTR,NBIS,NVDA,QQQ,SNDK,SOXL,SPCX,TSLA"
 
 
@@ -29,9 +163,22 @@ def utc_now_iso() -> str:
     return datetime.now(timezone.utc).isoformat()
 
 
+def normalize_bstock_base(value: str) -> tuple[str, str]:
+    raw = value.upper().strip()
+    if raw.endswith("USDT"):
+        token = raw[:-4]
+    elif raw in AUTHORITATIVE_BSTOCK_TOKENS_2026_12_15:
+        token = raw
+    else:
+        token = f"{raw}B"
+    if token not in AUTHORITATIVE_BSTOCK_TOKENS_2026_12_15:
+        raise ValueError(f"unknown authoritative bStock token: {token}")
+    return token[:-1], token
+
+
 def bstock_symbol(base: str) -> str:
-    base = base.upper().strip()
-    return base if base.endswith("BUSDT") else f"{base}BUSDT"
+    _, token = normalize_bstock_base(base)
+    return f"{token}USDT"
 
 
 def numeric(value) -> float | None:
@@ -46,7 +193,8 @@ def parse_book_ticker_rows(payload: list[dict], recv_ms: int) -> dict:
     rows = {}
     for row in payload:
         symbol = str(row.get("symbol") or "")
-        if not symbol.endswith("BUSDT"):
+        token = symbol[:-4] if symbol.endswith("USDT") else ""
+        if token not in AUTHORITATIVE_BSTOCK_TOKENS_2026_12_15:
             continue
         bid = numeric(row.get("bidPrice"))
         ask = numeric(row.get("askPrice"))
@@ -54,7 +202,8 @@ def parse_book_ticker_rows(payload: list[dict], recv_ms: int) -> dict:
         ask_qty = numeric(row.get("askQty"))
         if bid is None or ask is None or bid <= 0.0 or ask <= 0.0:
             continue
-        rows[symbol[:-5]] = {
+        rows[token[:-1]] = {
+            "token": token,
             "spot_symbol": symbol,
             "bid": bid,
             "ask": ask,
@@ -72,14 +221,16 @@ def parse_book_ticker_rows(payload: list[dict], recv_ms: int) -> dict:
 
 
 def parse_depth_row(base: str, payload: dict, recv_ms: int) -> dict:
+    canonical_base, token = normalize_bstock_base(base)
     bids = [[float(price), float(quantity)] for price, quantity, *_ in payload.get("bids", [])]
     asks = [[float(price), float(quantity)] for price, quantity, *_ in payload.get("asks", [])]
     return {
         "ts": utc_now_iso(),
         "recv_ms": int(recv_ms),
         "type": "spot_depth20",
-        "symbol": base.upper(),
-        "spot_symbol": bstock_symbol(base),
+        "symbol": canonical_base,
+        "token": token,
+        "spot_symbol": f"{token}USDT",
         "last_update_id": payload.get("lastUpdateId"),
         "bids": bids,
         "asks": asks,
@@ -93,8 +244,9 @@ def fetch_book_ticker_row(session: requests.Session) -> dict:
     return parse_book_ticker_rows(response.json(), recv_ms)
 
 
-def fetch_depth_row(session: requests.Session, base: str, limit: int = 20) -> dict:
-    response = session.get(
+def fetch_depth_row(session: requests.Session | None, base: str, limit: int = 20) -> dict:
+    client = session if session is not None else requests
+    response = client.get(
         f"{SPOT_MIRROR_BASE}/api/v3/depth",
         params={"symbol": bstock_symbol(base), "limit": int(limit)},
         timeout=10,
@@ -122,11 +274,17 @@ def record_spot_execution_data(
             try:
                 writer.write(fetch_book_ticker_row(session))
                 if started - last_depth_unix >= depth_interval_secs:
-                    for symbol in depth_symbols:
-                        try:
-                            writer.write(fetch_depth_row(session, symbol, limit=depth_limit))
-                        except Exception as exc:  # noqa: BLE001 - one symbol must not stop the recorder
-                            print(f"depth snapshot failed for {symbol}: {type(exc).__name__}: {exc}", file=sys.stderr, flush=True)
+                    with ThreadPoolExecutor(max_workers=min(8, len(depth_symbols))) as executor:
+                        futures = {
+                            executor.submit(fetch_depth_row, None, symbol, depth_limit): symbol
+                            for symbol in depth_symbols
+                        }
+                        for future in as_completed(futures):
+                            symbol = futures[future]
+                            try:
+                                writer.write(future.result())
+                            except Exception as exc:  # noqa: BLE001 - one symbol must not stop the recorder
+                                print(f"depth snapshot failed for {symbol}: {type(exc).__name__}: {exc}", file=sys.stderr, flush=True)
                     last_depth_unix = started
                 writer.flush()
             except Exception as exc:  # noqa: BLE001 - long-running recorder must continue
