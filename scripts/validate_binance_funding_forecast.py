@@ -364,6 +364,8 @@ def json_safe(value):
         return value.isoformat()
     if isinstance(value, np.integer):
         return int(value)
+    if isinstance(value, np.bool_):
+        return bool(value)
     if isinstance(value, (float, np.floating)) and not np.isfinite(value):
         return None
     return value
