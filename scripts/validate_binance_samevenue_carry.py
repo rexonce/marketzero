@@ -228,11 +228,12 @@ def evaluate_static_carry(
         if charge_cost:
             step.iloc[0] -= float(roundtrip_cost_bps) / 10_000.0
         equity = step.cumsum()
+        peaks = np.maximum.accumulate(np.r_[0.0, equity.to_numpy(dtype=float)])[:-1]
         detail = {
             "total": float(step.sum()),
             "price": float(z["price_ret"].sum()),
             "funding": float(z["funding_ret"].sum()),
-            "max_drawdown": float((equity.cummax() - equity).max()),
+            "max_drawdown": float((peaks - equity.to_numpy(dtype=float)).max()),
         }
         pair_details[base] = detail
         rows.append(step)
@@ -242,7 +243,13 @@ def evaluate_static_carry(
         return {}
     portfolio = pd.concat(rows, axis=1).mean(axis=1)
     std = float(portfolio.std())
-    days = max((portfolio.index[-1] - portfolio.index[0]).total_seconds() / 86400.0, 1e-9)
+    if len(portfolio.index) > 1:
+        bar_seconds = float(pd.Series(portfolio.index).diff().dropna().dt.total_seconds().median())
+    else:
+        bar_seconds = 3600.0
+    entry_baseline_row = quantity_start is None or pd.Timestamp(quantity_start) == pd.Timestamp(start)
+    duration_rows = max(len(portfolio) - int(entry_baseline_row), 1)
+    days = max(duration_rows * bar_seconds / 86400.0, 1e-9)
     return {
         "total_return": float(portfolio.sum()),
         "annualized_simple_return": float(portfolio.sum() * 365.0 / days),

@@ -402,3 +402,13 @@ def test_carry_loader_floors_settlement_timestamp_jitter(tmp_path):
     pd.DataFrame({"calc_time": [settlement_ms], "last_funding_rate": [0.01]}).to_csv(tmp_path / "binance_equity_futures" / "testusdt_funding.csv", index=False)
     panel, _ = load_pair(tmp_path, "TEST")
     assert panel.iloc[1]["fund"] == 0.01
+
+
+def test_carry_evaluation_includes_opening_hour_and_zero_drawdown_baseline():
+    from scripts.validate_binance_samevenue_carry import evaluate_static_carry
+
+    idx = pd.date_range("2026-10-16", periods=3, freq="h")
+    panel = pd.DataFrame({"spot": [100.0, 99.0, 98.0], "perp": [100.0, 100.0, 100.0], "fund": [0.0, 0.0, 0.0]}, index=idx)
+    out = evaluate_static_carry({"NVDA": panel}, idx, ["NVDA"], idx[0], None, 0.0, charge_cost=False)
+    assert np.isclose(out["pairs"]["NVDA"]["max_drawdown"], 0.02)
+    assert np.isclose(out["days"], 2.0 / 24.0)
