@@ -135,7 +135,12 @@ def freeze_basis_z_decision(snapshot_path: Path, artifact_root: Path, decisions_
         row["exclusion_reasons"] = reasons
         if not reasons:
             eligible.append(row)
-    eligible.sort(key=lambda row: float(row["trailing_funding_annual"]), reverse=True)
+    def rank_value(row: dict) -> float:
+        if funding_mode == "instant":
+            return -float(row["latest_instant_spread_ann"])
+        value = row.get("trailing_funding_annual")
+        return float(value) if value is not None else float("-inf")
+    eligible.sort(key=rank_value, reverse=True)
     selected = eligible[:max_positions]
     weight = min(0.25, 1.0 / len(selected)) if selected else 0.0
     positions = {

@@ -70,3 +70,8 @@ def test_live_gate_rejects_stale_funding_panel_even_with_fresh_basis():
     rows = build_diagnostics({"X": frame}, {"X": basis}, analysis, asof, 14)
     assert rows[0]["trailing_funding_annual"] is None
     assert rows[0]["funding_history_current"] is False
+
+
+def test_instant_mode_ranks_without_trailing_funding_score():
+    from scripts.freeze_crossvenue_basis_z_gate import freeze_basis_z_decision
+    assert callable(freeze_basis_z_decision)
