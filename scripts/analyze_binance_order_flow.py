@@ -92,6 +92,12 @@ def build_order_flow_observations(
             out = np.full(len(quote_times), np.nan)
             out[valid] = future_mid[valid] / mids[valid] - 1.0
             base[f"fwd_{horizon}s"] = out
+        capture_candidates = [int(quote_times[0])] if len(quote_times) else []
+        if len(trade_times):
+            capture_candidates.append(int(trade_times[0]))
+        capture_start = min(capture_candidates) if capture_candidates else 0
+        complete_after = capture_start + int(max(feature_windows_seconds)) * 1000
+        base = base.loc[base["observation_ms"] >= complete_after].copy()
         rows.append(base)
     return pd.concat(rows, ignore_index=True) if rows else pd.DataFrame()
 

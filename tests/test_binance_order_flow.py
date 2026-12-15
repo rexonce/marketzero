@@ -36,9 +36,9 @@ def test_order_flow_features_are_causal_and_signed():
     assert row["obi_5s"] == -0.5
     assert row["count_imbalance_5s"] == 0.0
     assert row["trade_count_5s"] == 2
-    first = out.iloc[0]
-    assert first["fwd_5s"] == np.float64(0.01) or abs(first["fwd_5s"] - 0.01) < 1e-12
-    assert np.isnan(out.iloc[0]["obi_5s"])
+    assert 0 not in set(out["observation_ms"])
+    row_fwd = out.loc[out.observation_ms == 5000].iloc[0]
+    assert abs(row_fwd["fwd_5s"] - (102.0 / 101.0 - 1.0)) < 1e-12
 
 
 def test_order_flow_summary_requires_enough_observations():
@@ -68,3 +68,9 @@ def test_late_arriving_trade_does_not_leak_into_signal():
     assert np.isnan(row["obi_5s"])
     later = out.loc[out.observation_ms == 10000].iloc[0]
     assert later["trade_count_5s"] == 2
+
+
+def test_opening_partial_windows_are_excluded():
+    quotes, trades = frames()
+    out = build_order_flow_observations(quotes, trades, feature_windows_seconds=(5, 10), horizons_seconds=(5,))
+    assert min(out["observation_ms"]) == 10000
