@@ -313,3 +313,57 @@ def test_stream_proxy_target_confirmation_skips_stale_postboundary_rows(tmp_path
     out = extract_settlement_stream_proxy([path], {"NVDA"}, settlement)
     assert out["NVDA"]["next_target_confirmed"] is True
     assert out["NVDA"]["first_post_next_funding_ms"] == settlement + 28_800_000
+
+
+def test_stream_proxy_rejects_rows_targeting_earlier_settlement(tmp_path):
+    from scripts.evaluate_binance_impact_funding_forecasts import extract_settlement_stream_proxy
+
+    settlement = 1_797_379_200_000
+    earlier = settlement - 28_800_000
+    path = tmp_path / "marks.jsonl"
+    rows = [_mark_row(settlement - 500, 0.00012, earlier)]
+    path.write_text("".join(json.dumps(row) + "\n" for row in rows))
+    out = extract_settlement_stream_proxy([path], {"NVDA"}, settlement)
+    assert "error" in out["NVDA"]
+
+
+def test_evaluate_metrics_omit_nonfinite_constant_rate_correlations():
+    from scripts.evaluate_binance_impact_funding_forecasts import evaluate_freezes
+
+    settlement = 1_797_379_200_000
+    freezes = []
+    for step in range(3):
+        freezes.append({
+            "event_type": "binance_impact_funding_forecast_freeze",
+            "cutoff_ms": settlement - 3_600_000 + step,
+            "cutoff_utc": "cutoff",
+            "symbols": {"NVDA": {"next_funding_ms": settlement, "forecasts_bps": {"mechanism": 1.0 + step * 1e-12}}},
+        })
+    realized = {settlement: {"NVDA": {"realized_stream_proxy_bps": 1.0, "realized_stream_proxy": 0.0001}}}
+    out = evaluate_freezes(freezes, realized)
+    json.dumps(out, allow_nan=False)
+
+
+def test_evaluate_report_refuses_to_overwrite_mark_capture(tmp_path):
+    from scripts.evaluate_binance_impact_funding_forecasts import main
+    import sys as _sys
+
+    settlement = 1_797_379_200_000
+    freeze = tmp_path / "freeze.jsonl"
+    mark = tmp_path / "mark.jsonl"
+    freeze.write_text(json.dumps({"event_type": "binance_impact_funding_forecast_freeze", "cutoff_ms": 1, "symbols": {"NVDA": {"next_funding_ms": settlement, "forecasts_bps": {"x": 1}}}}) + "\n")
+    mark.write_text(json.dumps(_mark_row(settlement - 500, 0.0001, settlement)) + "\n")
+    argv = [
+        "evaluate",
+        "--freeze-state", str(freeze),
+        "--mark-paths", str(mark),
+        "--settlement-ms", str(settlement),
+        "--out", str(mark),
+    ]
+    old = _sys.argv
+    try:
+        _sys.argv = argv
+        with pytest.raises(ValueError, match="must not overwrite"):
+            main()
+    finally:
+        _sys.argv = old

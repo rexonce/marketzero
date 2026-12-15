@@ -54,10 +54,11 @@ def extract_settlement_stream_proxy(mark_paths: list[Path], symbols: set[str], s
         frame = marks.loc[marks["symbol"] == symbol].sort_values("exchange_ms")
         if frame.empty:
             continue
-        before = frame.loc[frame["exchange_ms"] < int(settlement_ms)]
+        targeted = frame.loc[pd.to_numeric(frame["next_funding_ms"], errors="coerce") == int(settlement_ms)]
+        before = targeted.loc[targeted["exchange_ms"] < int(settlement_ms)]
         after = frame.loc[frame["exchange_ms"] >= int(settlement_ms)]
         if before.empty:
-            out[symbol] = {"symbol": symbol, "error": "no pre-settlement mark rows"}
+            out[symbol] = {"symbol": symbol, "error": "no pre-settlement mark rows targeting requested settlement"}
             continue
         final = before.iloc[-1]
         confirmations = after.loc[pd.to_numeric(after["next_funding_ms"], errors="coerce") > int(settlement_ms)]
@@ -149,8 +150,12 @@ def evaluate_freezes(freeze_rows: list[dict], realized_by_settlement: dict[int, 
                 "bias_bps": float(group["error_bps"].mean()),
             }
             if len(group) >= 3 and group["forecast_bps"].std() > 0.0 and group["actual_bps"].std() > 0.0:
-                item["pearson"] = float(group["forecast_bps"].corr(group["actual_bps"], method="pearson"))
-                item["spearman"] = float(group["forecast_bps"].corr(group["actual_bps"], method="spearman"))
+                pearson = finite_or_none(group["forecast_bps"].corr(group["actual_bps"], method="pearson"))
+                spearman = finite_or_none(group["forecast_bps"].corr(group["actual_bps"], method="spearman"))
+                if pearson is not None:
+                    item["pearson"] = pearson
+                if spearman is not None:
+                    item["spearman"] = spearman
             metrics.append(item)
     return {
         "event_type": "binance_impact_funding_forecast_evaluation",
@@ -183,8 +188,9 @@ def main() -> int:
     result["symbols"] = sorted(symbols)
     text = json.dumps(result, indent=2, allow_nan=False)
     if args.out:
-        if args.out.resolve() == args.freeze_state.resolve():
-            raise ValueError("--out must not overwrite immutable freeze state")
+        input_paths = {args.freeze_state.resolve(), *(path.resolve() for path in args.mark_paths)}
+        if args.out.resolve() in input_paths:
+            raise ValueError("--out must not overwrite immutable freeze state or mark captures")
         args.out.parent.mkdir(parents=True, exist_ok=True)
         args.out.write_text(text + "\n")
     print(text)
