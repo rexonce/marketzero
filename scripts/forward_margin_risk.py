@@ -1,0 +1,230 @@
+"""Forward isolated-margin risk replay for immutable Binance/Hyperliquid paper rows.
+
+Research-only diagnostic: the long bStock leg is off-venue collateral and does
+not automatically top up the Hyperliquid isolated short. Results are therefore
+margin-liquidation risk measurements, not portfolio PnL adjustments.
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+from pathlib import Path
+
+import numpy as np
+import pandas as pd
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+
+from scripts.binance_hl_carry_paper import (
+    BINANCE_HL_UNIVERSE,
+    NET_CAPACITY_SHADOW_CONFIG,
+    NET_MARGIN_HARDENED_SHADOW_CONFIG,
+    FROZEN_BINANCE_HL_CONFIG,
+    entry_book_impact_bps,
+    load_decisions,
+    portfolio_recorded,
+    portfolio_weights,
+)
+from scripts.validate_binance_funding_forecast import json_safe
+from scripts.validate_binance_hl_margin_risk import simulate_isolated_short_margin
+
+
+def _record_leverage_context(rec: dict, base: str, portfolio: str) -> tuple[float, float]:
+    meta = (rec.get("funding_forecasts", {}) or {}).get(base, {}) or {}
+    try:
+        max_leverage = float(meta.get("max_leverage") or float("nan"))
+    except (TypeError, ValueError):
+        max_leverage = float("nan")
+    leverage = max_leverage
+    if portfolio in {"net_capacity_shadow", "net_margin_hardened_shadow"}:
+        config = NET_CAPACITY_SHADOW_CONFIG if portfolio == "net_capacity_shadow" else NET_MARGIN_HARDENED_SHADOW_CONFIG
+        score = ((rec.get(portfolio, {}) or {}).get("scores", {}) or {}).get(base, {}) or {}
+        try:
+            recorded = float(score.get("assumed_leverage"))
+        except (TypeError, ValueError):
+            recorded = float("nan")
+        if np.isfinite(recorded) and recorded >= 1.0:
+            leverage = recorded
+        elif np.isfinite(max_leverage):
+            leverage = min(max_leverage, float(config["leverage_cap"]))
+    return leverage, max_leverage
+
+
+def decision_context_panel(
+    decisions: list[dict], index: pd.DatetimeIndex, base: str, portfolio: str
+) -> pd.DataFrame:
+    """Causal weight/leverage context after each immutable row becomes observable."""
+    weight = pd.Series(0.0, index=index)
+    leverage = pd.Series(np.nan, index=index)
+    max_leverage = pd.Series(np.nan, index=index)
+    lag = int(FROZEN_BINANCE_HL_CONFIG["execution_lag_bars"])
+    rows = sorted(decisions, key=lambda rec: (pd.Timestamp(rec["decision_boundary"]), str(rec.get("ts") or "")))
+    for rec in rows:
+        boundary = pd.Timestamp(rec["decision_boundary"])
+        observed_raw = rec.get("ts")
+        if observed_raw:
+            observed = pd.Timestamp(observed_raw)
+            if observed.tzinfo is not None:
+                observed = observed.tz_convert(None)
+            loc = index.searchsorted(observed, side="right")
+        else:
+            loc = index.searchsorted(boundary, side="left") + lag
+        if loc >= len(index):
+            continue
+        weight.iloc[loc:] = float(portfolio_weights(rec, portfolio).get(base, 0.0))
+        lev, max_lev = _record_leverage_context(rec, base, portfolio)
+        leverage.iloc[loc:] = lev
+        max_leverage.iloc[loc:] = max_lev
+    return pd.DataFrame({"weight": weight, "leverage": leverage, "max_leverage": max_leverage}, index=index)
+
+
+def boundary_margin_panel(pair: pd.DataFrame, funding: pd.DataFrame) -> pd.DataFrame:
+    """Convert candle-open rows into exact decision-boundary mark/funding rows."""
+    if len(pair) < 2:
+        return pd.DataFrame()
+    boundary_index = pair.index[1:].append(pd.DatetimeIndex([pair.index[-1] + pd.Timedelta(hours=1)]))
+    closes = np.r_[pair["close"].to_numpy(dtype=float)[:-1], float(pair["close"].iloc[-1])]
+    fund = funding.copy()
+    fund["time"] = pd.to_datetime(fund["time"]).dt.floor("h")
+    rates = fund.groupby("time")["funding_rate"].sum().reindex(boundary_index)
+    return pd.DataFrame({
+        "close": closes,
+        "funding_rate": rates.fillna(0.0).astype(float).to_numpy(),
+        "funding_observed": rates.notna().astype(int).to_numpy(),
+    }, index=boundary_index)
+
+
+def margin_episodes(context: pd.DataFrame, boundary_index: pd.DatetimeIndex) -> list[dict]:
+    """Segment the causal desired path into fixed-quantity isolated episodes."""
+    ctx = context.reindex(boundary_index, method="ffill")
+    ctx["weight"] = ctx["weight"].fillna(0.0)
+    episodes = []
+    active_weight = 0.0
+    active = None
+    for ts, row in ctx.iterrows():
+        target = float(row["weight"]) if np.isfinite(float(row["weight"])) else 0.0
+        if active_weight != 0.0 and target != active_weight:
+            active["end_time"] = ts
+            episodes.append(active)
+            active = None
+            active_weight = 0.0
+        if target != 0.0 and target != active_weight:
+            active = {
+                "start_time": ts,
+                "end_time": boundary_index[-1],
+                "weight": target,
+                "leverage": row["leverage"],
+                "max_leverage": row["max_leverage"],
+            }
+            active_weight = target
+    if active is not None:
+        episodes.append(active)
+    return episodes
+
+
+def load_forward_inputs(data_dir: Path, base: str) -> tuple[pd.DataFrame, pd.DataFrame]:
+    coin = BINANCE_HL_UNIVERSE[base]
+    safe = coin.lower().replace(":", "_")
+    spot = pd.read_csv(data_dir / "binance" / f"{base.lower()}_binance_1h.csv")
+    spot["date"] = pd.to_datetime(pd.to_numeric(spot["open_time"]), unit="ms")
+    spot = spot.set_index("date")
+    perp = pd.read_csv(data_dir / "hl_candles" / f"{safe}_1h.csv")
+    perp["date"] = pd.to_datetime(pd.to_numeric(perp["t"]), unit="ms")
+    perp = perp.set_index("date")
+    funding = pd.read_csv(data_dir / "hl_funding" / f"{safe}_funding.csv")
+    idx = spot.index.intersection(perp.index)
+    pair = pd.DataFrame({
+        "close": pd.to_numeric(perp["c"].reindex(idx), errors="coerce"),
+        "close_spot": pd.to_numeric(spot["close"].reindex(idx), errors="coerce"),
+    }, index=idx).dropna()
+    return pair, funding
+
+
+def forward_margin_risk(decisions: list[dict], data_dir: Path, portfolio: str = "net_margin_hardened_shadow") -> dict:
+    decisions = [rec for rec in decisions if portfolio_recorded(rec, portfolio)]
+    if not decisions:
+        return {}
+    rows = {}
+    episodes_out = []
+    replay_symbols = sorted(set().union(*(set(portfolio_weights(rec, portfolio)) for rec in decisions)))
+    for base in replay_symbols:
+        if base not in BINANCE_HL_UNIVERSE:
+            continue
+        try:
+            pair, funding = load_forward_inputs(data_dir, base)
+        except Exception as exc:
+            rows[base] = {"error": str(exc)[:200]}
+            continue
+        first_decision = min(pd.Timestamp(x["decision_boundary"]) for x in decisions)
+        pair = pair[pair.index >= first_decision - pd.Timedelta(hours=1)]
+        if len(pair) < 2:
+            continue
+        context = decision_context_panel(decisions, pair.index, base, portfolio)
+        panel = boundary_margin_panel(pair, funding)
+        episodes = margin_episodes(context, panel.index)
+        try:
+            impacts = entry_book_impact_bps(decisions, base, portfolio)
+        except Exception:
+            impacts = None
+        perp_impact = float(impacts[1]) if impacts is not None else 0.0
+        symbol_episodes = []
+        for ep in episodes:
+            leverage = float(ep.get("leverage", float("nan")))
+            max_leverage = float(ep.get("max_leverage", float("nan")))
+            if not np.isfinite(leverage) or not np.isfinite(max_leverage) or leverage < 1.0 or max_leverage < leverage:
+                symbol_episodes.append({**ep, "error": "missing or invalid leverage context"})
+                continue
+            sub = panel.loc[ep["start_time"]:ep["end_time"]]
+            if len(sub) < 1:
+                continue
+            sim = simulate_isolated_short_margin(
+                sub,
+                leverage=leverage,
+                max_leverage=max_leverage,
+                taker_fee_bps=4.5 + perp_impact,
+            )
+            symbol_episodes.append({**ep, **sim})
+        if symbol_episodes:
+            rows[base] = {
+                "episode_count": len(symbol_episodes),
+                "min_margin_ratio": min(
+                    (float(x["min_margin_ratio"]) for x in symbol_episodes if x.get("min_margin_ratio") is not None),
+                    default=None,
+                ),
+                "liquidated_count": sum(1 for x in symbol_episodes if x.get("liquidated") is True),
+                "censored_episode_count": sum(1 for x in symbol_episodes if x.get("liquidated") is None),
+                "episodes": symbol_episodes,
+            }
+            episodes_out.extend({"symbol": base, **x} for x in symbol_episodes)
+    if not rows:
+        return {}
+    ratios = [float(x["min_margin_ratio"]) for x in episodes_out if x.get("min_margin_ratio") is not None]
+    return {
+        "portfolio": portfolio,
+        "episode_count": len(episodes_out),
+        "liquidated_count": sum(1 for x in episodes_out if x.get("liquidated") is True),
+        "censored_episode_count": sum(1 for x in episodes_out if x.get("liquidated") is None),
+        "min_margin_ratio": min(ratios) if ratios else None,
+        "symbols": rows,
+        "caveat": "isolated short-perp margin replay using hourly closes as oracle proxies and exact archived funding; excludes margin tiers, liquidation penalties/recovery, oracle discontinuities, ADL, corporate-action rebasing, transfer latency, and automatic top-up",
+    }
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--decisions", default="artifacts/binance_hl_carry_paper/binance_hl_carry_decisions.jsonl")
+    ap.add_argument("--cache", default="artifacts/binance_hl_carry_paper/cache")
+    ap.add_argument("--portfolio", default="net_margin_hardened_shadow")
+    ap.add_argument("--out", default="artifacts/research_loop/forward_margin_risk.json")
+    args = ap.parse_args()
+    result = forward_margin_risk(load_decisions(Path(args.decisions)), Path(args.cache), args.portfolio)
+    out = Path(args.out)
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(json.dumps(json_safe(result), indent=2))
+    print(json.dumps({"wrote": str(out), "episodes": result.get("episode_count", 0), "liquidated": result.get("liquidated_count", 0)}))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
