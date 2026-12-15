@@ -116,10 +116,14 @@ def trailing_metrics(history: pd.DataFrame, trailing_days: float) -> dict | None
     return {"annualized_funding": annualized, "positive_fraction": positive_fraction, "bars": int(len(history))}
 
 
-def select_symbols(panel: dict[str, pd.DataFrame], boundary: pd.Timestamp, trailing_days: float, max_positions: int, min_positive_fraction: float, min_basis_z: float | None = None) -> tuple[list[str], dict]:
+def select_symbols(panel: dict[str, pd.DataFrame], boundary: pd.Timestamp, trailing_days: float, max_positions: int, min_positive_fraction: float, min_basis_z: float | None = None, execution_lag_bars: int = 0) -> tuple[list[str], dict]:
     diagnostics = {}
     scored = []
     for symbol, frame in panel.items():
+        execution_time = boundary + pd.Timedelta(hours=4 * int(execution_lag_bars))
+        if execution_time not in frame.index:
+            diagnostics[symbol] = {"status": "missing_exact_entry_close"}
+            continue
         if min_basis_z is not None and boundary not in frame.index:
             diagnostics[symbol] = {"status": "missing_exact_signal_close"}
             continue
@@ -149,7 +153,7 @@ def walk_forward(panel: dict[str, pd.DataFrame], start: pd.Timestamp, end: pd.Ti
     for left, right in zip(boundaries[:-1], boundaries[1:]):
         if right <= left:
             continue
-        selected, diagnostics = select_symbols(panel, left, trailing_days, max_positions, min_positive_fraction, min_basis_z)
+        selected, diagnostics = select_symbols(panel, left, trailing_days, max_positions, min_positive_fraction, min_basis_z, execution_lag_bars)
         cost_rate = cost_bps / 10_000.0
         episode = {"boundary": str(left), "exit": str(right), "selected": selected, "cash_weight": 1.0, "selection_diagnostics": diagnostics}
         if selected:
