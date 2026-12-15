@@ -491,3 +491,19 @@ def test_dynamic_trailing_window_excludes_events_older_than_72_hours():
     assert trailing.iloc[71] == 0.01 * 3.0 * 365.0
     assert not np.isfinite(trailing.iloc[79])
     assert trailing.iloc[80] == 0.0001 * 3.0 * 365.0
+
+
+def test_dynamic_validation_uses_pre_start_funding_for_initial_signal():
+    from scripts.validate_binance_dynamic_carry import evaluate_dynamic_strategy
+
+    idx = pd.date_range("2026-10-01", periods=24 * 20, freq="h")
+    fund_event = pd.Series(np.nan, index=idx)
+    fund_event.iloc[::8] = 0.0003
+    panel = pd.DataFrame({"spot": 100.0, "perp": 100.0, "fund": 0.0, "fund_event": fund_event}, index=idx)
+    start = idx[24 * 10]
+    out = evaluate_dynamic_strategy(
+        {"NVDA": panel}, idx, start, None, 0.0,
+        enter_ann=0.15, exit_ann=0.05, min_hold_hours=24 * 7,
+    )
+    assert out["pairs"]["NVDA"]["active_fraction"] > 0.95
+    assert out["pairs"]["NVDA"]["roundtrips"] == 1

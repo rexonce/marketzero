@@ -97,14 +97,19 @@ def evaluate_dynamic_strategy(
     details = {}
     active_fractions = []
     for base, full in panels.items():
-        panel = full.reindex(common).dropna()
-        if end is None:
-            panel = panel[panel.index >= start]
-        else:
-            panel = panel[(panel.index >= start) & (panel.index < end)]
+        # Keep each pair's native candle grid. Reindexing to a shared intersection
+        # would erase funding cashflows when an unrelated pair is missing a candle.
+        history = full.copy()
+        if end is not None:
+            history = history[history.index < end]
+        trailing_history = causal_trailing_funding_ann(history, window_hours=window_hours)
+        panel = history[history.index >= start]
         if len(panel) < 100:
             continue
-        trailing = causal_trailing_funding_ann(panel, window_hours=window_hours)
+        # The trailing state may use settlements before the measurement start,
+        # but the position state itself starts flat and entries occur only after
+        # the measurement boundary, so entry costs remain inside validation.
+        trailing = trailing_history.reindex(panel.index)
         active = gated_active_mask(trailing, enter_ann, exit_ann, min_hold_hours)
         step, detail = segment_step_returns(panel, active, roundtrip_cost_bps)
         detail["active_fraction"] = float(active.mean())
