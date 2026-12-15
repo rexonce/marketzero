@@ -2022,3 +2022,53 @@ def test_recorded_dividend_atom_is_not_double_counted(tmp_path):
     # economics are represented once in dividend_ret. With equal quantities and price
     # one, only the 30% withholding leakage remains.
     assert out["dividend_ret"].sum() == pytest.approx(-0.00075)
+
+
+def test_hold_reinvested_dividend_units_create_residual_long_mismatch():
+    from scripts.validate_binance_samevenue_carry import fixed_quantity_step_returns
+
+    idx = pd.date_range("2026-12-06 23:00", periods=4, freq="h")
+    panel = pd.DataFrame({
+        "spot": [100.0, 100.0, 100.0, 110.0],
+        "perp": [100.0, 100.0, 100.0, 110.0],
+        "fund": [0.0, 0.0, 0.0, 0.0],
+    }, index=idx)
+    event = {"symbol": "NVDA", "cash_amount_usd": 1.0, "special_funding_time": "2026-12-07 01:00:00"}
+    out = fixed_quantity_step_returns(panel, dividend_events=[event], dividend_mode="hold_reinvested")
+    # 0.01 initial units receive 0.007 net dividend value; at price 100 this adds
+    # 0.00007 spot units without increasing the perp short.
+    assert out["hedge_unit_mismatch"].iloc[-1] == pytest.approx(0.00007)
+    assert out["price_ret"].iloc[-1] == pytest.approx(0.0007)
+    assert out["dividend_ret"].sum() == pytest.approx(-0.003)
+
+
+def test_short_rebalance_restores_unit_hedge_and_scales_future_funding():
+    from scripts.validate_binance_samevenue_carry import fixed_quantity_step_returns
+
+    idx = pd.date_range("2026-12-06 23:00", periods=4, freq="h")
+    panel = pd.DataFrame({
+        "spot": [100.0, 100.0, 100.0, 100.0],
+        "perp": [100.0, 100.0, 100.0, 100.0],
+        "fund": [0.0, 0.0, 0.0, 0.01],
+    }, index=idx)
+    event = {"symbol": "NVDA", "cash_amount_usd": 1.0, "special_funding_time": "2026-12-07 01:00:00"}
+    out = fixed_quantity_step_returns(panel, dividend_events=[event], dividend_mode="short_rebalance")
+    assert out["hedge_unit_mismatch"].iloc[-1] == pytest.approx(0.0)
+    assert out["perp_qty"].iloc[-1] == pytest.approx(0.01007)
+    assert out["funding_ret"].iloc[-1] == pytest.approx(0.01007)
+
+
+def test_default_dividend_mode_remains_immediate_sell_rebalance():
+    from scripts.validate_binance_samevenue_carry import fixed_quantity_step_returns
+
+    idx = pd.date_range("2026-12-06 23:00", periods=4, freq="h")
+    panel = pd.DataFrame({
+        "spot": [100.0, 100.0, 100.0, 110.0],
+        "perp": [100.0, 100.0, 100.0, 110.0],
+        "fund": [0.0, 0.0, 0.0, 0.0],
+    }, index=idx)
+    event = {"symbol": "NVDA", "cash_amount_usd": 1.0, "special_funding_time": "2026-12-07 01:00:00"}
+    out = fixed_quantity_step_returns(panel, dividend_events=[event])
+    assert out["spot_qty"].iloc[-1] == pytest.approx(0.01)
+    assert out["hedge_unit_mismatch"].iloc[-1] == pytest.approx(0.0)
+    assert out["price_ret"].iloc[-1] == pytest.approx(0.0)
