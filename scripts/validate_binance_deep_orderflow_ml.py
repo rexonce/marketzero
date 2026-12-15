@@ -38,8 +38,13 @@ def signed_feature_columns(observations: pd.DataFrame) -> list[str]:
     ])
 
 
-def thin_observations(observations: pd.DataFrame, min_spacing_seconds: float) -> pd.DataFrame:
-    """Greedily space observations per symbol so labels overlap far less."""
+def thin_observations(observations: pd.DataFrame, min_spacing_seconds: float, required_columns: list[str] | None = None) -> pd.DataFrame:
+    """Greedily space usable observations per symbol so labels overlap far less."""
+    if required_columns:
+        missing = [column for column in required_columns if column not in observations.columns]
+        if missing:
+            return observations.iloc[0:0].copy()
+        observations = observations.replace([np.inf, -np.inf], np.nan).dropna(subset=required_columns)
     if observations.empty or min_spacing_seconds <= 0.0:
         return observations.copy()
     keep_frames = []
@@ -150,8 +155,9 @@ def analyze_deep_orderflow_ml(paths: list[Path], horizon: int, feature_windows: 
     depth = load_depth_rows(paths)
     observations = build_deep_order_flow_observations(depth, trades, feature_windows, (horizon,))
     target = f"fwd_{int(horizon)}s"
-    thinned = thin_observations(observations, float(horizon))
-    features = signed_feature_columns(thinned)
+    features = signed_feature_columns(observations)
+    required = ["observation_ms", "symbol", target] + features
+    thinned = thin_observations(observations, float(horizon), required_columns=required)
     result = walkforward_ml_validation(
         thinned,
         target_column=target,

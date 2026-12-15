@@ -38,6 +38,17 @@ def test_thinning_enforces_symbol_spacing():
     assert len(out[out.symbol == "Y"]) == 1
 
 
+def test_thinning_ignores_incomplete_rows_as_blockers():
+    obs = pd.DataFrame({
+        "symbol": ["X"] * 4,
+        "observation_ms": [0, 1000, 2000, 3000],
+        "depth_imbalance": [np.nan, np.nan, 1.0, 1.0],
+        "fwd_30s": [0, 0, 0, 0],
+    })
+    out = thin_observations(obs, 2.0, required_columns=["depth_imbalance", "fwd_30s"])
+    assert out["observation_ms"].tolist() == [2000]
+
+
 def test_walkforward_ml_recovers_simple_causal_signal():
     result = walkforward_ml_validation(
         synthetic_observations(),
