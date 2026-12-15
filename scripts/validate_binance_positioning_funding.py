@@ -121,11 +121,12 @@ def main() -> int:
     result = {
         "caveat": "cross-sectional funding prediction only, not trading PnL; December funding is reconstructed and unverified; metrics archives are daily-delayed public data",
         "symbols": symbols,
-        "lagged_5min": None,
         "lagged_24h5min": None,
     }
+    # Binance publishes these metrics as delayed daily archives. A five-minute
+    # measurement-time lag is therefore not a causal input feed, so the only
+    # reported validation uses a full publication-conservative 24h delay.
     for key, lag in [
-        ("lagged_5min", pd.Timedelta(minutes=5)),
         ("lagged_24h5min", pd.Timedelta(days=1, minutes=5)),
     ]:
         panel = build_funding_positioning_panel(root, symbols, lag)
@@ -138,7 +139,6 @@ def main() -> int:
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(json.dumps(result, indent=2, allow_nan=False))
     print(json.dumps({
-        "rows_5m": result["lagged_5min"]["rows"],
         "rows_24h": result["lagged_24h5min"]["rows"],
         "next_funding_toptrader_ic_24h": result["lagged_24h5min"]["ic"]["fund_next"]["all"]["sum_toptrader_long_short_ratio"],
     }, indent=2, allow_nan=False))
