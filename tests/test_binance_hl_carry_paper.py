@@ -1,5 +1,7 @@
 import json
 
+
+import numpy as np
 import pandas as pd
 
 from scripts.binance_hl_carry_paper import (
@@ -287,3 +289,24 @@ def test_editorial_parentheses_do_not_suppress_action_warning(tmp_path):
     }) + "\n")
     warnings = corporate_action_warnings(path, ["NVDA"], datetime(2026, 12, 2, tzinfo=timezone.utc))
     assert [x["article_code"] for x in warnings] == ["update"]
+
+
+def test_binance_funding_reconstruction_uses_linear_time_weights():
+    from scripts.download_binance_premium_index import reconstruct_funding_from_premium
+
+    idx = pd.date_range("2026-10-01 00:00", periods=10 * 60, freq="min")
+    premium = pd.DataFrame({
+        "open": np.linspace(0.0, 0.001, len(idx)),
+        "high": np.linspace(0.0, 0.001, len(idx)),
+        "low": np.linspace(0.0, 0.001, len(idx)),
+        "close": np.linspace(0.0, 0.001, len(idx)),
+        "count": 12,
+    }, index=idx)
+    out = reconstruct_funding_from_premium(premium, interval_hours=8)
+    row = out[out["calc_time"] == int(pd.Timestamp("2026-10-01 08:00").timestamp() * 1000)].iloc[0]
+    win = premium[(premium.index < pd.Timestamp("2026-10-01 08:00")) & (premium.index >= pd.Timestamp("2026-10-01 00:00"))]
+    x = win["close"].to_numpy(float)
+    w = np.arange(1, len(x) + 1, dtype=float)
+    expected = float(np.dot(x, w) / w.sum())
+    assert np.isclose(row["average_premium_index"], expected)
+    assert row["coverage"] == 1.0

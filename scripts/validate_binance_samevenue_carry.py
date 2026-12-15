@@ -100,7 +100,9 @@ def load_pair(root: Path, base: str, split_events: dict[str, list[dict]] | None 
         root / "binance_bstock_candles" / f"{base.lower()}busdt_1h.csv",
         parse_dates=["date"],
     ).set_index("date")
-    funding = pd.read_csv(root / "binance_equity_futures" / f"{base.lower()}usdt_funding.csv")
+    reconstructed = root / "binance_equity_funding_reconstructed" / f"{base.lower()}usdt_funding_reconstructed.csv"
+    funding_path = reconstructed if reconstructed.exists() else root / "binance_equity_futures" / f"{base.lower()}usdt_funding.csv"
+    funding = pd.read_csv(funding_path)
     funding["time"] = pd.to_datetime(pd.to_numeric(funding["calc_time"]), unit="ms")
     funding["funding_rate"] = pd.to_numeric(funding["last_funding_rate"], errors="coerce")
     perp = pd.read_csv(root / "binance_equity_futures" / f"{base.lower()}usdt_1h.csv")
@@ -182,6 +184,7 @@ def evaluate_static_carry(
     end: pd.Timestamp | None,
     roundtrip_cost_bps: float,
     verbose: bool = False,
+    charge_cost: bool = True,
 ) -> dict:
     rows = []
     pair_details = {}
@@ -196,7 +199,8 @@ def evaluate_static_carry(
         z = fixed_quantity_step_returns(panel)
         step = z["price_ret"] + z["funding_ret"]
         step = step.copy()
-        step.iloc[0] -= float(roundtrip_cost_bps) / 10_000.0
+        if charge_cost:
+            step.iloc[0] -= float(roundtrip_cost_bps) / 10_000.0
         equity = step.cumsum()
         detail = {
             "total": float(step.sum()),
@@ -247,8 +251,13 @@ def run_validation(root: Path) -> dict:
     scenarios["taker_top8_oct16_31"] = evaluate_static_carry(
         panels, common, selected, start, pd.Timestamp("2026-11-01"), 28.0
     )
-    scenarios["taker_top8_november"] = evaluate_static_carry(
-        panels, common, selected, pd.Timestamp("2026-11-01"), pd.Timestamp("2026-12-01"), 28.0
+    scenarios["taker_top8_november_continuing"] = evaluate_static_carry(
+        panels, common, selected, pd.Timestamp("2026-11-01"), pd.Timestamp("2026-12-01"), 28.0,
+        charge_cost=False,
+    )
+    scenarios["taker_top8_december_continuing_reconstructed_unverified"] = evaluate_static_carry(
+        panels, common, selected, pd.Timestamp("2026-12-01"), pd.Timestamp("2026-12-14"), 28.0,
+        charge_cost=False,
     )
     for scenario in scenarios.values():
         if not scenario:
@@ -266,6 +275,7 @@ def run_validation(root: Path) -> dict:
         }
     return {
         "split_events": load_split_events(root / "binance_corporate_actions_forward.jsonl"),
+        "funding_source": "reconstructed linearly weighted premium when available, otherwise public monthly funding archive",
         "caveat": "fixed-quantity price/funding accounting with observed split unit rebasing and conservative roundtrip cost, but dividend leakage, pauses, exact fill prices, margin liquidations, collateral haircuts, portfolio-margin eligibility, and transfer latency are not modelled",
         "train_end": str(train_end),
         "holdout_start": str(start),
