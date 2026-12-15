@@ -453,3 +453,18 @@ def test_dynamic_segments_use_pre_entry_close_as_quantity_baseline():
     step, detail = segment_step_returns(panel, active, 0.0)
     assert np.isclose(detail["price"], 0.21)
     assert np.isclose(step.sum(), 0.21)
+
+
+def test_carry_loader_marks_zero_rate_settlements_as_events(tmp_path):
+    from scripts.validate_binance_samevenue_carry import load_pair
+
+    idx = pd.date_range("2026-10-01 00:00", periods=2, freq="h")
+    (tmp_path / "binance_bstock_candles").mkdir()
+    (tmp_path / "binance_equity_futures").mkdir()
+    pd.DataFrame({"date": idx, "close": [100.0, 101.0]}).to_csv(tmp_path / "binance_bstock_candles" / "testbusdt_1h.csv", index=False)
+    pd.DataFrame({"open_time": (idx.astype("int64") // 10**6).astype(int), "close": [100.0, 101.0]}).to_csv(tmp_path / "binance_equity_futures" / "testusdt_1h.csv", index=False)
+    settlement_ms = int(pd.Timestamp("2026-10-01 01:00").timestamp() * 1000)
+    pd.DataFrame({"calc_time": [settlement_ms], "last_funding_rate": [0.0]}).to_csv(tmp_path / "binance_equity_futures" / "testusdt_funding.csv", index=False)
+    panel, _ = load_pair(tmp_path, "TEST")
+    assert panel.iloc[1]["fund"] == 0.0
+    assert panel.iloc[1]["fund_event"] == 0.0

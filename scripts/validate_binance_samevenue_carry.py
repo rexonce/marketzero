@@ -137,6 +137,7 @@ def load_pair(root: Path, base: str, split_events: dict[str, list[dict]] | None 
     out = out.dropna()
     out = adjust_for_splits(out, base, split_events or {})
     out["fund"] = 0.0
+    out["fund_event"] = np.nan
     funding = funding.dropna(subset=["funding_rate"]).sort_values("time")
     for ts, rate in zip(funding["time"], funding["funding_rate"]):
         # The payment is only knowable at its settlement timestamp. Assign it to
@@ -144,6 +145,7 @@ def load_pair(root: Path, base: str, split_events: dict[str, list[dict]] | None 
         loc = out.index.searchsorted(ts, side="left")
         if loc < len(out):
             out.iloc[loc, out.columns.get_loc("fund")] += float(rate)
+            out.iloc[loc, out.columns.get_loc("fund_event")] = float(rate)
     return out, funding
 
 
