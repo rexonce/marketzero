@@ -1204,7 +1204,7 @@ def test_funding_forecast_shadow_uses_model_gate_and_cash(tmp_path):
     assert all(x["symbol"] != "SOXL" for x in selected)
 
 
-def test_funding_forecast_loader_trims_price_only_tail_after_funding_coverage(tmp_path):
+def test_funding_forecast_loader_preserves_price_tail_for_causal_price_features(tmp_path):
     from scripts.validate_binance_funding_forecast import load_panels
 
     idx = pd.date_range("2026-11-25", periods=150, freq="h")
@@ -1227,8 +1227,8 @@ def test_funding_forecast_loader_trims_price_only_tail_after_funding_coverage(tm
         "last_funding_rate": [0.0] * 110,
     }).to_csv(futures_dir / "ausdt_funding.csv", index=False)
     panels = load_panels(tmp_path, ["A"], pd.Timestamp("2026-06-01"), idx[-1] + pd.Timedelta(hours=1))
-    assert len(panels["A"]) == 110
-    assert panels["A"].index.max() == idx[109]
+    assert len(panels["A"]) == 150
+    assert panels["A"].index.max() == idx[-1]
 
 
 def test_funding_forecast_intrahour_boundary_skips_straddling_candle():
@@ -1357,3 +1357,23 @@ def test_forward_replay_summarizes_parallel_experiments_independently():
     out = summarize_latest_experiments(decisions, replays)
     assert out["a"]["portfolios"] == {"pa": {"total_return": 1}}
     assert out["b"]["portfolios"] == {"pb": {"total_return": 2}}
+
+
+def test_funding_forecast_rejects_stale_event_coverage_without_using_future():
+    from scripts.validate_binance_funding_forecast import build_weekly_funding_features
+
+    boundary = pd.Timestamp("2026-12-15")
+    idx = pd.date_range("2026-11-01", periods=44 * 24, freq="h")
+    events = pd.date_range(idx[0], periods=120, freq="8h")
+    fund_event = pd.Series(np.nan, index=idx)
+    fund_event.loc[events] = 0.0
+    panel = pd.DataFrame({"spot": 100.0, "perp": 100.0, "fund": 0.0, "fund_event": fund_event}, index=idx)
+    vol = pd.DataFrame({"date": idx, "quote_volume": 1000.0})
+    out = build_weekly_funding_features({"AAA": panel}, {"AAA": vol}, [boundary], forward_days=1)
+    assert out.empty
+    complete_event = pd.Series(np.nan, index=idx)
+    complete_events = pd.date_range(idx[0], boundary - pd.Timedelta(hours=8), freq="8h")
+    complete_event.loc[complete_events] = 0.0
+    panel["fund_event"] = complete_event
+    out = build_weekly_funding_features({"AAA": panel}, {"AAA": vol}, [boundary], forward_days=1)
+    assert not out.empty

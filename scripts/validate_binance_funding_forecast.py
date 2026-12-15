@@ -28,6 +28,31 @@ def spot_volume_frame(root: Path, base: str) -> pd.DataFrame:
     return df[["date", "quote_volume"]].dropna()
 
 
+def funding_coverage_is_current(panel: pd.DataFrame, feature_end: pd.Timestamp, window: pd.Series) -> bool:
+    """Whether observed settlement events cover a trailing funding window.
+
+    `fund` is zero in most hours because funding is event-based. When event
+    metadata is available, use its cadence to distinguish those legitimate
+    zeros from an archive that stopped inside the window.
+    """
+    if "fund_event" not in panel:
+        return True
+    events = panel.index[(panel.index < feature_end) & panel["fund_event"].notna()]
+    if len(events) < 2:
+        return False
+    diffs = pd.Series(events).diff().dropna()
+    if not len(diffs):
+        return False
+    cadence_hours = diffs.median().total_seconds() / 3600.0
+    if cadence_hours <= 0:
+        return False
+    if feature_end - events.max() > pd.Timedelta(hours=cadence_hours) + pd.Timedelta(minutes=1):
+        return False
+    in_window = events[events >= window.index.min()] if len(window) else events[:0]
+    expected = max(1.0, len(window) / cadence_hours)
+    return len(in_window) >= 0.95 * expected
+
+
 def build_weekly_funding_features(
     panels: dict[str, pd.DataFrame],
     volume_frames: dict[str, pd.DataFrame],
@@ -68,6 +93,8 @@ def build_weekly_funding_features(
             f14 = trailing_maps.get(base, pd.Series(dtype=float))
             f28 = panel[(panel.index < feature_end) & (panel.index >= feature_end - pd.Timedelta(days=28))]["fund"]
             if len(f14) < int(14 * 24 * 0.74):
+                continue
+            if not funding_coverage_is_current(panel, feature_end, f14):
                 continue
             target_observed = include_target and len(future) > 0
             target_coverage = len(future) / float(forward_days * 24)
@@ -209,13 +236,6 @@ def load_panels(root: Path, symbols: list[str], start: pd.Timestamp, end: pd.Tim
     for base in symbols:
         try:
             panel, _ = load_pair(root, base, split_events)
-            event_times = panel.index[panel["fund_event"].notna()]
-            if not len(event_times):
-                continue
-            # Price candles can outlast the settlement archive. Hours after the
-            # last assigned funding event are not observed zero funding; keeping
-            # them would let a download gap masquerade as carry data.
-            panel = panel[panel.index <= event_times.max()]
             panel = panel[(panel.index >= start) & (panel.index < end)]
             if len(panel) >= 100:
                 panels[base] = panel
