@@ -3,6 +3,7 @@ import json
 
 import numpy as np
 import pandas as pd
+import pytest
 
 from scripts.binance_hl_carry_paper import (
     _binance_book_cost,
@@ -1250,7 +1251,7 @@ def test_funding_forecast_keeps_causal_rows_with_missing_outcomes():
     boundary = pd.Timestamp("2026-07-01")
     idx = pd.date_range("2026-06-01", periods=40 * 24, freq="h")
     full = pd.DataFrame({"spot": 100.0, "perp": 100.0, "fund": 0.0}, index=idx)
-    short = full.loc[:boundary + pd.Timedelta(hours=23)].copy()
+    short = full.loc[:boundary - pd.Timedelta(hours=1)].copy()
     vol = pd.DataFrame({"date": idx, "quote_volume": 1000.0})
     out = build_weekly_funding_features(
         {"AAA": full, "BBB": short},
@@ -1306,3 +1307,19 @@ def test_freeze_shadow_rejects_stale_funding_coverage_as_missing_not_zero():
     funding, event_count = trailing_funding_annualized(panel, end, days=7)
     assert not np.isfinite(funding)
     assert event_count == 0
+
+
+def test_funding_forecast_preserves_observed_partial_week_funding():
+    from scripts.validate_binance_funding_forecast import build_weekly_funding_features
+
+    boundary = pd.Timestamp("2026-07-01")
+    idx = pd.date_range("2026-06-01", periods=35 * 24, freq="h")
+    fund = pd.Series(0.0, index=idx)
+    fund[idx == boundary] = 1.0
+    panel = pd.DataFrame({"spot": 100.0, "perp": 100.0, "fund": fund}, index=idx)
+    short = panel.loc[:boundary + pd.Timedelta(hours=23)].copy()
+    vol = pd.DataFrame({"date": idx, "quote_volume": 1000.0})
+    out = build_weekly_funding_features({"AAA": short}, {"AAA": vol}, [boundary], forward_days=7)
+    row = out.iloc[0]
+    assert row["target"] == pytest.approx((1.0 / 24.0) * 8760.0)
+    assert row["target_coverage"] == pytest.approx(1.0 / 7.0)

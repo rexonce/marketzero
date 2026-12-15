@@ -69,7 +69,8 @@ def build_weekly_funding_features(
             f28 = panel[(panel.index < feature_end) & (panel.index >= feature_end - pd.Timedelta(days=28))]["fund"]
             if len(f14) < int(14 * 24 * 0.74):
                 continue
-            target_complete = include_target and len(future) >= int(forward_days * 24 * 0.60)
+            target_observed = include_target and len(future) > 0
+            target_coverage = len(future) / float(forward_days * 24)
             hist = panel[panel.index < feature_end]
             if len(hist) < 8 * 24:
                 continue
@@ -98,7 +99,8 @@ def build_weekly_funding_features(
             rows.append({
                 "boundary": boundary,
                 "symbol": base,
-                "target": float(future.mean() * 8760.0) if target_complete else np.nan,
+                "target": float(future.mean() * 8760.0) if target_observed else np.nan,
+                "target_coverage": float(target_coverage),
                 "fund7": float(f7.mean() * 8760.0),
                 "fund14": float(f14.mean() * 8760.0),
                 "fund28": float(f28.mean() * 8760.0) if len(f28) else np.nan,
@@ -114,7 +116,7 @@ def build_weekly_funding_features(
                 "age": float((feature_end - panel.index.min()).days),
                 "marketfund14": market_mean,
             })
-    columns = ["boundary", "symbol", "target"] + FEATURE_COLUMNS
+    columns = ["boundary", "symbol", "target", "target_coverage"] + FEATURE_COLUMNS
     out = pd.DataFrame(rows, columns=columns).replace([np.inf, -np.inf], np.nan)
     # Missing targets must not remove a symbol retroactively: at the decision
     # boundary it was still eligible. Training/evaluation handles those targets
@@ -139,7 +141,8 @@ def walkforward_ridge_forecast(
     if not len(data) or "boundary" not in data.columns:
         return pd.DataFrame(rows), {}
     for boundary in sorted(data["boundary"].unique()):
-        train = data[(data["boundary"] < boundary) & data["target"].notna()]
+        coverage = data["target_coverage"] if "target_coverage" in data else pd.Series(1.0, index=data.index)
+        train = data[(data["boundary"] < boundary) & data["target"].notna() & (coverage >= 0.60)]
         test = data[data["boundary"] == boundary]
         if train["boundary"].nunique() < int(min_train_weeks) or not len(train) or len(test) < 15:
             continue
@@ -147,9 +150,10 @@ def walkforward_ridge_forecast(
         model.fit(train[feature_columns], train["target"])
         prediction = model.predict(test[feature_columns])
         baseline = test["fund14"].to_numpy(dtype=float)
-        # Zero-fill missing outcomes for evaluation. This is conservative for a
-        # funding target after contract death/data coverage ends and, crucially,
-        # does not let future survivorship decide which symbols were selectable.
+        # Zero-fill only rows with no observed outcome at all. Partially observed
+        # funding weeks keep their observed settlement mean instead of having real
+        # gains or losses erased. Rows remain selectable regardless of outcome
+        # coverage, so future data availability cannot change the portfolio pick.
         target = test["target"].fillna(0.0).to_numpy(dtype=float)
 
         def rank_ic(values: np.ndarray) -> float:
@@ -160,6 +164,7 @@ def walkforward_ridge_forecast(
             "boundary": pd.Timestamp(boundary).isoformat(),
             "symbols": int(len(test)),
             "missing_target_symbols": int(test["target"].isna().sum()),
+            "mean_target_coverage": float(test["target_coverage"].mean()) if "target_coverage" in test else 1.0,
             "rank_ic_model": rank_ic(prediction),
             "rank_ic_trailing14": rank_ic(baseline),
             "top5_future_funding_model": float(test_with_prediction.assign(target_eval=target).nlargest(int(top_n), "prediction")["target_eval"].mean()),
