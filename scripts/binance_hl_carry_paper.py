@@ -67,6 +67,7 @@ FROZEN_BINANCE_HL_CONFIG = {
     "paper_equity_usdt": 100000.0,
     "spot_cost_bps": 10.0,
     "perp_cost_bps": 4.5,
+    "financing_annual_rate": 0.035,
     "maker_promo_cost_bps": 1.5,
     "freshness_seconds": 1800,
     "execution_lag_bars": 1,
@@ -461,7 +462,22 @@ def refresh_dividend_archive(
     return {"refreshed": True, "rows": len(rows), "age_hours": 0.0}
 
 
-def replay_forward_carry(decisions: list[dict], data_dir: Path, portfolio_name: str = "primary") -> dict:
+def entry_book_impact_bps(decisions: list[dict], base: str, portfolio_name: str = "primary") -> tuple[float, float]:
+    """Displayed-book entry impact recorded when a forward position first turned on."""
+    previous = 0.0
+    ordered = sorted(decisions, key=lambda rec: (pd.Timestamp(rec["decision_boundary"]), str(rec.get("ts") or "")))
+    for rec in ordered:
+        weight = float(portfolio_weights(rec, portfolio_name).get(base, 0.0))
+        if previous == 0.0 and weight != 0.0:
+            row = (rec.get("liquidity", {}) or {}).get(base, {}) or {}
+            spot = float(row.get("spot_buy_cost_bps") or 0.0)
+            perp = float(row.get("perp_sell_cost_bps") or 0.0)
+            return max(0.0, spot), max(0.0, perp)
+        previous = weight
+    return 0.0, 0.0
+
+
+def replay_forward_carry(decisions: list[dict], data_dir: Path, portfolio_name: str = "primary", include_book_impact: bool = False) -> dict:
     if not decisions:
         return {}
     first = min(pd.Timestamp(x["decision_boundary"]) for x in decisions) - pd.Timedelta(hours=4)
@@ -471,6 +487,7 @@ def replay_forward_carry(decisions: list[dict], data_dir: Path, portfolio_name: 
     total_price_pnl = 0.0
     total_funding_pnl = 0.0
     total_cost_pnl = 0.0
+    total_financing_pnl = 0.0
     dividend_events = load_dividend_events(data_dir.parent.parent / "binance_equity_dividend_events.jsonl")
     replay_symbols = sorted(set().union(*(set(portfolio_weights(rec, portfolio_name)) for rec in decisions)))
     for base in replay_symbols:
@@ -493,20 +510,25 @@ def replay_forward_carry(decisions: list[dict], data_dir: Path, portfolio_name: 
         if len(pair) < 3:
             continue
         desired = desired_panel_from_decisions(decisions, pair.index, base, portfolio_name)
+        spot_impact = perp_impact = 0.0
+        if include_book_impact:
+            spot_impact, perp_impact = entry_book_impact_bps(decisions, base, portfolio_name)
         res = replay_fixed_quantity_basis_carry(
             pair, desired, cost_bps_per_leg=None,
-            spot_cost_bps=float(FROZEN_BINANCE_HL_CONFIG["spot_cost_bps"]),
-            perp_cost_bps=float(FROZEN_BINANCE_HL_CONFIG["perp_cost_bps"]),
+            spot_cost_bps=float(FROZEN_BINANCE_HL_CONFIG["spot_cost_bps"]) + spot_impact,
+            perp_cost_bps=float(FROZEN_BINANCE_HL_CONFIG["perp_cost_bps"]) + perp_impact,
             return_series=True,
             bar_seconds=3600.0,
             bars_per_year=24.0 * 365.0,
             dividend_amounts=dividend_amounts_on_grid(pair.index, dividend_events.get(base)),
             halt_intervals=CORPORATE_ACTION_HALT_INTERVALS.get(base),
+            financing_annual_rate=float(FROZEN_BINANCE_HL_CONFIG["financing_annual_rate"]),
         )
         total_dividend_pnl += float(res.get("dividend_pnl", 0.0))
         total_price_pnl += float(res.get("price_pnl", 0.0))
         total_funding_pnl += float(res.get("funding_pnl", 0.0))
         total_cost_pnl += float(res.get("cost_pnl", 0.0))
+        total_financing_pnl += float(res.get("financing_pnl", 0.0))
         step = res["step_pnl"]
         portfolio = step if portfolio is None else portfolio.add(step, fill_value=0.0)
         gross = desired.abs() if gross is None else gross.add(desired.abs(), fill_value=0.0)
@@ -524,7 +546,8 @@ def replay_forward_carry(decisions: list[dict], data_dir: Path, portfolio_name: 
         "price_pnl": float(total_price_pnl),
         "funding_pnl": float(total_funding_pnl),
         "cost_pnl": float(total_cost_pnl),
-        "cost_model": "10bps Binance spot taker + 4.5bps Hyperliquid taker per entry/exit leg; 70% net bStock dividends credited approximately",
+        "financing_pnl": float(total_financing_pnl),
+        "cost_model": "10bps Binance spot taker fee + 4.5bps Hyperliquid taker fee per entry/exit leg, optionally plus first-entry displayed-book impact symmetrically on exit; 3.5% annual financing/opportunity cost; 70% net bStock dividends credited approximately",
     }
 
 
@@ -762,7 +785,9 @@ def paper_cycle(cfg: Config, out_dir: Path, verbose: bool = True) -> dict:
             print(f"new Binance/HL carry decision @ {decision_key}: active={sum(1 for x in weights.values() if x != 0)}")
 
     replay = replay_forward_carry(decisions, data_dir) if decisions else {}
+    replay_impact = replay_forward_carry(decisions, data_dir, include_book_impact=True) if decisions else {}
     liquidity_shadow_replay = replay_forward_carry(decisions, data_dir, "liquidity_shadow") if decisions else {}
+    liquidity_shadow_replay_impact = replay_forward_carry(decisions, data_dir, "liquidity_shadow", include_book_impact=True) if decisions else {}
     status = {
         "as_of": decision_key,
         "data_fresh": bool(fresh),
@@ -771,7 +796,9 @@ def paper_cycle(cfg: Config, out_dir: Path, verbose: bool = True) -> dict:
         "complete_pairs": complete,
         "errors": errors,
         "forward_replay": replay,
+        "forward_replay_with_entry_book_impact": replay_impact,
         "liquidity_shadow_forward_replay": liquidity_shadow_replay,
+        "liquidity_shadow_forward_replay_with_entry_book_impact": liquidity_shadow_replay_impact,
         "dividend_archive": {
             "path": str(dividend_path),
             "refresh": dividend_refresh,

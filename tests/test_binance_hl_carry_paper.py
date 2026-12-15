@@ -1566,3 +1566,51 @@ def test_ml_allocation_grid_includes_final_weekly_rebalance():
 
     boundaries = allocation_boundaries(pd.Timestamp("2026-07-01"), pd.Timestamp("2026-12-01"))
     assert boundaries[-2:] == [pd.Timestamp("2026-11-18"), pd.Timestamp("2026-11-25")]
+
+
+def test_ml_allocation_hysteresis_holds_between_entry_and_exit_thresholds(monkeypatch):
+    from pathlib import Path
+
+    import scripts.validate_binance_ml_carry_allocation as ml_allocation
+
+    class StaticModel:
+        def predict(self, frame):
+            return frame["fund7"].to_numpy(dtype=float)
+
+    monkeypatch.setattr(ml_allocation, "fit_ridge", lambda train, columns: (StaticModel(), len(train)))
+    monkeypatch.setattr(ml_allocation, "robust_median_spot_volume", lambda root, base, end: 1_000_000.0)
+    boundaries = list(pd.date_range("2026-07-01", periods=9, freq="7D"))
+    rows = []
+    for bi, boundary in enumerate(boundaries):
+        aaa_score = 0.10 if bi < 7 else (0.04 if bi == 7 else 0.02)
+        rows.append({"boundary": boundary, "symbol": "AAA", "fund7": aaa_score, "target": aaa_score, "target_coverage": 1.0})
+        rows.append({"boundary": boundary, "symbol": "BBB", "fund7": 0.0, "target": 0.0, "target_coverage": 1.0})
+    features = pd.DataFrame(rows)
+    idx = pd.date_range("2026-07-01", periods=80 * 24, freq="h")
+    panel = pd.DataFrame({"spot": 100.0, "perp": 100.0, "fund": 0.0}, index=idx)
+    _, schedule = ml_allocation.build_ml_allocation_schedule(
+        features, {"AAA": panel, "BBB": panel.copy()}, Path("unused"),
+        feature_columns=["fund7"], top_n=2, hysteresis=True,
+    )
+    assert schedule[0]["selected"] == ["AAA"]
+    assert schedule[1]["selected"] == ["AAA"]
+    assert schedule[2]["selected"] == []
+
+
+def test_entry_book_impact_uses_first_causal_activation_snapshot():
+    from scripts.binance_hl_carry_paper import entry_book_impact_bps
+
+    rows = [
+        {
+            "decision_boundary": "2026-12-15T00:00:00", "ts": "2026-12-15T00:05:00+00:00",
+            "weights": {"NVDA": 0.0},
+            "liquidity": {"NVDA": {"spot_buy_cost_bps": 9.0, "perp_sell_cost_bps": 8.0}},
+        },
+        {
+            "decision_boundary": "2026-12-15T01:00:00", "ts": "2026-12-15T01:05:00+00:00",
+            "weights": {"NVDA": 0.125},
+            "liquidity": {"NVDA": {"spot_buy_cost_bps": 2.0, "perp_sell_cost_bps": 1.0}},
+        },
+    ]
+    assert entry_book_impact_bps(rows, "NVDA") == (2.0, 1.0)
+    assert entry_book_impact_bps(rows, "NVDA", "liquidity_shadow") == (0.0, 0.0)

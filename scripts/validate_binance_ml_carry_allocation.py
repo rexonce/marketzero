@@ -59,6 +59,9 @@ def build_ml_allocation_schedule(
     financing_annual_rate: float = 0.035,
     safety_margin_annual: float = 0.01,
     require_positive_net: bool = False,
+    hysteresis: bool = False,
+    entry_threshold_annual: float | None = None,
+    exit_threshold_annual: float | None = None,
 ) -> tuple[dict[str, pd.Series], list[dict]]:
     """Create causal equal-weight allocations from expanding weekly funding forecasts."""
     boundaries = sorted(pd.Timestamp(x) for x in features["boundary"].unique())
@@ -84,8 +87,30 @@ def build_ml_allocation_schedule(
         required = float(financing_annual_rate) + float(safety_margin_annual)
         if require_positive_net:
             eligible = eligible[eligible["score"] > required]
-        candidates = list(eligible["symbol"])
-        if buffer and current:
+        score_by_base = dict(zip(eligible["symbol"], eligible["score"]))
+        if hysteresis and entry_threshold_annual is None:
+            cost_annual = 28.0 / 10_000.0 * 365.0 / 90.0
+            entry_threshold_annual = float(financing_annual_rate) + cost_annual + float(safety_margin_annual)
+        if hysteresis and exit_threshold_annual is None:
+            exit_threshold_annual = float(financing_annual_rate)
+        if entry_threshold_annual is not None:
+            candidates = list(eligible[eligible["score"] > float(entry_threshold_annual)]["symbol"])
+        else:
+            candidates = list(eligible["symbol"])
+        if hysteresis and current:
+            # Enter only above the higher entry threshold, but do not churn out
+            # merely because rank ordering moved. Exit when expected carry falls
+            # below the lower economic floor or the instrument becomes ineligible.
+            if exit_threshold_annual is None:
+                keep = [base for base in current if base in candidates[: top_n + buffer]]
+            else:
+                keep = [
+                    base for base in current
+                    if base in score_by_base and float(score_by_base[base]) > float(exit_threshold_annual)
+                ]
+            additions = [base for base in candidates if base not in keep][: max(0, top_n - len(keep))]
+            selected = (keep + additions)[:top_n]
+        elif buffer and current:
             keep = [base for base in current if base in candidates[: top_n + buffer]]
             additions = [base for base in candidates if base not in keep][: max(0, top_n - len(keep))]
             selected = (keep + additions)[:top_n]
@@ -146,13 +171,16 @@ def run_validation(root: Path, universe_path: Path, start: pd.Timestamp, end: pd
         ("ml_mechanism_weekly_top8", FEATURE_COLUMNS, False),
         ("ml_mechanism_weekly_gated_top8", FEATURE_COLUMNS, True),
         ("ml_base_weekly_top8", BASE_FEATURE_COLUMNS, False),
+        ("ml_mechanism_hysteresis_top8", FEATURE_COLUMNS, "hysteresis"),
+        ("ml_base_hysteresis_top8", BASE_FEATURE_COLUMNS, "hysteresis"),
     ]
     for name, columns, gated in configs:
         desired, rows = build_ml_allocation_schedule(
             features, panels, root,
             feature_columns=list(columns), top_n=8, buffer=4,
             min_median_spot_volume=float(min_median_spot_volume),
-            require_positive_net=gated,
+            require_positive_net=gated is True,
+            hysteresis=gated == "hysteresis",
         )
         scenario_start = pd.Timestamp(rows[0]["boundary"]) if rows else start
         scenarios[name] = evaluate_allocation(panels, desired, dividend_events, evaluation_start=scenario_start)
