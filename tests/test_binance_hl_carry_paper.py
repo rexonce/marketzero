@@ -1855,3 +1855,34 @@ def test_isolated_short_margin_simulation_credits_positive_funding():
     assert rescued["funding_cash_per_notional"] == pytest.approx(0.02 * 1.12)
     assert rescued["equity_end_per_notional"] > plain["equity_end_per_notional"]
     assert rescued["min_margin_ratio"] > plain["min_margin_ratio"]
+
+
+def test_isolated_short_margin_missing_funding_censors_unknown_verdict():
+    from scripts.validate_binance_hl_margin_risk import simulate_isolated_short_margin
+
+    idx = pd.date_range("2026-01-01 01:00", periods=3, freq="h")
+    panel = pd.DataFrame({
+        "close": [100.0, 101.0, 102.0],
+        "funding_rate": 0.0,
+        "funding_observed": [1, 0, 1],
+    }, index=idx)
+    result = simulate_isolated_short_margin(panel, leverage=5.0, max_leverage=10.0)
+    assert result["coverage_censored"] is True
+    assert result["liquidated"] is None
+    assert result["bars"] == 1
+
+
+def test_isolated_short_margin_stops_accruing_after_liquidation():
+    from scripts.validate_binance_hl_margin_risk import simulate_isolated_short_margin
+
+    idx = pd.date_range("2026-01-01 01:00", periods=4, freq="h")
+    panel = pd.DataFrame({
+        "close": [100.0, 113.0, 125.0, 90.0],
+        "funding_rate": [0.0, 0.0, 0.0, 1.0],
+        "funding_observed": 1,
+    }, index=idx)
+    result = simulate_isolated_short_margin(panel, leverage=5.0, max_leverage=10.0)
+    assert result["liquidated"] is True
+    assert result["end_time"] == result["liquidation_time"]
+    assert result["funding_cash_per_notional"] == pytest.approx(0.0)
+    assert result["equity_end_per_notional"] < 0.0

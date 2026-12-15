@@ -296,7 +296,7 @@ def evaluate_window(
         active_after_entry = active_test.iloc[1:]
         realized = active_after_entry["hl_event_rate"].sum() - active_after_entry["binance_event_rate"].sum()
         realized_hours = len(active_after_entry)
-        realized_spread = float(realized / realized_hours * 24.0 * 365.0) if realized_hours else 0.0
+        realized_spread = float(realized / realized_hours * 24.0 * 365.0) if realized_hours else float("nan")
         row = {
             "base": base,
             "direction": direction,
@@ -333,13 +333,18 @@ def evaluate_window(
             "bars": int(len(step)),
         }
     valid_rows = [row for row in rows if "error" not in row]
-    pred = pd.Series([row["train_spread_annual"] for row in valid_rows], dtype=float)
-    realized = pd.Series([row["realized_spread_annual"] for row in valid_rows], dtype=float)
-    directional = pd.Series([row["directional_realized_spread_annual"] for row in valid_rows], dtype=float)
+    stats_rows = [
+        row for row in valid_rows
+        if np.isfinite(float(row.get("realized_spread_annual", float("nan"))))
+    ]
+    pred = pd.Series([row["train_spread_annual"] for row in stats_rows], dtype=float)
+    realized = pd.Series([row["realized_spread_annual"] for row in stats_rows], dtype=float)
+    directional = pd.Series([row["directional_realized_spread_annual"] for row in stats_rows], dtype=float)
     summary = {
         "pair_count": len(valid_rows),
+        "measured_spread_pair_count": len(stats_rows),
         "positive_total_return_pairs": int(sum(row["total_return"] > 0.0 for row in valid_rows)),
-        "train_realized_spread_correlation": float(pred.corr(realized)) if len(valid_rows) > 2 else None,
+        "train_realized_spread_correlation": float(pred.corr(realized)) if len(stats_rows) > 2 else None,
         "mean_directional_realized_spread_annual": float(directional.mean()) if len(directional) else 0.0,
     }
     roundtrip_cost_annual = 2.0 * (BINANCE_COST_BPS + HL_COST_BPS) / 10_000.0 * 365.0 / HOLDING_HORIZON_DAYS

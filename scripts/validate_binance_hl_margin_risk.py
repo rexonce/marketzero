@@ -65,16 +65,30 @@ def simulate_isolated_short_margin(
     Positive funding is credited to the short at exact settlement timestamps.
     There is no automatic top-up from the off-venue spot leg. Maintenance margin
     is approximated as half the initial margin rate at maximum leverage, and the
-    hourly close is used as a mark/oracle proxy. The output measures liquidation
-    timing/buffer, not exact liquidation penalties or bankruptcy-price recovery.
+    hourly close is used as a mark/oracle proxy. Missing post-entry settlements
+    censor the verdict instead of being treated as zero funding. Once liquidation
+    is triggered, the position stops accruing funding or later price recovery.
     """
-    if len(panel) < 2:
+    if len(panel) < 1:
         return {}
     leverage = float(leverage)
     max_leverage = float(max_leverage)
     if leverage < 1.0 or max_leverage < leverage:
         raise ValueError("invalid leverage configuration")
-    p0 = float(panel["close"].iloc[0])
+
+    missing = panel["funding_observed"].astype(int) == 0 if "funding_observed" in panel else pd.Series(False, index=panel.index)
+    missing = missing.copy()
+    missing.iloc[0] = False
+    coverage_censored = bool(missing.any())
+    measurement_panel = panel
+    funding_censor_time = None
+    if coverage_censored:
+        funding_censor_time = pd.Timestamp(missing[missing].index[0])
+        measurement_panel = panel[panel.index < funding_censor_time]
+        if not len(measurement_panel):
+            measurement_panel = panel.iloc[:1]
+
+    p0 = float(measurement_panel["close"].iloc[0])
     if p0 <= 0.0:
         raise ValueError("nonpositive entry price")
     quantity = 1.0 / p0
@@ -82,41 +96,56 @@ def simulate_isolated_short_margin(
     entry_fee = float(taker_fee_bps) / 10_000.0
     maintenance_rate = 0.5 / max_leverage
 
-    funding_payment = quantity * panel["close"] * panel["funding_rate"]
+    funding_payment = quantity * measurement_panel["close"] * measurement_panel["funding_rate"]
     funding_payment = funding_payment.copy()
     funding_payment.iloc[0] = 0.0
     cumulative_funding = funding_payment.cumsum()
-    unrealized = quantity * (p0 - panel["close"])
+    unrealized = quantity * (p0 - measurement_panel["close"])
     equity = initial_margin - entry_fee + unrealized + cumulative_funding
-    maintenance = maintenance_rate * quantity * panel["close"]
+    maintenance = maintenance_rate * quantity * measurement_panel["close"]
     margin_ratio = equity / maintenance
     liquidated_mask = margin_ratio <= 1.0
-    liquidated = bool(liquidated_mask.any())
-    liquidation_time = margin_ratio[liquidated_mask].index[0] if liquidated else None
-    liquidation_price = float(panel.loc[liquidation_time, "close"]) if liquidated else None
-    last = panel.iloc[-1]
+    liquidated_before_censor = bool(liquidated_mask.any())
+    liquidation_time = margin_ratio[liquidated_mask].index[0] if liquidated_before_censor else None
+
+    if liquidation_time is not None:
+        measurement_panel = measurement_panel.loc[:liquidation_time]
+        funding_payment = funding_payment.loc[measurement_panel.index]
+        cumulative_funding = cumulative_funding.loc[measurement_panel.index]
+        unrealized = unrealized.loc[measurement_panel.index]
+        equity = equity.loc[measurement_panel.index]
+        maintenance = maintenance.loc[measurement_panel.index]
+        margin_ratio = margin_ratio.loc[measurement_panel.index]
+
+    liquidated = True if liquidated_before_censor else (None if coverage_censored else False)
+    liquidation_price = float(measurement_panel["close"].iloc[-1]) if liquidated_before_censor else None
+    last = measurement_panel.iloc[-1]
     return {
         "leverage": leverage,
         "max_leverage": max_leverage,
         "initial_margin_per_notional": initial_margin,
         "maintenance_margin_rate": maintenance_rate,
         "entry_fee_per_notional": entry_fee,
-        "entry_time": panel.index[0],
-        "end_time": panel.index[-1],
+        "entry_time": measurement_panel.index[0],
+        "end_time": measurement_panel.index[-1],
+        "sample_end_time": panel.index[-1],
         "entry_price": p0,
         "end_price": float(last["close"]),
-        "max_adverse_price_move_fraction": float(panel["close"].max() / p0 - 1.0),
+        "max_adverse_price_move_fraction": float(measurement_panel["close"].max() / p0 - 1.0),
         "min_margin_ratio": float(margin_ratio.min()),
         "liquidated": liquidated,
+        "coverage_censored": coverage_censored,
+        "funding_censor_time": funding_censor_time,
         "liquidation_time": liquidation_time,
         "liquidation_price": liquidation_price,
-        "liquidation_price_move_fraction": float(liquidation_price / p0 - 1.0) if liquidated else None,
+        "liquidation_price_move_fraction": float(liquidation_price / p0 - 1.0) if liquidated_before_censor else None,
         "funding_cash_per_notional": float(cumulative_funding.iloc[-1]),
         "unrealized_pnl_per_notional": float(unrealized.iloc[-1]),
         "equity_end_per_notional": float(equity.iloc[-1]),
         "maintenance_end_per_notional": float(maintenance.iloc[-1]),
-        "missing_funding_hours": int((panel["funding_observed"] == 0).sum()),
-        "bars": int(len(panel)),
+        "missing_funding_hours": int((panel["funding_observed"] == 0).sum()) if "funding_observed" in panel else 0,
+        "bars": int(len(measurement_panel)),
+        "sample_bars": int(len(panel)),
     }
 
 
@@ -216,8 +245,11 @@ def liquidation_summary(rows: list[dict]) -> dict:
     out = {}
     for row in rows:
         for leverage, result in (row.get("liquidation_simulations") or {}).items():
-            bucket = out.setdefault(leverage, {"liquidated_symbols": [], "min_margin_ratio": None, "symbols": []})
+            bucket = out.setdefault(leverage, {"liquidated_symbols": [], "censored_symbols": [], "min_margin_ratio": None, "symbols": []})
             bucket["symbols"].append(row.get("symbol"))
+            if result.get("liquidated") is None:
+                bucket["censored_symbols"].append(row.get("symbol"))
+                continue
             ratio = result.get("min_margin_ratio")
             if ratio is not None and np.isfinite(float(ratio)):
                 bucket["min_margin_ratio"] = (
@@ -229,6 +261,7 @@ def liquidation_summary(rows: list[dict]) -> dict:
                 bucket["liquidated_symbols"].append(row.get("symbol"))
     for bucket in out.values():
         bucket["liquidated_count"] = len(bucket["liquidated_symbols"])
+        bucket["censored_count"] = len(bucket["censored_symbols"])
     return out
 
 

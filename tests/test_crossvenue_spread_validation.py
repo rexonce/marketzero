@@ -179,3 +179,17 @@ def test_loader_forward_fills_across_opening_hour_gap(tmp_path):
     assert loaded.index[0] == pd.Timestamp("2026-01-01 02:00")
     assert loaded["binance_close"].iloc[0] == pytest.approx(100.0)
     assert loaded["binance_observed"].iloc[0] == 0
+
+
+def test_zero_hour_censored_replay_is_excluded_from_spread_statistics():
+    idx = pd.date_range("2026-01-01", periods=24 * 12, freq="h")
+    high = panel(idx)
+    high["hl_event_rate"] = 0.00001
+    high["hl_funding_observed"] = 1
+    high.iloc[24 * 7 + 1, high.columns.get_loc("hl_funding_observed")] = 0
+    low = panel(idx)
+    result = evaluate_window({"HIGH": high, "LOW": low}, train_days=7)
+    high_row = next(row for row in result["pairs"] if row["base"] == "HIGH")
+    assert high_row["active_bars"] == 1
+    assert pd.isna(high_row["realized_spread_annual"])
+    assert result["summary"]["measured_spread_pair_count"] == 1
