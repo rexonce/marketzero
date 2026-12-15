@@ -49,12 +49,15 @@ def fetch_spot_book_snapshots(symbols: list[str], target_notional: float = 12_50
             response.raise_for_status()
             book = response.json()
             row = {"target_notional": float(target_notional)}
-            for side in ["buy", "sell"]:
-                cost = _binance_book_cost(book, side, target_notional)
-                row[f"{side}_cost_bps"] = cost.get("cost_bps")
-                row[f"{side}_spread_bps"] = cost.get("spread_bps")
-                row[f"{side}_complete"] = bool(cost.get("complete"))
-                row[f"{side}_unfilled_notional"] = float(cost.get("unfilled_notional", 0.0))
+            for target in [12_500.0, 50_000.0, 100_000.0, 250_000.0]:
+                suffix = "base" if target == target_notional else f"{int(target / 1000.0)}k"
+                for side in ["buy", "sell"]:
+                    cost = _binance_book_cost(book, side, target)
+                    prefix = f"{side}" if suffix == "base" else f"{side}_{suffix}"
+                    row[f"{prefix}_cost_bps"] = cost.get("cost_bps")
+                    row[f"{prefix}_spread_bps"] = cost.get("spread_bps")
+                    row[f"{prefix}_complete"] = bool(cost.get("complete"))
+                    row[f"{prefix}_unfilled_notional"] = float(cost.get("unfilled_notional", 0.0))
             books[symbol] = row
         except Exception as exc:  # noqa: BLE001 - one thin/failed symbol must not erase the panel
             books[symbol] = {"target_notional": float(target_notional), "error": str(exc)[:200]}
