@@ -16,7 +16,9 @@ from marketzero.okx_data import (
     estimate_book_cost,
     fetch_funding_rate_snapshot,
     fetch_order_book_inst,
+    fetch_position_tiers,
     fetch_swap_instrument,
+    select_numeric_tier,
     swap_inst_id,
 )
 
@@ -103,10 +105,17 @@ def collect_crossvenue_snapshot(symbol_map: dict[str, str], target_notional: flo
     hl_ctx = {u["name"]: contexts[i] for i, u in enumerate(meta["universe"])}
     rows = []
     instruments = {}
+    position_tiers = {}
     for okx_symbol, hl_coin in symbol_map.items():
         try:
             if okx_symbol not in instruments:
                 instruments[okx_symbol] = fetch_swap_instrument(okx_symbol)
+            if okx_symbol not in position_tiers:
+                try:
+                    position_tiers[okx_symbol] = (fetch_position_tiers(okx_symbol, "cross"), None)
+                except Exception as exc:  # noqa: BLE001 - tier failure must not erase market data
+                    position_tiers[okx_symbol] = ([], str(exc)[:200])
+            tiers, tier_error = position_tiers[okx_symbol]
             ctval = float(instruments[okx_symbol].get("ctVal") or 1.0)
             okx_book = fetch_order_book_inst(swap_inst_id(okx_symbol), depth=20)
             okx_funding = fetch_funding_rate_snapshot(okx_symbol)
@@ -117,6 +126,11 @@ def collect_crossvenue_snapshot(symbol_map: dict[str, str], target_notional: flo
             hl_buy = _hl_book_cost(hl_book, "buy", target_notional)
             hl_sell = _hl_book_cost(hl_book, "sell", target_notional)
             okx_top = _okx_book_top(okx_book)
+            tier_quantity = (
+                float(target_notional) / float(okx_top["mid"]) / ctval
+                if okx_top.get("mid") not in (None, 0.0) else None
+            )
+            tier = select_numeric_tier(tiers, tier_quantity) if tier_quantity is not None else {}
             rows.append({
                 "symbol": okx_symbol,
                 "hl_coin": hl_coin,
@@ -144,6 +158,13 @@ def collect_crossvenue_snapshot(symbol_map: dict[str, str], target_notional: flo
                 "okx_best_ask": okx_top.get("best_ask"),
                 "okx_mid": okx_top.get("mid"),
                 "okx_spread_bps": okx_top.get("spread_bps"),
+                "okx_cross_tier_quantity": tier_quantity,
+                "okx_cross_margin_tier": tier.get("tier"),
+                "okx_cross_imr": None if tier.get("imr") in (None, "") else float(tier["imr"]),
+                "okx_cross_mmr": None if tier.get("mmr") in (None, "") else float(tier["mmr"]),
+                "okx_cross_max_leverage": None if tier.get("maxLever") in (None, "") else float(tier["maxLever"]),
+                "okx_cross_tier_max_size": None if tier.get("maxSz") in (None, "") else float(tier["maxSz"]),
+                "okx_cross_tier_error": tier_error,
                 "hl_best_bid": hl_buy.get("best_bid"),
                 "hl_best_ask": hl_buy.get("best_ask"),
                 "hl_mid": hl_buy.get("mid"),
@@ -164,7 +185,7 @@ def collect_crossvenue_snapshot(symbol_map: dict[str, str], target_notional: flo
     return {
         "ts": datetime.now(timezone.utc).isoformat(),
         "target_notional": float(target_notional),
-        "caveat": "public snapshots only; funding nowcasts are not realized settlements and books exclude hidden liquidity/queue position",
+        "caveat": "public snapshots only; funding nowcasts are not realized settlements, books exclude hidden liquidity/queue position, and margin tiers are current public tiers rather than a historical point-in-time table",
         "assets": rows,
     }
 

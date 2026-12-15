@@ -219,11 +219,18 @@ def test_processing_okx_funding_is_not_recorded_as_settled(monkeypatch):
 
     monkeypatch.setattr(rec, "_post", lambda payload: ([{"universe": []}, []] if payload.get("type") == "metaAndAssetCtxs" else {"levels": [[{"px": "99", "sz": "1"}], [{"px": "101", "sz": "1"}]]}))
     monkeypatch.setattr(rec, "fetch_swap_instrument", lambda symbol: {"ctVal": "1"})
+    monkeypatch.setattr(rec, "fetch_position_tiers", lambda symbol, td_mode: [
+        {"tier": "1", "minSz": "0", "maxSz": "10", "imr": "0.02", "mmr": "0.0065", "maxLever": "50"},
+        {"tier": "2", "minSz": "10.01", "maxSz": "100", "imr": "0.025", "mmr": "0.01", "maxLever": "40"},
+    ])
     monkeypatch.setattr(rec, "fetch_order_book_inst", lambda *args, **kwargs: {"bids": [["99", "1"]], "asks": [["101", "1"]]})
     monkeypatch.setattr(rec, "fetch_funding_rate_snapshot", lambda symbol: funding)
     monkeypatch.setattr(rec.time, "sleep", lambda _: None)
     out = rec.collect_crossvenue_snapshot({"NVDAUSDT": "xyz:NVDA"}, 1.0, pause_secs=0.0)
     assert out["assets"][0]["okx_settled_funding_8h"] is None
+    assert out["assets"][0]["okx_cross_tier_quantity"] == pytest.approx(0.01)
+    assert out["assets"][0]["okx_cross_margin_tier"] == "1"
+    assert out["assets"][0]["okx_cross_mmr"] == pytest.approx(0.0065)
     funding["settState"] = "settled"
     out = rec.collect_crossvenue_snapshot({"NVDAUSDT": "xyz:NVDA"}, 1.0, pause_secs=0.0)
     assert out["assets"][0]["okx_settled_funding_8h"] == 0.002
