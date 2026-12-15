@@ -615,3 +615,12 @@ def test_dividend_archive_refresh_merges_historical_and_fetched_rows(tmp_path):
     out = refresh_dividend_archive(path, ["NVDA", "GOOGL"], datetime(2026, 12, 15, tzinfo=timezone.utc), fetcher=fake_fetch)
     rows = [json.loads(x) for x in path.read_text().splitlines()]
     assert rows == [old, new]
+
+
+def test_dividend_refresh_revised_amount_replaces_old_row(tmp_path):
+    from scripts.binance_hl_carry_paper import merge_dividend_rows
+
+    old = {"symbol": "NVDA", "ex_date": "2026-12-02", "cash_amount_usd": 0.25}
+    revised = {"symbol": "NVDA", "ex_date": "2026-12-02", "cash_amount_usd": 0.30}
+    rows = merge_dividend_rows([old], [revised])
+    assert rows == [revised]

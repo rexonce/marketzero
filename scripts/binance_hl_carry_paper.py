@@ -368,7 +368,7 @@ def dividend_amounts_on_grid(index: pd.DatetimeIndex, events: list[dict] | None)
 def merge_dividend_rows(existing: list[dict], fetched: list[dict]) -> list[dict]:
     rows = {}
     for row in existing + fetched:
-        key = (row.get("symbol"), row.get("ex_date"), row.get("cash_amount_usd"))
+        key = (row.get("symbol"), row.get("ex_date"))
         rows[key] = row
     return sorted(rows.values(), key=lambda x: (x.get("ex_date", ""), x.get("symbol", "")))
 
