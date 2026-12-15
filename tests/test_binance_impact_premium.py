@@ -225,3 +225,20 @@ def test_segment_coefficient_excludes_zero_width_next_session_endpoint():
     transition = int(pd.Timestamp("2026-12-07 01:00", tz="UTC").timestamp() * 1000)
     assert segment_offhours_coefficient_mean(segment_start, transition, interval_start, FUNDING_INTERVAL_MS) == pytest.approx(0.5)
     assert segment_offhours_coefficient_mean(transition, transition + 4 * 3600 * 1000, interval_start, FUNDING_INTERVAL_MS) == pytest.approx(1.0)
+
+
+def test_segment_coefficient_exactly_splits_partial_transition_slice():
+    from scripts.freeze_binance_impact_funding_forecast import FUNDING_INTERVAL_MS, segment_offhours_coefficient_mean
+
+    transition = int(pd.Timestamp("2026-12-07 01:00", tz="UTC").timestamp() * 1000)
+    segment_start = transition - 30_000
+    segment_end = transition + 30_000
+    interval_start = transition - 3_600_000
+
+    def integral(a, b):
+        return ((b - interval_start) ** 2 - (a - interval_start) ** 2) / (2 * FUNDING_INTERVAL_MS)
+
+    total = integral(segment_start, segment_end)
+    offhours = integral(segment_start, transition)
+    expected = (0.5 * offhours + 1.0 * (total - offhours)) / total
+    assert segment_offhours_coefficient_mean(segment_start, segment_end, interval_start, FUNDING_INTERVAL_MS) == pytest.approx(expected)

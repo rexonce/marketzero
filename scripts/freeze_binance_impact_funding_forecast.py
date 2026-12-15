@@ -18,7 +18,7 @@ from scripts.analyze_binance_impact_premium import (
     load_depth_rows,
     load_mark_rows,
 )
-from scripts.download_binance_premium_index import us_equity_offhours_mask
+from scripts.download_binance_premium_index import us_equity_offhours_mask, us_equity_weekend_transition_times
 
 DEFAULT_SYMBOLS = "NVDA,MU,AMD,TSLA,CRCL,SNDK,GOOGL,INTC,MRVL,EWY"
 FUNDING_INTERVAL_MS = 8 * 60 * 60 * 1000
@@ -81,27 +81,49 @@ def offhours_coefficients(times_ms: pd.Series) -> pd.Series:
 
 
 def segment_offhours_coefficient_mean(segment_start_ms: int, segment_end_ms: int, interval_start_ms: int, interval_ms: int) -> float | None:
+    """Exactly integrate piecewise-constant session coefficients with triangular time weights.
+
+    Session changes can occur inside a forecast slice. Splitting the slice at those
+    transitions avoids assigning a partial first or last minute wholly to either side.
+    """
     if segment_end_ms <= segment_start_ms:
         return None
     start_ts = pd.to_datetime(int(segment_start_ms), unit="ms", utc=True)
     end_ts = pd.to_datetime(int(segment_end_ms), unit="ms", utc=True)
-    edges = pd.date_range(start_ts, end_ts, freq="1min")
-    if len(edges) == 0 or edges[0] != start_ts:
-        edges = pd.DatetimeIndex([start_ts]).append(edges)
-    if len(edges) == 0 or edges[-1] != end_ts:
-        edges = edges.append(pd.DatetimeIndex([end_ts]))
-    # Evaluate coefficient at subinterval midpoints rather than endpoints. An
-    # endpoint exactly at a session transition has zero width and must not give
-    # the next session weight inside the preceding segment.
-    times = (edges[:-1] + (edges[1:] - edges[:-1]) / 2).tz_localize(None)
-    interval_start = pd.to_datetime(int(interval_start_ms), unit="ms", utc=True).tz_localize(None)
-    elapsed = np.clip((times - interval_start).total_seconds() * 1000.0 / float(interval_ms), 0.0, None)
-    weights = pd.Series(elapsed, index=times)
-    if float(weights.sum()) <= 0.0:
-        durations = (edges[1:] - edges[:-1]).total_seconds().to_numpy(dtype=float)
-        weights = pd.Series(durations, index=times)
-    coefficients = 1.0 - 0.5 * us_equity_offhours_mask(times).astype(float)
-    return float(np.dot(coefficients.to_numpy(dtype=float), weights.to_numpy(dtype=float)) / weights.sum())
+    effective_start = pd.Timestamp("2026-12-03 03:30:00", tz="UTC")
+    cuts = {int(segment_start_ms), int(segment_end_ms)}
+    if int(segment_start_ms) < int(interval_start_ms) < int(segment_end_ms):
+        cuts.add(int(interval_start_ms))
+    for ts in us_equity_weekend_transition_times(start_ts, end_ts) + [effective_start]:
+        ts_ms = int(ts.timestamp() * 1000)
+        if int(segment_start_ms) < ts_ms < int(segment_end_ms):
+            cuts.add(ts_ms)
+    edges_ms = sorted(cuts)
+
+    def triangular_integral(a_ms: int, b_ms: int) -> float:
+        # Integral of (t - interval_start) / interval_ms dt, in milliseconds.
+        return ((float(b_ms - interval_start_ms) ** 2) - (float(a_ms - interval_start_ms) ** 2)) / (2.0 * float(interval_ms))
+
+    numerator = 0.0
+    denominator = 0.0
+    duration_numerator = 0.0
+    duration_denominator = 0.0
+    for a_ms, b_ms in zip(edges_ms[:-1], edges_ms[1:]):
+        mid = pd.to_datetime((a_ms + b_ms) / 2.0, unit="ms", utc=True).tz_localize(None)
+        coefficient = 0.5 if bool(us_equity_offhours_mask(pd.DatetimeIndex([mid])).iloc[0]) else 1.0
+        duration = float(b_ms - a_ms)
+        duration_numerator += coefficient * duration
+        duration_denominator += duration
+        if b_ms <= int(interval_start_ms):
+            continue
+        weight_integral = triangular_integral(a_ms, b_ms)
+        numerator += coefficient * weight_integral
+        denominator += weight_integral
+    if denominator > 0.0:
+        return float(numerator / denominator)
+    if duration_denominator > 0.0:
+        return float(duration_numerator / duration_denominator)
+    return None
 
 
 def future_offhours_coefficient_mean(cutoff_ms: int, next_funding_ms: int, interval_ms: int) -> float | None:
