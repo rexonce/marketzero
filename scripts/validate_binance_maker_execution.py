@@ -97,11 +97,12 @@ def future_mid_markouts(
     trades: pd.DataFrame,
     midpoints: pd.Series,
     horizons_seconds: tuple[int, ...] = DEFAULT_HORIZONS_SECONDS,
+    max_snapshot_delay_seconds: int = 30,
 ) -> pd.DataFrame:
     """Net maker markout in basis points for every trade with a future midpoint."""
     if midpoints.empty or trades.empty:
-        return pd.DataFrame(columns=["horizon_seconds", "markout_bps", "passive_side", "notional"])
-    midpoint_times_ms = (midpoints.index.values.astype("int64") // 1_000_000).astype(np.int64)
+        return pd.DataFrame(columns=["horizon_seconds", "markout_bps", "passive_side", "notional", "snapshot_delay_seconds"])
+    midpoint_times_ms = midpoints.index.to_numpy(dtype="datetime64[ms]").astype(np.int64)
     midpoint_values = midpoints.to_numpy(dtype=float)
     times = trades["transact_time"].to_numpy(dtype=np.int64)
     prices = trades["price"].to_numpy(dtype=float)
@@ -112,6 +113,9 @@ def future_mid_markouts(
         targets = times + int(horizon) * 1000
         positions = np.searchsorted(midpoint_times_ms, targets, side="left")
         valid = positions < len(midpoint_values)
+        delay_ms = np.full(len(trades), np.nan)
+        delay_ms[valid] = midpoint_times_ms[positions[valid]] - targets[valid]
+        valid = valid & (delay_ms <= int(max_snapshot_delay_seconds) * 1000)
         future_mid = np.full(len(trades), np.nan)
         future_mid[valid] = midpoint_values[positions[valid]]
         markout = sides * (future_mid / prices - 1.0) * 10_000.0
@@ -120,10 +124,15 @@ def future_mid_markouts(
             "markout_bps": markout[valid],
             "passive_side": sides[valid],
             "notional": prices[valid] * quantities[valid],
+            "snapshot_delay_seconds": delay_ms[valid] / 1000.0,
         }))
     if not rows:
-        return pd.DataFrame(columns=["horizon_seconds", "markout_bps", "passive_side", "notional"])
+        return pd.DataFrame(columns=["horizon_seconds", "markout_bps", "passive_side", "notional", "snapshot_delay_seconds"])
     return pd.concat(rows, ignore_index=True).dropna(subset=["markout_bps"])
+
+
+def finite_or_none(value: float) -> float | None:
+    return float(value) if np.isfinite(value) else None
 
 
 def summarize_markouts(markouts: pd.DataFrame) -> list[dict]:
@@ -138,13 +147,15 @@ def summarize_markouts(markouts: pd.DataFrame) -> list[dict]:
         summaries.append({
             "horizon_seconds": int(horizon),
             "fills": int(len(group)),
-            "mean_bps": float(np.mean(values)),
-            "median_bps": float(np.median(values)),
-            "notional_weighted_mean_bps": weighted,
-            "passive_buy_mean_bps": float(buy.mean()) if len(buy) else np.nan,
-            "passive_sell_mean_bps": float(sell.mean()) if len(sell) else np.nan,
-            "side_balanced_mean_bps": side_balanced,
-            "positive_fraction": float((values > 0.0).mean()),
+            "mean_bps": finite_or_none(np.mean(values)),
+            "median_bps": finite_or_none(np.median(values)),
+            "notional_weighted_mean_bps": finite_or_none(weighted),
+            "passive_buy_mean_bps": finite_or_none(buy.mean()) if len(buy) else None,
+            "passive_sell_mean_bps": finite_or_none(sell.mean()) if len(sell) else None,
+            "side_balanced_mean_bps": finite_or_none(side_balanced),
+            "positive_fraction": finite_or_none((values > 0.0).mean()),
+            "median_snapshot_delay_seconds": finite_or_none(group["snapshot_delay_seconds"].median()) if "snapshot_delay_seconds" in group else None,
+            "max_snapshot_delay_seconds": finite_or_none(group["snapshot_delay_seconds"].max()) if "snapshot_delay_seconds" in group else None,
         })
     return sorted(summaries, key=lambda row: row["horizon_seconds"])
 
@@ -183,7 +194,7 @@ def main() -> int:
         "queue_model": "none: every aggressor-signed trade is measured as a conditional passive fill; fill probability and queue priority are not modeled",
         "results": rows,
     }
-    text = json.dumps(result, indent=2)
+    text = json.dumps(result, indent=2, allow_nan=False)
     if args.out:
         args.out.parent.mkdir(parents=True, exist_ok=True)
         args.out.write_text(text + "\n")

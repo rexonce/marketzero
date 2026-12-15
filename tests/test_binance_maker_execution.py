@@ -1,3 +1,5 @@
+import json
+
 import pandas as pd
 import pytest
 
@@ -54,3 +56,29 @@ def test_summarize_markouts_reports_side_balanced_and_weighted_means():
     assert summary["passive_sell_mean_bps"] == pytest.approx(100.0)
     assert summary["side_balanced_mean_bps"] == pytest.approx(50.0)
     assert summary["notional_weighted_mean_bps"] == pytest.approx(0.0)
+
+
+def test_future_mid_markout_supports_microsecond_datetime_index():
+    idx = pd.DatetimeIndex(["1970-01-01 00:00:31"], dtype="datetime64[us]")
+    mids = pd.Series([101.0], index=idx)
+    out = future_mid_markouts(trades_frame(), mids, (30,))
+    assert len(out) == 1
+    assert out.iloc[0]["markout_bps"] == pytest.approx(100.0)
+
+
+def test_future_mid_markout_rejects_stale_depth_snapshot():
+    idx = pd.to_datetime(["1970-01-01 00:02:01"])
+    mids = pd.Series([101.0], index=idx)
+    out = future_mid_markouts(trades_frame(), mids, (30,), max_snapshot_delay_seconds=30)
+    assert out.empty
+
+
+def test_one_sided_summary_is_strict_json_serializable():
+    idx = pd.to_datetime(["1970-01-01 00:00:31", "1970-01-01 00:00:33"])
+    mids = pd.Series([101.0, 101.0], index=idx)
+    trades = trades_frame()
+    trades["is_buyer_maker"] = True
+    out = future_mid_markouts(trades, mids, (30,))
+    summary = summarize_markouts(out)[0]
+    assert summary["passive_sell_mean_bps"] is None
+    json.dumps(summary, allow_nan=False)
