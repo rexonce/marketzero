@@ -1321,7 +1321,7 @@ def test_funding_forecast_preserves_observed_partial_week_funding():
     vol = pd.DataFrame({"date": idx, "quote_volume": 1000.0})
     out = build_weekly_funding_features({"AAA": short}, {"AAA": vol}, [boundary], forward_days=7)
     row = out.iloc[0]
-    assert row["target"] == pytest.approx((1.0 / 24.0) * 8760.0)
+    assert row["target"] == pytest.approx((1.0 / (7.0 * 24.0)) * 8760.0)
     assert row["target_coverage"] == pytest.approx(1.0 / 7.0)
 
 

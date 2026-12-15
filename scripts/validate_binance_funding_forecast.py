@@ -126,7 +126,10 @@ def build_weekly_funding_features(
             rows.append({
                 "boundary": boundary,
                 "symbol": base,
-                "target": float(future.mean() * 8760.0) if target_observed else np.nan,
+                # Funding is sparse event cashflow on an hourly grid. Normalize
+                # by the full target week, not by however many candles happen to
+                # be archived; otherwise a partial week inflates the annual rate.
+                "target": float(future.sum() / float(forward_days * 24) * 8760.0) if target_observed else np.nan,
                 "target_coverage": float(target_coverage),
                 "fund7": float(f7.mean() * 8760.0),
                 "fund14": float(f14.mean() * 8760.0),
