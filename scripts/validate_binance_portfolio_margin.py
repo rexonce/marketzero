@@ -67,14 +67,19 @@ def simulate_portfolio_margin_controls(
         series.append(frame)
     if not series:
         return {}
+    # Use the union and forward-fill missing marks. Intersecting the grids would
+    # delete a settlement timestamp whenever an unrelated pair is suspended or
+    # missing that candle, incorrectly erasing the cash funding payment from
+    # margin equity. Forward-filled marks are explicitly scenario approximations.
     index = series[0].index
     for frame in series[1:]:
-        index = index.intersection(frame.index)
+        index = index.union(frame.index)
     if not len(index):
         return {}
-    spot = np.vstack([frame["spot_value"].reindex(index).to_numpy(float) for frame in series])
-    perp = np.vstack([frame["perp_value"].reindex(index).to_numpy(float) for frame in series])
-    perp_cash = np.vstack([frame["perp_cash_pnl"].reindex(index).to_numpy(float) for frame in series])
+    aligned = [frame.reindex(index).ffill() for frame in series]
+    spot = np.vstack([frame["spot_value"].to_numpy(float) for frame in aligned])
+    perp = np.vstack([frame["perp_value"].to_numpy(float) for frame in aligned])
+    perp_cash = np.vstack([frame["perp_cash_pnl"].to_numpy(float) for frame in aligned])
     if np.isnan(spot).any() or np.isnan(perp).any() or np.isnan(perp_cash).any():
         raise RuntimeError("incomplete portfolio margin scenario panel")
 

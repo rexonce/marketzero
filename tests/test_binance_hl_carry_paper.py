@@ -227,3 +227,16 @@ def test_corporate_action_warnings_are_causal_and_title_scoped(tmp_path):
     path.write_text("\n".join(json.dumps(x) for x in rows) + "\n")
     warnings = corporate_action_warnings(path, ["NVDA", "SNDK"], datetime(2026, 12, 2, tzinfo=timezone.utc))
     assert [x["article_code"] for x in warnings] == ["past"]
+
+
+def test_margin_union_grid_preserves_funding_when_other_pair_gapped():
+    import numpy as np
+    from scripts.validate_binance_portfolio_margin import simulate_portfolio_margin_controls
+
+    idx_a = pd.date_range("2026-10-16", periods=3, freq="h")
+    idx_b = idx_a.delete(1)
+    a = pd.DataFrame({"spot": [100.0, 100.0, 100.0], "perp": [100.0, 100.0, 100.0], "fund": [0.0, 0.1, 0.0]}, index=idx_a)
+    b = pd.DataFrame({"spot": [100.0, 100.0], "perp": [100.0, 100.0], "fund": [0.0, 0.0]}, index=idx_b)
+    common = idx_a.union(idx_b)
+    out = simulate_portfolio_margin_controls({"A": a, "B": b}, common, ["A", "B"], idx_a[0], 0.3)
+    assert 0.0 < out["restricted_fraction_abs"] < 1.0
