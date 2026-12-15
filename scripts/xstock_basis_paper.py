@@ -62,6 +62,12 @@ FROZEN_XSTOCK_BASIS_CONFIG = {
     "validation_note": "small-capacity research-only hedge pilot; capital, borrow, dividends, counterparty risk, and forecast accuracy remain unresolved",
 }
 
+LIQUIDITY_SHADOW_CONFIG = {
+    "max_entry_two_leg_impact_bps": 25.0,
+    "candidate_count": 12,
+    "target_weight": 1.0 / 8.0,
+}
+
 
 def _decisions_path(out_dir: Path) -> Path:
     return out_dir / "xstock_basis_decisions.jsonl"
@@ -137,6 +143,31 @@ def select_basis_targets(trailing: dict[str, float], max_active: int,
         return {}
     weight = 1.0 / float(max_active)
     return {k: weight for k in chosen}
+
+
+def select_liquidity_aware_shadow_targets(
+    selection_trailing: dict[str, float],
+    liquidity: dict[str, dict],
+    max_active: int,
+    max_impact_bps: float = 25.0,
+) -> dict[str, float]:
+    """Ex ante shadow selection requiring complete displayed books and bounded impact."""
+    eligible = {}
+    for base, value in selection_trailing.items():
+        row = liquidity.get(base) or {}
+        if not np.isfinite(value) or value <= 0.0 or row.get("error"):
+            continue
+        if not (row.get("spot_complete") and row.get("perp_complete")):
+            continue
+        impact = row.get("entry_two_leg_cost_bps")
+        if impact is None or not np.isfinite(float(impact)) or float(impact) > float(max_impact_bps):
+            continue
+        eligible[base] = float(value)
+    chosen = sorted(eligible, key=eligible.get, reverse=True)[: int(max_active)]
+    if not chosen:
+        return {}
+    weight = 1.0 / float(max_active)
+    return {base: weight for base in chosen}
 
 
 def entry_liquidity_snapshot(base: str, target_notional: float) -> dict:
@@ -346,12 +377,22 @@ def paper_cycle(cfg: Config, out_dir: Path, verbose: bool = True) -> dict:
         weights = {base: float(targets.get(base, 0.0)) for base in XSTOCK_BASIS_UNIVERSE}
         liquidity = {}
         paper_equity = float(FROZEN_XSTOCK_BASIS_CONFIG["paper_equity_usdt"])
-        for base, weight in targets.items():
-            if weight > 0.0:
-                try:
-                    liquidity[base] = entry_liquidity_snapshot(base, paper_equity * weight)
-                except Exception as exc:
-                    liquidity[base] = {"error": str(exc)[:200]}
+        shadow_candidates = sorted(
+            (base for base, value in selection_trailing.items() if np.isfinite(value) and value > 0.0),
+            key=lambda base: selection_trailing[base], reverse=True,
+        )[: int(LIQUIDITY_SHADOW_CONFIG["candidate_count"])]
+        for base in sorted(set(shadow_candidates) | {base for base, weight in targets.items() if weight > 0.0}):
+            try:
+                liquidity[base] = entry_liquidity_snapshot(
+                    base, paper_equity * float(LIQUIDITY_SHADOW_CONFIG["target_weight"])
+                )
+            except Exception as exc:
+                liquidity[base] = {"error": str(exc)[:200]}
+        liquidity_shadow_targets = select_liquidity_aware_shadow_targets(
+            selection_trailing, liquidity,
+            int(FROZEN_XSTOCK_BASIS_CONFIG["max_active_pairs"]),
+            max_impact_bps=float(LIQUIDITY_SHADOW_CONFIG["max_entry_two_leg_impact_bps"]),
+        )
         rec = {
             "decision_boundary": decision_key,
             "latest_candle_open": str(latest_open),
@@ -367,6 +408,11 @@ def paper_cycle(cfg: Config, out_dir: Path, verbose: bool = True) -> dict:
             "corporate_actions": corporate_actions,
             "corporate_actions_error": corporate_actions_error,
             "liquidity": liquidity,
+            "liquidity_shadow": {
+                "config": dict(LIQUIDITY_SHADOW_CONFIG),
+                "weights": {base: float(liquidity_shadow_targets.get(base, 0.0)) for base in XSTOCK_BASIS_UNIVERSE},
+                "caveat": "ex ante shadow only; not used for the frozen v1 paper position",
+            },
             "model": dict(FROZEN_XSTOCK_BASIS_CONFIG),
             "validation_passed": False,
             "research_only": True,

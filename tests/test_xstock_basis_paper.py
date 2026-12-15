@@ -89,3 +89,16 @@ def test_xstock_liquidity_records_multiple_target_sizes(monkeypatch):
     assert row["impact_by_target"]["25000.0"]["target_notional"] == 25000.0
     assert row["impact_by_target"]["25000.0"]["spot_complete"] is True
     assert row["impact_by_target"]["25000.0"]["spot_unfilled_notional"] == 0.0
+
+
+def test_liquidity_shadow_excludes_incomplete_and_expensive_books():
+    from scripts.xstock_basis_paper import select_liquidity_aware_shadow_targets
+
+    trailing = {"A": 0.01, "B": 0.009, "C": 0.008, "D": 0.007}
+    liquidity = {
+        "A": {"spot_complete": True, "perp_complete": True, "entry_two_leg_cost_bps": 10.0},
+        "B": {"spot_complete": False, "perp_complete": True, "entry_two_leg_cost_bps": 5.0},
+        "C": {"spot_complete": True, "perp_complete": True, "entry_two_leg_cost_bps": 30.0},
+        "D": {"spot_complete": True, "perp_complete": True, "entry_two_leg_cost_bps": 12.0},
+    }
+    assert select_liquidity_aware_shadow_targets(trailing, liquidity, 2, 25.0) == {"A": 0.5, "D": 0.5}
