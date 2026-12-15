@@ -52,6 +52,13 @@ BINANCE_HL_UNIVERSE = {
     "SOXS": "xyz:SOXS", "SPCX": "xyz:SPCX", "TSLA": "xyz:TSLA",
 }
 
+LIQUIDITY_SHADOW_CONFIG = {
+    "max_entry_two_leg_impact_bps": 25.0,
+    "candidate_count": 12,
+    "target_weight": 1.0 / 8.0,
+    "require_cross_margin_perp": True,
+}
+
 FROZEN_BINANCE_HL_CONFIG = {
     "selection_funding_hours": 336,
     "min_selection_funding_hours": 300,
@@ -311,6 +318,36 @@ def entry_liquidity_snapshot(base: str, coin: str, target_notional: float) -> di
         "perp_complete": bool(perp_sell.get("complete")),
         "entry_two_leg_cost_bps": float(spot_buy.get("cost_bps", 0.0) + perp_sell.get("cost_bps", 0.0)),
     }
+
+
+def select_liquidity_margin_shadow_targets(
+    trailing: dict[str, float],
+    liquidity: dict[str, dict],
+    forecasts: dict[str, dict],
+    max_active: int,
+    max_impact_bps: float = 25.0,
+    require_cross_margin: bool = True,
+) -> dict[str, float]:
+    """Ex ante shadow selection using public book capacity and margin-mode constraints."""
+    eligible = {}
+    for base, value in trailing.items():
+        row = liquidity.get(base) or {}
+        meta = forecasts.get(base) or {}
+        if not np.isfinite(value) or value <= 0.0 or row.get("error"):
+            continue
+        if require_cross_margin and (meta.get("only_isolated") or meta.get("margin_mode") == "noCross"):
+            continue
+        if not (row.get("spot_complete") and row.get("perp_complete")):
+            continue
+        impact = row.get("entry_two_leg_cost_bps")
+        if impact is None or not np.isfinite(float(impact)) or float(impact) > float(max_impact_bps):
+            continue
+        eligible[base] = float(value)
+    chosen = sorted(eligible, key=eligible.get, reverse=True)[: int(max_active)]
+    if not chosen:
+        return {}
+    weight = 1.0 / float(max_active)
+    return {base: weight for base in chosen}
 
 
 def load_decisions(path: Path) -> list[dict]:
@@ -652,14 +689,26 @@ def paper_cycle(cfg: Config, out_dir: Path, verbose: bool = True) -> dict:
         weights = {base: float(targets.get(base, 0.0)) for base in BINANCE_HL_UNIVERSE}
         liquidity = {}
         paper_equity = float(FROZEN_BINANCE_HL_CONFIG["paper_equity_usdt"])
-        for base, weight in targets.items():
+        shadow_candidates = sorted(
+            (base for base, value in trailing.items() if np.isfinite(value) and value > 0.0),
+            key=lambda base: trailing[base], reverse=True,
+        )[: int(LIQUIDITY_SHADOW_CONFIG["candidate_count"])]
+        liquidity_bases = sorted(set(shadow_candidates) | {base for base, weight in targets.items() if weight != 0.0})
+        for base in liquidity_bases:
             try:
                 liquidity[base] = entry_liquidity_snapshot(
-                    base, BINANCE_HL_UNIVERSE[base], paper_equity * weight
+                    base, BINANCE_HL_UNIVERSE[base],
+                    paper_equity * float(LIQUIDITY_SHADOW_CONFIG["target_weight"]),
                 )
             except Exception as exc:
                 liquidity[base] = {"error": str(exc)[:200]}
             time.sleep(0.05)
+        liquidity_shadow_targets = select_liquidity_margin_shadow_targets(
+            trailing, liquidity, forecasts,
+            int(FROZEN_BINANCE_HL_CONFIG["max_active_pairs"]),
+            max_impact_bps=float(LIQUIDITY_SHADOW_CONFIG["max_entry_two_leg_impact_bps"]),
+            require_cross_margin=bool(LIQUIDITY_SHADOW_CONFIG["require_cross_margin_perp"]),
+        )
         observed_ts = datetime.now(timezone.utc)
         rec = {
             "decision_boundary": decision_key,
@@ -673,6 +722,11 @@ def paper_cycle(cfg: Config, out_dir: Path, verbose: bool = True) -> dict:
             "selection_trailing_funding": {k: None if not np.isfinite(v) else float(v) for k, v in trailing.items()},
             "funding_forecasts": forecasts,
             "liquidity": liquidity,
+            "liquidity_shadow": {
+                "config": dict(LIQUIDITY_SHADOW_CONFIG),
+                "weights": {base: float(liquidity_shadow_targets.get(base, 0.0)) for base in BINANCE_HL_UNIVERSE},
+                "caveat": "ex ante shadow only; not used for the frozen v1 paper position",
+            },
             "corporate_action_warnings": corporate_action_warnings(
                 out_dir.parent / "binance_corporate_actions_forward.jsonl",
                 sorted(base for base, weight in weights.items() if weight != 0.0),

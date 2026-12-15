@@ -656,3 +656,20 @@ def test_indexed_bstock_collateral_rates_match_public_margin_tiers():
     assert rates["NVDA"] == 0.60
     assert rates["INTC"] == 0.50
     assert rates["SOXS"] == 0.50
+
+
+def test_crossvenue_shadow_excludes_isolated_margin_and_expensive_books():
+    from scripts.binance_hl_carry_paper import select_liquidity_margin_shadow_targets
+
+    trailing = {"A": 0.01, "B": 0.009, "C": 0.008, "D": 0.007}
+    liquidity = {
+        "A": {"spot_complete": True, "perp_complete": True, "entry_two_leg_cost_bps": 8.0},
+        "B": {"spot_complete": True, "perp_complete": True, "entry_two_leg_cost_bps": 5.0},
+        "C": {"spot_complete": True, "perp_complete": True, "entry_two_leg_cost_bps": 30.0},
+        "D": {"spot_complete": True, "perp_complete": True, "entry_two_leg_cost_bps": 7.0},
+    }
+    forecasts = {
+        "A": {"only_isolated": False}, "B": {"only_isolated": True},
+        "C": {"only_isolated": False}, "D": {"only_isolated": False},
+    }
+    assert select_liquidity_margin_shadow_targets(trailing, liquidity, forecasts, 2, 25.0, True) == {"A": 0.5, "D": 0.5}
