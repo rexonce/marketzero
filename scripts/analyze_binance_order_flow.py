@@ -96,7 +96,7 @@ def build_order_flow_observations(
         if len(trade_times):
             capture_candidates.append(int(trade_times[0]))
         capture_start = min(capture_candidates) if capture_candidates else 0
-        complete_after = capture_start + int(max(feature_windows_seconds)) * 1000
+        complete_after = capture_start + int(max(feature_windows_seconds, default=0)) * 1000
         base = base.loc[base["observation_ms"] >= complete_after].copy()
         rows.append(base)
     return pd.concat(rows, ignore_index=True) if rows else pd.DataFrame()

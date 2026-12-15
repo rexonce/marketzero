@@ -84,3 +84,12 @@ def test_same_receipt_millisecond_trade_is_conservatively_excluded():
     row = out.loc[out.observation_ms == 5000].iloc[0]
     assert row["trade_count_5s"] == 0
     assert np.isnan(row["obi_5s"])
+
+
+def test_empty_feature_windows_still_emit_depth_imbalance():
+    quotes, trades = frames()
+    out = build_order_flow_observations(quotes, trades, feature_windows_seconds=(), horizons_seconds=(5,))
+    assert len(out) == 4
+    assert "depth_imbalance" in out.columns
+    summary = summarize_order_flow_predictability(out)
+    assert isinstance(summary, list)
