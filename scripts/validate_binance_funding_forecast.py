@@ -181,6 +181,13 @@ def load_panels(root: Path, symbols: list[str], start: pd.Timestamp, end: pd.Tim
     for base in symbols:
         try:
             panel, _ = load_pair(root, base, split_events)
+            event_times = panel.index[panel["fund_event"].notna()]
+            if not len(event_times):
+                continue
+            # Price candles can outlast the settlement archive. Hours after the
+            # last assigned funding event are not observed zero funding; keeping
+            # them would let a download gap masquerade as carry data.
+            panel = panel[panel.index <= event_times.max()]
             panel = panel[(panel.index >= start) & (panel.index < end)]
             if len(panel) >= 100:
                 panels[base] = panel

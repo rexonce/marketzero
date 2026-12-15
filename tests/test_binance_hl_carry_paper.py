@@ -1201,3 +1201,30 @@ def test_funding_forecast_shadow_uses_model_gate_and_cash(tmp_path):
     assert weights == {"AAA": 0.25}
     assert meta["cash_weight"] == 0.75
     assert all(x["symbol"] != "SOXL" for x in selected)
+
+
+def test_funding_forecast_loader_trims_price_only_tail_after_funding_coverage(tmp_path):
+    from scripts.validate_binance_funding_forecast import load_panels
+
+    idx = pd.date_range("2026-11-25", periods=150, freq="h")
+    spot_dir = tmp_path / "binance_bstock_candles"
+    futures_dir = tmp_path / "binance_equity_futures"
+    spot_dir.mkdir()
+    futures_dir.mkdir()
+    pd.DataFrame({
+        "date": idx,
+        "open": 100.0,
+        "close": 100.0,
+    }).to_csv(spot_dir / "abusdt_1h.csv", index=False)
+    pd.DataFrame({
+        "open_time": [int(x.timestamp() * 1000) for x in idx],
+        "open": 100.0,
+        "close": 100.0,
+    }).to_csv(futures_dir / "ausdt_1h.csv", index=False)
+    pd.DataFrame({
+        "calc_time": [int(x.timestamp() * 1000) for x in idx[:110]],
+        "last_funding_rate": [0.0] * 110,
+    }).to_csv(futures_dir / "ausdt_funding.csv", index=False)
+    panels = load_panels(tmp_path, ["A"], pd.Timestamp("2026-06-01"), idx[-1] + pd.Timedelta(hours=1))
+    assert len(panels["A"]) == 110
+    assert panels["A"].index.max() == idx[109]
