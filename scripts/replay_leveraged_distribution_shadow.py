@@ -343,6 +343,7 @@ def latest_amount_row(calendar_rows: list[dict], symbol: str, ex_date: str, asof
     """
     best = None
     best_ms = None
+    candidates = []
     for row in calendar_rows:
         if str(row.get("symbol") or "").upper() != symbol or str(row.get("ex_date")) != ex_date:
             continue
@@ -353,6 +354,8 @@ def latest_amount_row(calendar_rows: list[dict], symbol: str, ex_date: str, asof
         ms = parse_ms(row.get("captured_utc"))
         if asof_ms is not None and ms > asof_ms:
             continue
+        candidates.append((ms, row))
+    for ms, row in sorted(candidates, key=lambda item: item[0]):
         replace = best is None
         if best is not None:
             rank = amount_source_rank(row)

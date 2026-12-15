@@ -131,7 +131,13 @@ def latest_event_rows(rows: list[dict], candidates: set[str]) -> dict[str, dict]
     """
     latest = {}
     numeric = {}
-    for row in rows:
+    def captured_sort_key(row: dict) -> int:
+        try:
+            return int(pd.Timestamp(row.get("captured_utc")).value)
+        except Exception:
+            return 0
+    ordered_rows = sorted(rows, key=captured_sort_key)
+    for row in ordered_rows:
         symbol = str(row.get("symbol") or "").upper()
         if symbol not in candidates or not row.get("ex_date"):
             continue

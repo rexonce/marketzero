@@ -456,3 +456,14 @@ def test_latest_amount_row_accepts_materially_revised_later_yahoo_amount():
     ]
     row = latest_amount_row(rows, "SQQQ", "2026-12-23")
     assert row["dividend_rate_usd"] == 0.5
+
+
+def test_latest_amount_row_is_input_order_invariant_for_rounded_duplicate():
+    from scripts.replay_leveraged_distribution_shadow import latest_amount_row
+
+    rows = [
+        {"symbol": "SQQQ", "ex_date": "2026-12-23", "dividend_rate_usd": 0.473, "source": "yahoo_public_chart_dividend_event", "captured_utc": "2026-12-22T21:02:00+00:00"},
+        {"symbol": "SQQQ", "ex_date": "2026-12-23", "dividend_rate_usd": 0.473413, "source": "proshares_official_distribution_api", "captured_utc": "2026-12-22T21:01:00+00:00"},
+    ]
+    assert latest_amount_row(rows, "SQQQ", "2026-12-23")["dividend_rate_usd"] == 0.473413
+    assert latest_amount_row(list(reversed(rows)), "SQQQ", "2026-12-23")["dividend_rate_usd"] == 0.473413

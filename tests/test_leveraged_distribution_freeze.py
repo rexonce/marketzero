@@ -147,3 +147,13 @@ def test_latest_event_rows_preserves_exact_issuer_amount_over_rounded_yahoo():
     row = next(iter(out.values()))
     assert row["dividend_rate_usd"] == 0.473413
     assert row["dividend_amount_source"] == "proshares_official_distribution_api"
+
+
+def test_latest_event_rows_is_input_order_invariant_for_rounded_duplicate():
+    rows = [
+        {"symbol": "SQQQ", "ex_date": "2026-12-23", "dividend_rate_usd": 0.473, "source": "yahoo_public_chart_dividend_event", "captured_utc": "2026-12-22T21:02:00+00:00"},
+        {"symbol": "SQQQ", "ex_date": "2026-12-23", "dividend_rate_usd": 0.473413, "source": "proshares_official_distribution_api", "captured_utc": "2026-12-22T21:01:00+00:00"},
+    ]
+    for ordered in (rows, list(reversed(rows))):
+        row = next(iter(latest_event_rows(ordered, {"SQQQ"}).values()))
+        assert row["dividend_rate_usd"] == 0.473413
