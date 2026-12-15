@@ -1,3 +1,4 @@
+import numpy as np
 import pandas as pd
 import pytest
 
@@ -48,3 +49,12 @@ def test_mixed_precision_funding_times_parse_and_deduplicate():
     times = pd.to_datetime(pd.Series(["2026-01-01 00:00:00.051", "2026-01-01 01:00:00", "2026-01-01 01:00:00.000000"]), format="mixed", errors="coerce")
     assert times.notna().all()
     assert len(pd.Series(times).drop_duplicates()) == 2
+
+
+def test_live_z_candle_window_uses_candles_not_funding_truncated_panel():
+    from scripts.freeze_crossvenue_basis_z_gate import candle_basis_stats
+    idx = pd.date_range("2026-12-01", periods=84, freq="4h")
+    series = pd.Series(np.linspace(-20.0, -10.0, len(idx)), index=idx)
+    mean, std = candle_basis_stats(series, idx[-1] + pd.Timedelta(hours=1))
+    assert np.isfinite(mean)
+    assert np.isfinite(std)

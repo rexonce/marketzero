@@ -32,8 +32,24 @@ def next_boundary(created: pd.Timestamp, hours: int = 4) -> pd.Timestamp:
     return boundary
 
 
-def candle_basis_stats(frame: pd.DataFrame, asof: pd.Timestamp) -> tuple[float, float]:
-    basis = frame["basis_bps"].dropna()
+def load_candle_basis_series(symbol: str, artifact_root: Path) -> pd.Series:
+    """Load synchronized candle basis without truncating recent closes for funding gaps."""
+    lower = symbol.lower()
+    okx_path = artifact_root / "okx_equity_commodity_candles" / f"{lower}usdt_4h.csv"
+    hl_path = artifact_root / "hyperliquid_candles" / f"xyz_{lower}_1h.csv"
+    if not okx_path.exists() or not hl_path.exists():
+        return pd.Series(dtype=float)
+    okx = pd.read_csv(okx_path, parse_dates=["date"]).set_index("date")
+    hl = pd.read_csv(hl_path)
+    hl["close_time"] = pd.to_datetime(hl["t"], unit="ms") + pd.Timedelta(hours=1)
+    hl_close = hl.set_index("close_time")[["c"]].rename(columns={"c": "hl_close"})
+    close_times = okx.index + pd.Timedelta(hours=4)
+    frame = pd.DataFrame({"okx_close": okx["close"].to_numpy(), "hl_close": hl_close.reindex(close_times)["hl_close"].to_numpy()}, index=close_times).dropna()
+    return ((frame["hl_close"] / frame["okx_close"] - 1.0) * 10_000.0).dropna()
+
+
+def candle_basis_stats(frame: pd.Series, asof: pd.Timestamp) -> tuple[float, float]:
+    basis = frame.dropna()
     if len(basis) < 60:
         return (np.nan, np.nan)
     required_end = asof.floor("4h")
@@ -46,7 +62,7 @@ def candle_basis_stats(frame: pd.DataFrame, asof: pd.Timestamp) -> tuple[float, 
     return float(window.mean()), float(window.std())
 
 
-def build_diagnostics(panel: dict[str, pd.DataFrame], analysis: dict, asof: pd.Timestamp, trailing_days: int) -> list[dict]:
+def build_diagnostics(panel: dict[str, pd.DataFrame], basis_series_by_symbol: dict[str, pd.Series], analysis: dict, asof: pd.Timestamp, trailing_days: int) -> list[dict]:
     live = {str(row.get("symbol", "")).replace("USDT", ""): row for row in analysis.get("symbols", [])}
     rows = []
     for symbol, frame in sorted(panel.items()):
@@ -55,7 +71,7 @@ def build_diagnostics(panel: dict[str, pd.DataFrame], analysis: dict, asof: pd.T
             continue
         history = frame.loc[(frame.index < asof) & (frame.index >= asof - pd.Timedelta(days=trailing_days))]
         metrics = trailing_metrics(history, trailing_days)
-        mean, std = candle_basis_stats(frame.loc[frame.index < asof], asof)
+        mean, std = candle_basis_stats(basis_series_by_symbol.get(symbol, pd.Series(dtype=float)).loc[lambda x: x.index < asof], asof)
         latest_basis = live_row.get("latest_basis_bps")
         z = np.nan if latest_basis is None or not np.isfinite(std) or std == 0.0 else (float(latest_basis) - mean) / std
         rows.append({
@@ -81,7 +97,8 @@ def freeze_basis_z_decision(snapshot_path: Path, artifact_root: Path, decisions_
     if not symbols:
         symbols = discover_symbols(artifact_root)
     panel = load_panel(symbols, artifact_root)
-    diagnostics = build_diagnostics(panel, analysis, created, trailing_days)
+    basis_series_by_symbol = {symbol: load_candle_basis_series(symbol, artifact_root) for symbol in panel}
+    diagnostics = build_diagnostics(panel, basis_series_by_symbol, analysis, created, trailing_days)
     eligible = []
     for row in diagnostics:
         reasons = []
