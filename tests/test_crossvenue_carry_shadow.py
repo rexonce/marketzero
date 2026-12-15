@@ -99,3 +99,20 @@ def test_missing_fresh_spread_and_incomplete_newest_book_block_selection(tmp_pat
     assert "MU" not in positions
     diagnostic = next(item for item in meta["diagnostics"] if item["symbol"] == "MU")
     assert "stale funding spread" in diagnostic["exclusion_reasons"]
+
+
+def test_magnitude_weighted_mean_must_agree_with_latest_direction(tmp_path):
+    path = tmp_path / "snapshots.jsonl"
+    with open(path, "w", encoding="utf-8") as handle:
+        spreads = [0.95] + [-0.05] * 9
+        for hour, spread in enumerate(spreads):
+            handle.write(json.dumps({"ts": f"2026-01-01T{hour:02d}:00:00+00:00", "assets": [asset("MUUSDT", spread)]}) + "\n")
+    from scripts.analyze_crossvenue_forward_snapshots import analyze_crossvenue_snapshots
+    analysis = analyze_crossvenue_snapshots(path)
+    row = next(item for item in analysis["symbols"] if item["symbol"] == "MUUSDT")
+    assert row["mean_spread_ann"] > 0.0
+    assert row["latest_spread_ann"] < 0.0
+    positions, _, meta = select_crossvenue_shadow(analysis)
+    assert "MU" not in positions
+    diagnostic = next(item for item in meta["diagnostics"] if item["symbol"] == "MU")
+    assert "mean and latest funding spread signs disagree" in diagnostic["exclusion_reasons"]

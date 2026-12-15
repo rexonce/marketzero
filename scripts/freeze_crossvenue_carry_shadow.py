@@ -76,6 +76,8 @@ def select_crossvenue_shadow(
             reasons.append("OKX margin tier unsupported")
         if mean_spread is None or abs(float(mean_spread)) < float(min_abs_mean_spread_annual):
             reasons.append("mean funding spread below threshold")
+        elif row.get("latest_spread_ann") is not None and float(mean_spread) * float(row["latest_spread_ann"]) <= 0.0:
+            reasons.append("mean and latest funding spread signs disagree")
         if sign_same is None or float(sign_same) < float(min_sign_same_fraction):
             reasons.append("funding spread sign unstable")
         if breakeven is None or float(breakeven) > float(max_visible_breakeven_days):
