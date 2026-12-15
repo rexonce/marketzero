@@ -66,6 +66,7 @@ NET_CAPACITY_SHADOW_CONFIG = {
     "require_cross_margin_perp": True,
     "holding_horizon_days": 90.0,
     "safety_margin_annual": 0.01,
+    "leverage_cap": 5.0,
 }
 
 FROZEN_BINANCE_HL_CONFIG = {
@@ -373,6 +374,7 @@ def select_net_capacity_shadow_targets(
     require_cross_margin: bool = True,
     holding_horizon_days: float = 90.0,
     safety_margin_annual: float = 0.01,
+    leverage_cap: float = 5.0,
 ) -> tuple[dict[str, float], dict[str, dict]]:
     """Rank candidates by financing-, fee-, and displayed-impact-adjusted carry.
 
@@ -401,7 +403,7 @@ def select_net_capacity_shadow_targets(
             leverage = float(meta.get("max_leverage") or 1.0)
         except (TypeError, ValueError):
             leverage = 1.0
-        leverage = max(1.0, leverage)
+        leverage = max(1.0, min(leverage, float(leverage_cap)))
         margin_fraction = 1.0 / leverage
         funding_annual = float(value) * 24.0 * 365.0
         roundtrip_cost_bps = (
@@ -871,6 +873,7 @@ def paper_cycle(cfg: Config, out_dir: Path, verbose: bool = True) -> dict:
             require_cross_margin=bool(NET_CAPACITY_SHADOW_CONFIG["require_cross_margin_perp"]),
             holding_horizon_days=float(NET_CAPACITY_SHADOW_CONFIG["holding_horizon_days"]),
             safety_margin_annual=float(NET_CAPACITY_SHADOW_CONFIG["safety_margin_annual"]),
+            leverage_cap=float(NET_CAPACITY_SHADOW_CONFIG["leverage_cap"]),
         )
         observed_ts = datetime.now(timezone.utc)
         rec = {

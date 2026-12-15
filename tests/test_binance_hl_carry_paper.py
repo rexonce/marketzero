@@ -921,6 +921,18 @@ def test_static_allocation_schedule_does_not_reselect_after_first_boundary(tmp_p
     assert desired["A"].abs().sum() == 0.0
 
 
+def test_dynamic_allocation_trailing_funding_can_be_deliberately_delayed():
+    from scripts.validate_binance_dynamic_allocation import trailing_funding
+
+    idx = pd.date_range("2026-06-01", periods=24 * 46, freq="h")
+    fund = np.zeros(len(idx))
+    fund[-24 * 15:] = 0.01
+    panel = pd.DataFrame({"fund": fund}, index=idx)
+    boundary = idx[-1] + pd.Timedelta(hours=1)
+    assert trailing_funding(panel, boundary, days=14) == pytest.approx(0.01)
+    assert trailing_funding(panel, boundary, days=14, lag_days=30.0) == pytest.approx(0.0)
+
+
 def test_allocation_evaluation_drops_warmup_bars_from_metrics():
     from scripts.validate_binance_dynamic_allocation import evaluate_allocation
 
@@ -1698,7 +1710,7 @@ def test_entry_margin_fraction_uses_first_causal_activation_leverage():
 def test_net_capacity_shadow_ranks_financing_and_impact_adjusted_carry():
     from scripts.binance_hl_carry_paper import select_net_capacity_shadow_targets
 
-    trailing = {"A": 0.000009, "B": 0.000009, "C": 0.000002}
+    trailing = {"A": 0.000012, "B": 0.000012, "C": 0.000002}
     liquidity = {
         "A": {"spot_complete": True, "perp_complete": True, "entry_two_leg_cost_bps": 1.0},
         "B": {"spot_complete": True, "perp_complete": True, "entry_two_leg_cost_bps": 20.0},
@@ -1711,6 +1723,7 @@ def test_net_capacity_shadow_ranks_financing_and_impact_adjusted_carry():
     weights, scores = select_net_capacity_shadow_targets(trailing, liquidity, forecasts, 2)
     assert weights == {"A": 0.5, "B": 0.5}
     assert scores["A"]["net_carry_annual"] > scores["B"]["net_carry_annual"]
+    assert scores["A"]["assumed_leverage"] == 5.0
     assert scores["B"]["amortized_roundtrip_cost_annual"] > scores["A"]["amortized_roundtrip_cost_annual"]
     assert "C" not in weights
 

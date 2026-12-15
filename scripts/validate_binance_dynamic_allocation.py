@@ -21,8 +21,9 @@ from scripts.validate_binance_samevenue_carry import (
 from scripts.validate_xstock_basis_carry import replay_fixed_quantity_basis_carry
 
 
-def trailing_funding(panel: pd.DataFrame, boundary: pd.Timestamp, days: int = 14) -> float:
-    window = panel[(panel.index < boundary) & (panel.index >= boundary - pd.Timedelta(days=days))]
+def trailing_funding(panel: pd.DataFrame, boundary: pd.Timestamp, days: int = 14, lag_days: float = 0.0) -> float:
+    end = pd.Timestamp(boundary) - pd.Timedelta(days=float(lag_days))
+    window = panel[(panel.index < end) & (panel.index >= end - pd.Timedelta(days=days))]
     if len(window) < int(days * 24 * 0.8):
         return float("nan")
     return float(window["fund"].mean())
@@ -45,13 +46,13 @@ def trailing_spot_volume(root: Path, base: str, boundary: pd.Timestamp, days: in
 
 
 def causal_scores(panels: dict[str, pd.DataFrame], root: Path, boundary: pd.Timestamp,
-                  min_spot_volume: float = 0.0) -> pd.Series:
+                  min_spot_volume: float = 0.0, funding_lag_days: float = 0.0) -> pd.Series:
     rows = {}
     for base, panel in panels.items():
         volume = trailing_spot_volume(root, base, boundary)
         if np.isfinite(volume) and volume < float(min_spot_volume):
             continue
-        rows[base] = trailing_funding(panel, boundary)
+        rows[base] = trailing_funding(panel, boundary, lag_days=funding_lag_days)
     out = pd.Series(rows, dtype=float).replace([np.inf, -np.inf], np.nan).dropna()
     return out[out > 0.0].sort_values(ascending=False)
 
@@ -67,13 +68,14 @@ def build_allocation_schedule(
     static: bool = False,
     min_spot_volume: float = 0.0,
     rebalance_days: int = 7,
+    funding_lag_days: float = 0.0,
 ) -> tuple[dict[str, pd.Series], list[dict]]:
     boundaries = list(pd.date_range(start, end - pd.Timedelta(hours=1), freq=f"{int(rebalance_days)}D"))
     desired = {base: pd.Series(0.0, index=panel.index) for base, panel in panels.items()}
     current: list[str] = []
     rows = []
     for bi, boundary in enumerate(boundaries):
-        scores = causal_scores(panels, root, boundary, min_spot_volume)
+        scores = causal_scores(panels, root, boundary, min_spot_volume, funding_lag_days)
         if static and bi:
             selected = current
         elif buffer and current:
@@ -231,12 +233,18 @@ def run_validation(
     stockonly_panels = {base: panel for base, panel in panels.items() if base not in LEVERAGED_OR_INVERSE_SYMBOLS}
     for top_n in [3, 4]:
         configs.append((f"static_stockonly_liquid100k_top{top_n}", top_n, 0, True, 100_000.0, 7))
-    for name, top_n, buffer, static, liquidity, rebalance_days in configs:
+    configs.extend([
+        ("static_stockonly_liquid100k_top3_fundinglag30d", 3, 0, True, 100_000.0, 7, 30.0),
+        ("weekly_liquid100k_top8_fundinglag30d", 8, 0, False, 100_000.0, 7, 30.0),
+    ])
+    for config in configs:
+        name, top_n, buffer, static, liquidity, rebalance_days = config[:6]
+        funding_lag_days = config[6] if len(config) > 6 else 0.0
         scenario_panels = stockonly_panels if name.startswith("static_stockonly_") else panels
         desired, rows = build_allocation_schedule(
             scenario_panels, root, start, end,
             top_n=top_n, buffer=buffer, static=static, min_spot_volume=liquidity,
-            rebalance_days=rebalance_days,
+            rebalance_days=rebalance_days, funding_lag_days=funding_lag_days,
         )
         scenarios[name] = evaluate_allocation(scenario_panels, desired, dividend_events, evaluation_start=start)
         schedule_meta[name] = {
