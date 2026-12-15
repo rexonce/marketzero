@@ -1,0 +1,177 @@
+"""Freeze research-only announcement-reaction shadows for leveraged-ETF distributions."""
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+import time
+from datetime import datetime, timezone
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+
+import pandas as pd
+
+from scripts.freeze_dividend_event_shadow import reference_time_for_event
+
+# Broad candidate list of leveraged/inverse or derivative-reset ETF-like tickers
+# in the tokenized-stock research universe. Inclusion is a measurement rule, not
+# a claim that every product has identical issuer mechanics.
+LEVERAGED_DISTRIBUTION_CANDIDATES = frozenset({
+    "AGPU", "DRAM", "INTW", "KORU", "MUU", "MVLL", "SKDD", "SKUU", "SNXX",
+    "SOXL", "SOXS", "SQQQ", "TMF", "TQQQ", "UVXY",
+})
+DISCOVERY_ENTRY_DELAYS_SECS = [300, 900, 1800, 3600]
+EXIT_HOURS = [2.0, 6.0, 24.0, 48.0]
+
+
+def read_jsonl(path: Path) -> list[dict]:
+    rows = []
+    if not path.exists():
+        return rows
+    with open(path, encoding="utf-8") as handle:
+        for line in handle:
+            if line.strip():
+                try:
+                    rows.append(json.loads(line))
+                except json.JSONDecodeError:
+                    continue
+    return rows
+
+
+def event_key(row: dict) -> str:
+    return f"{str(row.get('symbol', '')).upper()}|{row.get('ex_date')}"
+
+
+def first_rate_captures(rows: list[dict], candidates: set[str]) -> dict[str, dict]:
+    """Earliest point-in-time capture with a positive rate for each event."""
+    first = {}
+    for row in rows:
+        symbol = str(row.get("symbol") or "").upper()
+        if symbol not in candidates or not row.get("ex_date"):
+            continue
+        try:
+            rate = float(row.get("dividend_rate_usd"))
+        except (TypeError, ValueError):
+            continue
+        if rate <= 0.0:
+            continue
+        key = event_key(row)
+        if key not in first or str(row.get("captured_utc", "")) < str(first[key].get("captured_utc", "")):
+            first[key] = row
+    return first
+
+
+def latest_event_rows(rows: list[dict], candidates: set[str]) -> dict[str, dict]:
+    latest = {}
+    for row in rows:
+        symbol = str(row.get("symbol") or "").upper()
+        if symbol not in candidates or not row.get("ex_date"):
+            continue
+        key = event_key(row)
+        if key not in latest or str(row.get("captured_utc", "")) >= str(latest[key].get("captured_utc", "")):
+            latest[key] = row
+    return latest
+
+
+def build_freeze_rows(
+    first_events: dict[str, dict],
+    latest_events: dict[str, dict],
+    frozen_keys: set[str],
+    freeze_utc: str,
+) -> list[dict]:
+    rows = []
+    freeze_ts = pd.Timestamp(freeze_utc)
+    for key in sorted(first_events):
+        if key in frozen_keys or key not in latest_events:
+            continue
+        first = first_events[key]
+        latest = latest_events[key]
+        symbol = str(first["symbol"]).upper()
+        try:
+            rate = float(latest.get("dividend_rate_usd"))
+        except (TypeError, ValueError):
+            continue
+        if rate <= 0.0:
+            continue
+        reference = reference_time_for_event(str(first["ex_date"]))
+        reference_ts = pd.Timestamp(reference)
+        discovery_ts = pd.Timestamp(str(first.get("captured_utc")))
+        if discovery_ts.tzinfo is None:
+            discovery_ts = discovery_ts.tz_localize("UTC")
+        discovery_ts = discovery_ts.tz_convert("UTC")
+        # Late discoveries remain useful as controls, but they must be labelled
+        # rather than silently interpreted as pre-event trading evidence.
+        late = bool(discovery_ts >= reference_ts)
+        rows.append({
+            "research_only": True,
+            "live_trading_authorized": False,
+            "freeze_type": "leveraged_distribution_announcement_reaction_shadow",
+            "freeze_utc": freeze_utc,
+            "event_key": key,
+            "symbol": symbol,
+            "spot_symbol": f"{symbol}BUSDT",
+            "perp_symbol": f"{symbol}USDT",
+            "ex_date": first["ex_date"],
+            "reference_time_utc": reference,
+            "reference_time_note": "Binance US-equity snapshot/special-processing clock approximated as 20:00 ET on ex-date minus one; exact issuer/Binance notices control final evaluation",
+            "discovery_captured_utc": discovery_ts.isoformat(),
+            "late_discovery": late,
+            "discovery_lag_to_reference_hours": (reference_ts - discovery_ts).total_seconds() / 3600.0,
+            "dividend_rate_usd_at_freeze": rate,
+            "first_captured_dividend_rate_usd": float(first["dividend_rate_usd"]),
+            "position": "long_bstock_short_binance_perp",
+            "entry_rule": "use the first synchronized spot/perp quote at or after each delay following discovery_captured_utc; never backfill an entry before information capture",
+            "entry_delays_after_discovery_secs": list(DISCOVERY_ENTRY_DELAYS_SECS),
+            "exit_hours_relative_to_reference": list(EXIT_HOURS),
+            "notional_usd_per_leg": 1000.0,
+            "dividend_capture_scenarios": {"none": 0.0, "net_70pct": 0.7, "gross": 1.0},
+            "hypothesis": "because Binance excludes leveraged ETFs from special dividend funding while bStock holders receive net distributions, post-announcement basis/funding may incompletely compensate the dividend atom",
+            "null_hypothesis": "post-discovery executable entries earn zero or negative total return after basis movement, funding, visible execution, financing, reinvestment timing, and hedge-drift costs",
+            "calendar_event_first_capture": first,
+            "calendar_event_latest_at_freeze": latest,
+        })
+    return rows
+
+
+def freeze_once(calendar_paths: list[Path], state_path: Path, symbols: set[str]) -> dict:
+    existing = read_jsonl(state_path)
+    frozen_keys = {str(row.get("event_key")) for row in existing if row.get("event_key")}
+    calendar_rows = []
+    for path in calendar_paths:
+        calendar_rows.extend(read_jsonl(path))
+    freeze_utc = datetime.now(timezone.utc).isoformat()
+    rows = build_freeze_rows(
+        first_rate_captures(calendar_rows, symbols),
+        latest_event_rows(calendar_rows, symbols),
+        frozen_keys,
+        freeze_utc,
+    )
+    if rows:
+        state_path.parent.mkdir(parents=True, exist_ok=True)
+        with state_path.open("a", encoding="utf-8") as handle:
+            for row in rows:
+                handle.write(json.dumps(row) + "\n")
+    return {"frozen_new_events": len(rows), "symbols": [row["symbol"] for row in rows], "already_frozen": len(frozen_keys)}
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--calendar-paths", nargs="+", required=True)
+    parser.add_argument("--state-out", type=Path, required=True)
+    parser.add_argument("--symbols", default=",".join(sorted(LEVERAGED_DISTRIBUTION_CANDIDATES)))
+    parser.add_argument("--loop", action="store_true")
+    parser.add_argument("--interval-secs", type=float, default=900.0)
+    args = parser.parse_args()
+    symbols = {x.strip().upper() for x in args.symbols.split(",") if x.strip()}
+    paths = [Path(x) for x in args.calendar_paths]
+    while True:
+        result = freeze_once(paths, args.state_out, symbols)
+        print(json.dumps(result), flush=True)
+        if not args.loop:
+            return 0
+        time.sleep(float(args.interval_secs))
+
+
+if __name__ == "__main__":
+    sys.exit(main())
