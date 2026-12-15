@@ -63,3 +63,16 @@ def test_depth_update_normalizes():
     row = normalize_combined_row({"stream": "nvdausdt@depth20@500ms", "data": {"e": "depthUpdate", "s": "NVDAUSDT", "b": [], "a": []}}, 1.0)
     assert row is not None
     assert row["event"] == "depthUpdate"
+
+
+def test_mark_price_stream_url_and_normalization():
+    market = stream_url(["NVDAUSDT"], "market", include_mark_price=True)
+    assert "nvdausdt@aggTrade" in market
+    assert "nvdausdt@markPrice@1s" in market
+    row = normalize_combined_row({
+        "stream": "nvdausdt@markPrice@1s",
+        "data": {"e": "markPriceUpdate", "s": "NVDAUSDT", "p": "100", "i": "99.9", "r": "0.0001", "T": 1},
+    }, 2.0)
+    assert row is not None
+    assert row["event"] == "markPriceUpdate"
+    assert row["symbol"] == "NVDAUSDT"
