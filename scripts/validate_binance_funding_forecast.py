@@ -34,6 +34,7 @@ def build_weekly_funding_features(
     boundaries: list[pd.Timestamp],
     *,
     forward_days: int = 7,
+    include_target: bool = True,
 ) -> pd.DataFrame:
     """Build strictly causal weekly features and next-week mean funding targets.
 
@@ -59,7 +60,9 @@ def build_weekly_funding_features(
             f7 = panel[(panel.index < boundary) & (panel.index >= boundary - pd.Timedelta(days=7))]["fund"]
             f14 = trailing_maps.get(base, pd.Series(dtype=float))
             f28 = panel[(panel.index < boundary) & (panel.index >= boundary - pd.Timedelta(days=28))]["fund"]
-            if len(f14) < int(14 * 24 * 0.74) or len(future) < int(forward_days * 24 * 0.60):
+            if len(f14) < int(14 * 24 * 0.74):
+                continue
+            if include_target and len(future) < int(forward_days * 24 * 0.60):
                 continue
             hist = panel[panel.index < boundary]
             if len(hist) < 8 * 24:
@@ -89,7 +92,7 @@ def build_weekly_funding_features(
             rows.append({
                 "boundary": boundary,
                 "symbol": base,
-                "target": float(future.mean() * 8760.0),
+                "target": float(future.mean() * 8760.0) if include_target and len(future) else np.nan,
                 "fund7": float(f7.mean() * 8760.0),
                 "fund14": float(f14.mean() * 8760.0),
                 "fund28": float(f28.mean() * 8760.0) if len(f28) else np.nan,
@@ -105,7 +108,11 @@ def build_weekly_funding_features(
                 "age": float((boundary - panel.index.min()).days),
                 "marketfund14": market_mean,
             })
-    return pd.DataFrame(rows).replace([np.inf, -np.inf], np.nan).dropna()
+    out = pd.DataFrame(rows).replace([np.inf, -np.inf], np.nan)
+    if include_target:
+        return out.dropna()
+    feature_columns = [col for col in out.columns if col != "target"]
+    return out.dropna(subset=feature_columns)
 
 
 def walkforward_ridge_forecast(
