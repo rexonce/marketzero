@@ -129,6 +129,8 @@ def main() -> int:
     ap.add_argument("--workers", type=int, default=6)
     args = ap.parse_args()
     end = pd.Timestamp(args.end) if args.end else pd.Timestamp.utcnow().normalize() - pd.Timedelta(days=1)
+    if end.tzinfo is not None:
+        end = end.tz_localize(None)
     summary = {}
     for symbol in args.symbols:
         premium = update_premium_cache(symbol, Path(args.premium_dir), pd.Timestamp(args.start), end, workers=args.workers)
