@@ -25,6 +25,52 @@ DISCOVERY_ENTRY_DELAYS_SECS = [300, 900, 1800, 3600]
 EXIT_HOURS = [2.0, 6.0, 24.0, 48.0]
 
 
+def parse_rate(row: dict) -> float | None:
+    try:
+        return float(row.get("dividend_rate_usd"))
+    except (TypeError, ValueError):
+        return None
+
+
+def binance_distribution_calendar_rows(rows: list[dict]) -> list[dict]:
+    """Normalize captured Binance bStock support notices into calendar-like rows.
+
+    Binance notices usually confirm support and the exact snapshot time but omit
+    the issuer cash amount. Amounts are therefore left null; missing size must
+    never be treated as zero in evaluation.
+    """
+    import re
+    out = []
+    pattern = re.compile(
+        r"Users with\s+(.+?)\s+holdings on the record date snapshot at\s+"
+        r"(\d{4}-\d{2}-\d{2}\s+\d{2}:\d{2})\s*\(UTC\)",
+        re.IGNORECASE,
+    )
+    for row in rows:
+        text = str(row.get("text") or "")
+        published = row.get("published_at") or row.get("observed_ts")
+        if not text or not published:
+            continue
+        for match in pattern.finditer(text):
+            tokens = re.findall(r"\b([A-Z0-9]{2,15}B)\b", match.group(1).upper())
+            if not tokens:
+                continue
+            snapshot = pd.Timestamp(match.group(2), tz="UTC")
+            for token in sorted(set(tokens)):
+                symbol = token[:-1]
+                out.append({
+                    "symbol": symbol,
+                    "ex_date": snapshot.date().isoformat(),
+                    "dividend_rate_usd": None,
+                    "captured_utc": published,
+                    "reference_time_utc": snapshot.isoformat(),
+                    "company_name": row.get("title"),
+                    "source": "binance_bstock_support_notice",
+                    "source_announcement_id": row.get("id") or row.get("code"),
+                })
+    return out
+
+
 def read_jsonl(path: Path) -> list[dict]:
     rows = []
     if not path.exists():
@@ -44,23 +90,19 @@ def event_key(row: dict) -> str:
 
 
 def first_rate_captures(rows: list[dict], candidates: set[str]) -> dict[str, dict]:
-    """Earliest point-in-time capture with a positive rate for each event."""
+    """Earliest point-in-time capture with a positive or unknown rate."""
     first = {}
     for row in rows:
         symbol = str(row.get("symbol") or "").upper()
         if symbol not in candidates or not row.get("ex_date"):
             continue
-        try:
-            rate = float(row.get("dividend_rate_usd"))
-        except (TypeError, ValueError):
-            continue
-        if rate <= 0.0:
+        rate = parse_rate(row)
+        if rate is not None and rate <= 0.0:
             continue
         key = event_key(row)
         if key not in first or str(row.get("captured_utc", "")) < str(first[key].get("captured_utc", "")):
             first[key] = row
     return first
-
 
 def latest_event_rows(rows: list[dict], candidates: set[str]) -> dict[str, dict]:
     latest = {}
@@ -88,13 +130,10 @@ def build_freeze_rows(
         first = first_events[key]
         latest = latest_events[key]
         symbol = str(first["symbol"]).upper()
-        try:
-            rate = float(latest.get("dividend_rate_usd"))
-        except (TypeError, ValueError):
+        rate = parse_rate(latest)
+        if rate is not None and rate <= 0.0:
             continue
-        if rate <= 0.0:
-            continue
-        reference = reference_time_for_event(str(first["ex_date"]))
+        reference = str(first.get("reference_time_utc") or latest.get("reference_time_utc") or reference_time_for_event(str(first["ex_date"])))
         reference_ts = pd.Timestamp(reference)
         discovery_ts = pd.Timestamp(str(first.get("captured_utc")))
         if discovery_ts.tzinfo is None:
@@ -108,6 +147,10 @@ def build_freeze_rows(
         # Late discoveries remain useful as controls, but they must be labelled
         # rather than silently interpreted as pre-event trading evidence.
         late = bool(effective_discovery_ts >= reference_ts)
+        # Positions opened after the snapshot are ineligible for the dividend,
+        # so a genuinely late operational freeze is not a usable control.
+        if effective_discovery_ts >= reference_ts:
+            continue
         rows.append({
             "research_only": True,
             "live_trading_authorized": False,
@@ -126,7 +169,7 @@ def build_freeze_rows(
             "late_discovery": late,
             "discovery_lag_to_reference_hours": (reference_ts - effective_discovery_ts).total_seconds() / 3600.0,
             "dividend_rate_usd_at_freeze": rate,
-            "first_captured_dividend_rate_usd": float(first["dividend_rate_usd"]),
+            "first_captured_dividend_rate_usd": parse_rate(first),
             "position": "long_bstock_short_binance_perp",
             "entry_rule": "use the first synchronized spot/perp quote at or after each delay following effective_discovery_utc; never backfill an entry before either information capture or the immutable freeze",
             "entry_delays_after_effective_discovery_secs": list(DISCOVERY_ENTRY_DELAYS_SECS),
@@ -146,7 +189,9 @@ def freeze_once(calendar_paths: list[Path], state_path: Path, symbols: set[str])
     frozen_keys = {str(row.get("event_key")) for row in existing if row.get("event_key")}
     calendar_rows = []
     for path in calendar_paths:
-        calendar_rows.extend(read_jsonl(path))
+        raw_rows = read_jsonl(path)
+        calendar_rows.extend(raw_rows)
+        calendar_rows.extend(binance_distribution_calendar_rows(raw_rows))
     freeze_utc = datetime.now(timezone.utc).isoformat()
     rows = build_freeze_rows(
         first_rate_captures(calendar_rows, symbols),

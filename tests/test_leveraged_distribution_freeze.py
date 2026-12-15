@@ -45,3 +45,25 @@ def test_freeze_lag_moves_effective_entries_out_of_hindsight_window():
     assert item["discovery_captured_utc"].startswith("2026-12-15T19:00:00")
     assert item["effective_discovery_utc"].startswith("2026-12-15T21:00:00")
     assert item["freeze_lag_after_calendar_capture_hours"] == 2.0
+
+
+
+def test_binance_support_notice_parses_snapshot_and_skips_after_freeze():
+    announcement = {
+        "id": 1,
+        "title": "Binance Will Support test",
+        "published_at": "2026-12-15T10:00:00+00:00",
+        "text": "Users with MUUB holdings on the record date snapshot at 2026-12-29 01:00 (UTC) will be eligible.",
+    }
+    from scripts.freeze_leveraged_distribution_shadow import binance_distribution_calendar_rows
+    rows = binance_distribution_calendar_rows([announcement])
+    assert len(rows) == 1
+    assert rows[0]["symbol"] == "MUU"
+    assert rows[0]["dividend_rate_usd"] is None
+    first = first_rate_captures(rows, {"MUU"})
+    latest = latest_event_rows(rows, {"MUU"})
+    frozen = build_freeze_rows(first, latest, set(), "2026-12-15T10:15:00+00:00")
+    assert len(frozen) == 1
+    assert frozen[0]["reference_time_utc"] == "2026-12-29T01:00:00+00:00"
+    too_late = build_freeze_rows(first, latest, set(), "2026-12-29T01:00:00+00:00")
+    assert too_late == []
