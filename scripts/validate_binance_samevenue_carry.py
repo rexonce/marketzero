@@ -179,7 +179,15 @@ def load_pair(
         # otherwise recorded atoms would be charged twice.
         loc = out.index.searchsorted(ts, side="left")
         if loc < len(out):
-            is_special = float(rate) < 0.0 and any(abs((exact_ts - special_time).total_seconds()) <= 120.0 for special_time in special_times)
+            # Dividend adjustments are separate rows emitted about one second
+            # after the ordinary settlement boundary. Ordinary funding rows can
+            # carry millisecond jitter, but they belong to the boundary itself;
+            # requiring a post-boundary delay prevents a negative ordinary rate
+            # at the same minute from being dropped as a dividend atom.
+            is_special = float(rate) < 0.0 and any(
+                0.5 <= (exact_ts - special_time).total_seconds() <= 120.0
+                for special_time in special_times
+            )
             if is_special:
                 out.iloc[loc, out.columns.get_loc("special_fund_event")] = float(rate)
             else:

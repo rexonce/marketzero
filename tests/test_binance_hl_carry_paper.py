@@ -1999,12 +1999,12 @@ def test_recorded_dividend_atom_is_not_double_counted(tmp_path):
     perp = pd.DataFrame({"open_time": [int(x.timestamp() * 1000) for x in idx], "open": [100.0, 100.0, 100.0], "close": [100.0, 100.0, 100.0]})
     perp.to_csv(root / "binance_equity_futures" / "nvdausdt_1h.csv", index=False)
     atom_ms = int(pd.Timestamp("2026-10-09 00:00:01", tz="UTC").timestamp() * 1000)
-    regular_ms = int(pd.Timestamp("2026-10-09 00:00:00", tz="UTC").timestamp() * 1000)
-    funding = pd.DataFrame({"calc_time": [regular_ms, atom_ms], "last_funding_rate": [0.0001, -0.0025]})
+    regular_ms = int(pd.Timestamp("2026-10-09 00:00:00", tz="UTC").timestamp() * 1000) + 1
+    funding = pd.DataFrame({"calc_time": [regular_ms, atom_ms], "last_funding_rate": [-0.0001, -0.0025]})
     funding.to_csv(root / "binance_equity_futures" / "nvdausdt_funding.csv", index=False)
     events = {"NVDA": [{"cash_amount_usd": 0.25, "special_funding_time": "2026-10-09T00:00:00+00:00"}]}
     panel, _ = load_pair(root, "NVDA", dividend_events=events)
-    assert panel["fund"].sum() == pytest.approx(0.0001)
+    assert panel["fund"].sum() == pytest.approx(-0.0001)
     assert panel["special_fund_event"].iloc[1] == pytest.approx(-0.0025)
     from scripts.validate_binance_samevenue_carry import fixed_quantity_step_returns
     out = fixed_quantity_step_returns(panel, dividend_events=events["NVDA"], dividend_withholding_rate=0.30)
