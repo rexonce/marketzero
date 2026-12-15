@@ -247,7 +247,7 @@ def forward_margin_risk(decisions: list[dict], data_dir: Path, portfolio: str = 
         "censored_episode_count": sum(1 for x in episodes_out if x.get("liquidated") is None),
         "min_margin_ratio": min(ratios) if ratios else None,
         "symbols": rows,
-        "caveat": "isolated short-perp margin replay using hourly closes as oracle proxies and exact archived funding; excludes margin tiers, liquidation penalties/recovery, oracle discontinuities, ADL, corporate-action rebasing, transfer latency, and automatic top-up",
+        "caveat": "isolated short-perp margin replay using hourly closes as oracle proxies and exact archived funding; excludes margin tiers, liquidation penalties/recovery, oracle/mark divergence, discovery-bound reference state and liquidation pauses, backstop liquidation transfer terms, ADL, corporate-action rebasing, transfer latency, and automatic top-up",
     }
 
 
