@@ -81,3 +81,38 @@ def test_nasdaq_calendar_rows_are_normalized(monkeypatch):
 def test_parse_us_date_empty_is_none():
     assert parse_us_date("") is None
     assert parse_us_date(None) is None
+
+
+def test_continuous_recorder_writes_error_snapshot_after_transient_failure(tmp_path):
+    import subprocess
+    import sys
+
+    script = tmp_path / "driver.py"
+    out = tmp_path / "snapshots.jsonl"
+    script.write_text(
+        "import sys\n"
+        "sys.path.insert(0, '.')\n"
+        "import scripts.hyperliquid_xyz_metrics_recorder as r\n"
+        "calls = {'collect': 0, 'sleep': 0}\n"
+        "def flaky(timeout):\n"
+        "    calls['collect'] += 1\n"
+        "    if calls['collect'] == 1:\n"
+        "        raise TimeoutError('timeout')\n"
+        "    return {'ts': 'ok', 'venue': 'hyperliquid', 'dex': 'xyz', 'assets': [{'coin': 'xyz:AVGO'}]}\n"
+        "def stop_after_second_sleep(value):\n"
+        "    calls['sleep'] += 1\n"
+        "    if calls['sleep'] >= 2:\n"
+        "        raise SystemExit(0)\n"
+        "r.collect_xyz_contexts = flaky\n"
+        "r.time.sleep = stop_after_second_sleep\n"
+        f"sys.argv = ['x', '--out', {str(out)!r}, '--interval-secs', '1']\n"
+        "try:\n"
+        "    r.main()\n"
+        "except SystemExit:\n"
+        "    pass\n"
+    )
+    completed = subprocess.run([sys.executable, str(script)], cwd=str(__file__.split('/tests/')[0]), capture_output=True, text=True, timeout=10)
+    rows = [json.loads(line) for line in out.read_text().splitlines()]
+    assert completed.returncode == 0
+    assert rows[0]["error"] == "timeout"
+    assert rows[1]["assets"] == [{"coin": "xyz:AVGO"}]

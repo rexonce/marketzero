@@ -70,7 +70,19 @@ def main() -> int:
     out = Path(args.out)
     while True:
         started = time.time()
-        snapshot = collect_xyz_contexts(timeout=args.timeout_secs)
+        try:
+            snapshot = collect_xyz_contexts(timeout=args.timeout_secs)
+        except Exception as exc:  # noqa: BLE001 - continuous forward capture must survive transient venue failures
+            if args.once:
+                raise
+            snapshot = {
+                "ts": datetime.now(timezone.utc).isoformat(),
+                "venue": "hyperliquid",
+                "dex": "xyz",
+                "source": "public metaAndAssetCtxs API",
+                "error": str(exc)[:300],
+                "assets": [],
+            }
         out.parent.mkdir(parents=True, exist_ok=True)
         with out.open("a", encoding="utf-8") as handle:
             handle.write(json.dumps(snapshot) + "\n")
