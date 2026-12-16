@@ -84,6 +84,19 @@ def depth_book(row: dict) -> tuple[list, list]:
     return data.get("bids") or [], data.get("asks") or []
 
 
+def nearest_depth_row(rows: list[dict], target_ms: int, max_distance_ms: int) -> dict | None:
+    candidates = []
+    for row in rows:
+        distance = abs(int(row["recv_ms"]) - int(target_ms))
+        if distance <= int(max_distance_ms):
+            candidates.append((distance, row))
+    if not candidates:
+        return None
+    full_depth = [(distance, row) for distance, row in candidates if row.get("type") != "spot_ws_book_ticker"]
+    distance, row = min(full_depth or candidates, key=lambda item: item[0])
+    return {**row, "distance_ms": distance}
+
+
 def mid(row: dict) -> float | None:
     try:
         bids, asks = depth_book(row)
@@ -209,7 +222,7 @@ def analyze_snapshot_race(
     offsets = []
     post_depth = [row for row in depth if int(row["recv_ms"]) >= snapshot_ms]
     for offset_secs in (1, 2, 5, 10, 20, 30, 60):
-        row = nearest_row(post_depth, snapshot_ms + offset_secs * 1000, 1800)
+        row = nearest_depth_row(post_depth, snapshot_ms + offset_secs * 1000, 1800)
         if row is None:
             offsets.append({"offset_secs": offset_secs, "status": "missing_depth"})
             continue
@@ -219,6 +232,7 @@ def analyze_snapshot_race(
         sale = sell_vwap(bids, notional_usd)
         offsets.append({
             "offset_secs": offset_secs,
+            "depth_type": row.get("type"),
             "captured_utc": row.get("ts"),
             "distance_ms": row.get("distance_ms"),
             "best_bid": bid,

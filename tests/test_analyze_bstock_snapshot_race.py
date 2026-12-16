@@ -76,3 +76,22 @@ def test_websocket_trade_window_stats_uses_raw_aggtrade_fields():
     out = trade_window_stats(rows, 0, 2_000)
     assert out["trade_count"] == 1
     assert out["quantity"] == 2.0
+
+
+def test_full_depth_preferred_over_closer_top_of_book_quote():
+    snapshot = 1_000_000
+
+    def ws_book(ms, bid, ask):
+        return {"type": "spot_ws_book_ticker", "recv_ms": ms, "ts": str(ms), "data": {"b": str(bid), "B": "0.1", "a": str(ask), "A": "10"}}
+
+    def ws_depth(ms, bids, asks):
+        return {"type": "spot_ws_partial_depth", "recv_ms": ms, "ts": str(ms), "data": {"bids": bids, "asks": asks}}
+
+    rows = [ws_depth(snapshot - 5_000, [[99.9, 10]], [[100.1, 10]])]
+    rows.append(ws_book(snapshot + 990, 102.0, 102.5))
+    rows.append(ws_depth(snapshot + 1_100, [[102.0, 5.0], [101.0, 5.0]], [[102.5, 1.0]]))
+    rows.extend(ws_depth(snapshot + offset, [[97.9, 10]], [[98.1, 10]]) for offset in (190_000, 240_000, 290_000))
+    out = analyze_snapshot_race(rows, "MUU", snapshot, notional_usd=1000.0)
+    one = next(row for row in out["offset_metrics"] if row["offset_secs"] == 1)
+    assert one["depth_type"] == "spot_ws_partial_depth"
+    assert one["fixed_notional_sale"]["levels_used"] == 2
