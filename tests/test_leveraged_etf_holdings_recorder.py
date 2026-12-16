@@ -57,3 +57,14 @@ Fund Ticker, Fund Name, Security Ticker, Security Sedol, Security Description, C
     assert row["signed_exposure_ratio"] == pytest.approx(1.5)
     assert row["cashlike_market_value_usd"] == pytest.approx(0.0)
 
+
+def test_one_shot_append_failure_returns_nonzero(monkeypatch, tmp_path):
+    row = {"symbols": {}, "sha256": "x"}
+    monkeypatch.setattr(recorder, "collect_snapshot", lambda *args, **kwargs: row)
+
+    def fail_append(path, row):
+        raise OSError("disk full")
+
+    monkeypatch.setattr(recorder, "append_jsonl", fail_append)
+    monkeypatch.setattr("sys.argv", ["recorder", "--out", str(tmp_path / "out.jsonl")])
+    assert recorder.main() == 1

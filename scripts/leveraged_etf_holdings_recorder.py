@@ -252,6 +252,7 @@ def main() -> int:
     parser.add_argument("--loop", action="store_true")
     parser.add_argument("--interval-secs", type=float, default=600.0)
     args = parser.parse_args()
+    failed = False
     while True:
         try:
             row = collect_snapshot([item.upper() for item in args.direxion_symbols], [item.upper() for item in args.proshares_symbols], float(args.timeout_secs))
@@ -259,9 +260,10 @@ def main() -> int:
             errors = sum(1 for item in row["symbols"].values() if item.get("error"))
             print(json.dumps({"symbols": len(row["symbols"]), "errors": errors, "sha256": row["sha256"]}), flush=True)
         except Exception as exc:
+            failed = True
             print(json.dumps({"error": str(exc)}), file=sys.stderr, flush=True)
         if not args.loop:
-            return 0
+            return 1 if failed else 0
         time.sleep(float(args.interval_secs))
 
 
