@@ -109,3 +109,40 @@ def test_pending_multiplier_uses_latest_point_in_time_snapshot_only():
     ratio, detail = pending_multiplier_net_bp(rows, "MUU", 12_000, 20_000)
     assert ratio is None
     assert detail["status"] == "no_positive_pending_multiplier_visible"
+
+
+def test_perp_depth_impact_cost_is_two_sided_beyond_top_spread():
+    from scripts.freeze_leveraged_distribution_decisions import visible_perp_depth_impact_cost_bp
+
+    perp = {"bid": 99.0, "ask": 101.0}
+    depth = {
+        "bids": [(99.0, 1.0), (98.0, 20.0)],
+        "asks": [(101.0, 1.0), (102.0, 20.0)],
+    }
+    cost, status, detail = visible_perp_depth_impact_cost_bp(depth, perp, 1000.0)
+    assert status is None
+    assert detail["perp_depth_complete"] is True
+    assert cost > 0.0
+
+
+def test_latest_perp_depth_before_reads_tail_without_future_rows(tmp_path):
+    import json
+    from scripts.freeze_leveraged_distribution_decisions import latest_perp_depth_before
+
+    target_ms = 1_766_448_000_000  # 2025-12-23T00:00:00Z
+    path = tmp_path / "binance_execution_stream_20251223_00.jsonl"
+    rows = []
+    for recv_ms in (target_ms - 2_000, target_ms + 2_000):
+        rows.append({
+            "recv_ms": recv_ms,
+            "recv_utc": "ignored",
+            "event": "depthUpdate",
+            "symbol": "SQQQUSDT",
+            "data": {"b": [["99.0", "100.0"]], "a": [["101.0", "100.0"]]},
+        })
+    path.write_text("\n".join(json.dumps(row) for row in rows) + "\n")
+    depth = latest_perp_depth_before(tmp_path, "SQQQUSDT", target_ms, 120_000)
+    assert depth is not None
+    assert depth["recv_ms"] == target_ms - 2_000
+    assert depth["bids"] == [(99.0, 100.0)]
+    assert depth["asks"] == [(101.0, 100.0)]

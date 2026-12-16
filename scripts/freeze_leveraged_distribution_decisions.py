@@ -5,7 +5,7 @@ import argparse
 import json
 import sys
 import time
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
@@ -29,11 +29,12 @@ SAFETY_MARGIN_BP = 10.0
 MAX_POSITIONS_PER_EX_DATE = 3
 MAX_STRUCTURAL_ONLY_PER_EX_DATE = 1
 NOTIONAL_USD_PER_LEG = 1000.0
-POLICY_NAME = "leveraged_distribution_event_carry_v1_2_pending_multiplier_aware"
+POLICY_NAME = "leveraged_distribution_event_carry_v1_3_two_sided_depth_gated"
 DECISION_HOURS_BEFORE_REFERENCE = 2.0
 # bookTicker is event-driven: no update means the best quote is unchanged, not necessarily stale.
 BOOKQUOTE_MAX_AGE_MS = 120_000
 BOOKQUOTE_SYNC_MAX_GAP_MS = 120_000
+PERP_DEPTH_TAIL_BYTES = 2_000_000
 
 
 def utc_now() -> str:
@@ -117,6 +118,56 @@ def pending_multiplier_net_bp(snapshot_rows: list[dict], symbol: str, entry_ms: 
     return (pending / current - 1.0) * 10_000.0, detail
 
 
+def latest_perp_depth_before(directory: Path | None, symbol: str, target_ms: int, max_age_ms: int) -> dict | None:
+    """Latest causal futures depth20 row, reading only a small tail of the tape.
+
+    The depth stream is high-frequency, so full-file scans at decision time would be
+    unnecessarily expensive.  Depth rows are large enough that a 2 MiB tail normally
+    contains many snapshots; fail closed if none is causal.
+    """
+    if directory is None:
+        return None
+    cursor = datetime.fromtimestamp(target_ms / 1000.0, tz=timezone.utc).replace(minute=0, second=0, microsecond=0)
+    candidates = []
+    for hours_back in (0, 1):
+        hour = cursor - timedelta(hours=hours_back)
+        path = directory / f"binance_execution_stream_{hour:%Y%m%d_%H}.jsonl"
+        if path.exists():
+            candidates.append(path)
+    for path in candidates:
+        try:
+            with path.open("rb") as handle:
+                handle.seek(0, 2)
+                size = handle.tell()
+                handle.seek(max(0, size - PERP_DEPTH_TAIL_BYTES))
+                lines = handle.read().decode(errors="ignore").splitlines()
+        except OSError:
+            continue
+        for line in reversed(lines):
+            try:
+                row = json.loads(line)
+            except json.JSONDecodeError:
+                continue
+            if row.get("event") != "depthUpdate" or row.get("symbol") != symbol:
+                continue
+            try:
+                recv_ms = int(row.get("recv_ms") or parse_ms(row.get("recv_utc")))
+            except (TypeError, ValueError):
+                continue
+            if recv_ms > int(target_ms):
+                continue
+            if int(target_ms) - recv_ms > int(max_age_ms):
+                return None
+            data = row.get("data") or {}
+            try:
+                bids = [(float(price), float(qty)) for price, qty in data.get("b") or []]
+                asks = [(float(price), float(qty)) for price, qty in data.get("a") or []]
+            except (TypeError, ValueError):
+                return None
+            return {"recv_ms": recv_ms, "bids": bids, "asks": asks}
+    return None
+
+
 def candidate_row(
     freeze: dict,
     calendar_rows: list[dict],
@@ -125,6 +176,7 @@ def candidate_row(
     spot_dir: Path,
     decision_ms: int,
     multiplier_rows: list[dict] | None = None,
+    perp_depth_dir: Path | None = None,
 ) -> dict:
     symbol = str(freeze["symbol"]).upper()
     perp_symbol = str(freeze.get("perp_symbol") or f"{symbol}USDT")
@@ -163,6 +215,12 @@ def candidate_row(
     depth_impact, depth_status, depth_detail = visible_depth_impact_cost_bp(depth, spot, NOTIONAL_USD_PER_LEG)
     if depth_status is not None:
         return {**base, "decision": "cash", "status": depth_status, "fail_closed": True, **depth_detail}
+    perp_depth = latest_perp_depth_before(perp_depth_dir, perp_symbol, decision_ms, BOOKQUOTE_MAX_AGE_MS)
+    perp_depth_impact, perp_depth_status, perp_depth_detail = visible_perp_depth_impact_cost_bp(
+        perp_depth, perp, NOTIONAL_USD_PER_LEG
+    )
+    if perp_depth_status is not None:
+        return {**base, "decision": "cash", "status": perp_depth_status, "fail_closed": True, **perp_depth_detail}
     amount_row = latest_amount_row(calendar_rows, symbol, str(freeze.get("ex_date")), decision_ms)
     forecast_row = latest_forecast_row(forecast_rows, symbol, str(freeze.get("ex_date")), decision_ms)
     net70_bp, amount_basis = distribution_net70_bp(amount_row, forecast_row, spot_mid)
@@ -173,7 +231,7 @@ def candidate_row(
         net70_bp = exact_pending_bp
         amount_basis = "point_in_time_pending_multiplier"
     visible_spread_cost = spot_spread + perp_spread
-    visible_execution_cost = visible_spread_cost + float(depth_impact or 0.0)
+    visible_execution_cost = visible_spread_cost + float(depth_impact or 0.0) + float(perp_depth_impact or 0.0)
     edge = expected_edge_bp(
         net70_bp,
         visible_execution_cost,
@@ -200,8 +258,10 @@ def candidate_row(
         "perp_spread_bp": perp_spread,
         "visible_spread_cost_bp": visible_spread_cost,
         "visible_depth_impact_cost_bp": depth_impact,
+        "visible_perp_depth_impact_cost_bp": perp_depth_impact,
         "visible_execution_cost_bp": visible_execution_cost,
         **depth_detail,
+        **perp_depth_detail,
         "entry_basis_bp": basis,
         "latest_funding_rate": float(mark.get("rate") or 0.0),
         "latest_funding_rate_recv_utc": iso_ms(int(mark["recv_ms"])),
@@ -241,6 +301,29 @@ def visible_depth_impact_cost_bp(depth: dict | None, spot: dict, notional_usd: f
         exit_cost = max(0.0, (float(spot["bid"]) / float(bid["vwap"]) - 1.0) * 10_000.0)
     except (KeyError, TypeError, ZeroDivisionError):
         return None, "invalid_pre_decision_spot_depth", detail
+    return entry_cost + exit_cost, None, detail
+
+
+def visible_perp_depth_impact_cost_bp(depth: dict | None, perp: dict, notional_usd: float) -> tuple[float | None, str | None, dict]:
+    """Additional visible-depth cost for short entry at bids and buyback at asks."""
+    if depth is None:
+        return None, "missing_pre_decision_perp_depth", {}
+    bids = depth_vwap(depth.get("bids") or [], float(notional_usd))
+    asks = depth_vwap(depth.get("asks") or [], float(notional_usd))
+    detail = {
+        "perp_depth_bid_vwap": bids.get("vwap"),
+        "perp_depth_ask_vwap": asks.get("vwap"),
+        "perp_depth_bid_levels_used": bids.get("levels_used"),
+        "perp_depth_ask_levels_used": asks.get("levels_used"),
+        "perp_depth_complete": bool(bids.get("complete") and asks.get("complete")),
+    }
+    if not bids.get("complete") or not asks.get("complete") or not bids.get("vwap") or not asks.get("vwap"):
+        return None, "insufficient_visible_perp_depth", detail
+    try:
+        entry_cost = max(0.0, (float(perp["bid"]) / float(bids["vwap"]) - 1.0) * 10_000.0)
+        exit_cost = max(0.0, (float(asks["vwap"]) / float(perp["ask"]) - 1.0) * 10_000.0)
+    except (KeyError, TypeError, ZeroDivisionError):
+        return None, "invalid_pre_decision_perp_depth", detail
     return entry_cost + exit_cost, None, detail
 
 
@@ -288,6 +371,7 @@ def freeze_decisions(
     ex_date: str,
     now_ms: int | None = None,
     multiplier_rows: list[dict] | None = None,
+    perp_depth_dir: Path | None = None,
 ) -> list[dict]:
     now_ms = int(time.time() * 1000) if now_ms is None else int(now_ms)
     rows = []
@@ -302,7 +386,7 @@ def freeze_decisions(
         rows.append((freeze, decision_ms))
     candidates = []
     for freeze, decision_ms in rows:
-        candidates.append(candidate_row(freeze, calendar_rows, forecast_rows, futures_dir, spot_dir, decision_ms, multiplier_rows))
+        candidates.append(candidate_row(freeze, calendar_rows, forecast_rows, futures_dir, spot_dir, decision_ms, multiplier_rows, perp_depth_dir))
     positive = [row for row in candidates if row.get("status") == "evaluated" and float(row.get("expected_net_edge_bp") or 0.0) > 0.0]
     positive.sort(key=lambda row: float(row.get("expected_net_edge_bp")), reverse=True)
     accepted, structural_capped = select_positive_candidates(positive)
@@ -345,6 +429,7 @@ def main() -> int:
     parser.add_argument("--futures-dir", type=Path, required=True)
     parser.add_argument("--spot-dir", type=Path, required=True)
     parser.add_argument("--multiplier-snapshot-path", type=Path)
+    parser.add_argument("--perp-depth-dir", type=Path)
     parser.add_argument("--ex-date", required=True)
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--asof-utc", default=None, help="testing/backfill override; normal operation uses current time")
@@ -373,7 +458,7 @@ def main() -> int:
         return 0
     multiplier_rows = read_jsonl(args.multiplier_snapshot_path) if args.multiplier_snapshot_path else []
     rows = freeze_decisions(
-        shadow_rows, calendar_rows, forecast_rows, args.futures_dir, args.spot_dir, args.ex_date, now_ms, multiplier_rows
+        shadow_rows, calendar_rows, forecast_rows, args.futures_dir, args.spot_dir, args.ex_date, now_ms, multiplier_rows, args.perp_depth_dir
     )
     new_rows = [row for row in rows if (str(row.get("event_key")), str(row.get("decision_time_utc"))) not in existing]
     if new_rows:
