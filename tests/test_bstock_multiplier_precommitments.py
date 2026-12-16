@@ -20,9 +20,10 @@ def test_data_words_and_seen_keys():
     assert seen_keys(rows) == {("0xabc", 3)}
 
 
-def test_coverage_checkpoint_prefers_complete_checkpoint_and_ignores_failed_latest():
+def test_coverage_checkpoint_prefers_complete_checkpoint_and_ignores_legacy_latest():
     rows = [
         {"event_type": "bstock_multiplier_precommitment_scan_heartbeat", "latest_block": 100, "rpc_error_count": 0},
         {"event_type": "bstock_multiplier_precommitment_scan_heartbeat", "latest_block": 150, "coverage_complete_through_block": 120, "rpc_error_count": 1},
     ]
     assert coverage_checkpoint(rows) == 120
+    assert coverage_checkpoint([rows[0]]) is None

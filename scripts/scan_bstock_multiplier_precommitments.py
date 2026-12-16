@@ -173,8 +173,6 @@ def coverage_checkpoint(rows: list[dict]) -> int | None:
             continue
         if row.get("coverage_complete_through_block") is not None:
             values.append(int(row["coverage_complete_through_block"]))
-        elif row.get("latest_block") is not None and not row.get("rpc_error_count"):
-            values.append(int(row["latest_block"]))
     return max(values) if values else None
 
 
