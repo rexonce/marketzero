@@ -18,6 +18,7 @@ import requests
 
 LIST_URL = "https://www.binance.com/bapi/defi/v1/public/wallet-direct/buw/wallet/market/token/rwa/stock/detail/list/ai"
 DYNAMIC_URL = "https://www.binance.com/bapi/defi/v2/public/wallet-direct/buw/wallet/market/token/rwa/dynamic/ai"
+MARKET_STATUS_URL = "https://www.binance.com/bapi/defi/v1/public/wallet-direct/buw/wallet/market/token/rwa/market/status/ai"
 HEADERS = {"Accept-Encoding": "identity", "User-Agent": "marketzero-research/1.0"}
 
 CORE_SYMBOLS = [
@@ -43,6 +44,13 @@ def fetch_bstock_list(session: requests.Session, timeout_secs: float) -> list[di
     if not isinstance(rows, list):
         raise ValueError("bStock list response data is not a list")
     return [row for row in rows if str(row.get("chainId")) == "56" and row.get("ticker") and row.get("contractAddress")]
+
+
+def fetch_market_status(session: requests.Session, timeout_secs: float) -> dict:
+    data = public_get(session, MARKET_STATUS_URL, {}, timeout_secs)
+    if not isinstance(data, dict):
+        raise ValueError("market status response data is not an object")
+    return data
 
 
 def compact_asset(row: dict) -> dict:
@@ -91,6 +99,10 @@ def fetch_dynamic(session: requests.Session, asset: dict, timeout_secs: float) -
 def collect_snapshot(symbols: list[str], timeout_secs: float) -> dict:
     session = requests.Session()
     assets = fetch_bstock_list(session, timeout_secs)
+    try:
+        market_status = fetch_market_status(session, timeout_secs)
+    except (requests.RequestException, ValueError, json.JSONDecodeError) as exc:
+        market_status = {"error": str(exc)}
     by_ticker = {str(row["ticker"]).upper(): row for row in assets}
     dynamic = {}
     for symbol in symbols:
@@ -108,6 +120,7 @@ def collect_snapshot(symbols: list[str], timeout_secs: float) -> dict:
         "captured_utc": utc_now(),
         "captured_ms": int(time.time() * 1000),
         "source": "binance_public_rwa_api",
+        "market_status": market_status,
         "assets": [compact_asset(row) for row in assets],
         "dynamic": dynamic,
     }
