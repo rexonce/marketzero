@@ -1,0 +1,54 @@
+from scripts.freeze_bstock_snapshot_race_entry import freeze_entry, sweep_notional, sweep_quantity
+
+
+def spot_depth(symbol="CRM", recv_ms=1_000):
+    return {
+        "type": "spot_ws_partial_depth",
+        "symbol": symbol,
+        "recv_ms": recv_ms,
+        "data": {"bids": [[99.0, 10.0]], "asks": [[100.0, 20.0], [101.0, 20.0]]},
+    }
+
+
+def fut_depth(symbol="CRMUSDT", recv_ms=1_000):
+    return {
+        "event": "depthUpdate",
+        "symbol": symbol,
+        "recv_ms": recv_ms,
+        "data": {"b": [[99.5, 20.0], [99.4, 20.0]], "a": [[99.6, 20.0]]},
+    }
+
+
+def test_sweep_notional_walks_levels():
+    out = sweep_notional([[100.0, 5.0], [101.0, 5.0]], 750.0, "buy_spot")
+    assert out["complete"] is True
+    assert out["quantity"] > 7.4
+    assert len(out["levels"]) == 2
+
+
+def test_sweep_quantity_walks_levels():
+    out = sweep_quantity([[99.0, 5.0], [98.0, 5.0]], 7.0, "short_perp")
+    assert out["complete"] is True
+    assert out["quantity"] == 7.0
+    assert len(out["levels"]) == 2
+
+
+def test_freeze_entry_freezes_with_exact_causal_depth():
+    out = freeze_entry([spot_depth()], [fut_depth()], "CRM", 10_000_000, 1_000, 19.0, 1000.0)
+    assert out["status"] == "frozen_entry"
+    assert out["entry"]["spot_buy"]["quantity"] == 10.0
+    assert out["entry"]["perp_short"]["quantity"] == 10.0
+    assert out["freeze_sha256"]
+
+
+def test_freeze_entry_fails_closed_without_fresh_depth():
+    out = freeze_entry([spot_depth(recv_ms=1_000)], [], "CRM", 10_000_000, 200_000, 19.0, 1000.0)
+    assert out["status"] == "fail_closed_missing_causal_executable_depth"
+
+
+def test_futures_recv_unix_is_accepted_as_causal_timestamp():
+    fut = fut_depth()
+    del fut["recv_ms"]
+    fut["recv_unix"] = 1.0
+    out = freeze_entry([spot_depth()], [fut], "CRM", 10_000_000, 1_000, 19.0, 1000.0)
+    assert out["status"] == "frozen_entry"
