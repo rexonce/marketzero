@@ -18,3 +18,15 @@ def test_collect_snapshot_includes_market_status(monkeypatch):
     row=mod.collect_snapshot(["MUU"], 1.0)
     assert row["market_status"]["marketStatus"] == "overnight"
     assert row["dynamic"]["MUU"]["contract"] == "0xabc"
+
+
+def test_collect_snapshot_can_omit_full_asset_list(monkeypatch):
+    import scripts.bstock_rwa_public_recorder as mod
+
+    asset={"chainId":"56","ticker":"MUU","symbol":"MUUB","contractAddress":"0xabc","multiplier":"1"}
+    monkeypatch.setattr(mod, "fetch_bstock_list", lambda session, timeout: [asset])
+    monkeypatch.setattr(mod, "fetch_market_status", lambda session, timeout: {})
+    monkeypatch.setattr(mod, "fetch_dynamic", lambda session, asset, timeout: {"ticker":"MUU"})
+    row=mod.collect_snapshot(["MUU"], 1.0, include_assets=False)
+    assert row["assets"]==[]
+    assert row["dynamic"]["MUU"]["ticker"]=="MUU"

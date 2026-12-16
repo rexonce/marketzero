@@ -96,7 +96,7 @@ def fetch_dynamic(session: requests.Session, asset: dict, timeout_secs: float) -
     }
 
 
-def collect_snapshot(symbols: list[str], timeout_secs: float) -> dict:
+def collect_snapshot(symbols: list[str], timeout_secs: float, include_assets: bool = True) -> dict:
     session = requests.Session()
     assets = fetch_bstock_list(session, timeout_secs)
     try:
@@ -121,7 +121,7 @@ def collect_snapshot(symbols: list[str], timeout_secs: float) -> dict:
         "captured_ms": int(time.time() * 1000),
         "source": "binance_public_rwa_api",
         "market_status": market_status,
-        "assets": [compact_asset(row) for row in assets],
+        "assets": [compact_asset(row) for row in assets] if include_assets else [],
         "dynamic": dynamic,
     }
 
@@ -139,11 +139,12 @@ def main() -> int:
     parser.add_argument("--timeout-secs", type=float, default=10.0)
     parser.add_argument("--loop", action="store_true")
     parser.add_argument("--interval-secs", type=float, default=60.0)
+    parser.add_argument("--omit-assets", action="store_true", help="do not duplicate the full supported-asset list in every row")
     args = parser.parse_args()
     symbols = [symbol.upper() for symbol in args.symbols]
     while True:
         try:
-            row = collect_snapshot(symbols, float(args.timeout_secs))
+            row = collect_snapshot(symbols, float(args.timeout_secs), include_assets=not args.omit_assets)
             append_jsonl(args.out, row)
             errors = sum(1 for item in row["dynamic"].values() if item.get("error"))
             print(json.dumps({"assets": len(row["assets"]), "dynamic": len(row["dynamic"]), "errors": errors}), flush=True)
