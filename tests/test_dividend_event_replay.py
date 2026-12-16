@@ -253,3 +253,20 @@ def test_spot_synchronization_reads_previous_hour_for_post_rollover_snapshot(tmp
     quotes = extract_synchronized_spot_quotes([spot_path], "AVGO", {target: hl_ms})
     assert quotes[target]["mid"] == 99.05
     assert quotes[target]["quote_age_ms"] == 500
+
+
+def test_scheduled_multiplier_effective_after_exit_is_not_credited(tmp_path):
+    freeze, spot_path, hl_path, funding_path, liq_path, entry, exit, reference = synthetic_inputs(tmp_path)
+    effective = pd.to_datetime(exit + 60_000, unit="ms", utc=True).isoformat()
+    series = [
+        {"captured_ms": reference - 60_000, "ui_multiplier": 1.0, "pending_multiplier": None, "pending_effective_at_utc": None},
+        {"captured_ms": reference + 60_000, "ui_multiplier": 1.0, "pending_multiplier": 1.002, "pending_effective_at_utc": effective},
+    ]
+    spot = extract_spot_quotes([spot_path], "AVGO", [entry, exit])
+    hl = load_hl_series([hl_path], "xyz:AVGO")
+    funding = load_funding_rows([funding_path], "xyz:AVGO")
+    result = evaluate_event(freeze, spot, hl, funding, load_liq(liq_path), series)
+    item = result["evaluations"][0]
+    assert item["multiplier_evidence_status"] == "scheduled"
+    assert item["exact_multiplier_credit_bps_at_exit_mark"] is None
+    assert "exact_multiplier_mark" not in item["scenarios"]
