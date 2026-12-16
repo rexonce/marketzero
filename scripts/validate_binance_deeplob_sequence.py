@@ -4,7 +4,7 @@ Research-only measurement. Positive rank IC is not executable alpha: visible
 spread, queue position, adverse selection, latency and inventory can dominate
 short-horizon prediction.
 """
-import argparse,gzip,hashlib,json,math,os,time
+import argparse,gzip,hashlib,json,math,os,stat,time
 from pathlib import Path
 from multiprocessing import Pool
 import numpy as np
@@ -17,73 +17,131 @@ from sklearn.linear_model import RidgeCV
 SYMS=['SOXLUSDT','SOXSUSDT','MUUSDT','SNXXUSDT','KORUUSDT','MRVLUSDT','AMDUSDT','MVLLUSDT','SQQQUSDT','TQQQUSDT','MUUUSDT','SPYUSDT']
 BASE='/home/ubuntu/repos/marketzero/artifacts/binance_execution_depth_stream'
 HOURS=['20261216_00','20261216_01','20261216_02','20261216_03','20261216_04','20261216_05','20261216_06','20261216_07']
-CACHE='/tmp/perp_lob_cache';os.makedirs(CACHE,exist_ok=True)
+CACHE=str(Path.home()/'.cache'/'marketzero'/'perp_lob_cache')
 LEVELS=10;L=20;H=20;STRIDE=4;MAXGAP=760
 
 def openp(p):
     return gzip.open(p,'rt',encoding='utf8',errors='ignore') if p.endswith('.gz') else open(p,encoding='utf8',errors='ignore')
 
-def cache_path(hour):
-    key=hashlib.sha256((str(BASE)+"|"+hour+"|"+",".join(SYMS)+"|"+str(LEVELS)+"|v2").encode()).hexdigest()[:16]
-    return f'{CACHE}/{hour}_{key}.npz'
+def secure_cache_dir(cache_dir):
+    path = Path(cache_dir)
+    if path.exists():
+        info = path.lstat()
+        if not stat.S_ISDIR(info.st_mode):
+            raise ValueError(f"cache path is not a real directory: {path}")
+        if hasattr(os, "getuid") and info.st_uid != os.getuid():
+            raise ValueError(f"cache directory is owned by another local account: {path}")
+        if stat.S_IMODE(info.st_mode) & 0o022:
+            raise ValueError(f"cache directory is writable by group/other users: {path}")
+    else:
+        path.mkdir(mode=0o700, parents=True)
+    return path
 
-def parse_file(hour):
-    outcache=cache_path(hour)
-    if os.path.exists(outcache):return hour,'cached'
-    p=f'{BASE}/binance_execution_stream_{hour}.jsonl.gz'
-    if not os.path.exists(p):p=p[:-3]
-    data={s:{'t':[],'x':[],'mid':[]} for s in SYMS}
-    raw={s:[] for s in SYMS}
+
+def source_path(hour, base_dir=None):
+    base = Path(base_dir or BASE)
+    compressed = base / f"binance_execution_stream_{hour}.jsonl.gz"
+    return compressed if compressed.exists() else base / f"binance_execution_stream_{hour}.jsonl"
+
+
+def cache_path(hour, base_dir=None, symbols=None, cache_dir=None, levels=None):
+    base = str(base_dir or BASE)
+    syms = list(symbols or SYMS)
+    cache = str(cache_dir or CACHE)
+    level_count = int(levels or LEVELS)
+    source = source_path(hour, base)
+    try:
+        info = source.stat()
+        source_meta = f"{source}:{info.st_size}:{info.st_mtime_ns}"
+    except FileNotFoundError:
+        source_meta = f"{source}:missing"
+    key = hashlib.sha256((base + "|" + hour + "|" + ",".join(syms) + "|" + str(level_count) + "|" + source_meta + "|v3").encode()).hexdigest()[:16]
+    return str(Path(cache) / f"{hour}_{key}.npz")
+
+
+def parse_file(hour, base_dir=None, symbols=None, cache_dir=None, levels=None):
+    base = str(base_dir or BASE)
+    syms = list(symbols or SYMS)
+    cache = str(cache_dir or CACHE)
+    level_count = int(levels or LEVELS)
+    secure_cache_dir(cache)
+    outcache = cache_path(hour, base, syms, cache, level_count)
+    if os.path.exists(outcache):
+        return hour, "cached"
+    p = str(source_path(hour, base))
+    data = {s: {"t": [], "x": [], "mid": []} for s in syms}
+    raw = {s: [] for s in syms}
     with openp(p) as f:
         for line in f:
-            if 'depth20@500ms' not in line:continue
-            try:r=json.loads(line)
-            except:continue
-            sym=r.get('symbol')
-            if sym not in data:continue
-            d=r.get('data') or {};bids=d.get('b') or [];asks=d.get('a') or []
-            if len(bids)<LEVELS or len(asks)<LEVELS:continue
+            if "depth20@500ms" not in line:
+                continue
             try:
-                bp=np.array([[float(v[0]),float(v[1])] for v in bids[:LEVELS]],dtype=np.float64)
-                ap=np.array([[float(v[0]),float(v[1])] for v in asks[:LEVELS]],dtype=np.float64)
-            except:continue
-            bb,aa=bp[0,0],ap[0,0]
-            if bb<=0 or aa<=bb:continue
-            mid=(bb+aa)/2
-            raw[sym].append((int(round(float(r['recv_unix'])*1000)),mid,bp,ap))
-    for sym in SYMS:
-        rows=raw[sym]
-        if len(rows)<100:continue
-        rows.sort(key=lambda z:z[0]);mids=[]
-        for t,mid,bp,ap in rows:
-            bb=bp[0,0];aa=ap[0,0]
+                r = json.loads(line)
+            except Exception:
+                continue
+            sym = r.get("symbol")
+            if sym not in data:
+                continue
+            d = r.get("data") or {}
+            bids = d.get("b") or []
+            asks = d.get("a") or []
+            if len(bids) < level_count or len(asks) < level_count:
+                continue
+            try:
+                bp = np.array([[float(v[0]), float(v[1])] for v in bids[:level_count]], dtype=np.float64)
+                ap = np.array([[float(v[0]), float(v[1])] for v in asks[:level_count]], dtype=np.float64)
+            except Exception:
+                continue
+            bb, aa = bp[0, 0], ap[0, 0]
+            if bb <= 0 or aa <= bb:
+                continue
+            mid = (bb + aa) / 2
+            raw[sym].append((int(round(float(r["recv_unix"]) * 1000)), mid, bp, ap))
+    for sym in syms:
+        rows = raw[sym]
+        if len(rows) < 100:
+            continue
+        rows.sort(key=lambda z: z[0])
+        mids = []
+        for t, mid, bp, ap in rows:
+            bb = bp[0, 0]
+            aa = ap[0, 0]
             mids.append(mid)
-            feat=[]
-            for i in range(LEVELS):
-                feat.extend([(bp[i,0]/mid-1)*1e4,math.log1p(bp[i,1]),(ap[i,0]/mid-1)*1e4,math.log1p(ap[i,1])])
-            qb=bp[:LEVELS,1];qa=ap[:LEVELS,1]
-            spread=(aa/bb-1)*1e4
-            w=(bp[0,1]+ap[0,1]+1e-12)
-            micro=(aa*bp[0,1]+bb*ap[0,1])/w
-            for k in (1,5,10):
-                feat.append(math.log((qb[:k].sum()+1e-12)/(qa[:k].sum()+1e-12)))
-            feat.extend([spread,(micro/mid-1)*1e4,math.log((qb.sum()+1e-12)/(qa.sum()+1e-12))])
-            # causal momentum/volatility inside the current tape only
-            j=len(mids)-1
-            r1=(mids[j]/mids[j-1]-1)*1e4 if j>=1 else 0.0
-            r5=(mids[j]/mids[j-5]-1)*1e4 if j>=5 else 0.0
-            arr=np.array(mids[max(0,j-5):j+1],dtype=np.float64)
-            v5=float(np.std(np.diff(np.log(arr)))*1e4) if j>=5 else 0.0
-            feat.extend([r1,r5,v5])
-            data[sym]['t'].append(t);data[sym]['x'].append(feat);data[sym]['mid'].append(mid)
-    arrays={}
-    for si,sym in enumerate(SYMS):
-        d=data[sym]
-        arrays[f's{si}_t']=np.array(d['t'],dtype=np.int64)
-        arrays[f's{si}_x']=np.array(d['x'],dtype=np.float32)
-        arrays[f's{si}_mid']=np.array(d['mid'],dtype=np.float64)
-    np.savez_compressed(outcache,**arrays)
-    return hour,'parsed'
+            feat = []
+            for i in range(level_count):
+                feat.extend([(bp[i, 0] / mid - 1) * 1e4, math.log1p(bp[i, 1]), (ap[i, 0] / mid - 1) * 1e4, math.log1p(ap[i, 1])])
+            qb = bp[:level_count, 1]
+            qa = ap[:level_count, 1]
+            spread = (aa / bb - 1) * 1e4
+            w = bp[0, 1] + ap[0, 1] + 1e-12
+            micro = (aa * bp[0, 1] + bb * ap[0, 1]) / w
+            for k in (1, 5, 10):
+                count = min(k, level_count)
+                feat.append(math.log((qb[:count].sum() + 1e-12) / (qa[:count].sum() + 1e-12)))
+            feat.extend([spread, (micro / mid - 1) * 1e4, math.log((qb.sum() + 1e-12) / (qa.sum() + 1e-12))])
+            j = len(mids) - 1
+            r1 = (mids[j] / mids[j - 1] - 1) * 1e4 if j >= 1 else 0.0
+            r5 = (mids[j] / mids[j - 5] - 1) * 1e4 if j >= 5 else 0.0
+            arr = np.array(mids[max(0, j - 5):j + 1], dtype=np.float64)
+            v5 = float(np.std(np.diff(np.log(arr))) * 1e4) if j >= 5 else 0.0
+            feat.extend([r1, r5, v5])
+            data[sym]["t"].append(t)
+            data[sym]["x"].append(feat)
+            data[sym]["mid"].append(mid)
+    arrays = {}
+    for si, sym in enumerate(syms):
+        d = data[sym]
+        arrays[f"s{si}_t"] = np.array(d["t"], dtype=np.int64)
+        arrays[f"s{si}_x"] = np.array(d["x"], dtype=np.float32)
+        arrays[f"s{si}_mid"] = np.array(d["mid"], dtype=np.float64)
+    np.savez_compressed(outcache, **arrays)
+    return hour, "parsed"
+
+
+def parse_file_job(job):
+    hour, base, syms, cache, level_count = job
+    return parse_file(hour, base, syms, cache, level_count)
+
 
 def load_cached():
     data={s:{'t':[],'x':[],'mid':[]} for s in SYMS}
@@ -212,7 +270,9 @@ def main(argv=None):
     os.makedirs(CACHE,exist_ok=True)
     LEVELS=args.levels;L=args.context_steps;H=args.horizon_steps;STRIDE=args.stride_steps;MAXGAP=args.max_gap_ms
     torch.manual_seed(11);np.random.seed(11)
-    with Pool(max(1,args.processes)) as pool:print(list(pool.map(parse_file,HOURS)),flush=True)
+    secure_cache_dir(CACHE)
+    jobs=[(hour,BASE,list(SYMS),CACHE,LEVELS) for hour in HOURS]
+    with Pool(max(1,args.processes)) as pool:print(list(pool.map(parse_file_job,jobs)),flush=True)
     data=load_cached();X,y,tt,sid,spr=make_sequences(data)
     n=len(y)
     if n<100:raise ValueError('insufficient causal sequence rows')
