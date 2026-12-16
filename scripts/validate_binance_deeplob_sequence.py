@@ -143,6 +143,14 @@ def parse_file(hour, base_dir=None, symbols=None, cache_dir=None, levels=None, s
     return hour, "parsed"
 
 
+def write_prediction_archive(path, **arrays):
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with path.open("xb") as handle:
+        np.savez_compressed(handle, **arrays)
+    return path
+
+
 def parse_file_job(job):
     hour, base, syms, cache, level_count, source_meta = job
     return parse_file(hour, base, syms, cache, level_count, source_meta)
@@ -324,7 +332,7 @@ def main(argv=None):
     }
     if args.predictions_out:
         pred_path=Path(args.predictions_out);pred_path.parent.mkdir(parents=True,exist_ok=True)
-        np.savez_compressed(
+        write_prediction_archive(
             pred_path,
             event_time_ms=tt[test],
             label_time_ms=ltt[test],

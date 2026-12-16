@@ -63,3 +63,18 @@ def test_parse_file_computes_spread_from_each_row_not_last_row(monkeypatch, tmp_
     spread_idx = 4 * 2 + 3
     assert abs(float(x[0, spread_idx]) - ((100.01 / 100.0 - 1) * 1e4)) < 1e-5
     assert float(x[1, spread_idx]) > float(x[0, spread_idx])
+
+
+def test_write_prediction_archive_preserves_exact_path_and_never_overwrites(tmp_path):
+    path = tmp_path / "predictions"
+    written = seq.write_prediction_archive(path, values=np.array([1.0]))
+    assert written == path
+    assert path.exists()
+    assert np.load(path)["values"].tolist() == [1.0]
+    try:
+        seq.write_prediction_archive(path, values=np.array([2.0]))
+    except FileExistsError:
+        pass
+    else:
+        raise AssertionError("prediction archive overwrite must fail closed")
+    assert np.load(path)["values"].tolist() == [1.0]
