@@ -107,3 +107,24 @@ def test_constant_scores_do_not_create_fake_top_decile_policy():
     val = np.ones(20, dtype=bool)
     rows = policy_rows(frame, test, val, {"constant": np.full(20, 0.5)}, np.ones(20))
     assert all(row["policy"] != "top10_constant" for row in rows)
+
+
+def test_streaming_segments_keep_probe_phase_across_rollover():
+    first = depth_segment(3, 60)
+    second = depth_segment(63, 121)
+    empty = pd.DataFrame(columns=["symbol", "recv_ms", "transact_time", "agg_trade_id", "price", "quantity", "is_buyer_maker"])
+    episodes = simulate_streaming_segments([(first, empty), (second, empty)], 10.0, 20.0, 5)
+    starts = sorted(episodes[episodes.side == "buy"]["start_ms"].unique())
+    diffs = [b - a for a, b in zip(starts, starts[1:])]
+    assert min(diffs) >= 10_000
+    assert not episodes.duplicated(["symbol", "side", "start_ms"]).any()
+
+
+def test_capture_gap_does_not_create_false_timeout_or_history():
+    first = depth_segment(0, 31)
+    second = depth_segment(100, 251)
+    empty = pd.DataFrame(columns=["symbol", "recv_ms", "transact_time", "agg_trade_id", "price", "quantity", "is_buyer_maker"])
+    episodes = simulate_streaming_segments([(first, empty), (second, empty)], 10.0, 60.0, 30)
+    buy_starts = sorted(episodes[episodes.side == "buy"]["start_ms"].unique())
+    assert 20_000 not in buy_starts
+    assert all(start < 100_000 or start >= 130_000 for start in buy_starts)

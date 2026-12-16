@@ -271,48 +271,104 @@ def materialize_plain_paths(paths: list[Path]) -> list[Path]:
     return plain
 
 
+def _tail_rows(frame: pd.DataFrame, before_ms: int, window_ms: int) -> pd.DataFrame:
+    if frame.empty:
+        return frame
+    column = "transact_time" if "transact_time" in frame else "recv_ms"
+    return frame.loc[frame[column] >= int(before_ms) - int(window_ms)].copy()
+
+
+def _episode_subset(episodes: pd.DataFrame, start_min: int, start_max: int | None, drop_warmup: bool) -> pd.DataFrame:
+    if episodes.empty:
+        return episodes
+    warmup_ms = 30_000 if drop_warmup else 0
+    mask = episodes["start_ms"] >= int(start_min) + warmup_ms
+    if start_max is not None:
+        mask &= episodes["start_ms"] < int(start_max)
+    return episodes.loc[mask]
+
+
 def simulate_streaming_segments(
-    segments: list[tuple[pd.DataFrame, pd.DataFrame]],
+    segments,
     episode_interval_seconds: float,
     timeout_seconds: float,
     horizon_seconds: int,
+    max_segment_gap_seconds: float = 10.0,
 ) -> pd.DataFrame:
-    """Simulate hourly segments without making episode outcomes depend on file rollover."""
+    """Simulate ordered capture segments without making outcomes depend on file rollover.
+
+    Each segment owns only episodes starting inside it. A short tail of the prior
+    segment supplies causal lookback, and a short head of the next segment supplies
+    timeout/markout future. Large capture gaps are treated as tape boundaries rather
+    than continuous trading time.
+    """
     episode_parts = []
-    pending: tuple[pd.DataFrame, pd.DataFrame] | None = None
+    pending = None
     future_ms = int((float(timeout_seconds) + int(horizon_seconds)) * 1000.0) + 5_000
+    history_window_ms = 35_000
+    max_gap_ms = int(float(max_segment_gap_seconds) * 1000.0)
+
+    def evaluate_pending(item: dict, next_depth: pd.DataFrame | None, next_trades: pd.DataFrame | None, continuous_to_next: bool) -> None:
+        depth_parts = []
+        trade_parts = []
+        if item["has_history"]:
+            depth_parts.append(item["history_depth"])
+            trade_parts.append(item["history_trades"])
+        depth_parts.append(item["depth"])
+        trade_parts.append(item["trades"])
+        boundary = None
+        if next_depth is not None and not next_depth.empty:
+            boundary = int(next_depth["recv_ms"].min())
+            if continuous_to_next:
+                depth_parts.append(next_depth.loc[next_depth["recv_ms"] <= boundary + future_ms])
+                if next_trades is not None and not next_trades.empty:
+                    trade_column = "transact_time" if "transact_time" in next_trades else "recv_ms"
+                    trade_parts.append(next_trades.loc[next_trades[trade_column] <= boundary + future_ms])
+        combined_depth = pd.concat([part for part in depth_parts if part is not None and not part.empty], ignore_index=True)
+        trade_nonnull = [part for part in trade_parts if part is not None and not part.empty]
+        combined_trades = pd.concat(trade_nonnull, ignore_index=True) if trade_nonnull else pd.DataFrame()
+        episodes = simulate_queue_execution(combined_depth, combined_trades, episode_interval_seconds, timeout_seconds, (int(horizon_seconds),))
+        episodes = _episode_subset(episodes, item["start_ms"], boundary, drop_warmup=not item["has_history"])
+        if not episodes.empty:
+            episode_parts.append(episodes)
+
     for depth, trades in segments:
         if depth.empty:
             continue
+        start_ms = int(depth["recv_ms"].min())
+        end_ms = int(depth["recv_ms"].max())
         if pending is None:
-            pending = (depth, trades)
+            pending = {
+                "depth": depth,
+                "trades": trades,
+                "start_ms": start_ms,
+                "end_ms": end_ms,
+                "history_depth": pd.DataFrame(),
+                "history_trades": pd.DataFrame(),
+                "has_history": False,
+            }
             continue
-        pending_depth, pending_trades = pending
-        boundary = int(depth["recv_ms"].min())
-        head_depth = depth.loc[depth["recv_ms"] <= boundary + future_ms]
-        if trades.empty:
-            head_trades = trades
-        elif "transact_time" in trades:
-            head_trades = trades.loc[trades["transact_time"] <= boundary + future_ms]
+        boundary = start_ms
+        gap_ms = boundary - int(pending["end_ms"])
+        continuous = gap_ms <= max_gap_ms
+        evaluate_pending(pending, depth, trades, continuous)
+        if continuous:
+            history_depth = _tail_rows(pending["depth"], boundary, history_window_ms)
+            history_trades = _tail_rows(pending["trades"], boundary, history_window_ms)
         else:
-            head_trades = trades.loc[trades["recv_ms"] <= boundary + future_ms]
-        combined_depth = pd.concat([pending_depth, head_depth], ignore_index=True)
-        combined_trades = pd.concat([pending_trades, head_trades], ignore_index=True)
-        episodes = simulate_queue_execution(combined_depth, combined_trades, episode_interval_seconds, timeout_seconds, (int(horizon_seconds),))
-        if not episodes.empty:
-            pending_start = int(pending_depth["recv_ms"].min())
-            episodes = episodes.loc[(episodes["start_ms"] >= pending_start) & (episodes["start_ms"] < boundary)]
-            if not episodes.empty:
-                episode_parts.append(episodes)
-        pending = (depth, trades)
+            history_depth = pd.DataFrame()
+            history_trades = pd.DataFrame()
+        pending = {
+            "depth": depth,
+            "trades": trades,
+            "start_ms": start_ms,
+            "end_ms": end_ms,
+            "history_depth": history_depth,
+            "history_trades": history_trades,
+            "has_history": continuous and not history_depth.empty,
+        }
     if pending is not None:
-        pending_depth, pending_trades = pending
-        episodes = simulate_queue_execution(pending_depth, pending_trades, episode_interval_seconds, timeout_seconds, (int(horizon_seconds),))
-        if not episodes.empty:
-            pending_start = int(pending_depth["recv_ms"].min())
-            episodes = episodes.loc[episodes["start_ms"] >= pending_start]
-            if not episodes.empty:
-                episode_parts.append(episodes)
+        evaluate_pending(pending, None, None, False)
     if not episode_parts:
         return pd.DataFrame()
     return pd.concat(episode_parts, ignore_index=True).drop_duplicates(["symbol", "side", "start_ms"], keep="first")
@@ -329,8 +385,29 @@ def fit_binary_probabilities(x: np.ndarray, y: np.ndarray, train: np.ndarray) ->
     return logistic.predict_proba(x)[:, 1], "logistic_regression"
 
 
+def path_start_ms(path: Path) -> int:
+    try:
+        with Path(path).open(encoding="utf-8", errors="ignore") as handle:
+            for _ in range(200):
+                line = handle.readline()
+                if not line:
+                    break
+                try:
+                    row = json.loads(line)
+                except json.JSONDecodeError:
+                    continue
+                if row.get("recv_unix") is not None:
+                    return int(float(row["recv_unix"]) * 1000.0)
+                data = row.get("data") or {}
+                if data.get("T") is not None or data.get("E") is not None:
+                    return int(data.get("T", data.get("E")))
+    except OSError:
+        pass
+    return 2**62
+
+
 def validate_queue_fill_prediction(paths: list[Path], episode_interval_seconds: float, timeout_seconds: float, horizon_seconds: int, max_epochs: int = 40) -> dict:
-    plain_paths = materialize_plain_paths(paths)
+    plain_paths = sorted(materialize_plain_paths(paths), key=path_start_ms)
     depth_rows = 0
     trade_rows = 0
 
