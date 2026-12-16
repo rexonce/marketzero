@@ -21,3 +21,11 @@ def test_condense_file_keeps_only_target_book_and_mark_rows(tmp_path):
 
 def test_compact_row_rejects_irrelevant_event():
     assert compact_row({"event": "aggTrade", "data": {}}) is None
+
+
+def test_condense_file_accepts_standard_json_spacing(tmp_path):
+    src = tmp_path / "binance_execution_stream_20261216_01.jsonl"
+    row = {"recv_unix": 1.0, "recv_utc": "t", "event": "bookTicker", "symbol": "SQQQUSDT", "data": {"b": "1", "a": "2"}}
+    src.write_text(json.dumps(row) + "\n")  # standard json spacing
+    dst = tmp_path / "out" / src.name
+    assert condense_file(src, dst, {"SQQQ"}) == 1

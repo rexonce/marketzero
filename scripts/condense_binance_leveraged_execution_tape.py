@@ -30,12 +30,9 @@ def condense_file(src: Path, dst: Path, symbols: set[str]) -> int:
     count = 0
     dst.parent.mkdir(parents=True, exist_ok=True)
     tmp = dst.with_suffix(dst.suffix + ".tmp")
-    needles = tuple(f'"symbol":"{symbol}USDT"' for symbol in symbols)
     with open(src, encoding="utf-8") as inp, open(tmp, "w", encoding="utf-8") as out:
         for line in inp:
             if "bookTicker" not in line and "markPriceUpdate" not in line:
-                continue
-            if not any(needle in line for needle in needles):
                 continue
             try:
                 row = json.loads(line)
