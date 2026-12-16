@@ -24,6 +24,7 @@ from scripts.replay_leveraged_distribution_shadow import (
 FIXED_ROUNDTRIP_FEE_BP = 28.0
 SAFETY_MARGIN_BP = 10.0
 MAX_POSITIONS_PER_EX_DATE = 3
+MAX_STRUCTURAL_ONLY_PER_EX_DATE = 1
 NOTIONAL_USD_PER_LEG = 1000.0
 DECISION_HOURS_BEFORE_REFERENCE = 2.0
 
@@ -148,6 +149,33 @@ def candidate_row(
     }
 
 
+def is_structural_only_forecast(row: dict) -> bool:
+    forecast = row.get("forecast_row_used") or {}
+    return str(forecast.get("ensemble_mode") or "").startswith("structural_only")
+
+
+def select_positive_candidates(
+    positive: list[dict],
+    max_positions: int = MAX_POSITIONS_PER_EX_DATE,
+    max_structural_only: int = MAX_STRUCTURAL_ONLY_PER_EX_DATE,
+) -> tuple[set[tuple[str, str]], set[tuple[str, str]]]:
+    """Rank positive edges while capping unvalidated structural-only experiments."""
+    accepted = set()
+    structural_capped = set()
+    structural_count = 0
+    for row in positive:
+        key = (str(row["event_key"]), str(row["decision_time_utc"]))
+        structural_only = is_structural_only_forecast(row)
+        if structural_only and structural_count >= max_structural_only:
+            structural_capped.add(key)
+            continue
+        if len(accepted) >= max_positions:
+            break
+        accepted.add(key)
+        structural_count += int(structural_only)
+    return accepted, structural_capped
+
+
 def existing_keys(path: Path) -> set[tuple[str, str]]:
     keys = set()
     for row in read_jsonl(path):
@@ -181,7 +209,7 @@ def freeze_decisions(
         candidates.append(candidate_row(freeze, calendar_rows, forecast_rows, futures_dir, spot_dir, decision_ms))
     positive = [row for row in candidates if row.get("status") == "evaluated" and float(row.get("expected_net_edge_bp") or 0.0) > 0.0]
     positive.sort(key=lambda row: float(row.get("expected_net_edge_bp")), reverse=True)
-    accepted = {(row["event_key"], row["decision_time_utc"]) for row in positive[:MAX_POSITIONS_PER_EX_DATE]}
+    accepted, structural_capped = select_positive_candidates(positive)
     out = []
     for row in candidates:
         key = (row["event_key"], row["decision_time_utc"])
@@ -191,6 +219,9 @@ def freeze_decisions(
         elif key in accepted:
             decision = "enter"
             reason = "positive_edge_ranked_within_max_positions"
+        elif key in structural_capped:
+            decision = "cash"
+            reason = "positive_edge_but_structural_only_cap"
         elif float(row.get("expected_net_edge_bp") or 0.0) > 0.0:
             decision = "cash"
             reason = "positive_edge_but_ranked_below_max_positions"

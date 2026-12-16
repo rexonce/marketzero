@@ -25,3 +25,27 @@ def test_policy_decision_is_two_hours_before_reference_and_exit_is_24h_after_ent
     assert rows[0]["exit_time_utc"] == "2026-12-23T23:00:00+00:00"
     assert rows[0]["decision"] == "cash"
     assert rows[0]["fail_closed"] is True
+
+
+def test_structural_only_positive_edges_are_capped():
+    from scripts.freeze_leveraged_distribution_decisions import select_positive_candidates
+
+    def row(symbol, edge, mode):
+        return {
+            "event_key": f"{symbol}|2026-12-29",
+            "decision_time_utc": "2026-12-28T23:00:00+00:00",
+            "expected_net_edge_bp": edge,
+            "forecast_row_used": {"ensemble_mode": mode},
+        }
+
+    positive = [
+        row("MVLL", 100.0, "structural_only_trailing_no_evidence"),
+        row("INTW", 90.0, "structural_only_trailing_no_evidence"),
+        row("TMF", 80.0, "equal_weight_structural_trailing"),
+        row("SOXS", 70.0, "equal_weight_structural_trailing"),
+    ]
+    accepted, capped = select_positive_candidates(positive)
+    assert ("MVLL|2026-12-29", "2026-12-28T23:00:00+00:00") in accepted
+    assert ("INTW|2026-12-29", "2026-12-28T23:00:00+00:00") in capped
+    assert ("TMF|2026-12-29", "2026-12-28T23:00:00+00:00") in accepted
+    assert ("SOXS|2026-12-29", "2026-12-28T23:00:00+00:00") in accepted
