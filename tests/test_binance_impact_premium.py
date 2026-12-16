@@ -375,3 +375,12 @@ def test_iter_jsonl_skips_partial_trailing_line(tmp_path):
     path = tmp_path / "tape.jsonl"
     path.write_text('{"event":"depthUpdate","symbol":"NVDAUSDT"}\n{"event":"depthUpda')
     assert list(iter_jsonl([path])) == [{"event": "depthUpdate", "symbol": "NVDAUSDT"}]
+
+
+def test_iter_jsonl_reads_gzip_hourly_file(tmp_path):
+    import gzip
+
+    path = tmp_path / "stream.jsonl.gz"
+    with gzip.open(path, "wt", encoding="utf-8") as handle:
+        handle.write('{"event":"depthUpdate","symbol":"NVDAUSDT"}\n')
+    assert list(iter_jsonl([path])) == [{"event": "depthUpdate", "symbol": "NVDAUSDT"}]

@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import argparse
+import gzip
 import json
 from pathlib import Path
 
@@ -14,9 +15,10 @@ DEFAULT_IMN_USD = 4_000.0
 
 def iter_jsonl(paths: list[Path]):
     for path in paths:
-        resolved = sorted(path.glob("*.jsonl")) if path.is_dir() else [path]
+        resolved = sorted(path.glob("*.jsonl*")) if path.is_dir() else [path]
         for file_path in resolved:
-            with open(file_path) as handle:
+            handle_cm = gzip.open(file_path, "rt", encoding="utf-8") if str(file_path).endswith(".gz") else open(file_path, encoding="utf-8")
+            with handle_cm as handle:
                 for line in handle:
                     if not line.strip():
                         continue
