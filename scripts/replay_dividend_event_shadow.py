@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import argparse
+import gzip
 import json
 import re
 import sys
@@ -12,12 +13,18 @@ import pandas as pd
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 
+def open_jsonl(path: Path):
+    if str(path).endswith(".gz"):
+        return gzip.open(path, "rt", encoding="utf-8")
+    return path.open(encoding="utf-8")
+
+
 def read_jsonl(paths: list[Path]) -> list[dict]:
     rows = []
     for path in paths:
         if not path.exists():
             continue
-        with path.open(encoding="utf-8") as handle:
+        with open_jsonl(path) as handle:
             for line in handle:
                 try:
                     rows.append(json.loads(line))
@@ -31,14 +38,14 @@ def expand_paths(values: list[str]) -> list[Path]:
     for value in values:
         path = Path(value)
         if path.is_dir():
-            out.extend(sorted(path.glob("*.jsonl")))
+            out.extend(sorted(path.glob("*.jsonl")) + sorted(path.glob("*.jsonl.gz")))
         else:
             out.append(path)
     return out
 
 
 def path_hour_ms(path: Path) -> int | None:
-    match = re.search(r"(20\d{6})_(\d{2})\.jsonl$", path.name)
+    match = re.search(r"(20\d{6})_(\d{2})\.jsonl(?:\.gz)?$", path.name)
     if not match:
         return None
     return int(pd.Timestamp(f"{match.group(1)} {match.group(2)}:00:00", tz="UTC").timestamp() * 1000)
@@ -64,7 +71,7 @@ def extract_spot_quotes(paths: list[Path], symbol: str, targets_ms: list[int], t
     for path in relevant_files(paths, pending):
         if not path.exists():
             continue
-        with path.open(encoding="utf-8") as handle:
+        with open_jsonl(path) as handle:
             for line in handle:
                 try:
                     row = json.loads(line)
@@ -122,7 +129,7 @@ def extract_synchronized_spot_quotes(
     for path in relevant_files(paths, scan_targets, slack_hours=2):
         if not path.exists():
             continue
-        with path.open(encoding="utf-8") as handle:
+        with open_jsonl(path) as handle:
             for line in handle:
                 try:
                     row = json.loads(line)

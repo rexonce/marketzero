@@ -270,3 +270,14 @@ def test_scheduled_multiplier_effective_after_exit_is_not_credited(tmp_path):
     assert item["multiplier_evidence_status"] == "scheduled"
     assert item["exact_multiplier_credit_bps_at_exit_mark"] is None
     assert "exact_multiplier_mark" not in item["scenarios"]
+
+
+def test_replay_dividend_reads_gzip_hourly_file(tmp_path):
+    import gzip
+    from scripts.replay_dividend_event_shadow import path_hour_ms, read_jsonl
+
+    path = tmp_path / "binance_spot_execution_stream_20261216_00.jsonl.gz"
+    with gzip.open(path, "wt", encoding="utf-8") as handle:
+        handle.write('{"event":"x"}\n')
+    assert path_hour_ms(path) == 1797379200000
+    assert read_jsonl([path]) == [{"event": "x"}]
