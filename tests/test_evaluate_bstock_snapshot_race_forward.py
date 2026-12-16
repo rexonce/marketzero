@@ -104,3 +104,16 @@ def test_leveraged_symbol_has_no_perp_special_funding_cost():
     arm = evaluate_race(e, spot, fut, snap + 1500)["arms"][0]
     assert arm["perp_special_funding_treatment"] == "leveraged_etf_excluded"
     assert arm["estimated_perp_special_funding_cost_upper_usd"] == 0.0
+
+
+def test_regular_equity_short_opened_after_settlement_has_no_special_funding_cost():
+    e = entry()
+    e["decision_utc"] = "2026-12-17T00:59:59.999Z"
+    snap = parse_ms("2026-12-17T01:00:00Z")
+    # Force the decision just after the snapshot/settlement instant for this accounting test.
+    e["decision_utc"] = "2026-12-17T01:00:00.001Z"
+    spot = [depth(snap + 1000, [[101.0, 20.0]], [[102.0, 1.0]])]
+    fut = [depth(snap + 1000, [[99.0, 20.0]], [[100.0, 20.0]], futures=True)]
+    out = evaluate_race(e, spot, fut, snap + 1500)
+    assert out["arms"][0]["status"] == "evaluated"
+    assert out["arms"][0]["estimated_perp_special_funding_cost_upper_usd"] == 0.0
