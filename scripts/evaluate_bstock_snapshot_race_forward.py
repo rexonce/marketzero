@@ -1,0 +1,136 @@
+#!/usr/bin/env python3
+"""Evaluate frozen bStock snapshot-race paper entries with fixed causal exit arms."""
+
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import sys
+from datetime import datetime, timezone
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+
+from scripts.binance_spot_execution_recorder import normalize_bstock_base
+from scripts.freeze_bstock_snapshot_race_entry import hourly_paths, parse_ms, read_rows, row_recv_ms, sweep_quantity
+
+EXIT_OFFSETS_SECS = (1, 2, 5, 10, 20, 30, 60, 120)
+NEAREST_TOLERANCE_MS = 1_800
+SPOT_FEE_RATE = 0.001
+PERP_TAKER_FEE_RATE = 0.0004
+
+
+def utc_now() -> str:
+    return datetime.now(timezone.utc).isoformat()
+
+
+def nearest_row(rows: list[dict], target_ms: int, tolerance_ms: int = NEAREST_TOLERANCE_MS) -> dict | None:
+    best = None
+    best_distance = None
+    for row in rows:
+        recv_ms = row_recv_ms(row)
+        if recv_ms is None:
+            continue
+        distance = abs(recv_ms - int(target_ms))
+        if distance <= int(tolerance_ms) and (best_distance is None or distance < best_distance):
+            best = row
+            best_distance = distance
+    if best is None:
+        return None
+    return {**best, "distance_ms": best_distance, "recv_ms": row_recv_ms(best)}
+
+
+def depth_levels(row: dict, bid_key: str, ask_key: str) -> tuple[list, list]:
+    data = row.get("data") or {}
+    return data.get(bid_key) or [], data.get(ask_key) or []
+
+
+def evaluate_race(entry_freeze: dict, spot_rows: list[dict], futures_rows: list[dict], evaluation_ms: int) -> dict:
+    base = {
+        "event_type": "bstock_snapshot_race_forward_evaluation",
+        "research_only": True,
+        "live_trading_authorized": False,
+        "symbol": entry_freeze.get("symbol"),
+        "snapshot_utc": entry_freeze.get("snapshot_utc"),
+        "entry_freeze_sha256": entry_freeze.get("freeze_sha256"),
+        "evaluation_utc": utc_now(),
+        "no_ex_post_best_exit_selection": True,
+    }
+    if entry_freeze.get("status") != "frozen_entry":
+        return {**base, "status": "no_entry frozen_input_fail_closed", "entry_status": entry_freeze.get("status")}
+    snapshot_ms = parse_ms(str(entry_freeze["snapshot_utc"]))
+    quantity = float(entry_freeze["entry"]["spot_buy"]["quantity"])
+    entry_spot_cost = float(entry_freeze["entry"]["spot_buy"]["filled_notional_usd"])
+    entry_perp_proceeds = float(entry_freeze["entry"]["perp_short"]["filled_notional_usd"])
+    notional = float(entry_freeze.get("notional_usd_target") or entry_spot_cost)
+    roundtrip_fees = notional * (SPOT_FEE_RATE + PERP_TAKER_FEE_RATE) * 2.0
+    arms = []
+    for offset in EXIT_OFFSETS_SECS:
+        target_ms = snapshot_ms + int(offset) * 1000
+        if target_ms > int(evaluation_ms):
+            arms.append({"offset_secs": offset, "status": "not_yet_reached"})
+            continue
+        spot_row = nearest_row([row for row in spot_rows if row.get("type") == "spot_ws_partial_depth"], target_ms)
+        futures_row = nearest_row([row for row in futures_rows if row.get("event") == "depthUpdate"], target_ms)
+        if spot_row is None or futures_row is None:
+            arms.append({"offset_secs": offset, "status": "missing_causal_contemporaneous_depth", "spot_depth_found": spot_row is not None, "futures_depth_found": futures_row is not None})
+            continue
+        spot_bids, _ = depth_levels(spot_row, "bids", "asks")
+        futures_bids, futures_asks = depth_levels(futures_row, "b", "a")
+        spot_exit = sweep_quantity(spot_bids, quantity, "sell_spot")
+        perp_exit = sweep_quantity(futures_asks, quantity, "buyback_perp")
+        if not spot_exit["complete"] or not perp_exit["complete"]:
+            arms.append({"offset_secs": offset, "status": "fail_closed_incomplete_visible_exit_depth", "spot_exit": spot_exit, "perp_exit": perp_exit})
+            continue
+        gross_pnl = spot_exit["filled_notional_usd"] - entry_spot_cost + entry_perp_proceeds - perp_exit["filled_notional_usd"]
+        net_pnl = gross_pnl - roundtrip_fees
+        forecast_bp = float(entry_freeze.get("forecast_net_increment_bp") or 0.0)
+        credit_full = notional * forecast_bp / 10_000.0
+        arms.append({
+            "offset_secs": offset,
+            "status": "evaluated",
+            "spot_depth_distance_ms": spot_row.get("distance_ms"),
+            "perp_depth_distance_ms": futures_row.get("distance_ms"),
+            "spot_exit_vwap": spot_exit["vwap"],
+            "perp_buyback_vwap": perp_exit["vwap"],
+            "gross_race_execution_pnl_usd": gross_pnl,
+            "pre_registered_roundtrip_fees_usd": roundtrip_fees,
+            "net_race_execution_pnl_usd": net_pnl,
+            "net_race_execution_return_bp": net_pnl / notional * 10_000.0,
+            "zero_credit_total_pnl_usd": net_pnl,
+            "full_credit_total_pnl_usd": net_pnl + credit_full,
+            "credit_scenario_note": "zero-credit is the conservative control; full-credit is only an accounting scenario until issuer/venue entitlement evidence is exact",
+        })
+    row = {**base, "status": "evaluated", "quantity": quantity, "arms": arms}
+    canonical = json.dumps(row, sort_keys=True, separators=(",", ":"))
+    row["evaluation_sha256"] = hashlib.sha256(canonical.encode()).hexdigest()
+    return row
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--entry-freeze", type=Path, required=True)
+    parser.add_argument("--spot-race-dir", type=Path, required=True)
+    parser.add_argument("--futures-depth-dir", type=Path, required=True)
+    parser.add_argument("--out", type=Path, required=True)
+    args = parser.parse_args()
+    lines = [json.loads(line) for line in args.entry_freeze.read_text().splitlines() if line.strip()]
+    entry = lines[-1]
+    snapshot_ms = parse_ms(str(entry["snapshot_utc"]))
+    evaluation_ms = int(datetime.now(timezone.utc).timestamp() * 1000)
+    canonical_base, _ = normalize_bstock_base(str(entry["symbol"]))
+    spot_paths = hourly_paths(args.spot_race_dir, "binance_spot_race_stream", snapshot_ms, hours_back=0)
+    futures_paths = hourly_paths(args.futures_depth_dir, "binance_execution_stream", snapshot_ms, hours_back=0)
+    spot_rows = read_rows(spot_paths, tail_bytes=None, keep=lambda row: row.get("symbol") == canonical_base and row.get("type") == "spot_ws_partial_depth")
+    futures_rows = read_rows(futures_paths, tail_bytes=None, keep=lambda row: row.get("symbol") == f"{canonical_base}USDT" and row.get("event") == "depthUpdate")
+    row = evaluate_race(entry, spot_rows, futures_rows, evaluation_ms)
+    args.out.parent.mkdir(parents=True, exist_ok=True)
+    with args.out.open("a", encoding="utf-8") as handle:
+        handle.write(json.dumps(row, sort_keys=True) + "\n")
+    print(json.dumps(row, indent=2, sort_keys=True))
+    return 0 if row.get("status") == "evaluated" else 2
+
+
+if __name__ == "__main__":
+    sys.exit(main())

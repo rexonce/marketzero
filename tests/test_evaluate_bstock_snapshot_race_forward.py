@@ -1,0 +1,41 @@
+from scripts.evaluate_bstock_snapshot_race_forward import evaluate_race
+
+
+def depth(ts, bids, asks, futures=False):
+    if futures:
+        return {"event": "depthUpdate", "recv_unix": ts / 1000.0, "data": {"b": bids, "a": asks}}
+    return {"type": "spot_ws_partial_depth", "recv_ms": ts, "data": {"bids": bids, "asks": asks}}
+
+
+def entry():
+    return {
+        "status": "frozen_entry",
+        "symbol": "CRM",
+        "snapshot_utc": "2026-12-17T01:00:00Z",
+        "forecast_net_increment_bp": 19.0,
+        "notional_usd_target": 1000.0,
+        "freeze_sha256": "x",
+        "entry": {
+            "spot_buy": {"quantity": 10.0, "filled_notional_usd": 1000.0},
+            "perp_short": {"quantity": 10.0, "filled_notional_usd": 1000.0},
+        },
+    }
+
+
+def test_forward_evaluation_separates_race_pnl_from_credit():
+    from scripts.freeze_bstock_snapshot_race_entry import parse_ms
+    snap = parse_ms("2026-12-17T01:00:00Z")
+    spot = [depth(snap + 1000, [[101.0, 20.0]], [[102.0, 1.0]])]
+    fut = [depth(snap + 1000, [[99.0, 20.0]], [[100.0, 20.0]], futures=True)]
+    out = evaluate_race(entry(), spot, fut, snap + 1500)
+    arm = out["arms"][0]
+    assert arm["status"] == "evaluated"
+    assert round(arm["gross_race_execution_pnl_usd"], 6) == 10.0
+    assert round(arm["net_race_execution_pnl_usd"], 6) == 7.2
+    assert round(arm["full_credit_total_pnl_usd"], 6) == 9.1
+    assert out["arms"][1]["status"] == "not_yet_reached"
+
+
+def test_fail_closed_entry_is_not_evaluated_as_a_trade():
+    out = evaluate_race({"status": "fail_closed_insufficient_visible_spot_ask_depth", "symbol": "CRM"}, [], [], 0)
+    assert out["status"] == "no_entry frozen_input_fail_closed"
