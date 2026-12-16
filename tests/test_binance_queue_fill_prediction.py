@@ -147,3 +147,15 @@ def test_short_tail_before_rollover_does_not_count_as_full_warmup():
     episodes = simulate_streaming_segments([(first, empty), (second, empty)], 10.0, 20.0, 5)
     buy_starts = sorted(episodes[episodes.side == "buy"]["start_ms"].unique())
     assert all(start < 61_000 or start >= 91_000 for start in buy_starts)
+
+
+def test_duplicate_trade_uses_earliest_arrival_not_file_order():
+    first = depth_segment(20, 81)
+    second = depth_segment(60, 181)
+    columns = ["symbol", "recv_ms", "transact_time", "agg_trade_id", "price", "quantity", "is_buyer_maker"]
+    late_copy = pd.DataFrame([["X", 70_000, 65_000, 102, 99.0, 11.0, True]], columns=columns)
+    early_copy = pd.DataFrame([["X", 65_000, 65_000, 102, 99.0, 11.0, True]], columns=columns)
+    episodes = simulate_streaming_segments([(first, late_copy), (second, early_copy)], 10.0, 60.0, 30)
+    row = episodes[(episodes.start_ms == 50_000) & (episodes.side == "buy")].iloc[0]
+    assert bool(row["filled"])
+    assert row["fill_delay_seconds"] == 15.0

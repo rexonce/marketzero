@@ -326,11 +326,11 @@ def simulate_streaming_segments(
                     trade_parts.append(next_trades.loc[next_trades[trade_column] <= boundary + future_ms])
         combined_depth = pd.concat([part for part in depth_parts if part is not None and not part.empty], ignore_index=True)
         if not combined_depth.empty:
-            combined_depth = combined_depth.drop_duplicates(["symbol", "time_ms"], keep="last")
+            combined_depth = combined_depth.sort_values(["symbol", "time_ms", "recv_ms"]).drop_duplicates(["symbol", "time_ms"], keep="first")
         trade_nonnull = [part for part in trade_parts if part is not None and not part.empty]
         combined_trades = pd.concat(trade_nonnull, ignore_index=True) if trade_nonnull else pd.DataFrame()
         if not combined_trades.empty and "agg_trade_id" in combined_trades:
-            combined_trades = combined_trades.drop_duplicates(["symbol", "agg_trade_id"], keep="first")
+            combined_trades = combined_trades.sort_values(["symbol", "agg_trade_id", "recv_ms"]).drop_duplicates(["symbol", "agg_trade_id"], keep="first")
         episodes = simulate_queue_execution(combined_depth, combined_trades, episode_interval_seconds, timeout_seconds, (int(horizon_seconds),))
         episodes = _episode_subset(episodes, item["start_ms"], boundary, drop_warmup=not item["has_history"])
         if not episodes.empty:
