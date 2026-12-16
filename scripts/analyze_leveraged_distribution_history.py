@@ -1,7 +1,7 @@
-"""Measure historical leveraged-ETF distribution yields from issuer and Nasdaq data.
+"""Measure historical leveraged-ETF distribution yields from issuer and market data.
 
-Research-only descriptive evidence. Rows use contemporaneous unadjusted closes so
-pre-split distribution amounts and prices remain in the same share units.
+Research-only descriptive evidence. Issuer amounts and split-adjusted closes are
+converted into the same current-share units before computing yields.
 """
 from __future__ import annotations
 
@@ -128,8 +128,42 @@ def prior_close(closes: dict[str, float], ex_date: str) -> tuple[str | None, flo
     return day, closes[day]
 
 
-def attach_yields(events: list[dict], closes: dict[str, float], min_date: str, max_date: str) -> list[dict]:
+def yahoo_splits(symbol: str, min_date: str, max_date: str) -> list[dict]:
+    start = int(datetime.fromisoformat(min_date).replace(tzinfo=timezone.utc).timestamp()) - 40 * 86400
+    end = int(datetime.fromisoformat(max_date).replace(tzinfo=timezone.utc).timestamp()) + 86400
+    url = f"https://query1.finance.yahoo.com/v8/finance/chart/{symbol}?period1={start}&period2={end}&interval=1d&events=split"
+    response = requests.get(url, timeout=20, headers=USER_AGENT)
+    response.raise_for_status()
+    result = ((response.json().get("chart") or {}).get("result") or [{}])[0]
+    splits = []
+    for event in ((result.get("events") or {}).get("splits") or {}).values():
+        try:
+            numerator = float(event["numerator"])
+            denominator = float(event["denominator"])
+            if numerator <= 0 or denominator <= 0:
+                continue
+            splits.append({
+                "ex_date": datetime.fromtimestamp(int(event["date"]), timezone.utc).date().isoformat(),
+                "share_conversion_factor": numerator / denominator,
+                "split_ratio": event.get("splitRatio"),
+                "source": "yahoo_chart_split_events",
+            })
+        except (KeyError, TypeError, ValueError):
+            continue
+    return sorted(splits, key=lambda row: row["ex_date"])
+
+
+def post_event_share_conversion_factor(ex_date: str, splits: list[dict]) -> float:
+    factor = 1.0
+    for split in splits:
+        if str(split.get("ex_date") or "") > ex_date:
+            factor *= float(split["share_conversion_factor"])
+    return factor
+
+
+def attach_yields(events: list[dict], closes: dict[str, float], min_date: str, max_date: str, splits: list[dict] | None = None) -> list[dict]:
     rows = []
+    splits = splits or []
     for event in events:
         ex_date = str(event.get("ex_date") or "")
         if not (min_date <= ex_date <= max_date):
@@ -138,12 +172,18 @@ def attach_yields(events: list[dict], closes: dict[str, float], min_date: str, m
         if close is None or close <= 0:
             continue
         amount = float(event["distribution_amount_usd"])
+        share_factor = post_event_share_conversion_factor(ex_date, splits)
+        if share_factor <= 0:
+            continue
+        split_adjusted_amount = amount / share_factor
         rows.append({
             **event,
             "price_date": price_date,
             "contemporaneous_prior_close_usd": close,
-            "gross_distribution_yield_bp": amount / close * 10_000.0,
-            "net70_distribution_yield_bp": amount * 0.7 / close * 10_000.0,
+            "post_event_share_conversion_factor": share_factor,
+            "split_adjusted_distribution_amount_usd": split_adjusted_amount,
+            "gross_distribution_yield_bp": split_adjusted_amount / close * 10_000.0,
+            "net70_distribution_yield_bp": split_adjusted_amount * 0.7 / close * 10_000.0,
         })
     return rows
 
@@ -181,7 +221,8 @@ def analyze_symbols(symbols: list[str], year: int, min_date: str, max_date: str,
             continue
         events.sort(key=lambda row: row["ex_date"])
         closes = nasdaq_closes(symbol, min_date, max_date)
-        rows = attach_yields(events, closes, min_date, max_date)
+        splits = yahoo_splits(symbol, min_date, max_date)
+        rows = attach_yields(events, closes, min_date, max_date, splits)
         for row in rows:
             out.append({"event_type": "leveraged_distribution_history_event", "research_only": True, "captured_utc": captured, **row})
         out.append(summarize(symbol, rows, captured))

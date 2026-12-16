@@ -1,4 +1,9 @@
-from scripts.analyze_leveraged_distribution_history import attach_yields, prior_close, summarize
+from scripts.analyze_leveraged_distribution_history import (
+    attach_yields,
+    post_event_share_conversion_factor,
+    prior_close,
+    summarize,
+)
 
 
 def test_prior_close_uses_strictly_earlier_contemporaneous_close():
@@ -28,3 +33,27 @@ def test_summary_counts_income_and_capital_gain_separately():
     assert row["income_event_count"] == 1
     assert row["capital_gain_event_count"] == 1
     assert row["gross_yield_median_bp"] == 15.0
+
+
+
+def test_reverse_split_adjustment_preserves_original_share_unit_yield():
+    events = [{
+        "symbol": "SOXS",
+        "ex_date": "2025-03-25",
+        "distribution_amount_usd": 0.18461,
+        "distribution_components_usd": {"cash_dividend": 0.18461},
+    }]
+    splits = [
+        {"ex_date": "2026-03-05", "share_conversion_factor": 0.05},
+        {"ex_date": "2026-07-15", "share_conversion_factor": 0.1},
+    ]
+    rows = attach_yields(events, {"2025-03-24": 4550.0}, "2025-01-01", "2026-12-31", splits)
+    assert abs(rows[0]["post_event_share_conversion_factor"] - 0.005) < 1e-12
+    assert round(rows[0]["split_adjusted_distribution_amount_usd"], 3) == 36.922
+    assert round(rows[0]["gross_distribution_yield_bp"], 1) == 81.1
+
+
+def test_post_event_share_conversion_factor_excludes_same_day_split():
+    splits = [{"ex_date": "2026-03-05", "share_conversion_factor": 0.05}]
+    assert post_event_share_conversion_factor("2026-03-05", splits) == 1.0
+    assert post_event_share_conversion_factor("2026-03-04", splits) == 0.05
