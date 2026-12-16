@@ -116,10 +116,10 @@ def evaluate_race(entry_freeze: dict, spot_rows: list[dict], futures_rows: list[
             "zero_credit_total_pnl_usd": net_pnl,
             "full_credit_total_pnl_usd": net_pnl + credit_full,
             "perp_special_funding_treatment": "leveraged_etf_excluded" if leveraged_excluded else ("estimated_regular_equity_short_pays_gross_dividend" if exposed_to_special_funding else "entry_after_special_funding_no_charge"),
-            "estimated_perp_special_funding_cost_lower_usd": special_cost_lower,
-            "estimated_perp_special_funding_cost_upper_usd": special_cost_upper,
-            "full_credit_after_perp_special_funding_lower_pnl_usd": net_pnl + credit_full - special_cost_lower,
-            "full_credit_after_perp_special_funding_upper_pnl_usd": net_pnl + credit_full - special_cost_upper,
+            "estimated_perp_special_funding_cost_low_usd": special_cost_lower,
+            "estimated_perp_special_funding_cost_high_usd": special_cost_upper,
+            "full_credit_after_perp_special_funding_pnl_low_usd": net_pnl + credit_full - special_cost_upper,
+            "full_credit_after_perp_special_funding_pnl_high_usd": net_pnl + credit_full - special_cost_lower,
             "credit_scenario_note": "zero-credit is the conservative execution control; special funding bounds use forecast net credit as gross (lower) and net/0.7 as gross withholding-normalized (upper) until exact dividend composition is known",
         })
     row = {**base, "status": "evaluated", "quantity": quantity, "arms": arms}

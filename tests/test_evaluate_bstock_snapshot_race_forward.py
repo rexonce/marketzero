@@ -90,9 +90,9 @@ def test_regular_equity_full_credit_includes_short_special_funding_bounds():
     spot = [depth(snap + 1000, [[101.0, 20.0]], [[102.0, 1.0]])]
     fut = [depth(snap + 1000, [[99.0, 20.0]], [[100.0, 20.0]], futures=True)]
     arm = evaluate_race(entry(), spot, fut, snap + 1500)["arms"][0]
-    assert arm["estimated_perp_special_funding_cost_lower_usd"] == 1.9
-    assert round(arm["estimated_perp_special_funding_cost_upper_usd"], 6) == round(1.9 / 0.7, 6)
-    assert round(arm["full_credit_after_perp_special_funding_lower_pnl_usd"], 6) == 7.2
+    assert arm["estimated_perp_special_funding_cost_low_usd"] == 1.9
+    assert round(arm["estimated_perp_special_funding_cost_high_usd"], 6) == round(1.9 / 0.7, 6)
+    assert round(arm["full_credit_after_perp_special_funding_pnl_high_usd"], 6) == 7.2
 
 
 def test_leveraged_symbol_has_no_perp_special_funding_cost():
@@ -103,7 +103,7 @@ def test_leveraged_symbol_has_no_perp_special_funding_cost():
     fut = [depth(snap + 1000, [[99.0, 20.0]], [[100.0, 20.0]], futures=True)]
     arm = evaluate_race(e, spot, fut, snap + 1500)["arms"][0]
     assert arm["perp_special_funding_treatment"] == "leveraged_etf_excluded"
-    assert arm["estimated_perp_special_funding_cost_upper_usd"] == 0.0
+    assert arm["estimated_perp_special_funding_cost_high_usd"] == 0.0
 
 
 def test_regular_equity_short_opened_after_settlement_has_no_special_funding_cost():
@@ -116,4 +116,4 @@ def test_regular_equity_short_opened_after_settlement_has_no_special_funding_cos
     fut = [depth(snap + 1000, [[99.0, 20.0]], [[100.0, 20.0]], futures=True)]
     out = evaluate_race(e, spot, fut, snap + 1500)
     assert out["arms"][0]["status"] == "evaluated"
-    assert out["arms"][0]["estimated_perp_special_funding_cost_upper_usd"] == 0.0
+    assert out["arms"][0]["estimated_perp_special_funding_cost_high_usd"] == 0.0
