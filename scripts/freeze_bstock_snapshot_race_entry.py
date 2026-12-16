@@ -48,11 +48,11 @@ def hourly_paths(directory: Path, prefix: str, target_ms: int, hours_back: int =
     return paths
 
 
-def read_rows(paths: list[Path], tail_bytes: int = 8_000_000) -> list[dict]:
+def read_rows(paths: list[Path], tail_bytes: int | None = 8_000_000) -> list[dict]:
     rows = []
     for path in paths:
         try:
-            if str(path).endswith(".gz"):
+            if str(path).endswith(".gz") or tail_bytes is None:
                 with open_text(path) as handle:
                     lines = handle.read().splitlines()
             else:
@@ -286,9 +286,17 @@ def main() -> int:
     args = parser.parse_args()
     decision_ms = parse_ms(args.decision_time_utc) if args.decision_time_utc else int(datetime.now(timezone.utc).timestamp() * 1000)
     snapshot_ms = parse_ms(args.snapshot_time_utc)
-    spot_rows = read_rows(hourly_paths(args.spot_race_dir, "binance_spot_race_stream", decision_ms))
-    futures_rows = read_rows(hourly_paths(args.futures_depth_dir, "binance_execution_stream", decision_ms))
+    spot_paths = hourly_paths(args.spot_race_dir, "binance_spot_race_stream", decision_ms)
+    futures_paths = hourly_paths(args.futures_depth_dir, "binance_execution_stream", decision_ms)
+    spot_rows = read_rows(spot_paths)
+    futures_rows = read_rows(futures_paths)
     row = freeze_entry(spot_rows, futures_rows, args.symbol, snapshot_ms, decision_ms, args.forecast_net_increment_bp, args.notional_usd)
+    if row.get("status") == "fail_closed_missing_causal_executable_depth":
+        full_spot_rows = read_rows(spot_paths, tail_bytes=None)
+        full_futures_rows = read_rows(futures_paths, tail_bytes=None)
+        if len(full_spot_rows) != len(spot_rows) or len(full_futures_rows) != len(futures_rows):
+            row = freeze_entry(full_spot_rows, full_futures_rows, args.symbol, snapshot_ms, decision_ms, args.forecast_net_increment_bp, args.notional_usd)
+            row["full_tape_fallback_used"] = True
     row["frozen_at_utc"] = utc_now()
     args.out.parent.mkdir(parents=True, exist_ok=True)
     with args.out.open("a", encoding="utf-8") as handle:

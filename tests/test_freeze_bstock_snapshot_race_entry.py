@@ -1,4 +1,4 @@
-from scripts.freeze_bstock_snapshot_race_entry import freeze_entry, sweep_notional, sweep_quantity
+from scripts.freeze_bstock_snapshot_race_entry import freeze_entry, read_rows, sweep_notional, sweep_quantity
 
 
 def spot_depth(symbol="CRM", recv_ms=1_000):
@@ -68,3 +68,10 @@ def test_submillisecond_futures_quote_after_decision_is_not_causal():
     out = freeze_entry([spot_depth()], [fut], "CRM", 10_000_000, 1_000, 19.0, 1000.0)
     assert out["status"] == "fail_closed_missing_causal_executable_depth"
     assert out["futures_depth_found"] is False
+
+
+def test_read_rows_can_full_read_after_tail_fallback(tmp_path):
+    path = tmp_path / "tape.jsonl"
+    path.write_text('{"a":1}\n{"a":2}\n')
+    assert len(read_rows([path], tail_bytes=10)) == 1
+    assert len(read_rows([path], tail_bytes=None)) == 2
