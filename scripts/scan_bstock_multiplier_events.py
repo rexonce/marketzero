@@ -112,7 +112,17 @@ def scan_contract_events(
             "address": contract,
             "topics": [UI_MULTIPLIER_UPDATED_TOPIC],
         }]
-        logs = rpc_call(log_rpc_url, "eth_getLogs", params)
+        logs = None
+        last_error = None
+        for attempt in range(4):
+            try:
+                logs = rpc_call(log_rpc_url, "eth_getLogs", params)
+                break
+            except Exception as exc:  # transient public-RPC archive gaps/rate limits
+                last_error = exc
+                time.sleep(0.4 * (2 ** attempt))
+        if logs is None:
+            raise RuntimeError(f"eth_getLogs failed for blocks {start}-{end}: {last_error}")
         for log in logs:
             block_number = int(log["blockNumber"], 16)
             try:
