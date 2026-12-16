@@ -59,13 +59,21 @@ def fetch_lbank(session: requests.Session, symbol: str, timeout_secs: float) -> 
 
 
 def snapshot(session: requests.Session, symbols: list[str], timeout_secs: float) -> dict:
-    row = {"event_type": "external_bstock_venue_snapshot", "research_only": True, "captured_utc": utc_now(), "captured_ms": int(time.time() * 1000), "venues": {}}
+    request_started_utc = utc_now()
+    venues = {}
     for symbol in symbols:
         try:
-            row["venues"][symbol.upper()] = {"lbank": fetch_lbank(session, symbol, timeout_secs)}
+            venues[symbol.upper()] = {"lbank": fetch_lbank(session, symbol, timeout_secs)}
         except Exception as exc:  # measurement tape: preserve partial coverage explicitly
-            row["venues"].setdefault(symbol.upper(), {})["lbank_error"] = str(exc)
-    return row
+            venues.setdefault(symbol.upper(), {})["lbank_error"] = str(exc)
+    return {
+        "event_type": "external_bstock_venue_snapshot",
+        "research_only": True,
+        "request_started_utc": request_started_utc,
+        "captured_utc": utc_now(),
+        "captured_ms": int(time.time() * 1000),
+        "venues": venues,
+    }
 
 
 def append_jsonl(path: Path, row: dict) -> None:
