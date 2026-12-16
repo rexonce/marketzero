@@ -12,7 +12,7 @@ from pathlib import Path
 if __package__ in {None, ""}:
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from scripts.freeze_leveraged_distribution_ensemble_forecast import latest_rows
+from scripts.freeze_leveraged_distribution_ensemble_forecast import latest_rows, publication_end_ms
 
 
 def iso_ms(ms: int) -> str:
@@ -29,21 +29,50 @@ def regression(rows: list[dict]) -> dict:
     return {"n": len(errors), "mae_bp": mae, "bias_bp": bias, "rmse_bp": rmse}
 
 
+def day_start_ms(value: str) -> int:
+    dt = datetime.fromisoformat(value).replace(tzinfo=timezone.utc)
+    return int(dt.timestamp() * 1000)
+
+
+def valid_causal_audit(candidates: list[dict], cutoff_ms: int) -> dict | None:
+    usable = []
+    for row in candidates:
+        if row.get("model") == "audited_ncsrs_net_investment_income_runrate_v1":
+            continue
+        filed_ms = publication_end_ms(row.get("source_filed_date"))
+        if filed_ms is not None and filed_ms < int(cutoff_ms):
+            usable.append((filed_ms, row))
+    if not usable:
+        return None
+    return sorted(usable, key=lambda item: item[0])[-1][1]
+
+
 def validation_rows(audited: dict, history: list[dict], start_date: str, end_date: str, confirmed_zeros: set[str]) -> list[dict]:
-    by_symbol = {}
+    events_by_symbol = {}
     for row in history:
         if row.get("event_type") != "leveraged_distribution_history_event":
             continue
         ex_date = str(row.get("ex_date") or "")
         if not (start_date <= ex_date <= end_date):
             continue
-        by_symbol.setdefault(row.get("symbol"), []).append(row)
+        # Later corrected captures replace earlier copies of the same payout.
+        events_by_symbol.setdefault(row.get("symbol"), {})[ex_date] = row
+
+    audits_by_symbol = {}
+    for (_symbol_key, _target_date), audit in audited.items():
+        audits_by_symbol.setdefault(_symbol_key, []).append(audit)
+
     out = []
-    for (symbol, _ex_date), audit in sorted(audited.items()):
-        events = by_symbol.get(symbol, [])
+    symbols = sorted(set(events_by_symbol) | (set(confirmed_zeros) & set(audits_by_symbol)))
+    for symbol in symbols:
+        events = sorted(events_by_symbol.get(symbol, {}).values(), key=lambda row: str(row.get("ex_date") or ""))
         if not events and symbol in confirmed_zeros:
             events = [{"ex_date": None, "gross_distribution_yield_bp": 0.0, "zero_distribution_confirmed": True}]
         for event in events:
+            cutoff_date = str(event.get("ex_date") or start_date)
+            audit = valid_causal_audit(audits_by_symbol.get(symbol, []), day_start_ms(cutoff_date))
+            if audit is None:
+                continue
             actual = float(event.get("gross_distribution_yield_bp") or 0.0)
             predicted = float(audit["audited_income_distribution_yield_bp"])
             out.append({
@@ -58,6 +87,7 @@ def validation_rows(audited: dict, history: list[dict], start_date: str, end_dat
                 "audited_income_model": audit.get("model"),
                 "source_period_end": audit.get("source_period_end"),
                 "source_filed_date": audit.get("source_filed_date"),
+                "causality_basis": "source filing published before validation event; validates the input transform, not pre-outcome model-selection causality",
             })
     return out
 
