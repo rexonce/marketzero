@@ -447,6 +447,16 @@ def test_latest_amount_row_preserves_issuer_precision_over_later_rounded_yahoo()
     assert row["dividend_rate_usd"] == 0.473413
 
 
+def test_latest_amount_row_preserves_direxion_precision_over_later_rounded_yahoo():
+    from scripts.replay_leveraged_distribution_shadow import latest_amount_row
+
+    rows = [
+        {"symbol": "MUU", "ex_date": "2026-12-10", "dividend_rate_usd": 0.49981, "source": "direxion_official_funds_api", "captured_utc": "2026-12-10T21:00:00+00:00"},
+        {"symbol": "MUU", "ex_date": "2026-12-10", "dividend_rate_usd": 0.5, "source": "yahoo_public_chart_dividend_event", "captured_utc": "2026-12-10T21:01:00+00:00"},
+    ]
+    assert latest_amount_row(rows, "MUU", "2026-12-10")["dividend_rate_usd"] == 0.49981
+
+
 def test_latest_amount_row_accepts_materially_revised_later_yahoo_amount():
     from scripts.replay_leveraged_distribution_shadow import latest_amount_row
 
