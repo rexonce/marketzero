@@ -239,3 +239,17 @@ def test_spot_synchronization_fails_closed_when_spot_state_is_stale(tmp_path):
         "symbols": {"AVGO": {"bid": 99.0, "ask": 99.1, "mid": 99.05, "bid_qty": 10, "ask_qty": 10, "spread_bps": 2.0}},
     }])
     assert extract_synchronized_spot_quotes([spot_path], "AVGO", {target: hl_ms}) == {}
+
+
+def test_spot_synchronization_reads_previous_hour_for_post_rollover_snapshot(tmp_path):
+    hl_ms = 1_797_379_200_000  # exact hour boundary
+    target = hl_ms - 60_000
+    spot_path = tmp_path / "binance_spot_execution_stream_20261215_23.jsonl"
+    write_spot(spot_path, [{
+        "recv_ms": hl_ms - 500,
+        "type": "spot_book_ticker",
+        "symbols": {"AVGO": {"bid": 99.0, "ask": 99.1, "mid": 99.05, "bid_qty": 10, "ask_qty": 10, "spread_bps": 2.0}},
+    }])
+    quotes = extract_synchronized_spot_quotes([spot_path], "AVGO", {target: hl_ms})
+    assert quotes[target]["mid"] == 99.05
+    assert quotes[target]["quote_age_ms"] == 500

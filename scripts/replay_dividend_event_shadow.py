@@ -115,8 +115,11 @@ def extract_synchronized_spot_quotes(
     if not windows:
         return out
     hl_targets = list(windows.values())
+    # Hourly files are keyed by their opening hour. A one-hour slack can still
+    # miss the previous file when execution happens just after an hour rollover
+    # but the freshest spot quote is a few seconds before that rollover.
     scan_targets = [end for _start, end in hl_targets]
-    for path in relevant_files(paths, scan_targets):
+    for path in relevant_files(paths, scan_targets, slack_hours=2):
         if not path.exists():
             continue
         with path.open(encoding="utf-8") as handle:
