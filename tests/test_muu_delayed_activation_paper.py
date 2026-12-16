@@ -33,12 +33,19 @@ def depth_rows(recv_ms, bid=99.0, ask=101.0):
     return spot, perp
 
 
+def funding_rows():
+    rows = []
+    for settlement in (1797436800000, 1797465600000):
+        rows.append({"recv_unix": (settlement - 1000) / 1000, "event": "markPriceUpdate", "data": {"T": settlement, "E": settlement - 1000, "r": "0", "p": "100"}})
+    return rows
+
+
 def test_mechanical_multiplier_credit_isolated_at_fixed_exit():
     # Exact target from policy: 2026-12-17T01:01:00Z.
     target = 1797469260000
     spot, perp = depth_rows(target - 100)
     rwa = [{"captured_ms": target - 100, "dynamic": {"MUU": {"shares_multiplier": 1.04}}}]
-    row = evaluate(paper(), withdrawal(), policy(), spot, perp, [], rwa, target)
+    row = evaluate(paper(), withdrawal(), policy(), spot, perp, funding_rows(), rwa, target)
     arm = row["arms"][0]
     assert arm["status"] == "evaluated"
     assert arm["quantity_credit_ui_vs_control"] == 4.0
@@ -56,13 +63,23 @@ def test_future_depth_is_not_used():
     assert row["arms"][0]["status"] == "missing_causal_depth_or_multiplier"
 
 
-def test_funding_uses_last_rate_before_settlement():
-    settlement = 1797469200000
+def test_funding_ignores_rows_received_after_fixed_exit():
+    settlement = 1797465600000
+    exit_ms = settlement + 1000
     rows = [
         {"recv_unix": (settlement - 2000) / 1000, "event": "markPriceUpdate", "data": {"T": settlement, "E": settlement - 2000, "r": "0.001", "p": "10"}},
-        {"recv_unix": (settlement - 1000) / 1000, "event": "markPriceUpdate", "data": {"T": settlement, "E": settlement - 1000, "r": "0.002", "p": "11"}},
-        {"recv_unix": (settlement + 1000) / 1000, "event": "markPriceUpdate", "data": {"T": settlement + 8 * 3600 * 1000, "E": settlement + 1000, "r": "0.003", "p": "12"}},
+        {"recv_unix": (exit_ms + 1000) / 1000, "event": "markPriceUpdate", "data": {"T": settlement, "E": settlement - 1000, "r": "0.002", "p": "11"}},
     ]
-    out = funding_cash(settlement - 3600_000, settlement + 1000, 100.0, rows)
-    assert out["cash_usd"] == 100.0 * 11.0 * 0.002
-    assert out["payments"][0]["settlement_utc"]
+    out = funding_cash(settlement - 3600_000, exit_ms, 100.0, rows)
+    assert out["cash_usd"] == 100.0 * 10.0 * 0.001
+    assert out["complete"] is True
+
+
+def test_missing_funding_evidence_blocks_net_returns():
+    target = 1797469260000
+    spot, perp = depth_rows(target - 100)
+    rwa = [{"captured_ms": target - 100, "dynamic": {"MUU": {"shares_multiplier": 1.04}}}]
+    row = evaluate(paper(), withdrawal(), policy(), spot, perp, [], rwa, target)
+    arm = row["arms"][0]
+    assert arm["status"] == "missing_causal_funding_evidence"
+    assert "treatment_net_pnl_usd" not in arm

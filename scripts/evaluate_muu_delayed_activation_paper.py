@@ -172,12 +172,24 @@ def rwa_multiplier(row: dict, symbol: str) -> float | None:
         return None
 
 
+def expected_funding_settlements(entry_ms: int, exit_ms: int) -> list[int]:
+    midnight_ms = int(datetime.fromtimestamp(entry_ms / 1000.0, tz=timezone.utc).replace(hour=0, minute=0, second=0, microsecond=0).timestamp() * 1000)
+    out = []
+    cursor = midnight_ms
+    while cursor <= exit_ms:
+        if entry_ms < cursor <= exit_ms:
+            out.append(cursor)
+        cursor += 8 * 3_600_000
+    return out
+
+
 def funding_cash(entry_ms: int, exit_ms: int, perp_qty: float, mark_rows: list[dict]) -> dict:
-    settlements = sorted({
+    observed = {
         int((row.get("data") or {}).get("T"))
         for row in mark_rows
         if (row.get("data") or {}).get("T") and entry_ms < int((row.get("data") or {}).get("T")) <= exit_ms
-    })
+    }
+    settlements = sorted(set(expected_funding_settlements(entry_ms, exit_ms)) | observed)
     payments = []
     total = 0.0
     for settlement in settlements:
@@ -185,7 +197,10 @@ def funding_cash(entry_ms: int, exit_ms: int, perp_qty: float, mark_rows: list[d
         for row in mark_rows:
             data = row.get("data") or {}
             try:
-                event_ms = int(data.get("E") or recv_ms(row) or 0)
+                event_ms = int(data.get("E") or 0)
+                received_ms = recv_ms(row)
+                if received_ms is None or received_ms > exit_ms:
+                    continue
                 if int(data.get("T")) != settlement or event_ms >= settlement:
                     continue
                 candidates.append((event_ms, row))
@@ -206,8 +221,16 @@ def funding_cash(entry_ms: int, exit_ms: int, perp_qty: float, mark_rows: list[d
             "mark_price": mark,
             "cash_usd_short_position": cash,
             "rate_observation_event_ms": int(data.get("E") or 0),
+            "rate_observation_recv_ms": recv_ms(row),
         })
-    return {"cash_usd": total, "payments": payments, "complete": all(row.get("cash_usd_short_position") is not None for row in payments)}
+    complete = all(row.get("cash_usd_short_position") is not None for row in payments)
+    return {
+        "cash_usd": total,
+        "payments": payments,
+        "complete": complete,
+        "settlement_count": len(settlements),
+        "missing_settlement_count": sum(row.get("cash_usd_short_position") is None for row in payments),
+    }
 
 
 def latest_freeze(rows: list[dict], freeze_type: str) -> dict:
@@ -256,6 +279,9 @@ def evaluate(paper: dict, withdrawal: dict, policy: dict, spot_rows: list[dict],
             arms.append({**arm, "status": "fail_closed_incomplete_visible_exit_depth", "control_spot_exit": control_spot_exit, "treatment_spot_exit": treatment_spot_exit, "perp_exit": perp_exit})
             continue
         funding = funding_cash(entry_ms, target_ms, perp_qty, mark_rows)
+        if not funding["complete"]:
+            arms.append({**arm, "status": "missing_causal_funding_evidence", "funding": funding})
+            continue
         control_gross = control_spot_exit["filled_notional_usd"] - entry_spot_cost + entry_perp_proceeds - perp_exit["filled_notional_usd"] + funding["cash_usd"]
         treatment_gross = treatment_spot_exit["filled_notional_usd"] - entry_spot_cost + entry_perp_proceeds - perp_exit["filled_notional_usd"] + funding["cash_usd"]
         control_net = control_gross - fixed_fees
