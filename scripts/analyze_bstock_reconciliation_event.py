@@ -91,6 +91,20 @@ def heartbeat_coverage(rows: list[dict], start_ms: int, end_ms: int, max_gap_ms:
     return out
 
 
+def undated_burn_rows(rows: list[dict], symbol: str) -> list[dict]:
+    out = []
+    for row in rows:
+        if row.get("event_type") != "bstock_transfer" or str(row.get("symbol") or "").upper() != symbol.upper():
+            continue
+        if row.get("transfer_type") != "burn":
+            continue
+        try:
+            int(row["block_timestamp_unix"])
+        except (KeyError, TypeError, ValueError):
+            out.append(row)
+    return out
+
+
 def analyze_reconciliation_event(
     symbol: str,
     freeze: dict,
@@ -115,6 +129,11 @@ def analyze_reconciliation_event(
     if activation_total is not None and record_total > 0.0:
         final_net_inflation = float(activation_total) - record_total
     coverage = heartbeat_coverage(transfers, burn_start_ms, burn_end_ms)
+    undated_burns = undated_burn_rows(transfers, symbol)
+    coverage["undated_burn_event_count"] = len(undated_burns)
+    if undated_burns and coverage["complete"]:
+        coverage["complete"] = False
+        coverage["incomplete_reason"] = "undated_burn_events_present"
     row = {
         "event_type": "bstock_reconciliation_event_analysis",
         "research_only": True,
