@@ -390,7 +390,7 @@ def freeze_decisions(
     perp_depth_dir: Path | None = None,
 ) -> list[dict]:
     now_ms = int(time.time() * 1000) if now_ms is None else int(now_ms)
-    rows = []
+    selected: dict[tuple[str, str], tuple[int, dict]] = {}
     for freeze in shadow_rows:
         if freeze.get("freeze_type") != "leveraged_distribution_announcement_reaction_shadow":
             continue
@@ -405,7 +405,11 @@ def freeze_decisions(
             frozen_ms = None
         if frozen_ms is not None and frozen_ms > decision_ms:
             continue
-        rows.append((freeze, decision_ms))
+        dedupe_key = (str(freeze.get("symbol") or "").upper(), iso_ms(decision_ms))
+        previous = selected.get(dedupe_key)
+        if previous is None or int(frozen_ms or 0) >= previous[0]:
+            selected[dedupe_key] = (int(frozen_ms or 0), freeze)
+    rows = [(item[1], decision_time_ms(item[1])) for item in selected.values()]
     candidates = []
     for freeze, decision_ms in rows:
         candidates.append(candidate_row(freeze, calendar_rows, forecast_rows, futures_dir, spot_dir, decision_ms, multiplier_rows, perp_depth_dir))

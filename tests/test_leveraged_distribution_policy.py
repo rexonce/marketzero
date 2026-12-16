@@ -127,3 +127,18 @@ def test_decision_time_uses_ex_midnight_only_for_same_day_events():
     delayed = {"ex_date": "2026-12-10", "reference_time_utc": "2026-12-17T01:00:00+00:00"}
     assert mod.iso_ms(mod.decision_time_ms(same_day)) == "2026-12-22T22:00:00+00:00"
     assert mod.iso_ms(mod.decision_time_ms(delayed)) == "2026-12-16T23:00:00+00:00"
+
+
+def test_freeze_decisions_deduplicates_same_symbol_decision_clock(monkeypatch):
+    import scripts.freeze_leveraged_distribution_decisions as mod
+    decision_ms=1_800_000_000_000
+    def freeze(suffix,freeze_utc,reference):
+        return {"freeze_type":"leveraged_distribution_announcement_reaction_shadow","event_key":"MUU|2026-12-17|"+suffix,"symbol":"MUU","ex_date":"2026-12-17","reference_time_utc":reference,"freeze_utc":freeze_utc}
+    rows=[]
+    monkeypatch.setattr(mod,"candidate_row",lambda freeze,*args,**kwargs: rows.append(freeze["event_key"]) or {"event_key":freeze["event_key"],"decision_time_utc":"x","status":"missing"})
+    out=mod.freeze_decisions([
+        freeze("old","2026-12-16T06:45:00+00:00","2026-12-17T01:30:00+00:00"),
+        freeze("new","2026-12-16T06:50:00+00:00","2026-12-17T01:00:00+00:00"),
+    ],[],[],__import__('pathlib').Path('.'),__import__('pathlib').Path('.'),"2026-12-17",now_ms=1_797_500_000_000)
+    assert rows==["MUU|2026-12-17|new"]
+    assert len(out)==1
