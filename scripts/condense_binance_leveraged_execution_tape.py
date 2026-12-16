@@ -46,6 +46,8 @@ def condense_file(src: Path, dst: Path, symbols: set[str]) -> int:
                 out.write(json.dumps(compact, separators=(",", ":")) + "\n")
                 count += 1
     tmp.replace(dst)
+    meta = {"symbols": sorted(symbols)}
+    dst.with_suffix(dst.suffix + ".meta.json").write_text(json.dumps(meta, sort_keys=True), encoding="utf-8")
     return count
 
 
@@ -58,7 +60,14 @@ def condense_recent(raw_dir: Path, out_dir: Path, symbols: set[str], lookback_ho
     results = []
     for src in hourly_sources(raw_dir, lookback_hours):
         dst = out_dir / src.name
-        if dst.exists() and dst.stat().st_mtime >= src.stat().st_mtime:
+        meta_path = dst.with_suffix(dst.suffix + ".meta.json")
+        meta_symbols = None
+        if meta_path.exists():
+            try:
+                meta_symbols = set(json.loads(meta_path.read_text(encoding="utf-8")).get("symbols") or [])
+            except (OSError, json.JSONDecodeError):
+                meta_symbols = None
+        if dst.exists() and meta_symbols == symbols and dst.stat().st_mtime >= src.stat().st_mtime:
             continue
         results.append({"input": str(src), "output": str(dst), "rows": condense_file(src, dst, symbols)})
     return {"files": results, "symbols": sorted(symbols)}

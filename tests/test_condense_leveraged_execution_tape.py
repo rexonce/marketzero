@@ -29,3 +29,22 @@ def test_condense_file_accepts_standard_json_spacing(tmp_path):
     src.write_text(json.dumps(row) + "\n")  # standard json spacing
     dst = tmp_path / "out" / src.name
     assert condense_file(src, dst, {"SQQQ"}) == 1
+
+
+def test_condense_recent_reprocesses_when_symbol_filter_changes(tmp_path):
+    from scripts.condense_binance_leveraged_execution_tape import condense_recent
+
+    raw = tmp_path / "raw"
+    raw.mkdir()
+    src = raw / "binance_execution_stream_20261216_01.jsonl"
+    rows = [
+        {"event": "bookTicker", "symbol": "SQQQUSDT", "data": {"b": "1", "a": "2"}},
+        {"event": "bookTicker", "symbol": "TQQQUSDT", "data": {"b": "1", "a": "2"}},
+    ]
+    src.write_text("".join(json.dumps(row, separators=(",", ":")) + "\n" for row in rows))
+    out = tmp_path / "out"
+    first = condense_recent(raw, out, {"SQQQ"}, 1)
+    assert first["files"][0]["rows"] == 1
+    assert condense_recent(raw, out, {"SQQQ"}, 1)["files"] == []
+    second = condense_recent(raw, out, {"SQQQ", "TQQQ"}, 1)
+    assert second["files"][0]["rows"] == 2
