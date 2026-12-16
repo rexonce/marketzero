@@ -155,10 +155,26 @@ def load_registry_contracts(paths: list[Path] | None) -> dict[str, str]:
     for path in paths or []:
         if not path.exists():
             continue
-        payload = json.loads(path.read_text())
-        for row in payload.get("rows") or []:
-            if row.get("ticker") and row.get("contract"):
-                contracts[str(row["ticker"]).upper()] = str(row["contract"])
+        text = path.read_text()
+        try:
+            payload = json.loads(text)
+            rows = payload.get("rows") or []
+        except json.JSONDecodeError:
+            rows = []
+            for line in reversed(text.splitlines()):
+                if not line.strip():
+                    continue
+                try:
+                    payload = json.loads(line)
+                except json.JSONDecodeError:
+                    continue
+                rows = payload.get("assets") or payload.get("rows") or []
+                if rows:
+                    break
+        for row in rows:
+            contract = row.get("contract") or row.get("contractAddress")
+            if row.get("ticker") and contract:
+                contracts[str(row["ticker"]).upper()] = str(contract)
     return contracts
 
 

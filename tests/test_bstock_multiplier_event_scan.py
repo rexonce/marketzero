@@ -56,3 +56,16 @@ def test_load_registry_contracts(tmp_path):
     path.write_text(json.dumps({"rows":[{"ticker":"avgo","contract":"0xabc"}]}))
     assert load_registry_contracts([path]) == {"AVGO": "0xabc"}
     assert load_registry_contracts([tmp_path / "missing.json"]) == {}
+
+
+def test_load_registry_contracts_reads_rwa_jsonl(tmp_path):
+    import json
+    from scripts.scan_bstock_multiplier_events import load_registry_contracts
+
+    path = tmp_path / "rwa.jsonl"
+    rows = [
+        {"assets":[{"ticker":"OLD","contract":"0xold"}]},
+        {"assets":[{"ticker":"MUU","contract":"0xabc"}]},
+    ]
+    path.write_text("\n".join(json.dumps(row) for row in rows) + "\n")
+    assert load_registry_contracts([path]) == {"MUU": "0xabc"}
