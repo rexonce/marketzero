@@ -14,6 +14,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 import requests
 
 PROSHARES_SYMBOLS = ("SQQQ", "TQQQ", "UVXY")
+DIREXION_SYMBOLS = ("KORU", "MUU", "SOXL", "SOXS", "TMF")
 DEFAULT_SYMBOLS = ("INTW", "KORU", "MUU", "MVLL", "SKDD", "SKUU", "SNXX", "SOXL", "SOXS", "SQQQ", "TMF", "TQQQ", "UVXY")
 USER_AGENT = {"User-Agent": "Mozilla/5.0 (compatible; MarketZero research-only distribution capture)"}
 
@@ -66,6 +67,50 @@ def proshares_rows(symbol: str, year: int, captured_utc: str, ex_dates: set[str]
     return rows
 
 
+def direxion_rows(symbol: str, captured_utc: str, ex_dates: set[str]) -> list[dict]:
+    url = "https://www.direxion.com/api/funds"
+    response = requests.get(url, timeout=30, headers=USER_AGENT)
+    response.raise_for_status()
+    payload = response.json()
+    received_utc = utc_now()
+    fund = next((row for row in payload.get("funds") or [] if str(row.get("Ticker") or "").upper() == symbol), None)
+    if fund is None:
+        return []
+    rows = []
+    for event in fund.get("Distributions") or []:
+        try:
+            ex_date = datetime.strptime(str(event.get("ExDate") or ""), "%m%d%Y").date().isoformat()
+        except ValueError:
+            continue
+        if ex_date not in ex_dates:
+            continue
+        components = {
+            "cash_dividend": numeric(event.get("IncomeDividend")),
+            "long_term_capital_gain": numeric(event.get("LongTermCapitalGain")),
+            "short_term_capital_gain": numeric(event.get("ShortTermCapitalGain")),
+            "return_of_capital": numeric(event.get("ReturnOfCapital")),
+        }
+        total = sum(value for value in components.values() if value is not None)
+        def parse_api_date(value):
+            try:
+                return datetime.strptime(str(value or ""), "%m%d%Y").date().isoformat()
+            except ValueError:
+                return None
+        rows.append({
+            "symbol": symbol,
+            "ex_date": ex_date,
+            "dividend_rate_usd": total,
+            "distribution_components_usd": components,
+            "record_date": parse_api_date(event.get("RecordDate")),
+            "payment_date": parse_api_date(event.get("PayDate")),
+            "captured_utc": received_utc,
+            "source": "direxion_official_funds_api",
+            "source_url": url,
+            "raw_event": event,
+        })
+    return rows
+
+
 def yahoo_rows(symbol: str, captured_utc: str, ex_dates: set[str]) -> list[dict]:
     url = f"https://query1.finance.yahoo.com/v8/finance/chart/{symbol}?range=2y&interval=1d&events=dividends"
     response = requests.get(url, timeout=20, headers=USER_AGENT)
@@ -106,6 +151,8 @@ def collect_rows(symbols: list[str], ex_dates: set[str], year: int) -> list[dict
         for symbol in symbols:
             if symbol in PROSHARES_SYMBOLS:
                 tasks.append((pool.submit(proshares_rows, symbol, year, captured, ex_dates), symbol, "proshares"))
+            if symbol in DIREXION_SYMBOLS:
+                tasks.append((pool.submit(direxion_rows, symbol, captured, ex_dates), symbol, "direxion"))
             tasks.append((pool.submit(yahoo_rows, symbol, captured, ex_dates), symbol, "yahoo"))
         for future, symbol, source in tasks:
             try:

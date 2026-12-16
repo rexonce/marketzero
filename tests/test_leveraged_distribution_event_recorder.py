@@ -3,7 +3,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from scripts.leveraged_distribution_event_recorder import proshares_rows, yahoo_rows
+from scripts.leveraged_distribution_event_recorder import direxion_rows, proshares_rows, yahoo_rows
 
 
 class Response:
@@ -48,3 +48,31 @@ def test_yahoo_rows_filters_target_ex_date(monkeypatch):
     assert rows[0]["ex_date"] == "2026-12-29"
     assert rows[0]["dividend_rate_usd"] == 0.5
 
+
+
+def test_direxion_rows_capture_official_distribution_components(monkeypatch):
+    payload = {"funds": [{"Ticker": "MUU", "Distributions": [{
+        "IncomeDividend": 0,
+        "ShortTermCapitalGain": 0.49981,
+        "LongTermCapitalGain": None,
+        "ReturnOfCapital": None,
+        "ExDate": "12102026",
+        "RecordDate": "12102026",
+        "PayDate": "12172026",
+    }]}]}
+
+    class Response:
+        def raise_for_status(self):
+            pass
+
+        def json(self):
+            return payload
+
+    monkeypatch.setattr("scripts.leveraged_distribution_event_recorder.requests.get", lambda *a, **k: Response())
+    rows = direxion_rows("MUU", "2026-12-11T00:00:00+00:00", {"2026-12-10"})
+    assert len(rows) == 1
+    assert rows[0]["source"] == "direxion_official_funds_api"
+    assert rows[0]["ex_date"] == "2026-12-10"
+    assert rows[0]["payment_date"] == "2026-12-17"
+    assert rows[0]["dividend_rate_usd"] == 0.49981
+    assert rows[0]["distribution_components_usd"]["short_term_capital_gain"] == 0.49981
