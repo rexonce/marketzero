@@ -384,3 +384,15 @@ def test_iter_jsonl_reads_gzip_hourly_file(tmp_path):
     with gzip.open(path, "wt", encoding="utf-8") as handle:
         handle.write('{"event":"depthUpdate","symbol":"NVDAUSDT"}\n')
     assert list(iter_jsonl([path])) == [{"event": "depthUpdate", "symbol": "NVDAUSDT"}]
+
+
+def test_iter_jsonl_directory_ignores_zip_backups(tmp_path):
+    import gzip
+    import zipfile
+
+    valid = tmp_path / "stream.jsonl.gz"
+    with gzip.open(valid, "wt", encoding="utf-8") as handle:
+        handle.write('{"event":"depthUpdate","symbol":"NVDAUSDT"}\n')
+    with zipfile.ZipFile(tmp_path / "backup.jsonl.zip", "w") as archive:
+        archive.writestr("backup.jsonl", '{"event":"depthUpdate"}\n')
+    assert list(iter_jsonl([tmp_path])) == [{"event": "depthUpdate", "symbol": "NVDAUSDT"}]
