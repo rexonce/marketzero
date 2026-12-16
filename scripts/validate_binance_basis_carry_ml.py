@@ -179,37 +179,48 @@ def build_symbol_rows(
             continue
         exit_boundary = boundary + pd.Timedelta(hours=8)
         exit_close_row = exact_previous_close_row(panel, exit_boundary)
-        if exit_close_row is None:
-            continue
         try:
             boundary_row = panel.loc[boundary]
-            exit_row = panel.loc[exit_boundary]
         except KeyError:
             continue
         if isinstance(boundary_row, pd.DataFrame):
             boundary_row = boundary_row.iloc[-1]
-        if isinstance(exit_row, pd.DataFrame):
-            exit_row = exit_row.iloc[-1]
         spot, perp = basis_prices(close_row, price_mode)
-        exit_spot, exit_perp = basis_prices(exit_close_row, price_mode)
-        if min(spot, perp, exit_spot, exit_perp) <= 0.0:
+        if min(spot, perp) <= 0.0:
             continue
         basis = (perp / spot - 1.0) * 10_000.0
-        exit_basis = (exit_perp / exit_spot - 1.0) * 10_000.0
+        exit_basis = dbasis = funding_next = np.nan
+        price_carry_bp = funding_cash_bp = np.nan
+        if exit_close_row is not None:
+            try:
+                exit_row = panel.loc[exit_boundary]
+                if isinstance(exit_row, pd.DataFrame):
+                    exit_row = exit_row.iloc[-1]
+                exit_spot, exit_perp = basis_prices(exit_close_row, price_mode)
+                if min(exit_spot, exit_perp) > 0.0:
+                    exit_basis = (exit_perp / exit_spot - 1.0) * 10_000.0
+                    dbasis = exit_basis - basis
+                    spot_return = exit_spot / spot - 1.0
+                    perp_return = exit_perp / perp - 1.0
+                    price_carry_bp = (spot_return - perp_return) * 10_000.0
+                    funding_next = exit_row.get("fund_event", np.nan)
+                    if np.isfinite(funding_next):
+                        funding_cash_bp = float(funding_next) * (exit_perp / perp) * 10_000.0
+            except KeyError:
+                pass
         funding_lag = boundary_row.get("fund_event", np.nan)
-        funding_next = exit_row.get("fund_event", np.nan)
-        if not np.isfinite(funding_lag) or not np.isfinite(funding_next):
-            continue
         row = {
             "boundary": boundary,
             "exit_boundary": exit_boundary,
             "symbol": base,
             "basis_level_bp": basis,
             "exit_basis_bp": exit_basis,
-            "dbasis8_bp": exit_basis - basis,
-            "funding_next_bp": float(funding_next) * 10_000.0,
-            "lag_funding_bp": float(funding_lag) * 10_000.0,
-            "carry8_bp": float(funding_next) * 10_000.0 - (exit_basis - basis),
+            "dbasis8_bp": dbasis,
+            "funding_next_bp": float(funding_next) * 10_000.0 if np.isfinite(funding_next) else np.nan,
+            "lag_funding_bp": float(funding_lag) * 10_000.0 if np.isfinite(funding_lag) else np.nan,
+            "price_carry8_bp": price_carry_bp,
+            "funding_cash8_bp": funding_cash_bp,
+            "carry8_bp": funding_cash_bp + price_carry_bp if np.isfinite(funding_cash_bp) and np.isfinite(price_carry_bp) else np.nan,
         }
         try:
             row["liquidity"] = float(liquidity.loc[boundary - pd.Timedelta(hours=1), "liquidity"])

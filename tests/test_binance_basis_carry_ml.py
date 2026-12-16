@@ -35,7 +35,7 @@ def test_boundary_basis_uses_previous_completed_hour_not_boundary_candle(tmp_pat
     assert first["basis_level_bp"] == pytest.approx(100.0)
     assert first["exit_basis_bp"] == pytest.approx(0.0)
     assert first["dbasis8_bp"] == pytest.approx(-100.0)
-    assert first["carry8_bp"] == pytest.approx(100.0)
+    assert first["carry8_bp"] == pytest.approx(99.0099009901)
 
 
 def test_transparent_baseline_rewards_positive_basis_mean_reversion():
