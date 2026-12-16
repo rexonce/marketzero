@@ -290,6 +290,8 @@ def main(argv=None):
     val=(tt>=tt[b1])&(ltt<tt[b2])
     test=tt>=tt[b2]
     print('split',train.sum(),val.sum(),test.sum(),flush=True)
+    if int(val.sum()) == 0 or int(test.sum()) == 0:
+        raise ValueError('horizon purge leaves an empty validation or test split; use more history or a shorter horizon')
     ns=len(SYMS);oh=np.zeros((len(y),L,ns),dtype=np.float32)
     for i in range(len(y)):oh[i,:,sid[i]]=1
     X=np.concatenate([X,oh],axis=2)
