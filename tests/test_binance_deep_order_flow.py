@@ -86,3 +86,16 @@ def test_load_depth_rows_reads_gzip(tmp_path):
     out = load_depth_rows([path])
     assert len(out) == 1
     assert out.iloc[0]["symbol"] == "NVDAUSDT"
+
+
+def test_load_depth_rows_symbol_filter(tmp_path):
+    from scripts.analyze_binance_deep_order_flow import load_depth_rows
+
+    path = tmp_path / "depth.jsonl"
+    rows = [
+        {"event":"depthUpdate","symbol":"NVDAUSDT","recv_unix":1.0,"data":{"T":1000,"b":[["99","2"]],"a":[["101","1"]]}},
+        {"event":"depthUpdate","symbol":"CRCLUSDT","recv_unix":1.0,"data":{"T":1000,"b":[["99","2"]],"a":[["101","1"]]}},
+    ]
+    path.write_text("\n".join(json.dumps(row) for row in rows) + "\n")
+    out = load_depth_rows([path], symbols={"NVDAUSDT"})
+    assert list(out["symbol"]) == ["NVDAUSDT"]

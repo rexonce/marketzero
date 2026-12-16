@@ -19,7 +19,7 @@ from scripts.analyze_binance_order_flow import build_order_flow_observations, su
 DEPTH_LEVELS = (1, 5, 10, 20)
 
 
-def load_depth_rows(paths: list[Path]) -> pd.DataFrame:
+def load_depth_rows(paths: list[Path], symbols: set[str] | None = None) -> pd.DataFrame:
     rows = []
     for path in paths:
         handle_cm = gzip.open(path, "rt", encoding="utf-8") if str(path).endswith(".gz") else open(path, encoding="utf-8")
@@ -32,12 +32,15 @@ def load_depth_rows(paths: list[Path]) -> pd.DataFrame:
                 if row.get("event") != "depthUpdate":
                     continue
                 data = row.get("data", {})
+                symbol = row.get("symbol") or data.get("s")
+                if symbols is not None and symbol not in symbols:
+                    continue
                 try:
                     bids = [[float(price), float(qty)] for price, qty in data["b"]]
                     asks = [[float(price), float(qty)] for price, qty in data["a"]]
                     event_ms = int(data.get("T", data.get("E")))
                     rows.append({
-                        "symbol": row.get("symbol") or data.get("s"),
+                        "symbol": symbol,
                         "time_ms": event_ms,
                         "recv_ms": int(float(row.get("recv_unix", event_ms / 1000.0)) * 1000.0),
                         "bids": bids,
@@ -138,9 +141,9 @@ def build_deep_order_flow_observations(
     return merged
 
 
-def analyze_deep_order_flow(paths: list[Path], feature_windows: tuple[int, ...], horizons: tuple[int, ...]) -> dict:
-    _, trades = load_stream_rows(paths)
-    depth = load_depth_rows(paths)
+def analyze_deep_order_flow(paths: list[Path], feature_windows: tuple[int, ...], horizons: tuple[int, ...], symbols: set[str] | None = None) -> dict:
+    _, trades = load_stream_rows(paths, symbols=symbols)
+    depth = load_depth_rows(paths, symbols=symbols)
     observations = build_deep_order_flow_observations(depth, trades, feature_windows, horizons)
     if observations.empty:
         feature_columns = []
@@ -162,11 +165,14 @@ def main() -> int:
     parser.add_argument("paths", nargs="+", type=Path)
     parser.add_argument("--feature-windows", default="5,10,30,60")
     parser.add_argument("--horizons", default="5,30,60,300")
+    parser.add_argument("--symbols", default="", help="optional comma-separated futures symbols; base symbols are normalized to USDT")
     parser.add_argument("--out", type=Path, default=None)
     args = parser.parse_args()
     feature_windows = tuple(int(x) for x in args.feature_windows.split(",") if x.strip())
     horizons = tuple(int(x) for x in args.horizons.split(",") if x.strip())
-    result = analyze_deep_order_flow(args.paths, feature_windows, horizons)
+    symbols = {x.strip().upper() for x in args.symbols.split(",") if x.strip()}
+    symbols = {x if x.endswith("USDT") else x + "USDT" for x in symbols} or None
+    result = analyze_deep_order_flow(args.paths, feature_windows, horizons, symbols=symbols)
     text = json.dumps(result, indent=2, allow_nan=False)
     if args.out:
         args.out.parent.mkdir(parents=True, exist_ok=True)
