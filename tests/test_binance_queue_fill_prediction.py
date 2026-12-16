@@ -139,3 +139,11 @@ def test_overlapping_capture_segments_do_not_double_count_fill_volume():
     row = episodes[(episodes.start_ms == 50_000) & (episodes.side == "buy")].iloc[0]
     assert not bool(row["filled"])
 
+
+def test_short_tail_before_rollover_does_not_count_as_full_warmup():
+    first = depth_segment(59, 61)
+    second = depth_segment(61, 181)
+    empty = pd.DataFrame(columns=["symbol", "recv_ms", "transact_time", "agg_trade_id", "price", "quantity", "is_buyer_maker"])
+    episodes = simulate_streaming_segments([(first, empty), (second, empty)], 10.0, 20.0, 5)
+    buy_starts = sorted(episodes[episodes.side == "buy"]["start_ms"].unique())
+    assert all(start < 61_000 or start >= 91_000 for start in buy_starts)

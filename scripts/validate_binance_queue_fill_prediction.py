@@ -369,7 +369,7 @@ def simulate_streaming_segments(
             "end_ms": end_ms,
             "history_depth": history_depth,
             "history_trades": history_trades,
-            "has_history": continuous and not history_depth.empty,
+            "has_history": continuous and not history_depth.empty and int(history_depth["recv_ms"].min()) <= boundary - 30_000,
         }
     if pending is not None:
         evaluate_pending(pending, None, None, False)
