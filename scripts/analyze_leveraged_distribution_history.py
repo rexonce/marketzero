@@ -209,12 +209,18 @@ def summarize(symbol: str, rows: list[dict], captured_utc: str) -> dict:
     }
 
 
-def analyze_symbols(symbols: list[str], year: int, min_date: str, max_date: str, captured_utc: str | None = None) -> list[dict]:
+def covered_years(min_date: str, max_date: str) -> list[int]:
+    return list(range(int(min_date[:4]), int(max_date[:4]) + 1))
+
+
+def analyze_symbols(symbols: list[str], min_date: str, max_date: str, captured_utc: str | None = None) -> list[dict]:
     captured = captured_utc or utc_now()
     out = []
     for symbol in symbols:
         if symbol in PROSHARES_SYMBOLS:
-            events = proshares_events(symbol, year)
+            events = []
+            for year in covered_years(min_date, max_date):
+                events.extend(proshares_events(symbol, year))
         elif symbol in DIREXION_SYMBOLS:
             events = direxion_events(symbol)
         else:
@@ -232,13 +238,12 @@ def analyze_symbols(symbols: list[str], year: int, min_date: str, max_date: str,
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--symbols", default=",".join(DEFAULT_SYMBOLS))
-    parser.add_argument("--year", type=int, default=2026)
     parser.add_argument("--min-date", default="2025-01-01")
     parser.add_argument("--max-date", default="2026-12-31")
     parser.add_argument("--out", type=Path, required=True)
     args = parser.parse_args()
     symbols = [x.strip().upper() for x in args.symbols.split(",") if x.strip()]
-    rows = analyze_symbols(symbols, int(args.year), args.min_date, args.max_date)
+    rows = analyze_symbols(symbols, args.min_date, args.max_date)
     args.out.parent.mkdir(parents=True, exist_ok=True)
     with args.out.open("a", encoding="utf-8") as handle:
         for row in rows:

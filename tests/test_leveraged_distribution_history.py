@@ -1,5 +1,6 @@
 from scripts.analyze_leveraged_distribution_history import (
     attach_yields,
+    covered_years,
     post_event_share_conversion_factor,
     prior_close,
     summarize,
@@ -57,3 +58,8 @@ def test_post_event_share_conversion_factor_excludes_same_day_split():
     splits = [{"ex_date": "2026-03-05", "share_conversion_factor": 0.05}]
     assert post_event_share_conversion_factor("2026-03-05", splits) == 1.0
     assert post_event_share_conversion_factor("2026-03-04", splits) == 0.05
+
+
+
+def test_covered_years_includes_every_year_in_requested_range():
+    assert covered_years("2025-01-01", "2026-12-31") == [2025, 2026]
