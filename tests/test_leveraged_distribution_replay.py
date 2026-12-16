@@ -504,3 +504,12 @@ def test_binance_notice_text_can_supply_exact_snapshot_for_replay():
     freeze = {"symbol": "SQQQ", "ex_date": "2026-12-23", "reference_time_utc": "2026-12-23T01:00:00+00:00"}
     expected = int(pd.Timestamp("2026-12-23T00:00:00Z").timestamp() * 1000)
     assert exact_event_reference_ms(freeze, rows) == expected
+
+
+def test_same_capture_snapshot_corrections_fail_closed_to_earliest_time():
+    freeze = {"symbol": "SQQQ", "ex_date": "2026-12-23", "reference_time_utc": "2026-12-23T01:00:00+00:00"}
+    rows = [
+        {"symbol": "SQQQ", "ex_date": "2026-12-23", "reference_time_utc": "2026-12-23T00:30:00+00:00", "captured_utc": "2026-12-22T20:00:00+00:00"},
+        {"symbol": "SQQQ", "ex_date": "2026-12-23", "reference_time_utc": "2026-12-23T00:00:00+00:00", "captured_utc": "2026-12-22T20:00:00+00:00"},
+    ]
+    assert exact_event_reference_ms(freeze, rows) == int(pd.Timestamp("2026-12-23T00:00:00Z").timestamp() * 1000)

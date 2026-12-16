@@ -601,7 +601,11 @@ def exact_event_reference_ms(freeze: dict, calendar_rows: list[dict]) -> int:
         candidates.append((captured, reference))
     if not candidates:
         return parse_ms(freeze["reference_time_utc"])
-    return max(candidates)[1]
+    latest_capture = max(captured for captured, _reference in candidates)
+    # If a notice is edited in place, all versions can share one capture time.
+    # Eligibility must fail closed to the earliest plausible snapshot rather
+    # than optimistically using the latest clock in an ambiguous correction.
+    return min(reference for captured, reference in candidates if captured == latest_capture)
 
 def evaluate_branch(
     freeze: dict,
