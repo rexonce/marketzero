@@ -201,7 +201,8 @@ def simulate_queue_execution(
         last_ms = int(depth_group["recv_ms"].iloc[-1])
         timeout_ms = int(float(timeout_seconds) * 1000.0)
         interval_ms = int(float(episode_interval_seconds) * 1000.0)
-        next_ms = int(depth_group["recv_ms"].iloc[0])
+        first_ms = int(depth_group["recv_ms"].iloc[0])
+        next_ms = ((first_ms + interval_ms - 1) // interval_ms) * interval_ms
         for idx, row in depth_group.iterrows():
             recv_ms = int(row["recv_ms"])
             if recv_ms < next_ms or recv_ms + timeout_ms > last_ms:
