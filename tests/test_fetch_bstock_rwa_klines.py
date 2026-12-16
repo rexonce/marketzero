@@ -49,3 +49,9 @@ def test_fetch_klines_excludes_candle_open_at_cutoff_but_unclosed(monkeypatch):
     monkeypatch.setattr(mod,'fetch_page',lambda session,contract,interval,start,limit,timeout:[[0,'1','1','1','1','0',59999],[60000,'2','2','2','2','0',119999]])
     rows=fetch_klines('MUU','0xabc','1m',0,90000,limit=2)
     assert [r['open_time_ms'] for r in rows]==[0]
+
+
+def test_load_contracts_reads_compact_dynamic_rows(tmp_path):
+    path=tmp_path/'compact.jsonl'
+    path.write_text(json.dumps({'assets':[],'dynamic':{'MUU':{'ticker':'MUU','contract':'0xabc'}}})+'\n')
+    assert load_contracts(path)=={'MUU':'0xabc'}

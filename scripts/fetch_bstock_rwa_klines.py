@@ -112,6 +112,9 @@ def load_contracts(snapshot_path: Path) -> dict[str, str]:
         for asset in row.get("assets") or []:
             if asset.get("ticker") and asset.get("contract"):
                 contracts[str(asset["ticker"]).upper()] = str(asset["contract"])
+        for asset in (row.get("dynamic") or {}).values():
+            if asset.get("ticker") and asset.get("contract"):
+                contracts[str(asset["ticker"]).upper()] = str(asset["contract"])
         if contracts:
             break
     return contracts
