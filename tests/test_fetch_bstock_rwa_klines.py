@@ -65,3 +65,14 @@ def test_load_contracts_unions_full_and_compact_snapshot_rows(tmp_path):
     ]
     path.write_text(''.join(json.dumps(row)+'\n' for row in rows))
     assert load_contracts(path)=={'MUU':'0xmuu-new','AVGO':'0xavgo'}
+
+
+def test_load_contracts_does_not_resurrect_unlisted_symbol(tmp_path):
+    path=tmp_path/'mixed.jsonl'
+    rows=[
+        {'assets':[{'ticker':'MUU','contract':'0xmuu'}],'dynamic':{}},
+        {'assets':[],'dynamic':{'MUU':{'ticker':'MUU','contract':'0xmuu-new'}}},
+        {'assets':[{'ticker':'AVGO','contract':'0xavgo'}],'dynamic':{}},
+    ]
+    path.write_text(''.join(json.dumps(row)+'\n' for row in rows))
+    assert load_contracts(path)=={'AVGO':'0xavgo'}
