@@ -9,7 +9,7 @@ import argparse
 import json
 import statistics
 import sys
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 import requests
@@ -213,6 +213,10 @@ def covered_years(min_date: str, max_date: str) -> list[int]:
     return list(range(int(min_date[:4]), int(max_date[:4]) + 1))
 
 
+def price_history_start(min_date: str, lookback_days: int = 35) -> str:
+    return (datetime.fromisoformat(min_date).date() - timedelta(days=lookback_days)).isoformat()
+
+
 def analyze_symbols(symbols: list[str], min_date: str, max_date: str, captured_utc: str | None = None) -> list[dict]:
     captured = captured_utc or utc_now()
     out = []
@@ -226,7 +230,7 @@ def analyze_symbols(symbols: list[str], min_date: str, max_date: str, captured_u
         else:
             continue
         events.sort(key=lambda row: row["ex_date"])
-        closes = nasdaq_closes(symbol, min_date, max_date)
+        closes = nasdaq_closes(symbol, price_history_start(min_date), max_date)
         splits = yahoo_splits(symbol, min_date, max_date)
         rows = attach_yields(events, closes, min_date, max_date, splits)
         for row in rows:

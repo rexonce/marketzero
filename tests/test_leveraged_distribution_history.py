@@ -2,6 +2,7 @@ from scripts.analyze_leveraged_distribution_history import (
     attach_yields,
     covered_years,
     post_event_share_conversion_factor,
+    price_history_start,
     prior_close,
     summarize,
 )
@@ -63,3 +64,8 @@ def test_post_event_share_conversion_factor_excludes_same_day_split():
 
 def test_covered_years_includes_every_year_in_requested_range():
     assert covered_years("2025-01-01", "2026-12-31") == [2025, 2026]
+
+
+
+def test_price_history_start_includes_prior_close_lookback():
+    assert price_history_start("2026-01-01") == "2025-11-27"
