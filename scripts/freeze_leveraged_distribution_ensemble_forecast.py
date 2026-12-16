@@ -12,7 +12,16 @@ def iso_ms(ms: int) -> str:
     return datetime.fromtimestamp(ms / 1000.0, tz=timezone.utc).isoformat()
 
 
-def latest_rows(path: Path, freeze_type: str) -> dict:
+def parse_utc_ms(value: str | None) -> int | None:
+    if not value:
+        return None
+    try:
+        return int(datetime.fromisoformat(str(value).replace("Z", "+00:00")).timestamp() * 1000)
+    except ValueError:
+        return None
+
+
+def latest_rows(path: Path, freeze_type: str, freeze_ms: int | None = None) -> dict:
     rows = {}
     if not path.exists():
         return rows
@@ -21,8 +30,15 @@ def latest_rows(path: Path, freeze_type: str) -> dict:
             if not line.strip():
                 continue
             row = json.loads(line)
-            if row.get("freeze_type") == freeze_type:
-                rows[(row.get("symbol"), row.get("ex_date"))] = row
+            if row.get("freeze_type") != freeze_type:
+                continue
+            row_ms = parse_utc_ms(row.get("freeze_utc"))
+            if freeze_ms is not None and (row_ms is None or row_ms > int(freeze_ms)):
+                continue
+            key = (row.get("symbol"), row.get("ex_date"))
+            prior = rows.get(key)
+            if prior is None or (row_ms or 0) >= (parse_utc_ms(prior.get("freeze_utc")) or 0):
+                rows[key] = row
     return rows
 
 
@@ -90,8 +106,8 @@ def main() -> None:
     args = parse_args()
     freeze_ms = int(args.freeze_ms) if args.freeze_ms is not None else int(time.time() * 1000)
     rows = ensemble_rows(
-        latest_rows(args.trailing_path, "leveraged_distribution_amount_forecast"),
-        latest_rows(args.structural_path, "leveraged_distribution_structural_forecast"),
+        latest_rows(args.trailing_path, "leveraged_distribution_amount_forecast", freeze_ms),
+        latest_rows(args.structural_path, "leveraged_distribution_structural_forecast", freeze_ms),
         freeze_ms,
     )
     args.out.parent.mkdir(parents=True, exist_ok=True)

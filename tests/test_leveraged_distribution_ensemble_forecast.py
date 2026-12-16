@@ -1,5 +1,5 @@
 from scripts.freeze_leveraged_distribution_decisions import latest_forecast_row
-from scripts.freeze_leveraged_distribution_ensemble_forecast import ensemble_rows
+from scripts.freeze_leveraged_distribution_ensemble_forecast import ensemble_rows, latest_rows
 from scripts.validate_leveraged_distribution_structural import regression_metrics
 
 
@@ -49,3 +49,17 @@ def test_decision_forecast_loader_prefers_causal_ensemble_row():
     ]
     row = latest_forecast_row(rows, "SQQQ", "2026-12-23", 1_797_400_000_000)
     assert row["model"] == "ensemble"
+
+
+def test_latest_rows_respects_backdated_freeze_time(tmp_path):
+    import json
+
+    path = tmp_path / "rows.jsonl"
+    rows = [
+        {"freeze_type": "leveraged_distribution_structural_forecast", "symbol": "SQQQ", "ex_date": "2026-12-23", "freeze_utc": "2026-12-16T01:00:00+00:00", "structural_distribution_yield_bp": 10.0},
+        {"freeze_type": "leveraged_distribution_structural_forecast", "symbol": "SQQQ", "ex_date": "2026-12-23", "freeze_utc": "2026-12-16T03:00:00+00:00", "structural_distribution_yield_bp": 99.0},
+    ]
+    path.write_text("\n".join(json.dumps(row) for row in rows) + "\n")
+    cutoff = 1_797_386_800_000  # 2026-12-16T02:06:40Z
+    out = latest_rows(path, "leveraged_distribution_structural_forecast", cutoff)
+    assert out[("SQQQ", "2026-12-23")]["structural_distribution_yield_bp"] == 10.0
