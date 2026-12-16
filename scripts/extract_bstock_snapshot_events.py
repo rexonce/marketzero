@@ -9,7 +9,7 @@ import re
 from pathlib import Path
 
 SNAPSHOT_RE = re.compile(
-    r"Users with (?P<symbols>.*?)\s+holding(?:s)?(?:\s+[A-Z0-9]+)?\s+on the record date snapshot at\s+(?P<time>\d{4}-\d{2}-\d{2}\s+\d{2}:\d{2})\s*\(UTC\)",
+    r"Users with (?P<symbols>[^.!?]*?)\s+holding(?:s)?(?:\s+[A-Z0-9]+)?\s+on the record date snapshot at\s+(?P<time>\d{4}-\d{2}-\d{2}\s+\d{2}:\d{2})\s*\(UTC\)",
     re.IGNORECASE,
 )
 SYMBOL_RE = re.compile(r"[A-Z0-9]+B")
@@ -40,11 +40,17 @@ def extract_snapshot_events(text: str, announcement: dict | None = None) -> list
 
 
 def read_announcements(path: Path) -> list[dict]:
-    rows = []
+    latest = {}
     for line in path.read_text().splitlines():
         if not line.strip():
             continue
         row = json.loads(line)
+        key = (row.get("code"), row.get("id"))
+        observed = str(row.get("observed_ts") or "")
+        if key not in latest or observed >= str(latest[key].get("observed_ts") or ""):
+            latest[key] = row
+    rows = []
+    for row in latest.values():
         rows.extend(extract_snapshot_events(row.get("text") or "", row))
     dedup = {}
     for row in rows:
