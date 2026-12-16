@@ -108,13 +108,14 @@ def test_tradr_rows_capture_numeric_capgain_components(monkeypatch):
     monkeypatch.setattr("scripts.leveraged_distribution_event_recorder.requests.get", lambda *a, **k: Response())
     monkeypatch.setattr(
         "scripts.leveraged_distribution_event_recorder.tradr_pdf_text",
-        lambda content: "SNXX Tradr 2X Long SNDK Daily ETF 12/28/2026 12/28/2026 12/31/2026 $0.10 $1.20 $0.00 Final\n",
+        lambda content: "As of 12/15/2026\nSNXX Tradr 2X Long SNDK Daily ETF 12/28/2026 12/28/2026 12/31/2026 $0.10 $1.20 $0.00 Final\n",
     )
     rows = tradr_rows("SNXX", "2026-12-20T00:00:00+00:00", {"2026-12-28"})
     assert len(rows) == 1
     assert rows[0]["dividend_rate_usd"] == 1.3
     assert rows[0]["distribution_components_usd"]["short_term_capital_gain"] == 1.2
     assert rows[0]["amount_status"] == "final"
+    assert rows[0]["notice_asof_date"] == "2026-12-15"
     assert rows[0]["source"] == "tradr_official_capgains_pdf"
 
 
@@ -128,7 +129,7 @@ def test_tradr_rows_skip_tbd_amounts(monkeypatch):
     monkeypatch.setattr("scripts.leveraged_distribution_event_recorder.requests.get", lambda *a, **k: Response())
     monkeypatch.setattr(
         "scripts.leveraged_distribution_event_recorder.tradr_pdf_text",
-        lambda content: "SNXX Tradr 2X Long SNDK Daily ETF 12/28/2026 12/28/2026 12/31/2026 TBD TBD TBD Estimated\n",
+        lambda content: "As of 12/15/2026\nSNXX Tradr 2X Long SNDK Daily ETF 12/28/2026 12/28/2026 12/31/2026 TBD TBD TBD Estimated\n",
     )
     rows = tradr_rows("SNXX", "2026-12-20T00:00:00+00:00", {"2026-12-28"})
     assert len(rows) == 1

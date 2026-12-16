@@ -185,6 +185,8 @@ def tradr_rows(symbol: str, captured_utc: str, ex_dates: set[str]) -> list[dict]
     match = pattern.search(text)
     if match is None:
         return []
+    asof_match = re.search(r"As of\s+(\d{1,2}/\d{1,2}/\d{4})", text)
+    notice_asof = datetime.strptime(asof_match.group(1), "%m/%d/%Y").date().isoformat() if asof_match else None
     record_raw, ex_raw, pay_raw, income_raw, short_raw, long_raw, estimate_status = match.groups()
     def parse_us_date(value: str) -> str:
         return datetime.strptime(value, "%m/%d/%Y").date().isoformat()
@@ -208,6 +210,7 @@ def tradr_rows(symbol: str, captured_utc: str, ex_dates: set[str]) -> list[dict]
         "record_date": parse_us_date(record_raw),
         "payment_date": parse_us_date(pay_raw),
         "amount_status": estimate_status.lower(),
+        "notice_asof_date": notice_asof,
         "captured_utc": received_utc,
         "source": "tradr_official_capgains_pdf",
         "source_url": TRADR_DISTRIBUTIONS_URL,
