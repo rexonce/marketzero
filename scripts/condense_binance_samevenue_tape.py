@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import argparse
 import glob
+import gzip
 import json
 import sys
 from pathlib import Path
@@ -16,10 +17,21 @@ def expand(values: list[str]) -> list[Path]:
     return [path for path in out if path.exists()]
 
 
+def open_jsonl(path: Path):
+    if str(path).endswith(".gz"):
+        return gzip.open(path, "rt", encoding="utf-8")
+    return open(path, encoding="utf-8")
+
+
+def condensed_output_path(out_dir: Path, src: Path) -> Path:
+    name = src.name[:-3] if src.name.endswith(".gz") else src.name
+    return out_dir / name
+
+
 def condense_futures_file(src: Path, dst: Path, symbols: set[str]) -> int:
     count = 0
     tmp = dst.with_suffix(dst.suffix + ".tmp")
-    with open(src, encoding="utf-8") as inp, open(tmp, "w", encoding="utf-8") as out:
+    with open_jsonl(src) as inp, open(tmp, "w", encoding="utf-8") as out:
         for line in inp:
             if "bookTicker" in line:
                 event = "bookTicker"
@@ -49,7 +61,7 @@ def condense_futures_file(src: Path, dst: Path, symbols: set[str]) -> int:
 def condense_spot_file(src: Path, dst: Path, symbols: set[str]) -> int:
     count = 0
     tmp = dst.with_suffix(dst.suffix + ".tmp")
-    with open(src, encoding="utf-8") as inp, open(tmp, "w", encoding="utf-8") as out:
+    with open_jsonl(src) as inp, open(tmp, "w", encoding="utf-8") as out:
         for line in inp:
             if "spot_book_ticker" not in line:
                 continue
@@ -90,11 +102,11 @@ def main() -> int:
     args.out_dir.mkdir(parents=True, exist_ok=True)
     results = []
     for src in expand(args.futures_paths):
-        dst = args.out_dir / src.name
+        dst = condensed_output_path(args.out_dir, src)
         if should_refresh(src, dst, args.refresh_current):
             results.append({"input": str(src), "output": str(dst), "rows": condense_futures_file(src, dst, symbols)})
     for src in expand(args.spot_paths):
-        dst = args.out_dir / src.name
+        dst = condensed_output_path(args.out_dir, src)
         if should_refresh(src, dst, args.refresh_current):
             results.append({"input": str(src), "output": str(dst), "rows": condense_spot_file(src, dst, symbols)})
     print(json.dumps({"research_only": True, "symbols": sorted(symbols), "files": results}, indent=2))

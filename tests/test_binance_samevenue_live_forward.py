@@ -91,3 +91,23 @@ def test_missing_mark_rows_make_funding_incomplete_not_zero():
     events, missing = settlement_proxy_events([], 0, 9 * 3_600_000)
     assert events == []
     assert missing == [8 * 3_600_000]
+
+
+def test_condense_tape_reads_gzip_and_strips_suffix(tmp_path):
+    import gzip
+    import json
+    import subprocess
+    import sys
+
+    raw = tmp_path / "binance_execution_stream_20261216_00.jsonl.gz"
+    row = {"recv_unix":1.0,"recv_utc":"x","event":"bookTicker","symbol":"NVDAUSDT","data":{"b":"1","a":"2","B":"3","A":"4","E":1000}}
+    with gzip.open(raw, "wt", encoding="utf-8") as handle:
+        handle.write(json.dumps(row) + "\n")
+    out_dir = tmp_path / "out"
+    subprocess.run([
+        sys.executable, "scripts/condense_binance_samevenue_tape.py", "--symbols", "NVDA",
+        "--futures-paths", str(raw), "--spot-paths", str(tmp_path / "none"), "--out-dir", str(out_dir),
+    ], check=True, cwd="/home/ubuntu/repos/marketzero-impact-premium", capture_output=True)
+    out = out_dir / "binance_execution_stream_20261216_00.jsonl"
+    assert out.exists()
+    assert json.loads(out.read_text().splitlines()[0])["event"] == "bookTicker"
