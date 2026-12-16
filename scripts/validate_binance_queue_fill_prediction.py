@@ -275,7 +275,7 @@ def _tail_rows(frame: pd.DataFrame, before_ms: int, window_ms: int) -> pd.DataFr
     if frame.empty:
         return frame
     column = "transact_time" if "transact_time" in frame else "recv_ms"
-    return frame.loc[(frame[column] >= int(before_ms) - int(window_ms)) & (frame[column] < int(before_ms))].copy()
+    return frame.loc[frame[column] >= int(before_ms) - int(window_ms)].copy()
 
 
 def _episode_subset(episodes: pd.DataFrame, start_min: int, start_max: int | None, drop_warmup: bool) -> pd.DataFrame:

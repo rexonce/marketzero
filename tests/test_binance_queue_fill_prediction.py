@@ -149,6 +149,18 @@ def test_short_tail_before_rollover_does_not_count_as_full_warmup():
     assert all(start < 61_000 or start >= 91_000 for start in buy_starts)
 
 
+def test_overlapping_tail_preserves_unique_prior_file_trade():
+    first = depth_segment(20, 81)
+    second = depth_segment(60, 181)
+    columns = ["symbol", "recv_ms", "transact_time", "agg_trade_id", "price", "quantity", "is_buyer_maker"]
+    trade = pd.DataFrame([["X", 65_000, 65_000, 101, 99.0, 11.0, True]], columns=columns)
+    empty = pd.DataFrame(columns=columns)
+    episodes = simulate_streaming_segments([(first, trade), (second, empty)], 10.0, 60.0, 30)
+    row = episodes[(episodes.start_ms == 60_000) & (episodes.side == "buy")].iloc[0]
+    assert bool(row["filled"])
+    assert row["fill_delay_seconds"] == 5.0
+
+
 def test_duplicate_trade_uses_earliest_arrival_not_file_order():
     first = depth_segment(20, 81)
     second = depth_segment(60, 181)
