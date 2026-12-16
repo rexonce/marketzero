@@ -177,6 +177,8 @@ def main() -> None:
     freeze_ms = int(args.freeze_ms) if args.freeze_ms is not None else int(time.time() * 1000)
     if args.override_path and not args.override_path.exists():
         raise FileNotFoundError(f"override path does not exist: {args.override_path}")
+    if args.audited_income_path and not args.audited_income_path.exists():
+        raise FileNotFoundError(f"audited income path does not exist: {args.audited_income_path}")
     rows = ensemble_rows(
         latest_rows(args.trailing_path, "leveraged_distribution_amount_forecast", freeze_ms),
         latest_rows(args.structural_path, "leveraged_distribution_structural_forecast", freeze_ms),
