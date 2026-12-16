@@ -210,6 +210,13 @@ def funding_cash(entry_ms: int, exit_ms: int, perp_qty: float, mark_rows: list[d
     return {"cash_usd": total, "payments": payments, "complete": all(row.get("cash_usd_short_position") is not None for row in payments)}
 
 
+def latest_freeze(rows: list[dict], freeze_type: str) -> dict:
+    matches = [row for row in rows if row.get("freeze_type") == freeze_type]
+    if not matches:
+        raise ValueError(f"missing immutable freeze type {freeze_type}")
+    return matches[-1]
+
+
 def evaluate(paper: dict, withdrawal: dict, policy: dict, spot_rows: list[dict], depth_rows: list[dict], mark_rows: list[dict], rwa_rows: list[dict], now_ms: int) -> dict:
     activation_ms = parse_ms(policy["activation_utc"])
     entry_ms = parse_ms(paper["freeze_utc"])
@@ -310,9 +317,9 @@ def main() -> int:
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--asof-utc", default=None)
     args = parser.parse_args()
-    paper = read_jsonl(args.paper_freeze)[-1]
-    withdrawal = read_jsonl(args.withdrawal_freeze)[-1]
-    policy = read_jsonl(args.evaluation_policy)[-1]
+    paper = latest_freeze(read_jsonl(args.paper_freeze), "muu_delayed_activation_hypothetical_paper_trade_v1")
+    withdrawal = latest_freeze(read_jsonl(args.withdrawal_freeze), "muu_delayed_activation_withdrawal_plan_v1")
+    policy = latest_freeze(read_jsonl(args.evaluation_policy), "muu_delayed_activation_evaluation_policy_v1")
     now_ms = parse_ms(args.asof_utc) if args.asof_utc else int(datetime.now(timezone.utc).timestamp() * 1000)
     activation_ms = parse_ms(policy["activation_utc"])
     end_ms = min(now_ms, activation_ms + max(policy["evaluation_offsets_after_activation_secs"]) * 1000)
