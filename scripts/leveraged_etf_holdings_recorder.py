@@ -127,14 +127,35 @@ def parse_proshares(symbol: str, text: str, target_leverage: float) -> dict:
     def market_value(row: dict) -> float:
         return finite_float(row.get("Market Value"))
 
-    signed = sum(exposure(row) for row in rows)
-    gross = sum(abs(exposure(row)) for row in rows)
-    assets = sum(market_value(row) for row in rows)
-    net = signed / target_leverage if target_leverage else None
-    swaps = [row for row in rows if "SWAP" in (row.get("Security Description") or "").upper()]
-    futures = [row for row in rows if "FUTURE" in (row.get("Security Description") or "").upper() or "E-MINI" in (row.get("Security Description") or "").upper()]
-    direct = [row for row in rows if (row.get("Security Ticker") or "").strip()]
-    cashlike = [row for row in rows if market_value(row) and row not in direct]
+    def description(row: dict) -> str:
+        return (row.get("Security Description") or "").upper()
+
+    def is_derivative(row: dict) -> bool:
+        text = description(row)
+        return "SWAP" in text or "FUTURE" in text or "E-MINI" in text
+
+    def is_cashlike(row: dict) -> bool:
+        text = description(row)
+        return "PROSHARES GENIUS" in text or "MONEY MKT" in text or "MONEY MARKET" in text or "TREASURY" in text
+
+    def is_net_other(row: dict) -> bool:
+        return "NET OTHER ASSETS" in description(row)
+
+    swaps = [row for row in rows if "SWAP" in description(row)]
+    futures = [row for row in rows if "FUTURE" in description(row) or "E-MINI" in description(row)]
+    direct = [row for row in rows if (row.get("Security Ticker") or "").strip() and not is_cashlike(row) and not is_net_other(row) and not is_derivative(row)]
+    cashlike = [row for row in rows if is_cashlike(row) and not is_net_other(row)]
+
+    def exposure_contribution(row: dict) -> float:
+        if is_derivative(row):
+            return exposure(row)
+        if row in direct:
+            return market_value(row)
+        return 0.0
+
+    signed = sum(exposure_contribution(row) for row in rows)
+    gross = sum(abs(exposure_contribution(row)) for row in rows)
+    net = sum(market_value(row) for row in rows)
 
     def brief(row: dict) -> dict:
         return {
@@ -149,19 +170,19 @@ def parse_proshares(symbol: str, text: str, target_leverage: float) -> dict:
         "issuer": "proshares",
         "as_of": asof,
         "target_leverage": target_leverage,
-        "net_assets_inferred_usd": net,
+        "net_assets_usd": net,
         "signed_exposure_usd": signed,
         "gross_exposure_usd": gross,
         "signed_exposure_ratio": signed / net if net else None,
         "gross_exposure_ratio": gross / net if net else None,
-        "market_value_assets_sum_usd": assets,
-        "assets_to_inferred_nav_ratio": assets / net if net else None,
+        "target_leverage_validation_error_x": (signed / net - target_leverage) if net and target_leverage else None,
+        "market_value_assets_sum_usd": net,
         "signed_swap_exposure_usd": sum(exposure(row) for row in swaps),
         "gross_swap_exposure_usd": sum(abs(exposure(row)) for row in swaps),
         "signed_futures_exposure_usd": sum(exposure(row) for row in futures),
         "direct_equity_market_value_usd": sum(market_value(row) for row in direct),
         "cashlike_market_value_usd": sum(market_value(row) for row in cashlike),
-        "top_rows": [brief(row) for row in sorted(rows, key=lambda row: abs(exposure(row)) or market_value(row), reverse=True)[:10]],
+        "top_rows": [brief(row) for row in sorted(rows, key=lambda row: abs(exposure_contribution(row)) or abs(market_value(row)), reverse=True)[:10]],
         "row_count": len(rows),
     }
 
