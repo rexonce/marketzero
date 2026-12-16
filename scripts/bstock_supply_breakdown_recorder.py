@@ -27,38 +27,53 @@ def rpc_call(session: requests.Session, endpoint: str, method: str, params: list
     return body.get("result")
 
 
-def eth_call(session: requests.Session, contract: str, data: str, timeout_secs: float):
+def rpc_with_fallback(session: requests.Session, method: str, params: list, timeout_secs: float):
     errors = []
     for endpoint in RPC_ENDPOINTS:
         try:
-            return rpc_call(session, endpoint, "eth_call", [{"to": contract, "data": data}, "latest"], timeout_secs), endpoint, None
+            return rpc_call(session, endpoint, method, params, timeout_secs), endpoint, None
         except Exception as exc:
             errors.append(f"{endpoint}: {exc}")
     return None, None, "; ".join(errors)
+
+
+def eth_call(session: requests.Session, contract: str, data: str, timeout_secs: float, block_tag: str = "latest"):
+    return rpc_with_fallback(session, "eth_call", [{"to": contract, "data": data}, block_tag], timeout_secs)
 
 
 def uint256_hex_quantity(result: str | None) -> float | None:
     return None if result is None else int(result, 16) / 1e18
 
 
-def balance_of(session: requests.Session, contract: str, address: str, timeout_secs: float) -> tuple[float | None, str | None]:
+def balance_of(session: requests.Session, contract: str, address: str, timeout_secs: float, block_tag: str) -> tuple[float | None, str | None]:
     data = BALANCE_OF_SELECTOR + "0" * 24 + address.lower().removeprefix("0x")
-    result, _, error = eth_call(session, contract, data, timeout_secs)
+    result, _, error = eth_call(session, contract, data, timeout_secs, block_tag)
     return uint256_hex_quantity(result), error
 
 
 def snapshot_supply_breakdown(session: requests.Session, symbol: str, contract: str, labeled_addresses: dict[str, str], timeout_secs: float) -> dict:
-    total_result, _, total_error = eth_call(session, contract, TOTAL_SUPPLY_SELECTOR, timeout_secs)
-    total_supply = uint256_hex_quantity(total_result)
-    balances = {}
-    errors = {}
-    for label, address in labeled_addresses.items():
-        value, error = balance_of(session, contract, address, timeout_secs)
-        balances[label] = {"address": address.lower(), "raw_balance": value}
-        if error or value is None:
-            errors[label] = error or "missing balance"
+    block_result, _, block_error = rpc_with_fallback(session, "eth_blockNumber", [], timeout_secs)
+    block_number = None if block_result is None else int(block_result, 16)
+    block_tag = None if block_number is None else hex(block_number)
+    if block_error or block_tag is None:
+        total_supply = None
+        total_error = block_error or "missing block number"
+        balances = {label: {"address": address.lower(), "raw_balance": None} for label, address in labeled_addresses.items()}
+        errors = dict.fromkeys(labeled_addresses, "missing block number")
+    else:
+        total_result, _, total_error = eth_call(session, contract, TOTAL_SUPPLY_SELECTOR, timeout_secs, block_tag)
+        total_supply = uint256_hex_quantity(total_result)
+        balances = {}
+        errors = {}
+        for label, address in labeled_addresses.items():
+            value, error = balance_of(session, contract, address, timeout_secs, block_tag)
+            balances[label] = {"address": address.lower(), "raw_balance": value}
+            if error or value is None:
+                errors[label] = error or "missing balance"
     tracked = sum(row["raw_balance"] or 0 for row in balances.values())
     other = None if total_supply is None or errors else total_supply - tracked
+    if other is not None and other < -1e-8:
+        errors["unlabeled_balance"] = "negative unlabeled balance at pinned block"
     return {
         "event_type": "bstock_supply_breakdown",
         "research_only": True,
@@ -66,6 +81,7 @@ def snapshot_supply_breakdown(session: requests.Session, symbol: str, contract: 
         "captured_ms": int(time.time() * 1000),
         "symbol": symbol,
         "contract": contract.lower(),
+        "block_number": block_number,
         "total_supply_raw_units": total_supply,
         "labeled_balances": balances,
         "tracked_labeled_raw_units": tracked,
