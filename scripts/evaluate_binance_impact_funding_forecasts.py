@@ -90,6 +90,22 @@ def coverage_class(symbol_row: dict) -> str:
     return "interval_files_complete"
 
 
+
+def forecast_horizon_bucket(seconds_before_settlement: float) -> str:
+    seconds = float(seconds_before_settlement)
+    if seconds < 0.0:
+        return "post_boundary_error"
+    if seconds < 3_600.0:
+        return "lt_1h"
+    if seconds < 2 * 3_600.0:
+        return "1h_to_2h"
+    if seconds < 4 * 3_600.0:
+        return "2h_to_4h"
+    if seconds < 8 * 3_600.0:
+        return "4h_to_8h"
+    return "gte_8h"
+
+
 def evaluate_freezes(freeze_rows: list[dict], realized_by_settlement: dict[int, dict[str, dict]]) -> dict:
     evaluations = []
     for freeze in freeze_rows:
@@ -113,12 +129,14 @@ def evaluate_freezes(freeze_rows: list[dict], realized_by_settlement: dict[int, 
                 }
             if not forecast_rows:
                 continue
+            seconds_before = (settlement_ms - cutoff_ms) / 1000.0
             evaluations.append({
                 "symbol": symbol,
                 "cutoff_ms": cutoff_ms,
                 "cutoff_utc": freeze.get("cutoff_utc"),
                 "settlement_ms": settlement_ms,
-                "seconds_before_settlement": (settlement_ms - cutoff_ms) / 1000.0,
+                "seconds_before_settlement": seconds_before,
+                "horizon_bucket": forecast_horizon_bucket(seconds_before),
                 "coverage_class": coverage_class(symbol_row),
                 "actual_stream_proxy_bps": actual_bps,
                 "stream_proxy_evidence": realized,
@@ -131,6 +149,7 @@ def evaluate_freezes(freeze_rows: list[dict], realized_by_settlement: dict[int, 
             metric_rows.append({
                 "variant": name,
                 "coverage_class": evaluation["coverage_class"],
+                "horizon_bucket": evaluation["horizon_bucket"],
                 "error_bps": row["error_bps"],
                 "abs_error_bps": row["abs_error_bps"],
                 "sq_error_bps": row["error_bps"] ** 2,
@@ -140,10 +159,11 @@ def evaluate_freezes(freeze_rows: list[dict], realized_by_settlement: dict[int, 
     metrics = []
     if metric_rows:
         frame = pd.DataFrame(metric_rows)
-        for (variant, cohort), group in frame.groupby(["variant", "coverage_class"]):
+        for (variant, cohort, horizon), group in frame.groupby(["variant", "coverage_class", "horizon_bucket"]):
             item = {
                 "variant": variant,
                 "coverage_class": cohort,
+                "horizon_bucket": horizon,
                 "n": int(len(group)),
                 "mae_bps": float(group["abs_error_bps"].mean()),
                 "rmse_bps": float(np.sqrt(group["sq_error_bps"].mean())),
@@ -162,8 +182,9 @@ def evaluate_freezes(freeze_rows: list[dict], realized_by_settlement: dict[int, 
         "research_only": True,
         "live_trading_authorized": False,
         "realized_proxy_note": "actuals are latest pre-boundary markPrice stream funding rates, not official archived settlement rows; archive validation is still required when daily/monthly funding data is published",
+        "independence_note": "metrics are split by forecast-horizon bucket but still include overlapping repeated freeze rows for the same symbol/settlement; treat n as forecast observations rather than independent statistical samples",
         "evaluations": evaluations,
-        "metrics": sorted(metrics, key=lambda row: (row["coverage_class"], row["mae_bps"], row["variant"])),
+        "metrics": sorted(metrics, key=lambda row: (row["coverage_class"], row["horizon_bucket"], row["mae_bps"], row["variant"])),
     }
 
 

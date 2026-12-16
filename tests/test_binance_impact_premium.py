@@ -294,9 +294,11 @@ def test_evaluate_freezes_groups_errors_by_variant_and_coverage():
     evaluation = out["evaluations"][0]
     assert evaluation["coverage_class"] == "interval_files_complete"
     assert evaluation["forecasts"]["mechanism"]["error_bps"] == pytest.approx(0.5)
-    metrics = {(row["variant"], row["coverage_class"]): row for row in out["metrics"]}
-    assert metrics[("mechanism", "interval_files_complete")]["mae_bps"] == pytest.approx(0.5)
-    assert metrics[("persistence", "interval_files_complete")]["mae_bps"] == pytest.approx(1.0)
+    metrics = {(row["variant"], row["coverage_class"], row["horizon_bucket"]): row for row in out["metrics"]}
+    assert evaluation["horizon_bucket"] == "1h_to_2h"
+    assert metrics[("mechanism", "interval_files_complete", "1h_to_2h")]["mae_bps"] == pytest.approx(0.5)
+    assert metrics[("persistence", "interval_files_complete", "1h_to_2h")]["mae_bps"] == pytest.approx(1.0)
+    assert "overlapping repeated freeze rows" in out["independence_note"]
 
 
 def test_stream_proxy_target_confirmation_skips_stale_postboundary_rows(tmp_path):
