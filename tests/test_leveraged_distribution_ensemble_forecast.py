@@ -93,3 +93,16 @@ def test_weighted_ensemble_can_prioritize_realized_trailing_evidence():
     assert rows[0]["ensemble_distribution_yield_bp"] == 60.0
     assert rows[0]["ensemble_mode"] == "weighted_0.75_trailing_structural"
     assert rows[0]["model"] == "nport_trailing_weighted_v2"
+
+
+
+def test_degenerate_weight_cannot_disguise_single_source_as_blend():
+    trailing = {("MUU", "2026-12-29"): {"forecast_distribution_yield_bp": 40.0, "confidence": "low"}}
+    structural = {("MUU", "2026-12-29"): {"structural_distribution_yield_bp": 120.0}}
+    for weight in (0.0, 1.0):
+        try:
+            ensemble_rows(trailing, structural, 1_800_000_000_000, trailing_weight=weight)
+        except ValueError as exc:
+            assert "strictly between 0 and 1" in str(exc)
+        else:
+            raise AssertionError("degenerate weights must fail closed")

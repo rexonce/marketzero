@@ -51,8 +51,8 @@ def ensemble_rows(trailing: dict, structural: dict, freeze_ms: int, overrides: d
         trail_has_evidence = trail is not None and trail.get("confidence") != "no_evidence"
         if trail_has_evidence and struct:
             weight = float(trailing_weight)
-            if not 0.0 <= weight <= 1.0:
-                raise ValueError("trailing_weight must be between 0 and 1")
+            if not 0.0 < weight < 1.0:
+                raise ValueError("trailing_weight must be strictly between 0 and 1 when both evidence sources exist")
             point = weight * float(trail["forecast_distribution_yield_bp"]) + (1.0 - weight) * float(struct["structural_distribution_yield_bp"])
             mode = "equal_weight_structural_trailing" if weight == 0.5 else f"weighted_{weight:.2f}_trailing_structural"
             confidence = "medium_low"
