@@ -128,3 +128,14 @@ def test_capture_gap_does_not_create_false_timeout_or_history():
     buy_starts = sorted(episodes[episodes.side == "buy"]["start_ms"].unique())
     assert 20_000 not in buy_starts
     assert all(start < 100_000 or start >= 130_000 for start in buy_starts)
+
+
+def test_overlapping_capture_segments_do_not_double_count_fill_volume():
+    first = depth_segment(0, 71)
+    second = depth_segment(60, 151)
+    columns = ["symbol", "recv_ms", "transact_time", "agg_trade_id", "price", "quantity", "is_buyer_maker"]
+    trade = pd.DataFrame([["X", 65_000, 65_000, 99, 99.0, 6.0, True]], columns=columns)
+    episodes = simulate_streaming_segments([(first, trade), (second, trade)], 10.0, 60.0, 30)
+    row = episodes[(episodes.start_ms == 50_000) & (episodes.side == "buy")].iloc[0]
+    assert not bool(row["filled"])
+
