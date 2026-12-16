@@ -247,10 +247,12 @@ def main() -> int:
                 raise ValueError("no bStock contracts in RWA snapshot")
             result = scan_once(args.rpc_url, contracts, args.out, args.lookback_blocks, args.confirmation_blocks)
             print(json.dumps({"utc": utc_now(), **result}, sort_keys=True), flush=True)
+            failed = bool(result.get("errors")) or not bool(result.get("scan_complete"))
         except Exception as exc:
             print(json.dumps({"utc": utc_now(), "error": repr(exc)}, sort_keys=True), flush=True)
+            failed = True
         if args.once:
-            return 0
+            return 1 if failed else 0
         time.sleep(args.interval_secs)
 
 
