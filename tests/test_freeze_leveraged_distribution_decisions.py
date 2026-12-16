@@ -49,3 +49,26 @@ def test_structural_only_positive_edges_are_capped():
     assert ("INTW|2026-12-29", "2026-12-28T23:00:00+00:00") in capped
     assert ("TMF|2026-12-29", "2026-12-28T23:00:00+00:00") in accepted
     assert ("SOXS|2026-12-29", "2026-12-28T23:00:00+00:00") in accepted
+
+
+def test_visible_depth_impact_cost_adds_slippage_beyond_top_spread():
+    from scripts.freeze_leveraged_distribution_decisions import visible_depth_impact_cost_bp
+
+    spot = {"bid": 99.0, "ask": 101.0}
+    depth = {
+        "asks": [(101.0, 5.0), (102.0, 10.0)],
+        "bids": [(99.0, 5.0), (98.0, 10.0)],
+    }
+    cost, status, detail = visible_depth_impact_cost_bp(depth, spot, 1000.0)
+    assert status is None
+    assert detail["spot_depth_complete"] is True
+    assert cost > 100.0
+
+
+def test_visible_depth_impact_cost_fail_closed_when_depth_incomplete():
+    from scripts.freeze_leveraged_distribution_decisions import visible_depth_impact_cost_bp
+
+    cost, status, detail = visible_depth_impact_cost_bp({"asks": [(101.0, 1.0)], "bids": [(99.0, 1.0)]}, {"bid": 99.0, "ask": 101.0}, 1000.0)
+    assert cost is None
+    assert status == "insufficient_visible_spot_depth"
+    assert detail["spot_depth_complete"] is False

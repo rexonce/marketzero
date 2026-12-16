@@ -16,7 +16,10 @@ from scripts.replay_leveraged_distribution_shadow import (
     latest_amount_row,
     load_perp_marks,
     load_perp_quotes,
+    load_spot_depths,
     load_spot_quotes,
+    depth_vwap,
+    nearest_depth,
     parse_ms,
     read_jsonl,
 )
@@ -26,6 +29,7 @@ SAFETY_MARGIN_BP = 10.0
 MAX_POSITIONS_PER_EX_DATE = 3
 MAX_STRUCTURAL_ONLY_PER_EX_DATE = 1
 NOTIONAL_USD_PER_LEG = 1000.0
+POLICY_NAME = "leveraged_distribution_event_carry_v1_1_conservative_depth_gated"
 DECISION_HOURS_BEFORE_REFERENCE = 2.0
 # bookTicker is event-driven: no update means the best quote is unchanged, not necessarily stale.
 BOOKQUOTE_MAX_AGE_MS = 120_000
@@ -80,6 +84,7 @@ def candidate_row(
     spots = load_spot_quotes(spot_dir, symbol, start_ms, end_ms)
     perps = load_perp_quotes(futures_dir, perp_symbol, start_ms, end_ms)
     marks = load_perp_marks(futures_dir, perp_symbol, start_ms, end_ms)
+    depths = load_spot_depths(spot_dir, symbol, start_ms, end_ms)
     spot = latest_before(spots, decision_ms, BOOKQUOTE_MAX_AGE_MS)
     perp = latest_before(perps, decision_ms, BOOKQUOTE_MAX_AGE_MS)
     mark = latest_mark_before(marks, decision_ms)
@@ -105,13 +110,18 @@ def candidate_row(
     basis = basis_bp(spot, perp)
     if spot_mid is None or perp_mid is None or spot_spread is None or perp_spread is None or basis is None:
         return {**base, "decision": "cash", "status": "invalid_pre_decision_quotes", "fail_closed": True}
+    depth = nearest_depth(depths, decision_ms, BOOKQUOTE_MAX_AGE_MS)
+    depth_impact, depth_status, depth_detail = visible_depth_impact_cost_bp(depth, spot, NOTIONAL_USD_PER_LEG)
+    if depth_status is not None:
+        return {**base, "decision": "cash", "status": depth_status, "fail_closed": True, **depth_detail}
     amount_row = latest_amount_row(calendar_rows, symbol, str(freeze.get("ex_date")), decision_ms)
     forecast_row = latest_forecast_row(forecast_rows, symbol, str(freeze.get("ex_date")), decision_ms)
     net70_bp, amount_basis = distribution_net70_bp(amount_row, forecast_row, spot_mid)
     visible_spread_cost = spot_spread + perp_spread
+    visible_execution_cost = visible_spread_cost + float(depth_impact or 0.0)
     edge = expected_edge_bp(
         net70_bp,
-        visible_spread_cost,
+        visible_execution_cost,
         basis,
         float(mark.get("rate") or 0.0),
         fixed_roundtrip_fee_bp=FIXED_ROUNDTRIP_FEE_BP,
@@ -134,6 +144,9 @@ def candidate_row(
         "spot_spread_bp": spot_spread,
         "perp_spread_bp": perp_spread,
         "visible_spread_cost_bp": visible_spread_cost,
+        "visible_depth_impact_cost_bp": depth_impact,
+        "visible_execution_cost_bp": visible_execution_cost,
+        **depth_detail,
         "entry_basis_bp": basis,
         "latest_funding_rate": float(mark.get("rate") or 0.0),
         "latest_funding_rate_recv_utc": iso_ms(int(mark["recv_ms"])),
@@ -150,6 +163,29 @@ def candidate_row(
         },
         **edge,
     }
+
+
+def visible_depth_impact_cost_bp(depth: dict | None, spot: dict, notional_usd: float) -> tuple[float | None, str | None, dict]:
+    """Additional round-trip cost from visible depth beyond top-of-book spread."""
+    if depth is None:
+        return None, "missing_pre_decision_spot_depth", {}
+    ask = depth_vwap(depth.get("asks") or [], float(notional_usd))
+    bid = depth_vwap(depth.get("bids") or [], float(notional_usd))
+    detail = {
+        "spot_depth_ask_vwap": ask.get("vwap"),
+        "spot_depth_bid_vwap": bid.get("vwap"),
+        "spot_depth_ask_levels_used": ask.get("levels_used"),
+        "spot_depth_bid_levels_used": bid.get("levels_used"),
+        "spot_depth_complete": bool(ask.get("complete") and bid.get("complete")),
+    }
+    if not ask.get("complete") or not bid.get("complete") or not ask.get("vwap") or not bid.get("vwap"):
+        return None, "insufficient_visible_spot_depth", detail
+    try:
+        entry_cost = max(0.0, (float(ask["vwap"]) / float(spot["ask"]) - 1.0) * 10_000.0)
+        exit_cost = max(0.0, (float(spot["bid"]) / float(bid["vwap"]) - 1.0) * 10_000.0)
+    except (KeyError, TypeError, ZeroDivisionError):
+        return None, "invalid_pre_decision_spot_depth", detail
+    return entry_cost + exit_cost, None, detail
 
 
 def is_structural_only_forecast(row: dict) -> bool:
@@ -233,7 +269,7 @@ def freeze_decisions(
             reason = "nonpositive_expected_net_edge"
         out.append({
             "freeze_type": "leveraged_distribution_policy_decision",
-            "policy_name": "leveraged_distribution_event_carry_v1_conservative",
+            "policy_name": POLICY_NAME,
             "research_only": True,
             "live_trading_authorized": False,
             "freeze_utc": utc_now(),
