@@ -1,5 +1,6 @@
 from scripts.analyze_bstock_reconciliation_history import (
     burn_time_pattern,
+    fetch_binplorer_operations,
     daily_totals,
     net_address_flows,
     summarize_operations,
@@ -61,3 +62,36 @@ def test_summary_marks_recurring_operational_burn_pattern():
     assert row["burn_count"] == 2
     assert row["burn_to_mint_ratio"] == 0.6
     assert len(burn_time_pattern(rows)) == 2
+
+
+
+def test_binplorer_pagination_reuses_oldest_timestamp_for_same_second_events(monkeypatch):
+    urls = []
+
+    class Response:
+        def __init__(self, rows):
+            self.rows = rows
+
+        def raise_for_status(self):
+            return None
+
+        def json(self):
+            return {"operations": self.rows}
+
+    def fake_get(url, **kwargs):
+        urls.append(url)
+        if len(urls) == 1:
+            return Response([{
+                "timestamp": 100,
+                "transactionHash": "0x1",
+                "type": "transfer",
+                "value": "1000000000000000000",
+                "priority": 1,
+                "from": "0x" + "1" * 40,
+                "to": "0x" + "2" * 40,
+            }])
+        return Response([])
+
+    monkeypatch.setattr("scripts.analyze_bstock_reconciliation_history.requests.get", fake_get)
+    fetch_binplorer_operations("0xabc", 1, max_pages=2, sleep_secs=0)
+    assert "timestamp=100" in urls[1]

@@ -71,7 +71,7 @@ def fetch_binplorer_operations(contract: str, start_unix: int, max_pages: int = 
         oldest = min(int(row["timestamp"]) for row in rows)
         if oldest < int(start_unix):
             break
-        before = oldest - 1
+        before = oldest
         if sleep_secs:
             time.sleep(float(sleep_secs))
     operations = [row for row in operations if row["timestamp"] >= int(start_unix)]
