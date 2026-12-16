@@ -210,7 +210,7 @@ def test_timeout_label_end_includes_cleanup_quote_delay():
         "initial_spread_bps": 2.0,
     }
     frame, _columns = prepare_frame(pd.DataFrame([episode]), 60)
-    assert frame.iloc[0]["label_end_ms"] == 61_500
+    assert frame.iloc[0]["label_end_ms"] == 62_000
 
 
 def test_policy_execution_metrics_do_not_condition_on_passive_markout_availability():
@@ -229,3 +229,16 @@ def test_policy_execution_metrics_do_not_condition_on_passive_markout_availabili
     assert baseline["mean_execution_savings_vs_taker_bps"] == 1.0
     selected = next(row for row in rows if row["policy"] == "top10_score")
     assert selected["execution_label_coverage"] == 1.0
+
+
+def test_missing_cleanup_quote_does_not_change_timeout_split_membership():
+    base = {
+        "symbol": "X", "side": "buy", "start_ms": 0, "event_ms": 60_000,
+        "filled": False, "net_markout_60s_bps": np.nan,
+        "cleanup_cost_bps": 2.0, "immediate_taker_cost_bps": 1.0,
+        "capture_bps": 1.0, "initial_spread_bps": 2.0,
+    }
+    missing = dict(base)
+    delayed = dict(base, cleanup_quote_delay_ms=1_500)
+    frame, _columns = prepare_frame(pd.DataFrame([missing, delayed]), 60)
+    assert frame["label_end_ms"].tolist() == [62_000, 62_000]
