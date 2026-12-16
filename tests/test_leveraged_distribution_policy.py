@@ -1,0 +1,60 @@
+from scripts.leveraged_distribution_policy import distribution_net70_bp, expected_edge_bp
+
+
+def test_amount_beats_forecast_for_net_distribution():
+    amount, source = distribution_net70_bp(
+        {"dividend_rate_usd": 0.5},
+        {"net_70pct_forecast_yield_bp": 20.0},
+        10.0,
+    )
+    assert amount == 350.0
+    assert source == "point_in_time_amount"
+
+
+def test_forecast_fallback_and_no_evidence():
+    assert distribution_net70_bp(None, {"net_70pct_forecast_yield_bp": 20.0}, 10.0) == (20.0, "trailing_forecast")
+    assert distribution_net70_bp(None, None, 10.0) == (0.0, "no_amount_evidence")
+
+
+def test_edge_charges_negative_basis_and_negative_funding_only_conservatively():
+    out = expected_edge_bp(100.0, 2.0, -20.0, -0.0001)
+    assert out["basis_discount_cost_bp"] == 20.0
+    assert out["funding_cost_bp"] == 3.0
+    assert out["expected_net_edge_bp"] == 37.0
+
+
+def test_positive_funding_reduces_cost_but_positive_basis_is_not_credited():
+    out = expected_edge_bp(100.0, 2.0, 20.0, 0.0001)
+    assert out["basis_discount_cost_bp"] == 0.0
+    assert out["funding_cost_bp"] == -3.0
+    assert out["expected_net_edge_bp"] == 63.0
+
+
+def test_freeze_decisions_ranks_top_three_positive_candidates(monkeypatch):
+    import scripts.freeze_leveraged_distribution_decisions as mod
+
+    freezes = []
+    for symbol in ["AAA", "BBB", "CCC", "DDD", "EEE"]:
+        freezes.append({
+            "freeze_type": "leveraged_distribution_announcement_reaction_shadow",
+            "event_key": f"{symbol}|2026-12-23",
+            "symbol": symbol,
+            "ex_date": "2026-12-23",
+            "reference_time_utc": "2026-12-23T01:00:00+00:00",
+        })
+
+    edges = {"AAA": 50.0, "BBB": 40.0, "CCC": 30.0, "DDD": 20.0, "EEE": -5.0}
+
+    def fake_candidate(freeze, calendar_rows, forecast_rows, futures_dir, spot_dir, decision_ms):
+        return {
+            "event_key": freeze["event_key"], "symbol": freeze["symbol"], "ex_date": freeze["ex_date"],
+            "decision_time_utc": mod.iso_ms(decision_ms), "status": "evaluated",
+            "expected_net_edge_bp": edges[freeze["symbol"]],
+        }
+
+    monkeypatch.setattr(mod, "candidate_row", fake_candidate)
+    out = mod.freeze_decisions(freezes, [], [], __import__('pathlib').Path('.'), __import__('pathlib').Path('.'), "2026-12-23", now_ms=1_800_000_000_000)
+    entered = {row["symbol"] for row in out if row["decision"] == "enter"}
+    assert entered == {"AAA", "BBB", "CCC"}
+    assert [row for row in out if row["symbol"] == "DDD"][0]["decision_reason"] == "positive_edge_but_ranked_below_max_positions"
+    assert [row for row in out if row["symbol"] == "EEE"][0]["decision_reason"] == "nonpositive_expected_net_edge"

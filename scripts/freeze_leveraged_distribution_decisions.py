@@ -1,0 +1,239 @@
+"""Freeze immutable leveraged-distribution carry decisions under the v1 policy."""
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+import time
+from datetime import datetime, timezone
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+
+from scripts.leveraged_distribution_policy import basis_bp, distribution_net70_bp, expected_edge_bp, mid_quote, spread_bp
+from scripts.replay_leveraged_distribution_shadow import (
+    iso_ms,
+    latest_amount_row,
+    load_perp_marks,
+    load_perp_quotes,
+    load_spot_quotes,
+    parse_ms,
+    read_jsonl,
+)
+
+FIXED_ROUNDTRIP_FEE_BP = 28.0
+SAFETY_MARGIN_BP = 10.0
+MAX_POSITIONS_PER_EX_DATE = 3
+NOTIONAL_USD_PER_LEG = 1000.0
+
+
+def utc_now() -> str:
+    return datetime.now(timezone.utc).isoformat()
+
+
+def latest_before(rows: list[dict], target_ms: int, max_age_ms: int = 10_000) -> dict | None:
+    before = [row for row in rows if int(row["recv_ms"]) <= int(target_ms)]
+    if not before:
+        return None
+    row = before[-1]
+    return row if target_ms - int(row["recv_ms"]) <= max_age_ms else None
+
+
+def latest_mark_before(rows: list[dict], target_ms: int, max_age_ms: int = 60_000) -> dict | None:
+    return latest_before(rows, target_ms, max_age_ms)
+
+
+def latest_forecast_row(rows: list[dict], symbol: str, ex_date: str, asof_ms: int) -> dict | None:
+    candidates = []
+    for row in rows:
+        if row.get("freeze_type") != "leveraged_distribution_amount_forecast":
+            continue
+        if str(row.get("symbol") or "").upper() != symbol or str(row.get("ex_date")) != ex_date:
+            continue
+        try:
+            freeze_ms = parse_ms(row.get("freeze_utc"))
+        except Exception:
+            continue
+        if freeze_ms <= asof_ms:
+            candidates.append((freeze_ms, row))
+    return None if not candidates else sorted(candidates, key=lambda item: item[0])[-1][1]
+
+
+def candidate_row(
+    freeze: dict,
+    calendar_rows: list[dict],
+    forecast_rows: list[dict],
+    futures_dir: Path,
+    spot_dir: Path,
+    decision_ms: int,
+) -> dict:
+    symbol = str(freeze["symbol"]).upper()
+    perp_symbol = str(freeze.get("perp_symbol") or f"{symbol}USDT")
+    start_ms = decision_ms - 15 * 60_000
+    end_ms = decision_ms + 15 * 60_000
+    spots = load_spot_quotes(spot_dir, symbol, start_ms, end_ms)
+    perps = load_perp_quotes(futures_dir, perp_symbol, start_ms, end_ms)
+    marks = load_perp_marks(futures_dir, perp_symbol, start_ms, end_ms)
+    spot = latest_before(spots, decision_ms)
+    perp = latest_before(perps, decision_ms)
+    mark = latest_mark_before(marks, decision_ms)
+    base = {
+        "event_key": freeze.get("event_key"),
+        "symbol": symbol,
+        "spot_symbol": freeze.get("spot_symbol"),
+        "perp_symbol": perp_symbol,
+        "ex_date": freeze.get("ex_date"),
+        "reference_time_utc": freeze.get("reference_time_utc"),
+        "decision_time_utc": iso_ms(decision_ms),
+    }
+    if spot is None or perp is None or mark is None:
+        return {**base, "decision": "cash", "status": "missing_pre_decision_quote_or_funding", "fail_closed": True}
+    sync_gap_ms = abs(int(spot["recv_ms"]) - int(perp["recv_ms"]))
+    if sync_gap_ms > 2_000:
+        return {**base, "decision": "cash", "status": "pre_decision_quotes_not_synchronized", "sync_gap_ms": sync_gap_ms, "fail_closed": True}
+    spot_mid = mid_quote(spot)
+    perp_mid = mid_quote(perp)
+    spot_spread = spread_bp(spot)
+    perp_spread = spread_bp(perp)
+    basis = basis_bp(spot, perp)
+    if spot_mid is None or perp_mid is None or spot_spread is None or perp_spread is None or basis is None:
+        return {**base, "decision": "cash", "status": "invalid_pre_decision_quotes", "fail_closed": True}
+    amount_row = latest_amount_row(calendar_rows, symbol, str(freeze.get("ex_date")), decision_ms)
+    forecast_row = latest_forecast_row(forecast_rows, symbol, str(freeze.get("ex_date")), decision_ms)
+    net70_bp, amount_basis = distribution_net70_bp(amount_row, forecast_row, spot_mid)
+    visible_spread_cost = spot_spread + perp_spread
+    edge = expected_edge_bp(
+        net70_bp,
+        visible_spread_cost,
+        basis,
+        float(mark.get("rate") or 0.0),
+        fixed_roundtrip_fee_bp=FIXED_ROUNDTRIP_FEE_BP,
+        safety_margin_bp=SAFETY_MARGIN_BP,
+    )
+    return {
+        **base,
+        "status": "evaluated",
+        "decision": "candidate",
+        "notional_usd_per_leg": NOTIONAL_USD_PER_LEG,
+        "position": "long_bstock_short_binance_perp",
+        "exit_time_utc": iso_ms(parse_ms(freeze["reference_time_utc"]) + 24 * 3_600_000),
+        "input_quote_age_ms": {
+            "spot": decision_ms - int(spot["recv_ms"]),
+            "perp": decision_ms - int(perp["recv_ms"]),
+            "mark": decision_ms - int(mark["recv_ms"]),
+        },
+        "sync_gap_ms": sync_gap_ms,
+        "spot_mid": spot_mid,
+        "perp_mid": perp_mid,
+        "spot_spread_bp": spot_spread,
+        "perp_spread_bp": perp_spread,
+        "visible_spread_cost_bp": visible_spread_cost,
+        "entry_basis_bp": basis,
+        "latest_funding_rate": float(mark.get("rate") or 0.0),
+        "latest_funding_rate_recv_utc": iso_ms(int(mark["recv_ms"])),
+        "net70_distribution_bp": net70_bp,
+        "amount_basis": amount_basis,
+        "amount_row_used": amount_row,
+        "forecast_row_used": None if forecast_row is None else {
+            "freeze_utc": forecast_row.get("freeze_utc"),
+            "model": forecast_row.get("model"),
+            "forecast_distribution_yield_bp": forecast_row.get("forecast_distribution_yield_bp"),
+            "net_70pct_forecast_yield_bp": forecast_row.get("net_70pct_forecast_yield_bp"),
+        },
+        **edge,
+    }
+
+
+def existing_keys(path: Path) -> set[tuple[str, str]]:
+    keys = set()
+    for row in read_jsonl(path):
+        if row.get("freeze_type") == "leveraged_distribution_policy_decision":
+            keys.add((str(row.get("event_key")), str(row.get("decision_time_utc"))))
+    return keys
+
+
+def freeze_decisions(
+    shadow_rows: list[dict],
+    calendar_rows: list[dict],
+    forecast_rows: list[dict],
+    futures_dir: Path,
+    spot_dir: Path,
+    ex_date: str,
+    now_ms: int | None = None,
+) -> list[dict]:
+    now_ms = int(time.time() * 1000) if now_ms is None else int(now_ms)
+    rows = []
+    for freeze in shadow_rows:
+        if freeze.get("freeze_type") != "leveraged_distribution_announcement_reaction_shadow":
+            continue
+        if str(freeze.get("ex_date")) != ex_date:
+            continue
+        decision_ms = parse_ms(freeze["reference_time_utc"]) - 3_600_000
+        if now_ms < decision_ms:
+            continue
+        rows.append((freeze, decision_ms))
+    candidates = []
+    for freeze, decision_ms in rows:
+        candidates.append(candidate_row(freeze, calendar_rows, forecast_rows, futures_dir, spot_dir, decision_ms))
+    positive = [row for row in candidates if row.get("status") == "evaluated" and float(row.get("expected_net_edge_bp") or 0.0) > 0.0]
+    positive.sort(key=lambda row: float(row.get("expected_net_edge_bp")), reverse=True)
+    accepted = {(row["event_key"], row["decision_time_utc"]) for row in positive[:MAX_POSITIONS_PER_EX_DATE]}
+    out = []
+    for row in candidates:
+        key = (row["event_key"], row["decision_time_utc"])
+        if row.get("status") != "evaluated":
+            decision = "cash"
+            reason = row.get("status")
+        elif key in accepted:
+            decision = "enter"
+            reason = "positive_edge_ranked_within_max_positions"
+        elif float(row.get("expected_net_edge_bp") or 0.0) > 0.0:
+            decision = "cash"
+            reason = "positive_edge_but_ranked_below_max_positions"
+        else:
+            decision = "cash"
+            reason = "nonpositive_expected_net_edge"
+        out.append({
+            "freeze_type": "leveraged_distribution_policy_decision",
+            "policy_name": "leveraged_distribution_event_carry_v1_conservative",
+            "research_only": True,
+            "live_trading_authorized": False,
+            "freeze_utc": utc_now(),
+            **row,
+            "decision": decision,
+            "decision_reason": reason,
+        })
+    return out
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--shadow-freeze-path", type=Path, required=True)
+    parser.add_argument("--calendar-paths", nargs="+", required=True)
+    parser.add_argument("--forecast-path", type=Path, required=True)
+    parser.add_argument("--futures-dir", type=Path, required=True)
+    parser.add_argument("--spot-dir", type=Path, required=True)
+    parser.add_argument("--ex-date", required=True)
+    parser.add_argument("--out", type=Path, required=True)
+    parser.add_argument("--asof-utc", default=None, help="testing/backfill override; normal operation uses current time")
+    args = parser.parse_args()
+    now_ms = parse_ms(args.asof_utc) if args.asof_utc else int(time.time() * 1000)
+    shadow_rows = read_jsonl(args.shadow_freeze_path)
+    calendar_rows = []
+    for path in args.calendar_paths:
+        calendar_rows.extend(read_jsonl(Path(path)))
+    forecast_rows = read_jsonl(args.forecast_path)
+    rows = freeze_decisions(shadow_rows, calendar_rows, forecast_rows, args.futures_dir, args.spot_dir, args.ex_date, now_ms)
+    existing = existing_keys(args.out)
+    new_rows = [row for row in rows if (str(row.get("event_key")), str(row.get("decision_time_utc"))) not in existing]
+    if new_rows:
+        args.out.parent.mkdir(parents=True, exist_ok=True)
+        with args.out.open("a", encoding="utf-8") as handle:
+            for row in new_rows:
+                handle.write(json.dumps(row, sort_keys=True) + "\n")
+    print(json.dumps({"evaluated": len(rows), "new_rows": len(new_rows), "entered": sum(row.get("decision") == "enter" for row in rows)}))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
