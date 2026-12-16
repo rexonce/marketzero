@@ -48,3 +48,19 @@ def test_string_depth_levels_are_numeric_before_exit_sweep():
     fut = [depth(snap + 1000, [["99.0", "20.0"]], [["100.0", "20.0"]], futures=True)]
     out = evaluate_race(entry(), spot, fut, snap + 1500)
     assert out["arms"][0]["status"] == "evaluated"
+
+
+def test_fixed_exit_uses_latest_quote_before_exit_not_closer_future_quote():
+    from scripts.freeze_bstock_snapshot_race_entry import parse_ms
+    snap = parse_ms("2026-12-17T01:00:00Z")
+    target = snap + 1000
+    spot = [
+        depth(target - 500, [[100.0, 20.0]], [[101.0, 1.0]]),
+        depth(target + 500, [[105.0, 20.0]], [[106.0, 1.0]]),
+    ]
+    fut = [
+        depth(target - 500, [[99.0, 20.0]], [[100.0, 20.0]], futures=True),
+        depth(target + 500, [[104.0, 20.0]], [[105.0, 20.0]], futures=True),
+    ]
+    out = evaluate_race(entry(), spot, fut, snap + 1500)
+    assert out["arms"][0]["spot_exit_vwap"] == 100.0

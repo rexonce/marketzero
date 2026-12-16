@@ -13,7 +13,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from scripts.binance_spot_execution_recorder import normalize_bstock_base
-from scripts.freeze_bstock_snapshot_race_entry import hourly_paths, normalize_levels, parse_ms, read_rows, row_recv_ms, sweep_quantity
+from scripts.freeze_bstock_snapshot_race_entry import hourly_paths, latest_before, normalize_levels, parse_ms, read_rows, row_recv_ms, sweep_quantity
 
 EXIT_OFFSETS_SECS = (1, 2, 5, 10, 20, 30, 60, 120)
 NEAREST_TOLERANCE_MS = 1_800
@@ -71,8 +71,8 @@ def evaluate_race(entry_freeze: dict, spot_rows: list[dict], futures_rows: list[
         if target_ms > int(evaluation_ms):
             arms.append({"offset_secs": offset, "status": "not_yet_reached"})
             continue
-        spot_row = nearest_row([row for row in spot_rows if row.get("type") == "spot_ws_partial_depth"], target_ms)
-        futures_row = nearest_row([row for row in futures_rows if row.get("event") == "depthUpdate"], target_ms)
+        spot_row = latest_before([row for row in spot_rows if row.get("type") == "spot_ws_partial_depth"], lambda row: True, target_ms, max_age_ms=NEAREST_TOLERANCE_MS)
+        futures_row = latest_before([row for row in futures_rows if row.get("event") == "depthUpdate"], lambda row: True, target_ms, max_age_ms=NEAREST_TOLERANCE_MS)
         if spot_row is None or futures_row is None:
             arms.append({"offset_secs": offset, "status": "missing_causal_contemporaneous_depth", "spot_depth_found": spot_row is not None, "futures_depth_found": futures_row is not None})
             continue
