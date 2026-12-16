@@ -50,8 +50,7 @@ def dedupe_transfers(paths: list[Path], symbol: str) -> tuple[list[dict], int]:
     rows = []
     for path in paths:
         rows.extend(read_jsonl(path))
-    seen = set()
-    out = []
+    best = {}
     token = (symbol + "B").upper()
     for row in rows:
         if row.get("event_type") not in (None, "bstock_transfer"):
@@ -59,11 +58,12 @@ def dedupe_transfers(paths: list[Path], symbol: str) -> tuple[list[dict], int]:
         if row.get("symbol") and str(row["symbol"]).upper() not in (symbol.upper(), token):
             continue
         key = (row.get("transaction_hash"), row.get("log_index"), row.get("block_number"), row.get("from"), row.get("to"), row.get("amount_raw_units"))
-        if key in seen:
+        if row.get("amount_raw_units") is None or not row.get("from") or not row.get("to"):
             continue
-        seen.add(key)
-        if row.get("amount_raw_units") is not None and row.get("from") and row.get("to"):
-            out.append(row)
+        current = best.get(key)
+        if current is None or (transfer_time_ms(current) is None and transfer_time_ms(row) is not None):
+            best[key] = row
+    out = list(best.values())
     timed = [row for row in out if transfer_time_ms(row) is not None]
     untimed_count = len(out) - len(timed)
     return sorted(timed, key=lambda row: (transfer_time_ms(row), int(row.get("log_index") or 0))), untimed_count

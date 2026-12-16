@@ -92,3 +92,17 @@ def test_untimed_transfer_invalidates_bounds(tmp_path):
     result = analyze("MUU", [transfers], holders, {"0xhot": "hotwallet"}, record, transfer_coverage_start_ms=record)
     assert result["untimed_transfer_rows_excluded"] == 1
     assert result["postrecord_retained_upper_bound_raw_units"] is None
+
+
+def test_timestamped_duplicate_replaces_untimed_copy(tmp_path):
+    transfers = tmp_path / "transfers.jsonl"
+    holders = tmp_path / "holders.jsonl"
+    record = parse_time("2026-12-10T01:00:00Z")
+    untimed = {"transaction_hash": "same", "log_index": 0, "from": "0xhot", "to": "0xuser", "amount_raw_units": 5.0, "transfer_type": "transfer"}
+    timed = dict(untimed, block_timestamp_unix=record / 1000 + 10)
+    write_jsonl(transfers, [untimed, timed])
+    write_jsonl(holders, [{"captured_ms": record + 100_000, "holders": [{"address": "0xuser", "raw_balance": 8.0}]}])
+    result = analyze("MUU", [transfers], holders, {"0xhot": "hotwallet"}, record, transfer_coverage_start_ms=record)
+    assert result["untimed_transfer_rows_excluded"] == 0
+    assert result["cohort_bounds_valid"] is True
+    assert result["postrecord_retained_upper_bound_raw_units"] == 5.0
