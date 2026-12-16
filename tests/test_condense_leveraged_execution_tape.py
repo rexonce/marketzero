@@ -48,3 +48,14 @@ def test_condense_recent_reprocesses_when_symbol_filter_changes(tmp_path):
     assert condense_recent(raw, out, {"SQQQ"}, 1)["files"] == []
     second = condense_recent(raw, out, {"SQQQ", "TQQQ"}, 1)
     assert second["files"][0]["rows"] == 2
+
+
+def test_condense_file_refuses_to_overwrite_raw_input(tmp_path):
+    src = tmp_path / "binance_execution_stream_20261216_01.jsonl"
+    src.write_text("")
+    try:
+        condense_file(src, src, {"SQQQ"})
+    except ValueError as exc:
+        assert "must not overwrite" in str(exc)
+    else:
+        raise AssertionError("expected overwrite guard")

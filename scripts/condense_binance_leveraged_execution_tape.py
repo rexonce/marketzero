@@ -27,6 +27,8 @@ def compact_row(row: dict) -> dict | None:
 
 
 def condense_file(src: Path, dst: Path, symbols: set[str]) -> int:
+    if src.resolve() == dst.resolve():
+        raise ValueError("condensed output must not overwrite its raw input tape")
     count = 0
     dst.parent.mkdir(parents=True, exist_ok=True)
     tmp = dst.with_suffix(dst.suffix + ".tmp")
