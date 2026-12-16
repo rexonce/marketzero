@@ -39,7 +39,8 @@ def distribution_net70_bp(amount_row: dict | None, forecast_row: dict | None, sp
             pass
     if forecast_row is not None:
         try:
-            return float(forecast_row.get("net_70pct_forecast_yield_bp") or 0.0), "trailing_forecast"
+            source = "ensemble_forecast" if forecast_row.get("freeze_type") == "leveraged_distribution_ensemble_forecast" else "trailing_forecast"
+            return float(forecast_row.get("net_70pct_forecast_yield_bp") or 0.0), source
         except (TypeError, ValueError):
             pass
     return 0.0, "no_amount_evidence"

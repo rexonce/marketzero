@@ -14,6 +14,7 @@ def test_amount_beats_forecast_for_net_distribution():
 
 def test_forecast_fallback_and_no_evidence():
     assert distribution_net70_bp(None, {"net_70pct_forecast_yield_bp": 20.0}, 10.0) == (20.0, "trailing_forecast")
+    assert distribution_net70_bp(None, {"net_70pct_forecast_yield_bp": 20.0, "freeze_type": "leveraged_distribution_ensemble_forecast"}, 10.0) == (20.0, "ensemble_forecast")
     assert distribution_net70_bp(None, None, 10.0) == (0.0, "no_amount_evidence")
 
 

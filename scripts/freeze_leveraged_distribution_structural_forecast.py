@@ -147,7 +147,7 @@ def edgar_search_series(cik: str, series_id: str, asof_ms: int) -> list[dict]:
         "q": f'"{series_id}"',
         "forms": "NPORT-P",
         "dateRange": "custom",
-        "startdt": "2024-01-01",
+        "startdt": "2023-01-01",
         "enddt": cutoff,
     }
     response = requests.get("https://efts.sec.gov/LATEST/search-index", params=params, headers=USER_AGENT, timeout=20)

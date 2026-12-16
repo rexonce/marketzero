@@ -46,7 +46,7 @@ def latest_mark_before(rows: list[dict], target_ms: int, max_age_ms: int = 60_00
 def latest_forecast_row(rows: list[dict], symbol: str, ex_date: str, asof_ms: int) -> dict | None:
     candidates = []
     for row in rows:
-        if row.get("freeze_type") != "leveraged_distribution_amount_forecast":
+        if row.get("freeze_type") not in {"leveraged_distribution_amount_forecast", "leveraged_distribution_ensemble_forecast"}:
             continue
         if str(row.get("symbol") or "").upper() != symbol or str(row.get("ex_date")) != ex_date:
             continue
@@ -55,8 +55,9 @@ def latest_forecast_row(rows: list[dict], symbol: str, ex_date: str, asof_ms: in
         except Exception:
             continue
         if freeze_ms <= asof_ms:
-            candidates.append((freeze_ms, row))
-    return None if not candidates else sorted(candidates, key=lambda item: item[0])[-1][1]
+            priority = 1 if row.get("freeze_type") == "leveraged_distribution_ensemble_forecast" else 0
+            candidates.append((freeze_ms, priority, row))
+    return None if not candidates else sorted(candidates, key=lambda item: (item[0], item[1]))[-1][2]
 
 
 def candidate_row(
@@ -139,6 +140,7 @@ def candidate_row(
             "model": forecast_row.get("model"),
             "forecast_distribution_yield_bp": forecast_row.get("forecast_distribution_yield_bp"),
             "net_70pct_forecast_yield_bp": forecast_row.get("net_70pct_forecast_yield_bp"),
+            "ensemble_mode": forecast_row.get("ensemble_mode"),
         },
         **edge,
     }

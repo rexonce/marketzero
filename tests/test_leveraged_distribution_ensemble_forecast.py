@@ -1,0 +1,42 @@
+from scripts.freeze_leveraged_distribution_decisions import latest_forecast_row
+from scripts.freeze_leveraged_distribution_ensemble_forecast import ensemble_rows
+from scripts.validate_leveraged_distribution_structural import regression_metrics
+
+
+def test_equal_weight_ensemble_combines_latest_rows():
+    trailing = {("SQQQ", "2026-12-23"): {"forecast_distribution_yield_bp": 100.0, "event_key": "t", "confidence": "low"}}
+    structural = {("SQQQ", "2026-12-23"): {"structural_distribution_yield_bp": 150.0, "event_key": "s"}}
+    rows = ensemble_rows(trailing, structural, 1_800_000_000_000)
+    assert len(rows) == 1
+    assert rows[0]["ensemble_distribution_yield_bp"] == 125.0
+    assert rows[0]["net_70pct_ensemble_yield_bp"] == 87.5
+    assert rows[0]["ensemble_mode"] == "equal_weight_structural_trailing"
+
+
+def test_ensemble_falls_back_without_structural_row():
+    trailing = {("UVXY", "2026-12-23"): {"forecast_distribution_yield_bp": 0.0, "confidence": "no_evidence"}}
+    rows = ensemble_rows(trailing, {}, 1_800_000_000_000)
+    assert rows[0]["ensemble_mode"] == "trailing_only_structural_unavailable"
+    assert rows[0]["confidence"] == "no_evidence"
+
+
+def test_regression_metrics_reports_error_and_correlation():
+    rows = [
+        {"pred": 10.0, "actual_yield_bp": 12.0},
+        {"pred": 20.0, "actual_yield_bp": 18.0},
+        {"pred": 30.0, "actual_yield_bp": 30.0},
+    ]
+    out = regression_metrics(rows, "pred")
+    assert out["n"] == 3
+    assert out["mae_bp"] == 4.0 / 3.0
+    assert out["pearson"] > 0.98
+
+
+def test_decision_forecast_loader_prefers_causal_ensemble_row():
+    rows = [
+        {"freeze_type": "leveraged_distribution_amount_forecast", "symbol": "SQQQ", "ex_date": "2026-12-23", "freeze_utc": "2026-12-16T00:00:00+00:00", "model": "trailing"},
+        {"freeze_type": "leveraged_distribution_ensemble_forecast", "symbol": "SQQQ", "ex_date": "2026-12-23", "freeze_utc": "2026-12-16T00:00:00+00:00", "model": "ensemble"},
+        {"freeze_type": "leveraged_distribution_ensemble_forecast", "symbol": "SQQQ", "ex_date": "2026-12-23", "freeze_utc": "2026-12-17T00:00:00+00:00", "model": "future"},
+    ]
+    row = latest_forecast_row(rows, "SQQQ", "2026-12-23", 1_797_400_000_000)
+    assert row["model"] == "ensemble"
