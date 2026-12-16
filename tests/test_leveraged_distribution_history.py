@@ -1,0 +1,30 @@
+from scripts.analyze_leveraged_distribution_history import attach_yields, prior_close, summarize
+
+
+def test_prior_close_uses_strictly_earlier_contemporaneous_close():
+    closes = {"2026-09-22": 33.77, "2026-09-23": 31.0}
+    assert prior_close(closes, "2026-09-23") == ("2026-09-22", 33.77)
+
+
+def test_attach_yields_computes_gross_and_net70():
+    events = [{
+        "symbol": "SQQQ",
+        "ex_date": "2026-09-23",
+        "distribution_amount_usd": 0.473413,
+        "distribution_components_usd": {"cash_dividend": 0.473413},
+    }]
+    rows = attach_yields(events, {"2026-09-22": 33.77}, "2026-01-01", "2026-12-31")
+    assert round(rows[0]["gross_distribution_yield_bp"], 1) == 140.2
+    assert round(rows[0]["net70_distribution_yield_bp"], 1) == 98.1
+
+
+def test_summary_counts_income_and_capital_gain_separately():
+    rows = [
+        {"gross_distribution_yield_bp": 10.0, "distribution_components_usd": {"cash_dividend": 1.0}},
+        {"gross_distribution_yield_bp": 20.0, "distribution_components_usd": {"short_term_capital_gain": 1.0}},
+    ]
+    row = summarize("MUU", rows, "2026-12-16T00:00:00Z")
+    assert row["event_count"] == 2
+    assert row["income_event_count"] == 1
+    assert row["capital_gain_event_count"] == 1
+    assert row["gross_yield_median_bp"] == 15.0
