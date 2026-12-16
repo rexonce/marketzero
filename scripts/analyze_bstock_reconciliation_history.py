@@ -47,11 +47,15 @@ def normalize_operation(row: dict) -> dict | None:
         return None
 
 
-def fetch_binplorer_operations(contract: str, start_unix: int, max_pages: int = 30, sleep_secs: float = 3.0, timeout_secs: float = 20.0) -> list[dict]:
+def fetch_binplorer_operations(contract: str, start_unix: int, max_pages: int = 30, sleep_secs: float = 3.0, timeout_secs: float = 20.0) -> tuple[list[dict], dict]:
     operations = []
     seen = set()
     before = None
+    pages_fetched = 0
+    oldest_seen = None
+    exhausted = False
     for _ in range(int(max_pages)):
+        pages_fetched += 1
         url = BINPLORER_URL.format(contract=contract)
         if before is not None:
             url += f"&timestamp={before}"
@@ -59,6 +63,7 @@ def fetch_binplorer_operations(contract: str, start_unix: int, max_pages: int = 
         response.raise_for_status()
         rows = response.json().get("operations") or []
         if not rows:
+            exhausted = True
             break
         for raw in rows:
             row = normalize_operation(raw)
@@ -69,13 +74,23 @@ def fetch_binplorer_operations(contract: str, start_unix: int, max_pages: int = 
                 seen.add(key)
                 operations.append(row)
         oldest = min(int(row["timestamp"]) for row in rows)
+        oldest_seen = oldest if oldest_seen is None else min(oldest_seen, oldest)
         if oldest < int(start_unix):
             break
         before = oldest
         if sleep_secs:
             time.sleep(float(sleep_secs))
     operations = [row for row in operations if row["timestamp"] >= int(start_unix)]
-    return sorted(operations, key=lambda row: (row["timestamp"], str(row.get("transaction_hash") or ""), int(row.get("priority") or 0)))
+    complete = exhausted or oldest_seen is None or oldest_seen < int(start_unix)
+    meta = {
+        "history_complete_to_start": complete,
+        "pages_fetched": pages_fetched,
+        "oldest_indexed_unix": oldest_seen,
+        "oldest_indexed_utc": datetime.fromtimestamp(oldest_seen, timezone.utc).isoformat() if oldest_seen is not None else None,
+    }
+    if not complete:
+        meta["partial_history_reason"] = "max_pages reached before crossing start_unix"
+    return sorted(operations, key=lambda row: (row["timestamp"], str(row.get("transaction_hash") or ""), int(row.get("priority") or 0))), meta
 
 
 def daily_totals(operations: list[dict]) -> list[dict]:
@@ -198,8 +213,9 @@ def main() -> int:
     parser.add_argument("--out", type=Path, required=True)
     args = parser.parse_args()
     start_unix = int(datetime.fromisoformat(args.start_utc.replace("Z", "+00:00")).timestamp())
-    operations = fetch_binplorer_operations(args.contract, start_unix, args.max_pages, args.sleep_secs)
+    operations, fetch_meta = fetch_binplorer_operations(args.contract, start_unix, args.max_pages, args.sleep_secs)
     row = summarize_operations(args.symbol, args.contract, start_unix, operations, args.inventory_address)
+    row.update(fetch_meta)
     args.out.parent.mkdir(parents=True, exist_ok=True)
     with args.out.open("a", encoding="utf-8") as handle:
         handle.write(json.dumps(row, sort_keys=True) + "\n")

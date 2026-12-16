@@ -95,3 +95,26 @@ def test_binplorer_pagination_reuses_oldest_timestamp_for_same_second_events(mon
     monkeypatch.setattr("scripts.analyze_bstock_reconciliation_history.requests.get", fake_get)
     fetch_binplorer_operations("0xabc", 1, max_pages=2, sleep_secs=0)
     assert "timestamp=100" in urls[1]
+
+
+
+def test_binplorer_max_pages_marks_history_partial(monkeypatch):
+    class Response:
+        def raise_for_status(self):
+            return None
+
+        def json(self):
+            return {"operations": [{
+                "timestamp": 100,
+                "transactionHash": "0x1",
+                "type": "mint",
+                "value": "1000000000000000000",
+                "priority": 1,
+                "from": "0x" + "0" * 40,
+                "to": "0x" + "2" * 40,
+            }]}
+
+    monkeypatch.setattr("scripts.analyze_bstock_reconciliation_history.requests.get", lambda *args, **kwargs: Response())
+    _, meta = fetch_binplorer_operations("0xabc", 50, max_pages=1, sleep_secs=0)
+    assert meta["history_complete_to_start"] is False
+    assert meta["partial_history_reason"] == "max_pages reached before crossing start_unix"
