@@ -1,7 +1,7 @@
 from scripts.freeze_leveraged_distribution_decisions import freeze_decisions
 
 
-def test_policy_decision_is_two_hours_before_reference_and_exit_is_24h_after_entry(tmp_path):
+def test_policy_decision_is_two_hours_before_ex_midnight_and_exit_is_24h_after_entry(tmp_path):
     shadow = [{
         "freeze_type": "leveraged_distribution_announcement_reaction_shadow",
         "event_key": "SQQQ|2026-12-23",
@@ -21,8 +21,8 @@ def test_policy_decision_is_two_hours_before_reference_and_exit_is_24h_after_ent
         now_ms=1_800_000_000_000_000,
     )
     assert len(rows) == 1
-    assert rows[0]["decision_time_utc"] == "2026-12-22T23:00:00+00:00"
-    assert rows[0]["exit_time_utc"] == "2026-12-23T23:00:00+00:00"
+    assert rows[0]["decision_time_utc"] == "2026-12-22T22:00:00+00:00"
+    assert rows[0]["exit_time_utc"] == "2026-12-23T22:00:00+00:00"
     assert rows[0]["decision"] == "cash"
     assert rows[0]["fail_closed"] is True
 
@@ -33,7 +33,7 @@ def test_structural_only_positive_edges_are_capped():
     def row(symbol, edge, mode):
         return {
             "event_key": f"{symbol}|2026-12-29",
-            "decision_time_utc": "2026-12-28T23:00:00+00:00",
+            "decision_time_utc": "2026-12-28T22:00:00+00:00",
             "expected_net_edge_bp": edge,
             "forecast_row_used": {"ensemble_mode": mode},
         }
@@ -45,10 +45,10 @@ def test_structural_only_positive_edges_are_capped():
         row("SOXS", 70.0, "equal_weight_structural_trailing"),
     ]
     accepted, capped = select_positive_candidates(positive)
-    assert ("MVLL|2026-12-29", "2026-12-28T23:00:00+00:00") in accepted
-    assert ("INTW|2026-12-29", "2026-12-28T23:00:00+00:00") in capped
-    assert ("TMF|2026-12-29", "2026-12-28T23:00:00+00:00") in accepted
-    assert ("SOXS|2026-12-29", "2026-12-28T23:00:00+00:00") in accepted
+    assert ("MVLL|2026-12-29", "2026-12-28T22:00:00+00:00") in accepted
+    assert ("INTW|2026-12-29", "2026-12-28T22:00:00+00:00") in capped
+    assert ("TMF|2026-12-29", "2026-12-28T22:00:00+00:00") in accepted
+    assert ("SOXS|2026-12-29", "2026-12-28T22:00:00+00:00") in accepted
 
 
 def test_visible_depth_impact_cost_adds_slippage_beyond_top_spread():
