@@ -425,6 +425,36 @@ def load_multiplier_series(path: Path | None, symbol: str, start_ms: int, end_ms
     return sorted(rows, key=lambda x: x["captured_ms"])
 
 
+def load_exact_multiplier_events(path: Path | None, symbol: str, start_ms: int, end_ms: int) -> list[dict]:
+    """Exact post-event block-log evidence keyed by effective timestamp."""
+    if path is None or not path.exists():
+        return []
+    rows = []
+    for row in iter_jsonl(path):
+        if row.get("event_type") != "bstock_multiplier_exact_event" or str(row.get("symbol") or "").upper() != symbol:
+            continue
+        try:
+            captured_ms = int(row["effective_at_unix"]) * 1000
+            ui = float(row["new_multiplier"])
+        except (KeyError, TypeError, ValueError):
+            continue
+        if start_ms - 3_600_000 <= captured_ms <= end_ms + 3_600_000:
+            rows.append({
+                "captured_ms": captured_ms,
+                "ui_multiplier": ui,
+                "pending_multiplier": None,
+                "pending_effective_at_unix": None,
+                "pending_effective_at_utc": None,
+                "exact_event_transaction_hash": row.get("transaction_hash"),
+                "exact_event_block_number": row.get("block_number"),
+            })
+    return rows
+
+
+def merged_multiplier_series(state_rows: list[dict], exact_rows: list[dict]) -> list[dict]:
+    return sorted(state_rows + exact_rows, key=lambda row: int(row["captured_ms"]))
+
+
 def latest_multiplier_before(series: list[dict], target_ms: int) -> dict | None:
     before = [row for row in series if int(row["captured_ms"]) <= int(target_ms)]
     return before[-1] if before else None
@@ -853,7 +883,7 @@ def evaluate_branch(
     }
 
 
-def replay_freeze(freeze: dict, calendar_rows: list[dict], futures_dir: Path, spot_dir: Path, multiplier_path: Path | None = None) -> list[dict]:
+def replay_freeze(freeze: dict, calendar_rows: list[dict], futures_dir: Path, spot_dir: Path, multiplier_path: Path | None = None, exact_event_path: Path | None = None) -> list[dict]:
     reference_ms = exact_event_reference_ms(freeze, calendar_rows)
     exit_values = [float(x) for x in freeze.get("exit_hours_relative_to_reference") or [24.0]]
     if int(time.time() * 1000) < reference_ms + int(min(exit_values) * 3_600_000):
@@ -864,7 +894,10 @@ def replay_freeze(freeze: dict, calendar_rows: list[dict], futures_dir: Path, sp
     spots = load_spot_quotes(spot_dir, symbol, earliest, latest)
     perps = load_perp_quotes(futures_dir, str(freeze.get("perp_symbol") or f"{symbol}USDT"), earliest, latest)
     marks = load_perp_marks(futures_dir, str(freeze.get("perp_symbol") or f"{symbol}USDT"), earliest, latest)
-    multipliers = load_multiplier_series(multiplier_path, symbol, earliest, latest)
+    multipliers = merged_multiplier_series(
+        load_multiplier_series(multiplier_path, symbol, earliest, latest),
+        load_exact_multiplier_events(exact_event_path, symbol, earliest, latest),
+    )
     depths = load_spot_depths(spot_dir, symbol, earliest, latest)
     out = []
     for decision in decision_times(freeze, calendar_rows):
@@ -880,6 +913,7 @@ def main() -> int:
     parser.add_argument("--futures-dir", type=Path, default=Path("artifacts/binance_execution_stream"))
     parser.add_argument("--spot-dir", type=Path, default=Path("artifacts/binance_spot_execution_stream"))
     parser.add_argument("--multiplier-path", type=Path, default=None)
+    parser.add_argument("--exact-event-path", type=Path, default=None)
     parser.add_argument("--out", type=Path, required=True)
     args = parser.parse_args()
     calendar_rows = []
@@ -889,10 +923,12 @@ def main() -> int:
         calendar_rows.extend(binance_distribution_calendar_rows(raw_rows))
     rows = []
     for freeze in read_jsonl(args.freeze_path):
-        rows.extend(replay_freeze(freeze, calendar_rows, args.futures_dir, args.spot_dir, args.multiplier_path))
+        rows.extend(replay_freeze(freeze, calendar_rows, args.futures_dir, args.spot_dir, args.multiplier_path, args.exact_event_path))
     input_paths = {args.freeze_path.resolve(), *(Path(path).resolve() for path in args.calendar_paths)}
     if args.multiplier_path is not None:
         input_paths.add(args.multiplier_path.resolve())
+    if args.exact_event_path is not None:
+        input_paths.add(args.exact_event_path.resolve())
     out_path = args.out.resolve()
     if out_path in input_paths:
         raise ValueError("--out must not overwrite immutable freeze, calendar, or multiplier inputs")

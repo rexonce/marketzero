@@ -1,7 +1,9 @@
+import json
+
 import pandas as pd
 import pytest
 
-from scripts.replay_leveraged_distribution_shadow import depth_vwap, evaluate_branch, event_multiplier_evidence, exact_event_reference_ms, funding_cash, pair_after, replay_freeze
+from scripts.replay_leveraged_distribution_shadow import depth_vwap, evaluate_branch, event_multiplier_evidence, exact_event_reference_ms, funding_cash, load_exact_multiplier_events, pair_after, replay_freeze
 
 
 def quote(ms, bid, ask, qty=100.0):
@@ -570,3 +572,20 @@ def test_exact_multiplier_credit_is_not_given_to_post_adjustment_entry():
     assert result["exact_multiplier_credit_timing"] == "unavailable"
     assert result["credit_usd_scenarios"]["exact_multiplier_mark"] is None
     assert result["total_bp_scenarios"]["exact_multiplier_mark"] is None
+
+
+def test_exact_multiplier_event_rows_become_effective_time_series(tmp_path):
+    path = tmp_path / "exact.jsonl"
+    path.write_text(json.dumps({
+        "event_type": "bstock_multiplier_exact_event",
+        "symbol": "SQQQ",
+        "effective_at_unix": 3_600,
+        "new_multiplier": 1.01,
+        "transaction_hash": "0xabc",
+        "block_number": 123,
+    }) + "\n")
+    rows = load_exact_multiplier_events(path, "SQQQ", 0, 10_000_000)
+    assert len(rows) == 1
+    assert rows[0]["captured_ms"] == 3_600_000
+    assert rows[0]["ui_multiplier"] == 1.01
+    assert rows[0]["exact_event_transaction_hash"] == "0xabc"

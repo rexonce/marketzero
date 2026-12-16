@@ -14,7 +14,9 @@ from scripts.replay_leveraged_distribution_shadow import (
     exact_event_reference_ms,
     evaluate_branch,
     iso_ms,
+    load_exact_multiplier_events,
     load_multiplier_series,
+    merged_multiplier_series,
     load_perp_marks,
     load_perp_quotes,
     load_spot_depths,
@@ -51,6 +53,7 @@ def replay_policy_decisions(
     futures_dir: Path,
     spot_dir: Path,
     multiplier_path: Path | None,
+    exact_event_path: Path | None = None,
     now_ms: int | None = None,
 ) -> list[dict]:
     now_ms = int(time.time() * 1000) if now_ms is None else int(now_ms)
@@ -83,7 +86,10 @@ def replay_policy_decisions(
         spots = load_spot_quotes(spot_dir, symbol, start_ms, end_ms)
         perps = load_perp_quotes(futures_dir, perp_symbol, start_ms, end_ms)
         marks = load_perp_marks(futures_dir, perp_symbol, start_ms, end_ms)
-        multipliers = load_multiplier_series(multiplier_path, symbol, start_ms, end_ms)
+        multipliers = merged_multiplier_series(
+            load_multiplier_series(multiplier_path, symbol, start_ms, end_ms),
+            load_exact_multiplier_events(exact_event_path, symbol, start_ms, end_ms),
+        )
         depths = load_spot_depths(spot_dir, symbol, start_ms, end_ms)
         branch = {"branch": "policy_fixed_24h_from_entry", "decision_ms": decision_ms}
         exit_hours = (exit_ms - reference_ms) / 3_600_000
@@ -116,6 +122,7 @@ def main() -> int:
     parser.add_argument("--futures-dir", type=Path, required=True)
     parser.add_argument("--spot-dir", type=Path, required=True)
     parser.add_argument("--multiplier-path", type=Path)
+    parser.add_argument("--exact-event-path", type=Path)
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--asof-utc", default=None)
     args = parser.parse_args()
@@ -130,6 +137,7 @@ def main() -> int:
         args.futures_dir,
         args.spot_dir,
         args.multiplier_path,
+        args.exact_event_path,
         now_ms,
     )
     existing = replayed_keys(args.out)
