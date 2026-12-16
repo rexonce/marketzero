@@ -48,26 +48,33 @@ def hourly_paths(directory: Path, prefix: str, target_ms: int, hours_back: int =
     return paths
 
 
-def read_rows(paths: list[Path], tail_bytes: int | None = 8_000_000) -> list[dict]:
+def parse_rows(lines, keep=None) -> list[dict]:
+    rows = []
+    for line in lines:
+        try:
+            row = json.loads(line)
+        except json.JSONDecodeError:
+            continue
+        if keep is None or keep(row):
+            rows.append(row)
+    return rows
+
+
+def read_rows(paths: list[Path], tail_bytes: int | None = 8_000_000, keep=None) -> list[dict]:
     rows = []
     for path in paths:
         try:
             if str(path).endswith(".gz") or tail_bytes is None:
                 with open_text(path) as handle:
-                    lines = handle.read().splitlines()
+                    rows.extend(parse_rows(handle, keep))
             else:
                 with path.open("rb") as handle:
                     handle.seek(0, 2)
                     size = handle.tell()
                     handle.seek(max(0, size - int(tail_bytes)))
-                    lines = handle.read().decode(errors="ignore").splitlines()
+                    rows.extend(parse_rows(handle.read().decode(errors="ignore").splitlines(), keep))
         except OSError:
             continue
-        for line in lines:
-            try:
-                rows.append(json.loads(line))
-            except json.JSONDecodeError:
-                continue
     return rows
 
 
@@ -288,12 +295,15 @@ def main() -> int:
     snapshot_ms = parse_ms(args.snapshot_time_utc)
     spot_paths = hourly_paths(args.spot_race_dir, "binance_spot_race_stream", decision_ms)
     futures_paths = hourly_paths(args.futures_depth_dir, "binance_execution_stream", decision_ms)
-    spot_rows = read_rows(spot_paths)
-    futures_rows = read_rows(futures_paths)
+    canonical_base, _ = normalize_bstock_base(args.symbol)
+    spot_keep = lambda row: row.get("symbol") == canonical_base and row.get("type") == "spot_ws_partial_depth"  # noqa: E731
+    futures_keep = lambda row: row.get("symbol") == f"{canonical_base}USDT" and row.get("event") == "depthUpdate"  # noqa: E731
+    spot_rows = read_rows(spot_paths, keep=spot_keep)
+    futures_rows = read_rows(futures_paths, keep=futures_keep)
     row = freeze_entry(spot_rows, futures_rows, args.symbol, snapshot_ms, decision_ms, args.forecast_net_increment_bp, args.notional_usd)
     if row.get("status") == "fail_closed_missing_causal_executable_depth":
-        full_spot_rows = read_rows(spot_paths, tail_bytes=None)
-        full_futures_rows = read_rows(futures_paths, tail_bytes=None)
+        full_spot_rows = read_rows(spot_paths, tail_bytes=None, keep=spot_keep)
+        full_futures_rows = read_rows(futures_paths, tail_bytes=None, keep=futures_keep)
         if len(full_spot_rows) != len(spot_rows) or len(full_futures_rows) != len(futures_rows):
             row = freeze_entry(full_spot_rows, full_futures_rows, args.symbol, snapshot_ms, decision_ms, args.forecast_net_increment_bp, args.notional_usd)
             row["full_tape_fallback_used"] = True

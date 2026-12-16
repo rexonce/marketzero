@@ -75,3 +75,10 @@ def test_read_rows_can_full_read_after_tail_fallback(tmp_path):
     path.write_text('{"a":1}\n{"a":2}\n')
     assert len(read_rows([path], tail_bytes=10)) == 1
     assert len(read_rows([path], tail_bytes=None)) == 2
+
+
+def test_read_rows_keep_filters_symbols_before_materializing(tmp_path):
+    path = tmp_path / "tape.jsonl"
+    path.write_text('{"symbol":"CRM","type":"spot_ws_partial_depth"}\n{"symbol":"SPY","type":"spot_ws_partial_depth"}\n')
+    rows = read_rows([path], tail_bytes=None, keep=lambda row: row.get("symbol") == "CRM")
+    assert [row["symbol"] for row in rows] == ["CRM"]
