@@ -84,9 +84,10 @@ def load_klines(symbol: str, market: str, days: list[str]) -> pd.DataFrame:
 
 
 def close_at_or_before(frame: pd.DataFrame, target_ms: int) -> dict:
-    rows = frame.loc[frame["open_time"].astype("int64") <= int(target_ms)]
+    # A one-minute candle close is not knowable until the next candle boundary.
+    rows = frame.loc[frame["open_time"].astype("int64") + 60_000 <= int(target_ms)]
     if rows.empty:
-        raise ValueError("no candle at or before target")
+        raise ValueError("no closed candle at or before target")
     row = rows.iloc[-1]
     return {"close": float(row["close"]), "open_time_ms": int(row["open_time"]), "open_time_utc": iso_ms(int(row["open_time"]))}
 
