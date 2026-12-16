@@ -11,6 +11,11 @@ import requests
 
 BALANCE_OF_SELECTOR = "0x70a08231"
 TOTAL_SUPPLY_SELECTOR = "0x18160ddd"
+MINT_ENABLED_SELECTOR = "0xd1239730"
+BURN_ENABLED_SELECTOR = "0x5dc96d16"
+COMPLIANCE_SELECTOR = "0x6290865d"
+PAUSE_MANAGER_SELECTOR = "0xabd13afe"
+EFFECTIVE_AT_SELECTOR = "0x97a4064f"
 RPC_ENDPOINTS = ["https://bsc.publicnode.com", "https://bsc-rpc.publicnode.com", "https://bsc.api.pocket.network"]
 
 
@@ -51,6 +56,31 @@ def balance_of(session: requests.Session, contract: str, address: str, timeout_s
     return uint256_hex_quantity(result), error
 
 
+def bool_hex_quantity(result: str | None) -> bool | None:
+    return None if result is None else bool(int(result, 16))
+
+
+def address_hex_result(result: str | None) -> str | None:
+    return None if result is None else "0x" + result[-40:]
+
+
+def scalar_contract_state(session: requests.Session, contract: str, timeout_secs: float, block_tag: str) -> dict:
+    state = {}
+    errors = {}
+    for key, selector, parser in (
+        ("mint_enabled", MINT_ENABLED_SELECTOR, bool_hex_quantity),
+        ("burn_enabled", BURN_ENABLED_SELECTOR, bool_hex_quantity),
+        ("compliance", COMPLIANCE_SELECTOR, address_hex_result),
+        ("pause_manager", PAUSE_MANAGER_SELECTOR, address_hex_result),
+        ("multiplier_effective_at", EFFECTIVE_AT_SELECTOR, lambda x: None if x is None else int(x, 16)),
+    ):
+        result, _, error = eth_call(session, contract, selector, timeout_secs, block_tag)
+        state[key] = None if error else parser(result)
+        if error:
+            errors[key] = error
+    return state, errors
+
+
 def snapshot_supply_breakdown(session: requests.Session, symbol: str, contract: str, labeled_addresses: dict[str, str], timeout_secs: float) -> dict:
     block_result, _, block_error = rpc_with_fallback(session, "eth_blockNumber", [], timeout_secs)
     block_number = None if block_result is None else int(block_result, 16)
@@ -61,6 +91,7 @@ def snapshot_supply_breakdown(session: requests.Session, symbol: str, contract: 
         balances = {label: {"address": address.lower(), "raw_balance": None} for label, address in labeled_addresses.items()}
         errors = dict.fromkeys(labeled_addresses, "missing block number")
     else:
+        contract_state = {}
         total_result, _, total_error = eth_call(session, contract, TOTAL_SUPPLY_SELECTOR, timeout_secs, block_tag)
         total_supply = uint256_hex_quantity(total_result)
         balances = {}
@@ -70,8 +101,11 @@ def snapshot_supply_breakdown(session: requests.Session, symbol: str, contract: 
             balances[label] = {"address": address.lower(), "raw_balance": value}
             if error or value is None:
                 errors[label] = error or "missing balance"
+        contract_state, state_errors = scalar_contract_state(session, contract, timeout_secs, block_tag)
+        errors.update(state_errors)
     tracked = sum(row["raw_balance"] or 0 for row in balances.values())
-    other = None if total_supply is None or errors else total_supply - tracked
+    critical_missing = total_supply is None or any(row["raw_balance"] is None for row in balances.values())
+    other = None if critical_missing else total_supply - tracked
     if other is not None and other < -1e-8:
         errors["unlabeled_balance"] = "negative unlabeled balance at pinned block"
     return {
@@ -83,6 +117,7 @@ def snapshot_supply_breakdown(session: requests.Session, symbol: str, contract: 
         "contract": contract.lower(),
         "block_number": block_number,
         "total_supply_raw_units": total_supply,
+        "contract_state": contract_state or None,
         "labeled_balances": balances,
         "tracked_labeled_raw_units": tracked,
         "unlabeled_raw_units": other,

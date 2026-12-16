@@ -20,6 +20,14 @@ def test_snapshot_uses_one_pinned_block(monkeypatch):
     monkeypatch.setattr(recorder, "rpc_call", fake_rpc)
     row = recorder.snapshot_supply_breakdown(None, "MUU", "0x" + "1" * 40, {"hot": "0x" + "2" * 40}, 1.0)
     assert row["block_number"] == 100
-    assert calls == [hex(100), hex(100)]
+    assert len(calls) == 7 and set(calls) == {hex(100)}
     assert row["unlabeled_raw_units"] == -1.0
     assert row["errors"]["unlabeled_balance"] == "negative unlabeled balance at pinned block"
+
+
+def test_bool_and_address_results():
+    from scripts.bstock_supply_breakdown_recorder import address_hex_result, bool_hex_quantity
+
+    assert bool_hex_quantity(hex(1)) is True
+    assert bool_hex_quantity(hex(0)) is False
+    assert address_hex_result("0x" + "0" * 24 + "a" * 40) == "0x" + "a" * 40
