@@ -72,10 +72,10 @@ def replay_policy_decisions(
             })
             continue
         reference_ms = exact_event_reference_ms(freeze, calendar_rows)
-        exit_ms = reference_ms + 24 * 3_600_000
+        decision_ms = parse_ms(decision_row["decision_time_utc"])
+        exit_ms = decision_ms + 24 * 3_600_000
         if now_ms < exit_ms + 600_000:
             continue
-        decision_ms = parse_ms(decision_row["decision_time_utc"])
         symbol = str(freeze["symbol"]).upper()
         perp_symbol = str(freeze.get("perp_symbol") or f"{symbol}USDT")
         start_ms = decision_ms - 10_000
@@ -85,8 +85,9 @@ def replay_policy_decisions(
         marks = load_perp_marks(futures_dir, perp_symbol, start_ms, end_ms)
         multipliers = load_multiplier_series(multiplier_path, symbol, start_ms, end_ms)
         depths = load_spot_depths(spot_dir, symbol, start_ms, end_ms)
-        branch = {"branch": "policy_reference_minus_1h", "decision_ms": decision_ms}
-        result = evaluate_branch(freeze, branch, 24.0, spots, perps, marks, multipliers, depths, reference_ms)
+        branch = {"branch": "policy_fixed_24h_from_entry", "decision_ms": decision_ms}
+        exit_hours = (exit_ms - reference_ms) / 3_600_000
+        result = evaluate_branch(freeze, branch, exit_hours, spots, perps, marks, multipliers, depths, reference_ms)
         out.append({
             "event_type": "leveraged_distribution_policy_decision_replay",
             "research_only": True,

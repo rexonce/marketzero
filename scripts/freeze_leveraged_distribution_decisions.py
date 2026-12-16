@@ -25,6 +25,7 @@ FIXED_ROUNDTRIP_FEE_BP = 28.0
 SAFETY_MARGIN_BP = 10.0
 MAX_POSITIONS_PER_EX_DATE = 3
 NOTIONAL_USD_PER_LEG = 1000.0
+DECISION_HOURS_BEFORE_REFERENCE = 2.0
 
 
 def utc_now() -> str:
@@ -86,6 +87,7 @@ def candidate_row(
         "ex_date": freeze.get("ex_date"),
         "reference_time_utc": freeze.get("reference_time_utc"),
         "decision_time_utc": iso_ms(decision_ms),
+        "exit_time_utc": iso_ms(decision_ms + 24 * 3_600_000),
     }
     if spot is None or perp is None or mark is None:
         return {**base, "decision": "cash", "status": "missing_pre_decision_quote_or_funding", "fail_closed": True}
@@ -117,7 +119,6 @@ def candidate_row(
         "decision": "candidate",
         "notional_usd_per_leg": NOTIONAL_USD_PER_LEG,
         "position": "long_bstock_short_binance_perp",
-        "exit_time_utc": iso_ms(parse_ms(freeze["reference_time_utc"]) + 24 * 3_600_000),
         "input_quote_age_ms": {
             "spot": decision_ms - int(spot["recv_ms"]),
             "perp": decision_ms - int(perp["recv_ms"]),
@@ -171,7 +172,7 @@ def freeze_decisions(
             continue
         if str(freeze.get("ex_date")) != ex_date:
             continue
-        decision_ms = parse_ms(freeze["reference_time_utc"]) - 3_600_000
+        decision_ms = parse_ms(freeze["reference_time_utc"]) - int(DECISION_HOURS_BEFORE_REFERENCE * 3_600_000)
         if now_ms < decision_ms:
             continue
         rows.append((freeze, decision_ms))
@@ -234,7 +235,7 @@ def main() -> int:
         if str(freeze.get("ex_date")) != args.ex_date:
             continue
         try:
-            decision_ms = parse_ms(freeze["reference_time_utc"]) - 3_600_000
+            decision_ms = parse_ms(freeze["reference_time_utc"]) - int(DECISION_HOURS_BEFORE_REFERENCE * 3_600_000)
         except Exception:
             continue
         if now_ms >= decision_ms:
