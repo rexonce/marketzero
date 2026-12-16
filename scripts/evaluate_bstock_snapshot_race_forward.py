@@ -96,7 +96,8 @@ def evaluate_race(entry_freeze: dict, spot_rows: list[dict], futures_rows: list[
         gross_pnl = spot_exit["filled_notional_usd"] - entry_spot_cost + entry_perp_proceeds - perp_exit["filled_notional_usd"]
         net_pnl = gross_pnl - roundtrip_fees
         forecast_bp = float(entry_freeze.get("forecast_net_increment_bp") or 0.0)
-        credit_full = notional * forecast_bp / 10_000.0
+        eligible_for_snapshot_credit = decision_ms <= snapshot_ms
+        credit_full = notional * forecast_bp / 10_000.0 if eligible_for_snapshot_credit else 0.0
         canonical_base = str(entry_freeze.get("symbol") or "").upper()
         leveraged_excluded = canonical_base in LEVERAGED_SPECIAL_FUNDING_EXCLUDED
         exposed_to_special_funding = not leveraged_excluded and decision_ms <= snapshot_ms
@@ -114,6 +115,7 @@ def evaluate_race(entry_freeze: dict, spot_rows: list[dict], futures_rows: list[
             "net_race_execution_pnl_usd": net_pnl,
             "net_race_execution_return_bp": net_pnl / notional * 10_000.0,
             "zero_credit_total_pnl_usd": net_pnl,
+            "snapshot_credit_eligible": eligible_for_snapshot_credit,
             "full_credit_total_pnl_usd": net_pnl + credit_full,
             "perp_special_funding_treatment": "leveraged_etf_excluded" if leveraged_excluded else ("estimated_regular_equity_short_pays_gross_dividend" if exposed_to_special_funding else "entry_after_special_funding_no_charge"),
             "estimated_perp_special_funding_cost_low_usd": special_cost_lower,

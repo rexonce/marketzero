@@ -117,3 +117,14 @@ def test_regular_equity_short_opened_after_settlement_has_no_special_funding_cos
     out = evaluate_race(e, spot, fut, snap + 1500)
     assert out["arms"][0]["status"] == "evaluated"
     assert out["arms"][0]["estimated_perp_special_funding_cost_high_usd"] == 0.0
+
+
+def test_entry_after_snapshot_does_not_receive_spot_credit():
+    e = entry()
+    e["decision_utc"] = "2026-12-17T01:00:00.001Z"
+    snap = parse_ms("2026-12-17T01:00:00Z")
+    spot = [depth(snap + 1000, [[101.0, 20.0]], [[102.0, 1.0]])]
+    fut = [depth(snap + 1000, [[99.0, 20.0]], [[100.0, 20.0]], futures=True)]
+    arm = evaluate_race(e, spot, fut, snap + 1500)["arms"][0]
+    assert arm["snapshot_credit_eligible"] is False
+    assert arm["full_credit_total_pnl_usd"] == arm["zero_credit_total_pnl_usd"]
