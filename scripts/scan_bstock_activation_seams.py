@@ -70,7 +70,14 @@ def parse_notice(row: dict) -> dict:
                 rf"(?:at\s+)?{UTC_DT_TEXT}{NO_UTC_GAP}conversion service{NO_UTC_GAP}(?:suspended|suspend)"
                 rf"|conversion service{NO_UTC_GAP}(?:suspended|suspend){NO_UTC_GAP}(?:at\s+)?{UTC_DT_TEXT}",
             )
+    published_ts = None
+    if row.get("published_at"):
+        try:
+            published_ts = int(datetime.fromisoformat(str(row["published_at"]).replace("Z", "+00:00")).timestamp())
+        except (TypeError, ValueError):
+            published_ts = None
     delay_hours = None if snapshot_ts is None or activation_ts is None else (activation_ts - snapshot_ts) / 3600
+    published_after_snapshot_hours = None if snapshot_ts is None or published_ts is None else (published_ts - snapshot_ts) / 3600
     withdrawal_open_hours = None if snapshot_ts is None or withdrawal_ts is None else max(0, withdrawal_ts - snapshot_ts) / 3600
     conversion_open = conversion_not_affected or (conversion_suspension_ts is not None and snapshot_ts is not None and conversion_suspension_ts > snapshot_ts)
     withdrawal_open = withdrawal_open_hours is not None and withdrawal_open_hours > 2
@@ -97,6 +104,8 @@ def parse_notice(row: dict) -> dict:
         "conversion_suspension_utc": iso(conversion_suspension_ts),
         "conversion_not_affected": conversion_not_affected,
         "activation_minus_snapshot_hours": delay_hours,
+        "published_minus_snapshot_hours": published_after_snapshot_hours,
+        "announced_after_snapshot": published_after_snapshot_hours is not None and published_after_snapshot_hours > 0,
         "withdrawal_open_after_snapshot_hours": withdrawal_open_hours,
         "conversion_open_after_snapshot": conversion_open,
         "seam_flag": seam_flag,

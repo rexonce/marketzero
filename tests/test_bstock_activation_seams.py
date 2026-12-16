@@ -18,6 +18,8 @@ def test_muu_delayed_activation_high_severity():
     assert out["severity"] == "high"
     assert out["seam_flag"] is True
     assert out["activation_minus_snapshot_hours"] == 168.0
+    assert out["published_minus_snapshot_hours"] == 93.0
+    assert out["announced_after_snapshot"] is True
     assert out["withdrawal_open_after_snapshot_hours"] == 167.0
     assert out["conversion_open_after_snapshot"] is True
 
