@@ -557,3 +557,16 @@ def test_exact_multiplier_credit_after_exit_is_not_fixed_horizon_cash():
     assert result["credit_usd_scenarios"]["exact_multiplier_mark"] is None
     assert result["total_bp_scenarios"]["exact_multiplier_mark"] is None
     assert result["exact_multiplier_rebalanced_usd"] == pytest.approx(10.4)
+
+
+def test_exact_multiplier_credit_is_not_given_to_post_adjustment_entry():
+    freeze = freeze_row()
+    freeze["reference_time_utc"] = "1970-01-01T02:00:00+00:00"
+    decision = {"branch": "test", "decision_ms": 3_599_000}
+    spots = [quote(3_600_100, 9.9, 10.0), quote(14_403_000, 10.5, 10.6)]
+    perps = [quote(3_600_200, 10.0, 10.1), quote(14_403_100, 10.4, 10.5)]
+    series = [mult(0, 1.0), mult(3_600_000, 1.01)]
+    result = evaluate_branch(freeze, decision, 2.0, spots, perps, [], series)
+    assert result["exact_multiplier_credit_timing"] == "unavailable"
+    assert result["credit_usd_scenarios"]["exact_multiplier_mark"] is None
+    assert result["total_bp_scenarios"]["exact_multiplier_mark"] is None

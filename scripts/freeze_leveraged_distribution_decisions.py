@@ -141,6 +141,7 @@ def candidate_row(
             "forecast_distribution_yield_bp": forecast_row.get("forecast_distribution_yield_bp"),
             "net_70pct_forecast_yield_bp": forecast_row.get("net_70pct_forecast_yield_bp"),
             "ensemble_mode": forecast_row.get("ensemble_mode"),
+            "confidence": forecast_row.get("confidence"),
         },
         **edge,
     }

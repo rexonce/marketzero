@@ -13,8 +13,8 @@ def test_amount_beats_forecast_for_net_distribution():
 
 
 def test_forecast_fallback_and_no_evidence():
-    assert distribution_net70_bp(None, {"net_70pct_forecast_yield_bp": 20.0}, 10.0) == (20.0, "trailing_forecast")
-    assert distribution_net70_bp(None, {"net_70pct_forecast_yield_bp": 20.0, "freeze_type": "leveraged_distribution_ensemble_forecast"}, 10.0) == (20.0, "ensemble_forecast")
+    assert distribution_net70_bp(None, {"net_70pct_forecast_yield_bp": 20.0}, 10.0) == (15.0, "trailing_forecast_confidence_x0.75")
+    assert distribution_net70_bp(None, {"net_70pct_forecast_yield_bp": 20.0, "freeze_type": "leveraged_distribution_ensemble_forecast", "confidence": "medium_low"}, 10.0) == (20.0, "ensemble_forecast_confidence_x1")
     assert distribution_net70_bp(None, None, 10.0) == (0.0, "no_amount_evidence")
 
 
@@ -92,3 +92,13 @@ def test_freeze_decision_main_skips_already_frozen_due_events(tmp_path, monkeypa
     ])
     assert mod.main() == 0
     assert "skipped_existing_decisions" in capsys.readouterr().out
+
+
+def test_structural_only_very_low_confidence_forecast_is_halved():
+    value, source = distribution_net70_bp(
+        None,
+        {"freeze_type": "leveraged_distribution_ensemble_forecast", "net_70pct_forecast_yield_bp": 100.0, "confidence": "very_low"},
+        10.0,
+    )
+    assert value == 50.0
+    assert "confidence_x0.5" in source

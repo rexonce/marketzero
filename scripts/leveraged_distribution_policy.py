@@ -2,6 +2,16 @@
 from __future__ import annotations
 
 
+CONFIDENCE_WEIGHTS = {
+    "high": 1.0,
+    "medium": 1.0,
+    "medium_low": 1.0,
+    "low": 0.75,
+    "very_low": 0.5,
+    "no_evidence": 0.0,
+}
+
+
 def mid_quote(row: dict) -> float | None:
     try:
         bid = float(row["bid"])
@@ -40,7 +50,8 @@ def distribution_net70_bp(amount_row: dict | None, forecast_row: dict | None, sp
     if forecast_row is not None:
         try:
             source = "ensemble_forecast" if forecast_row.get("freeze_type") == "leveraged_distribution_ensemble_forecast" else "trailing_forecast"
-            return float(forecast_row.get("net_70pct_forecast_yield_bp") or 0.0), source
+            weight = CONFIDENCE_WEIGHTS.get(str(forecast_row.get("confidence") or "low"), 0.75)
+            return float(forecast_row.get("net_70pct_forecast_yield_bp") or 0.0) * weight, source + f"_confidence_x{weight:g}"
         except (TypeError, ValueError):
             pass
     return 0.0, "no_amount_evidence"

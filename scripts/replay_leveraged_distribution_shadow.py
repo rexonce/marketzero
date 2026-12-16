@@ -430,26 +430,28 @@ def latest_multiplier_before(series: list[dict], target_ms: int) -> dict | None:
     return before[-1] if before else None
 
 
-def event_multiplier_evidence(series: list[dict], reference_ms: int, window_ms: int = 72 * 3_600_000) -> dict:
-    """First post-reference multiplier increase, with scheduled fallback evidence.
+def event_multiplier_evidence(series: list[dict], start_ms: int, window_ms: int = 72 * 3_600_000) -> dict:
+    """First post-start multiplier increase, with scheduled fallback evidence.
 
-    The ratio is relative to the latest multiplier before the venue snapshot.
+    The ratio is relative to the latest multiplier before the start. In replay
+    the start is the actual entry execution, not the venue snapshot, so entries
+    after an adjustment cannot receive credit for exposure they never held.
     It is event evidence, not proof by itself that a particular increase came
     from the intended distribution; symbol/date matching is still required.
     """
-    base = latest_multiplier_before(series, reference_ms)
+    base = latest_multiplier_before(series, start_ms)
     if base is None:
-        return {"status": "no_pre_reference_multiplier"}
+        return {"status": "no_pre_start_multiplier"}
     base_value = float(base["ui_multiplier"])
     out = {
-        "status": "missing_post_reference_increase",
-        "pre_reference_multiplier": base_value,
-        "pre_reference_captured_utc": iso_ms(int(base["captured_ms"])),
+        "status": "missing_post_start_increase",
+        "pre_start_multiplier": base_value,
+        "pre_start_captured_utc": iso_ms(int(base["captured_ms"])),
     }
     scheduled = None
     for row in series:
         captured = int(row["captured_ms"])
-        if captured < reference_ms or captured > reference_ms + window_ms:
+        if captured < start_ms or captured > start_ms + window_ms:
             continue
         ui = float(row["ui_multiplier"])
         if ui > base_value * (1.0 + 1e-12):
@@ -693,7 +695,7 @@ def evaluate_branch(
     if rate is not None:
         credits["net70"] = spot_units * rate * 0.7
         credits["gross"] = spot_units * rate
-    multiplier_evidence = event_multiplier_evidence(multiplier_series or [], reference_ms) if multiplier_series else {"status": "not_provided"}
+    multiplier_evidence = event_multiplier_evidence(multiplier_series or [], int(entry["execution_ms"])) if multiplier_series else {"status": "not_provided"}
     try:
         ratio = float(multiplier_evidence.get("multiplier_ratio"))
     except (TypeError, ValueError):
@@ -707,14 +709,18 @@ def evaluate_branch(
         exact_extra_units = spot_units * (ratio - 1.0)
         saleable_ms = multiplier_saleable_ms(multiplier_evidence)
         if saleable_ms is not None:
-            exact_credit_timing = "credited_before_exit" if saleable_ms <= exit_pair["execution_ms"] else "credited_after_exit"
-            # A fixed-horizon branch may consume only units that were effective
-            # and knowable before its exit. Post-exit credits are diagnostics
-            # for a longer horizon, not cash available to this branch.
-            if exact_credit_timing == "credited_before_exit":
-                credits["exact_multiplier_mark"] = exact_extra_units * spot_exit["bid"]
-            else:
+            if int(entry["execution_ms"]) >= saleable_ms:
+                exact_credit_timing = "credit_effective_before_entry"
                 credits["exact_multiplier_mark"] = None
+            else:
+                exact_credit_timing = "credited_before_exit" if saleable_ms <= exit_pair["execution_ms"] else "credited_after_exit"
+                # A fixed-horizon branch may consume only units that were effective
+                # and knowable before its exit. Post-exit credits are diagnostics
+                # for a longer horizon, not cash available to this branch.
+                if exact_credit_timing == "credited_before_exit":
+                    credits["exact_multiplier_mark"] = exact_extra_units * spot_exit["bid"]
+                else:
+                    credits["exact_multiplier_mark"] = None
             rebalance_quote = first_quote_at_or_after(spots, saleable_ms)
             if rebalance_quote is not None:
                 exact_rebalance_time = int(rebalance_quote["recv_ms"])
