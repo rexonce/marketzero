@@ -252,6 +252,7 @@ def parse_depth_row(base: str, payload: dict, recv_ms: int) -> dict:
         "ts": utc_now_iso(),
         "recv_ms": int(recv_ms),
         "type": "spot_depth20",
+        "depth_levels_returned": len(bids),
         "symbol": canonical_base,
         "token": token,
         "spot_symbol": f"{token}USDT",
@@ -353,12 +354,14 @@ def record_spot_execution_data(
     depth_interval_secs: float = 30.0,
     depth_limit: int = 20,
     trade_interval_secs: float = 10.0,
+    max_workers: int = 8,
     max_iterations: int | None = None,
 ) -> None:
     writer = HourlyJsonlWriter(out_dir, prefix="binance_spot_execution_stream")
     leveraged_writer = HourlyJsonlWriter(out_dir, prefix="binance_spot_leveraged_stream")
     session = requests.Session()
     iteration = 0
+    last_quote_unix = 0.0
     last_depth_unix = 0.0
     last_trade_unix = 0.0
     last_agg_ids = load_last_agg_ids(out_dir)
@@ -366,16 +369,18 @@ def record_spot_execution_data(
         while max_iterations is None or iteration < max_iterations:
             started = time.time()
             try:
-                book_row = fetch_book_ticker_row(session)
-                writer.write(book_row)
-                compact_book = leveraged_compact_row(book_row)
-                if compact_book is not None:
-                    try:
-                        leveraged_writer.write(compact_book)
-                    except Exception as exc:  # noqa: BLE001 - compact indexing must not degrade the primary tape
-                        print(f"leveraged compact quote write failed: {type(exc).__name__}: {exc}", file=sys.stderr, flush=True)
+                if started - last_quote_unix >= quote_interval_secs:
+                    book_row = fetch_book_ticker_row(session)
+                    writer.write(book_row)
+                    compact_book = leveraged_compact_row(book_row)
+                    if compact_book is not None:
+                        try:
+                            leveraged_writer.write(compact_book)
+                        except Exception as exc:  # noqa: BLE001 - compact indexing must not degrade the primary tape
+                            print(f"leveraged compact quote write failed: {type(exc).__name__}: {exc}", file=sys.stderr, flush=True)
+                    last_quote_unix = started
                 if depth_symbols and started - last_depth_unix >= depth_interval_secs:
-                    with ThreadPoolExecutor(max_workers=min(8, len(depth_symbols))) as executor:
+                    with ThreadPoolExecutor(max_workers=min(max(1, int(max_workers)), len(depth_symbols))) as executor:
                         futures = {
                             executor.submit(fetch_depth_row, None, symbol, depth_limit): symbol
                             for symbol in depth_symbols
@@ -395,7 +400,7 @@ def record_spot_execution_data(
                                 print(f"depth snapshot failed for {symbol}: {type(exc).__name__}: {exc}", file=sys.stderr, flush=True)
                     last_depth_unix = started
                 if depth_symbols and trade_interval_secs > 0 and started - last_trade_unix >= trade_interval_secs:
-                    with ThreadPoolExecutor(max_workers=min(8, len(depth_symbols))) as executor:
+                    with ThreadPoolExecutor(max_workers=min(max(1, int(max_workers)), len(depth_symbols))) as executor:
                         futures = {
                             executor.submit(fetch_agg_trades_row, None, symbol, last_agg_ids.get(symbol)): symbol
                             for symbol in depth_symbols
@@ -427,7 +432,12 @@ def record_spot_execution_data(
             iteration += 1
             elapsed = time.time() - started
             if max_iterations is None or iteration < max_iterations:
-                time.sleep(max(0.0, quote_interval_secs - elapsed))
+                positive_intervals = [float(quote_interval_secs)]
+                if depth_symbols and depth_interval_secs > 0:
+                    positive_intervals.append(float(depth_interval_secs))
+                if depth_symbols and trade_interval_secs > 0:
+                    positive_intervals.append(float(trade_interval_secs))
+                time.sleep(max(0.0, min(positive_intervals) - elapsed))
     finally:
         writer.close()
         leveraged_writer.close()
@@ -441,6 +451,7 @@ def main() -> int:
     parser.add_argument("--depth-interval-secs", type=float, default=30.0)
     parser.add_argument("--depth-limit", type=int, default=20)
     parser.add_argument("--trade-interval-secs", type=float, default=10.0)
+    parser.add_argument("--max-workers", type=int, default=8)
     parser.add_argument("--max-iterations", type=int, default=None)
     args = parser.parse_args()
     symbols = [part.strip().upper() for part in str(args.depth_symbols).split(",") if part.strip()]
@@ -451,6 +462,7 @@ def main() -> int:
         depth_interval_secs=args.depth_interval_secs,
         depth_limit=args.depth_limit,
         trade_interval_secs=args.trade_interval_secs,
+        max_workers=args.max_workers,
         max_iterations=args.max_iterations,
     )
     return 0
