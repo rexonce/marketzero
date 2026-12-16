@@ -184,6 +184,21 @@ def latest_perp_depth_before(directory: Path | None, symbol: str, target_ms: int
     return None
 
 
+def underlying_calendar_ex_date(freeze: dict) -> str | None:
+    """Ex-date/record date embedded in the captured issuer or venue evidence."""
+    for key in ("calendar_event_latest_at_freeze", "calendar_event_first_capture"):
+        row = freeze.get(key) or {}
+        value = row.get("ex_date")
+        if value:
+            return str(value)
+    return None
+
+
+def delayed_activation_after_record_date(freeze: dict) -> bool:
+    underlying = underlying_calendar_ex_date(freeze)
+    return bool(underlying and underlying != str(freeze.get("ex_date")))
+
+
 def candidate_row(
     freeze: dict,
     calendar_rows: list[dict],
@@ -412,6 +427,22 @@ def freeze_decisions(
     rows = [(item[1], decision_time_ms(item[1])) for item in selected.values()]
     candidates = []
     for freeze, decision_ms in rows:
+        if delayed_activation_after_record_date(freeze):
+            candidates.append({
+                "event_key": freeze.get("event_key"),
+                "symbol": str(freeze.get("symbol") or "").upper(),
+                "spot_symbol": freeze.get("spot_symbol"),
+                "perp_symbol": str(freeze.get("perp_symbol") or f"{str(freeze.get('symbol') or '').upper()}USDT"),
+                "ex_date": freeze.get("ex_date"),
+                "underlying_calendar_ex_date": underlying_calendar_ex_date(freeze),
+                "reference_time_utc": freeze.get("reference_time_utc"),
+                "decision_time_utc": iso_ms(decision_ms),
+                "exit_time_utc": iso_ms(decision_ms + 24 * 3_600_000),
+                "decision": "cash",
+                "status": "activation_after_record_date_not_carry_eligible",
+                "fail_closed": True,
+            })
+            continue
         candidates.append(candidate_row(freeze, calendar_rows, forecast_rows, futures_dir, spot_dir, decision_ms, multiplier_rows, perp_depth_dir))
     positive = [row for row in candidates if row.get("status") == "evaluated" and float(row.get("expected_net_edge_bp") or 0.0) > 0.0]
     positive.sort(key=lambda row: float(row.get("expected_net_edge_bp")), reverse=True)
