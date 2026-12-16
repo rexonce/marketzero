@@ -23,7 +23,10 @@ LEVERAGED_ETF_SYMBOLS = {"SOXL", "SOXS"}
 # Coarse public-underlying classification used for research risk exclusion. These
 # tickers are leveraged or inverse ETF products rather than ordinary operating
 # companies or broad index ETFs.
-LEVERAGED_OR_INVERSE_SYMBOLS = {"SOXL", "SOXS", "TQQQ", "SQQQ", "SNXX", "KORU", "MVLL", "MUU", "TMF", "UVXY", "INTW", "SKUU", "SKDD"}
+LEVERAGED_OR_INVERSE_SYMBOLS = {
+    "SOXL", "SOXS", "TQQQ", "SQQQ", "SNXX", "KORU", "MVLL",
+    "MUU", "TMF", "UVXY", "INTW", "SKUU", "SKDD",
+}
 
 SYMBOLS = [
     "AMD", "CRCL", "GOOGL", "INTC", "LITE", "MRVL", "MSTR", "MU",
