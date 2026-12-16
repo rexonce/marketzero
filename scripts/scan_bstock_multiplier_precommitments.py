@@ -166,14 +166,27 @@ def append_rows(path: Path, rows: list[dict]) -> None:
             handle.write(json.dumps(row, sort_keys=True) + "\n")
 
 
-def coverage_checkpoint(rows: list[dict]) -> int | None:
+def coverage_checkpoint(rows: list[dict], confirmation_blocks: int = 15) -> int | None:
     values = []
     for row in rows:
         if row.get("event_type") != "bstock_multiplier_precommitment_scan_heartbeat":
             continue
         if row.get("coverage_complete_through_block") is not None:
             values.append(int(row["coverage_complete_through_block"]))
+        elif row.get("latest_block") is not None and not row.get("rpc_error_count"):
+            # Legacy heartbeats used the unconfirmed chain head as their scan boundary.
+            # Treat only the confirmed portion as covered, then rescan the rest contiguously.
+            values.append(max(0, int(row["latest_block"]) - int(confirmation_blocks)))
     return max(values) if values else None
+
+
+def covered_contract_symbols(rows: list[dict]) -> set[str]:
+    covered = set()
+    for row in rows:
+        if row.get("event_type") != "bstock_multiplier_precommitment_scan_heartbeat":
+            continue
+        covered.update(str(symbol) for symbol in row.get("contract_symbols") or [])
+    return covered
 
 
 def scan_once(rpc_url: str, contracts: dict[str, str], out: Path, lookback_blocks: int = 499, confirmation_blocks: int = 15) -> dict:
@@ -181,37 +194,62 @@ def scan_once(rpc_url: str, contracts: dict[str, str], out: Path, lookback_block
     seen = seen_keys(existing)
     chain_latest = int(single_result(rpc_batch(rpc_url, [{"method": "eth_blockNumber", "params": []}])[0]), 16)
     confirmed_latest = max(0, chain_latest - int(confirmation_blocks))
-    previous_checkpoint = coverage_checkpoint(existing)
+    previous_checkpoint = coverage_checkpoint(existing, confirmation_blocks)
     scan_start = max(0, confirmed_latest - int(lookback_blocks)) if previous_checkpoint is None else previous_checkpoint + 1
     complete_through = previous_checkpoint
     all_new_rows = []
     errors = []
     raw_event_count = 0
-    chunk_start = scan_start
-    while chunk_start <= confirmed_latest:
-        chunk_end = min(confirmed_latest, chunk_start + int(lookback_blocks))
-        logs, chunk_errors = scan_range_logs(rpc_url, contracts, chunk_start, chunk_end)
-        if chunk_errors:
-            errors.extend(chunk_errors)
-            break
-        rows = event_rows(logs, rpc_url, {"latest_block": chunk_end})
-        raw_event_count += len(rows)
-        new_rows = [row for row in rows if (str(row.get("transaction_hash")), int(row.get("log_index") or 0)) not in seen]
-        all_new_rows.extend(new_rows)
-        seen.update((str(row.get("transaction_hash")), int(row.get("log_index") or 0)) for row in rows)
-        complete_through = chunk_end
-        chunk_start = chunk_end + 1
+
+    def collect_rows(scan_contracts: dict[str, str], start_block: int, end_block: int) -> bool:
+        nonlocal complete_through, raw_event_count
+        chunk_start = int(start_block)
+        while chunk_start <= int(end_block):
+            chunk_end = min(int(end_block), chunk_start + int(lookback_blocks))
+            logs, chunk_errors = scan_range_logs(rpc_url, scan_contracts, chunk_start, chunk_end)
+            if chunk_errors:
+                errors.extend(chunk_errors)
+                return False
+            rows = event_rows(logs, rpc_url, {"latest_block": chunk_end})
+            raw_event_count += len(rows)
+            new_rows = [row for row in rows if (str(row.get("transaction_hash")), int(row.get("log_index") or 0)) not in seen]
+            all_new_rows.extend(new_rows)
+            seen.update((str(row.get("transaction_hash")), int(row.get("log_index") or 0)) for row in rows)
+            complete_through = chunk_end if scan_contracts == contracts else complete_through
+            chunk_start = chunk_end + 1
+        return True
+
+    has_prior_heartbeat = any(row.get("event_type") == "bstock_multiplier_precommitment_scan_heartbeat" for row in existing)
+    previously_covered = covered_contract_symbols(existing) & set(contracts)
+    new_symbols = set() if not has_prior_heartbeat else set(contracts) - previously_covered
+    newly_covered = set()
+    if new_symbols:
+        new_contracts = {symbol: contracts[symbol] for symbol in sorted(new_symbols)}
+        backfill_start = max(0, confirmed_latest - int(lookback_blocks))
+        saved_checkpoint = complete_through
+        if collect_rows(new_contracts, backfill_start, confirmed_latest):
+            newly_covered = new_symbols
+        complete_through = saved_checkpoint
+
+    normal_complete = collect_rows(contracts, scan_start, confirmed_latest)
+    if not has_prior_heartbeat and normal_complete and complete_through == confirmed_latest:
+        covered_now = set(contracts)
+    else:
+        covered_now = previously_covered | newly_covered
+    scan_complete = not errors and normal_complete and complete_through == confirmed_latest
     heartbeat = {
         "event_type": "bstock_multiplier_precommitment_scan_heartbeat",
         "research_only": True,
         "captured_utc": utc_now(),
         "contract_count": len(contracts),
+        "contract_symbols": sorted(covered_now),
+        "new_contract_symbols": sorted(new_symbols),
         "start_block": scan_start,
         "latest_block": confirmed_latest,
         "chain_head_block": chain_latest,
         "confirmation_blocks": int(confirmation_blocks),
         "coverage_complete_through_block": complete_through,
-        "scan_complete": not errors and complete_through == confirmed_latest,
+        "scan_complete": scan_complete,
         "raw_event_count": raw_event_count,
         "new_event_count": len(all_new_rows),
         "rpc_error_count": len(errors),
@@ -223,7 +261,7 @@ def scan_once(rpc_url: str, contracts: dict[str, str], out: Path, lookback_block
         "raw_events": raw_event_count,
         "contracts": len(contracts),
         "errors": len(errors),
-        "scan_complete": heartbeat["scan_complete"],
+        "scan_complete": scan_complete,
         "coverage_complete_through_block": complete_through,
     }
 
