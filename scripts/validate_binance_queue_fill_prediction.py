@@ -278,6 +278,7 @@ def policy_rows(frame: pd.DataFrame, test: np.ndarray, threshold_source: np.ndar
             continue
         rows.append({
             "policy": f"top10_{name}",
+            "validation_threshold": threshold,
             "episodes": int(len(selected_global)),
             "coverage": float(len(selected_global) / max(1, int(test.sum()))),
             "fill_rate": float(frame.iloc[selected_global]["filled"].mean()),
@@ -449,7 +450,7 @@ def path_start_ms(path: Path) -> int:
     return 2**62
 
 
-def validate_queue_fill_prediction(paths: list[Path], episode_interval_seconds: float, timeout_seconds: float, horizon_seconds: int, max_epochs: int = 40) -> dict:
+def validate_queue_fill_prediction(paths: list[Path], episode_interval_seconds: float, timeout_seconds: float, horizon_seconds: int, max_epochs: int = 40, episodes_out: Path | None = None) -> dict:
     plain_paths = sorted(materialize_plain_paths(paths), key=path_start_ms)
     depth_rows = 0
     trade_rows = 0
@@ -545,6 +546,29 @@ def validate_queue_fill_prediction(paths: list[Path], episode_interval_seconds: 
         "value": value_metrics,
         "execution_savings": execution_metrics,
     }
+    if episodes_out is not None:
+        test_rows = []
+        for idx in np.flatnonzero(test):
+            item = {
+                "symbol": frame.iloc[idx]["symbol"],
+                "side": frame.iloc[idx]["side"],
+                "start_ms": int(frame.iloc[idx]["start_ms"]),
+                "event_ms": int(frame.iloc[idx]["event_ms"]),
+                "label_end_ms": int(frame.iloc[idx]["label_end_ms"]),
+                "filled": bool(frame.iloc[idx]["filled"]),
+                "passive_value_bps": float(realized[idx]) if np.isfinite(realized[idx]) else None,
+                "execution_savings_vs_taker_bps": float(execution_savings[idx]) if np.isfinite(execution_savings[idx]) else None,
+            }
+            for score_name, score_values in scores.items():
+                item[f"score_{score_name}"] = float(score_values[idx])
+            test_rows.append(item)
+        episodes_out = Path(episodes_out)
+        episodes_out.parent.mkdir(parents=True, exist_ok=True)
+        opener = gzip.open if episodes_out.suffix == ".gz" else open
+        with opener(episodes_out, "wt", encoding="utf-8") as handle:
+            for item in test_rows:
+                handle.write(json.dumps(item, allow_nan=False) + "\n")
+
     return {
         "research_only": True,
         "live_trading_authorized": False,
@@ -569,12 +593,13 @@ def parse_args(argv=None):
     parser.add_argument("--horizon-secs", type=int, default=60)
     parser.add_argument("--max-epochs", type=int, default=40)
     parser.add_argument("--out", type=Path, default=None)
+    parser.add_argument("--episodes-out", type=Path, default=None)
     return parser.parse_args(argv)
 
 
 def main(argv=None) -> int:
     args = parse_args(argv)
-    result = validate_queue_fill_prediction(args.paths, args.episode_interval_secs, args.timeout_secs, args.horizon_secs, args.max_epochs)
+    result = validate_queue_fill_prediction(args.paths, args.episode_interval_secs, args.timeout_secs, args.horizon_secs, args.max_epochs, args.episodes_out)
     text = json.dumps(result, indent=2, allow_nan=False)
     if args.out:
         args.out.parent.mkdir(parents=True, exist_ok=True)
