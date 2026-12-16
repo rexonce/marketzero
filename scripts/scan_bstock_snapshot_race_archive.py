@@ -135,16 +135,30 @@ def archive_days(snapshot: datetime) -> list:
     return [(snapshot - timedelta(days=1)).date(), snapshot.date(), (snapshot + timedelta(days=1)).date()]
 
 
+def download_available_archives(spot_symbol: str, snapshot: datetime, cache_dir: Path) -> tuple[list[Path], list[str]]:
+    paths = []
+    warnings = []
+    for day in archive_days(snapshot):
+        try:
+            paths.append(download_daily_aggtrades(spot_symbol, day, cache_dir))
+        except requests.HTTPError as exc:
+            status = exc.response.status_code if exc.response is not None else None
+            if status == 404:
+                warnings.append(f"missing archive {spot_symbol} {day.isoformat()}: 404")
+                continue
+            raise
+    return paths, warnings
+
+
 def scan_event(symbol: str, snapshot_utc: str, cache_dir: Path, equilibrium_offset_secs: int) -> dict:
     snapshot = parse_utc(snapshot_utc)
     spot_symbol = symbol.upper()
     if not spot_symbol.endswith("USDT"):
         _, token = normalize_bstock_base(spot_symbol)
         spot_symbol = f"{token}USDT"
-    paths = [
-        download_daily_aggtrades(spot_symbol, day, cache_dir)
-        for day in archive_days(snapshot)
-    ]
+    paths, archive_warnings = download_available_archives(spot_symbol, snapshot, cache_dir)
+    if not paths:
+        raise FileNotFoundError(f"no aggTrades archives available for {spot_symbol}")
     trades = []
     for path in paths:
         with open(path, newline="") as handle:
@@ -159,6 +173,7 @@ def scan_event(symbol: str, snapshot_utc: str, cache_dir: Path, equilibrium_offs
         "snapshot_utc": snapshot.isoformat().replace("+00:00", "Z"),
         "source": "data.binance.vision public aggTrades archive",
         "archive_paths": [str(path) for path in paths],
+        "archive_warnings": archive_warnings,
     })
     return result
 

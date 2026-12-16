@@ -78,3 +78,26 @@ def test_scan_event_uses_authoritative_brkbb_archive(monkeypatch, tmp_path):
     monkeypatch.setattr(scanner, "download_daily_aggtrades", fake_download)
     scanner.scan_event("BRKB", "2026-09-18T00:00:00Z", tmp_path, 3600)
     assert requested == ["BRKBBUSDT", "BRKBBUSDT", "BRKBBUSDT"]
+
+
+def test_missing_next_day_archive_is_warning_not_scan_error(monkeypatch, tmp_path):
+    import requests
+    import scripts.scan_bstock_snapshot_race_archive as scanner
+
+    empty = tmp_path / "empty.csv"
+    empty.write_text("agg_trade_id,price,quantity,first,last,time,maker\n")
+    calls = []
+
+    def fake_download(symbol, day, cache_dir):
+        calls.append(day.isoformat())
+        if day.isoformat().endswith("16"):
+            response = requests.Response()
+            response.status_code = 404
+            raise requests.HTTPError(response=response)
+        return empty
+
+    monkeypatch.setattr(scanner, "download_daily_aggtrades", fake_download)
+    out = scanner.scan_event("ARTY", "2026-12-15T01:00:00Z", tmp_path, 3600)
+    assert len(calls) == 3
+    assert len(out["archive_paths"]) == 2
+    assert out["archive_warnings"] == ["missing archive ARTYBUSDT 2026-12-16: 404"]
