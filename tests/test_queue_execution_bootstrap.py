@@ -70,3 +70,10 @@ def test_single_informative_block_does_not_report_false_precision():
     assert result["uncertainty_available"] is False
     assert result["mean_ci95_moving_block"] is None
     assert result["bootstrap_prob_mean_positive"] is None
+
+
+def test_repeated_skipped_probes_do_not_become_slower_sampling_grid():
+    rows = [{"start_ms": ts, "filled": True, "execution_savings_vs_taker_bps": 1.0, "score_ridge_execution_savings": 1.0} for ts in (0, 120_000, 300_000, 540_000)]
+    result = moving_block_bootstrap(rows, "ridge_execution_savings", 0.5, 1200.0, 5, seed=7)
+    assert result["max_continuous_start_gap_seconds"] < 100.0
+    assert result["time_block_count"] == 4

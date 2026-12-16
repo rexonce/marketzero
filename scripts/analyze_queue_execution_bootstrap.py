@@ -46,9 +46,12 @@ def moving_block_bootstrap(values: list[dict], score_name: str, threshold: float
     segments = []
     current = [unique_starts[0]]
     if max_continuous_start_gap_seconds is None:
-        positive_gaps = [b - a for a, b in zip(unique_starts, unique_starts[1:]) if b > a]
-        median_gap_ms = float(np.median(positive_gaps)) if positive_gaps else 30_000.0
-        max_gap_ms = int(max(1.0, median_gap_ms * 1.5 + 1_000.0))
+        # Episodes are generated on the validator's fixed sixty-second probe
+        # grid. Inferring that grid from observed gaps is not identifiable when
+        # consecutive probes are missing, so keep the causal design spacing
+        # explicit rather than treating repeated skips as slower sampling.
+        probe_grid_ms = 60_000
+        max_gap_ms = int(probe_grid_ms * 1.5 + 1_000.0)
         inferred_max_gap_seconds = max_gap_ms / 1000.0
     else:
         max_gap_ms = int(float(max_continuous_start_gap_seconds) * 1000.0)
