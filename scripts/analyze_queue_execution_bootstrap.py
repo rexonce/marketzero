@@ -27,68 +27,94 @@ def read_rows(path: Path) -> list[dict]:
     return rows
 
 
-def moving_block_bootstrap(values: list[dict], score_name: str, threshold: float, block_seconds: float, samples: int, seed: int = 19) -> dict:
-    rows = sorted((row for row in values if row.get("execution_savings_vs_taker_bps") is not None), key=lambda row: row["start_ms"])
+def moving_block_bootstrap(values: list[dict], score_name: str, threshold: float, block_seconds: float, samples: int, seed: int = 19, max_continuous_start_gap_seconds: float = 45.0) -> dict:
+    rows = sorted(values, key=lambda row: (int(row["start_ms"]), str(row.get("symbol", "")), str(row.get("side", ""))))
     if not rows:
-        return {"error": "no finite execution labels"}
+        return {"error": "no episodes"}
     starts = np.array([int(row["start_ms"]) for row in rows], dtype=np.int64)
-    savings = np.array([float(row["execution_savings_vs_taker_bps"]) for row in rows], dtype=float)
+    savings = np.array([float(row["execution_savings_vs_taker_bps"]) if row.get("execution_savings_vs_taker_bps") is not None else np.nan for row in rows], dtype=float)
     scores = np.array([float(row.get(f"score_{score_name}", np.nan)) for row in rows], dtype=float)
     selected = scores >= float(threshold)
-    finite_selected = selected & np.isfinite(savings)
-    if not finite_selected.any():
-        return {"error": "threshold selects no finite test rows"}
+    if not selected.any():
+        return {"error": "threshold selects no test rows"}
 
-    block_ms = int(float(block_seconds) * 1000.0)
-    # Precompute moving blocks by time rather than fixed count so capture gaps do
-    # not create artificial dependence across long interruptions.
+    # Group simultaneous buy/sell probes first, then use non-overlapping time
+    # blocks inside contiguous capture segments. This preserves cross-side
+    # dependence, avoids edge overweighting from overlapping suffixes, and never
+    # joins episodes across a capture outage.
+    unique_starts = sorted(set(int(x) for x in starts))
+    segments = []
+    current = [unique_starts[0]]
+    max_gap_ms = int(float(max_continuous_start_gap_seconds) * 1000.0)
+    for ts in unique_starts[1:]:
+        if ts - current[-1] <= max_gap_ms:
+            current.append(ts)
+        else:
+            segments.append(current)
+            current = [ts]
+    segments.append(current)
+
     blocks = []
-    for pos, start in enumerate(starts):
-        end = int(np.searchsorted(starts, start + block_ms, side="right"))
-        if end > pos:
-            blocks.append((pos, end))
+    block_ms = int(float(block_seconds) * 1000.0)
+    for segment in segments:
+        pos = 0
+        while pos < len(segment):
+            end_time = segment[pos] + block_ms
+            end_pos = pos
+            while end_pos < len(segment) and segment[end_pos] < end_time:
+                end_pos += 1
+            times = set(segment[pos:end_pos])
+            indices = np.flatnonzero(np.isin(starts, list(times)))
+            if len(indices):
+                blocks.append(indices)
+            pos = end_pos
     if not blocks:
         return {"error": "no usable time blocks"}
+
     rng = np.random.default_rng(seed)
-    n = len(rows)
     means = []
     fill_rates = []
     counts = []
+    coverages = []
     for _ in range(int(samples)):
-        parts = []
-        total = 0
-        while total < n:
-            lo, hi = blocks[int(rng.integers(0, len(blocks)))]
-            part = np.arange(lo, hi)
-            parts.append(part)
-            total += len(part)
-        sample_idx = np.concatenate(parts)[:n]
+        sample_idx = np.concatenate([blocks[int(rng.integers(0, len(blocks)))] for _ in range(len(blocks))])
         sample_selected = selected[sample_idx]
-        sample_values = savings[sample_idx]
         if not sample_selected.any():
             continue
-        vals = sample_values[sample_selected]
-        means.append(float(np.mean(vals)))
-        counts.append(int(len(vals)))
-        fill_rates.append(float(np.mean([bool(rows[i]["filled"]) for i in sample_idx[sample_selected]])))
-    observed = {
-        "episodes": int(finite_selected.sum()),
-        "mean_execution_savings_vs_taker_bps": float(np.mean(savings[finite_selected])),
-        "fill_rate": float(np.mean([bool(row["filled"]) for row in np.array(rows, dtype=object)[finite_selected]])),
-    }
+        chosen = sample_idx[sample_selected]
+        vals = savings[chosen]
+        finite = np.isfinite(vals)
+        if not finite.any():
+            continue
+        means.append(float(np.mean(vals[finite])))
+        counts.append(int(len(chosen)))
+        coverages.append(float(finite.mean()))
+        fill_rates.append(float(np.mean([bool(rows[i]["filled"]) for i in chosen])))
     arr = np.array(means, dtype=float)
+    selected_indices = np.flatnonzero(selected)
+    selected_savings = savings[selected_indices]
+    finite_selected = np.isfinite(selected_savings)
+    observed = {
+        "episodes": int(len(selected_indices)),
+        "execution_label_coverage": float(finite_selected.mean()) if len(selected_indices) else 0.0,
+        "mean_execution_savings_vs_taker_bps": float(np.mean(selected_savings[finite_selected])) if finite_selected.any() else None,
+        "fill_rate": float(np.mean([bool(rows[i]["filled"]) for i in selected_indices])),
+    }
     return {
         **observed,
         "score_name": score_name,
         "validation_threshold": float(threshold),
         "block_seconds": float(block_seconds),
+        "max_continuous_start_gap_seconds": float(max_continuous_start_gap_seconds),
         "bootstrap_samples_requested": int(samples),
         "bootstrap_samples_used": int(len(arr)),
         "mean_ci95_moving_block": [float(np.quantile(arr, 0.025)), float(np.quantile(arr, 0.975))] if len(arr) else None,
         "bootstrap_prob_mean_positive": float(np.mean(arr > 0.0)) if len(arr) else None,
         "mean_bootstrap_fill_rate": float(np.mean(fill_rates)) if fill_rates else None,
         "mean_bootstrap_selected_count": float(np.mean(counts)) if counts else None,
-        "method": "moving block bootstrap over start-time-contiguous episode blocks; selection threshold remains validation-frozen",
+        "mean_bootstrap_execution_label_coverage": float(np.mean(coverages)) if coverages else None,
+        "time_block_count": int(len(blocks)),
+        "method": "non-overlapping moving-time block bootstrap inside contiguous capture segments; simultaneous side probes remain together and selection threshold remains validation-frozen",
     }
 
 
