@@ -102,23 +102,30 @@ def fetch_klines(symbol: str, contract: str, interval: str, start_ms: int, end_m
 
 
 def load_contracts(snapshot_path: Path) -> dict[str, str]:
-    contracts = {}
+    dynamic_contracts: dict[str, str] = {}
+    full_contracts: dict[str, str] | None = None
     if not snapshot_path.exists():
-        return contracts
+        return {}
     for line in reversed(snapshot_path.read_text().splitlines()):
         if not line.strip():
             continue
         row = json.loads(line)
         for asset in (row.get("dynamic") or {}).values():
             if asset.get("ticker") and asset.get("contract"):
-                contracts.setdefault(str(asset["ticker"]).upper(), str(asset["contract"]))
+                dynamic_contracts.setdefault(str(asset["ticker"]).upper(), str(asset["contract"]))
         assets = row.get("assets") or []
-        for asset in assets:
-            if asset.get("ticker") and asset.get("contract"):
-                contracts.setdefault(str(asset["ticker"]).upper(), str(asset["contract"]))
         if assets:
+            full_contracts = {}
+            for asset in assets:
+                if asset.get("ticker") and asset.get("contract"):
+                    full_contracts[str(asset["ticker"]).upper()] = str(asset["contract"])
             break
-    return contracts
+    if full_contracts is None:
+        return dynamic_contracts
+    for ticker, contract in dynamic_contracts.items():
+        if ticker in full_contracts:
+            full_contracts[ticker] = contract
+    return full_contracts
 
 
 def main() -> int:
