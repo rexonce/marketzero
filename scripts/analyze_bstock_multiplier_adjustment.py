@@ -87,6 +87,26 @@ def first_pending_evidence(snapshot_rows: list[dict], symbol: str, pending_multi
     }
 
 
+def returns_vs_effective(snapshots: list[dict]) -> dict:
+    effective = next((item for item in snapshots if item.get("label") == "effective"), None)
+    if not effective:
+        return {}
+    out = {}
+    for item in snapshots:
+        label = item.get("label")
+        entry = {"label": label}
+        for field in ("spot_mid", "perp_mid", "basis_bp"):
+            base = effective.get(field)
+            value = item.get(field)
+            if base not in (None, 0.0) and value is not None:
+                if field == "basis_bp":
+                    entry[field + "_change_bp"] = float(value) - float(base)
+                else:
+                    entry[field + "_return_bp"] = (float(value) / float(base) - 1.0) * 10_000.0
+        out[str(label)] = entry
+    return out
+
+
 def classify_ratio(ratio_bp: float, forecast: dict | None) -> dict:
     if not forecast:
         return {"classification": "no_pre_registered_forecast"}
@@ -194,6 +214,7 @@ def analyze_adjustment(
             "first_pending_evidence": pending,
             "pending_public_lead_secs": pending_lead_secs,
             "price_basis_snapshots": snapshots,
+            "returns_vs_effective_bp": returns_vs_effective(snapshots),
             "nearest_funding_rate": None if mark is None else mark.get("rate"),
             "nearest_funding_mark_utc": None if mark is None else iso_ms(int(mark["recv_ms"])),
             "diagnostic_note": "public tape/chain reconstruction; not executable-order proof",
