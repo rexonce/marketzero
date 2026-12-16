@@ -16,6 +16,10 @@ BURN_ENABLED_SELECTOR = "0x5dc96d16"
 COMPLIANCE_SELECTOR = "0x6290865d"
 PAUSE_MANAGER_SELECTOR = "0xabd13afe"
 EFFECTIVE_AT_SELECTOR = "0x97a4064f"
+IS_TOKEN_PAUSED_SELECTOR = "0x5e76ad54"
+ALL_TOKENS_PAUSED_SELECTOR = "0xe1d4cf1f"
+BLOCKED_ADDRESSES_SELECTOR = "0x3f0a76c2"
+SANCTIONED_ADDRESSES_SELECTOR = "0xa556a563"
 RPC_ENDPOINTS = ["https://bsc.publicnode.com", "https://bsc-rpc.publicnode.com", "https://bsc.api.pocket.network"]
 
 
@@ -81,6 +85,41 @@ def scalar_contract_state(session: requests.Session, contract: str, timeout_secs
     return state, errors
 
 
+def encode_address_word(address: str) -> str:
+    return "0" * 24 + address.lower().removeprefix("0x")
+
+
+def control_state(session: requests.Session, contract: str, contract_state: dict, labeled_addresses: dict[str, str], timeout_secs: float, block_tag: str) -> tuple[dict, dict]:
+    state = {}
+    errors = {}
+    pause_manager = contract_state.get("pause_manager")
+    compliance = contract_state.get("compliance")
+    if pause_manager:
+        for key, selector, suffix in (
+            ("token_paused", IS_TOKEN_PAUSED_SELECTOR, encode_address_word(contract)),
+            ("all_tokens_paused", ALL_TOKENS_PAUSED_SELECTOR, ""),
+        ):
+            result, _, error = eth_call(session, pause_manager, selector + suffix, timeout_secs, block_tag)
+            state[key] = None if error else bool_hex_quantity(result)
+            if error:
+                errors[key] = error
+    if compliance:
+        compliance_by_label = {}
+        for label, address in labeled_addresses.items():
+            entry = {}
+            for key, selector, suffix in (
+                ("blocked", BLOCKED_ADDRESSES_SELECTOR, encode_address_word(contract) + encode_address_word(address)),
+                ("sanctioned", SANCTIONED_ADDRESSES_SELECTOR, encode_address_word(address)),
+            ):
+                result, _, error = eth_call(session, compliance, selector + suffix, timeout_secs, block_tag)
+                entry[key] = None if error else bool_hex_quantity(result)
+                if error:
+                    errors[f"{label}_{key}"] = error
+            compliance_by_label[label] = entry
+        state["compliance_by_label"] = compliance_by_label
+    return state, errors
+
+
 def snapshot_supply_breakdown(session: requests.Session, symbol: str, contract: str, labeled_addresses: dict[str, str], timeout_secs: float) -> dict:
     block_result, _, block_error = rpc_with_fallback(session, "eth_blockNumber", [], timeout_secs)
     block_number = None if block_result is None else int(block_result, 16)
@@ -92,6 +131,7 @@ def snapshot_supply_breakdown(session: requests.Session, symbol: str, contract: 
         errors = dict.fromkeys(labeled_addresses, "missing block number")
     else:
         contract_state = {}
+        control = {}
         total_result, _, total_error = eth_call(session, contract, TOTAL_SUPPLY_SELECTOR, timeout_secs, block_tag)
         total_supply = uint256_hex_quantity(total_result)
         balances = {}
@@ -103,6 +143,8 @@ def snapshot_supply_breakdown(session: requests.Session, symbol: str, contract: 
                 errors[label] = error or "missing balance"
         contract_state, state_errors = scalar_contract_state(session, contract, timeout_secs, block_tag)
         errors.update(state_errors)
+        control, control_errors = control_state(session, contract, contract_state, labeled_addresses, timeout_secs, block_tag)
+        errors.update(control_errors)
     tracked = sum(row["raw_balance"] or 0 for row in balances.values())
     critical_missing = total_supply is None or any(row["raw_balance"] is None for row in balances.values())
     other = None if critical_missing else total_supply - tracked
@@ -118,6 +160,7 @@ def snapshot_supply_breakdown(session: requests.Session, symbol: str, contract: 
         "block_number": block_number,
         "total_supply_raw_units": total_supply,
         "contract_state": contract_state or None,
+        "control_state": control or None,
         "labeled_balances": balances,
         "tracked_labeled_raw_units": tracked,
         "unlabeled_raw_units": other,
