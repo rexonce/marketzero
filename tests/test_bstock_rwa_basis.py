@@ -32,3 +32,14 @@ def test_file_hour_ms_reads_compressed_and_plain_names():
     from scripts.analyze_bstock_rwa_basis import file_hour_ms
     assert file_hour_ms(Path('binance_spot_execution_stream_20261216_08.jsonl')) == file_hour_ms(Path('binance_spot_execution_stream_20261216_08.jsonl.gz'))
     assert file_hour_ms(Path('other.jsonl')) is None
+
+
+def test_load_spot_rows_computes_mid_from_bid_ask(tmp_path):
+    import json
+    from scripts.analyze_bstock_rwa_basis import load_spot_rows
+
+    path=tmp_path/'binance_spot_execution_stream_20261216_08.jsonl'
+    path.write_text(json.dumps({"type":"spot_book_ticker","recv_ms":1000,"symbols":{"MUU":{"bid":10.0,"ask":10.2}}})+'\n')
+    rows=load_spot_rows(tmp_path,{"MUU"})["MUU"]
+    assert rows[0]["mid"]==10.1
+    assert abs(rows[0]["spread_bps"]-200.0)<1e-9

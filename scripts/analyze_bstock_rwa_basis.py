@@ -77,14 +77,21 @@ def load_spot_rows(spot_dir: Path, symbols: set[str], start_ms: int | None = Non
                     continue
                 for symbol in symbols:
                     quote = (row.get("symbols") or {}).get(symbol)
-                    if not quote or quote.get("mid") is None:
+                    if not quote:
+                        continue
+                    try:
+                        bid = float(quote["bid"])
+                        ask = float(quote["ask"])
+                        mid = float(quote.get("mid") if quote.get("mid") is not None else (bid + ask) / 2.0)
+                        spread_bps = float(quote.get("spread_bps") if quote.get("spread_bps") is not None else (ask / bid - 1.0) * 10_000.0)
+                    except (KeyError, TypeError, ValueError, ZeroDivisionError):
                         continue
                     out[symbol].append({
                         "ts_ms": int(row["recv_ms"]),
-                        "mid": float(quote["mid"]),
-                        "bid": float(quote["bid"]),
-                        "ask": float(quote["ask"]),
-                        "spread_bps": float(quote.get("spread_bps") or 0.0),
+                        "mid": mid,
+                        "bid": bid,
+                        "ask": ask,
+                        "spread_bps": spread_bps,
                     })
     for rows in out.values():
         rows.sort(key=lambda row: row["ts_ms"])
