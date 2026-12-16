@@ -36,3 +36,13 @@ def test_append_new_rows_dedupes_exact_events_but_keeps_scan_status(tmp_path):
     rows = [json.loads(line) for line in out.read_text().splitlines()]
     assert [r["event_type"] for r in rows].count("bstock_multiplier_exact_event") == 1
     assert [r["event_type"] for r in rows].count("bstock_multiplier_exact_event_scan") == 2
+
+
+def test_parse_contract_overrides():
+    import pytest
+    from scripts.scan_bstock_multiplier_events import parse_contract_overrides
+
+    assert parse_contract_overrides(["ewy=0xABC"]) == {"EWY": "0xABC"}
+    assert parse_contract_overrides(None) == {}
+    with pytest.raises(ValueError):
+        parse_contract_overrides(["bad"])

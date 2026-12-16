@@ -210,6 +210,16 @@ def scan_symbols(
     return rows
 
 
+def parse_contract_overrides(values: list[str] | None) -> dict[str, str]:
+    overrides = {}
+    for value in values or []:
+        symbol, sep, contract = value.partition("=")
+        if not sep or not symbol.strip() or not contract.strip():
+            raise ValueError("contract overrides must use SYMBOL=0x... format")
+        overrides[symbol.strip().upper()] = contract.strip()
+    return overrides
+
+
 def append_new_rows(path: Path, rows: list[dict]) -> int:
     existing = existing_event_keys(path)
     new_rows = []
@@ -237,10 +247,13 @@ def main() -> int:
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--log-rpc-url", default=DEFAULT_LOG_RPC)
     parser.add_argument("--block-rpc-url", default=DEFAULT_BLOCK_RPC)
+    parser.add_argument("--contract", action="append", default=[], help="Optional SYMBOL=0x... contract override; repeatable")
     args = parser.parse_args()
+    contracts = load_latest_contracts(args.multiplier_snapshot_path)
+    contracts.update(parse_contract_overrides(args.contract))
     rows = scan_symbols(
         [symbol.upper() for symbol in args.symbols],
-        load_latest_contracts(args.multiplier_snapshot_path),
+        contracts,
         parse_ms(args.start_utc),
         parse_ms(args.end_utc),
         args.log_rpc_url,
