@@ -38,17 +38,15 @@ def read_jsonl(path: Path) -> list[dict]:
     return rows
 
 
-def transfer_time_ms(row: dict) -> int:
+def transfer_time_ms(row: dict) -> int | None:
     if row.get("block_timestamp_unix") is not None:
         return int(float(row["block_timestamp_unix"]) * 1000)
     if row.get("block_timestamp_utc"):
         return parse_time(row["block_timestamp_utc"])
-    if row.get("captured_ms") is not None:
-        return int(row["captured_ms"])
-    return 0
+    return None
 
 
-def dedupe_transfers(paths: list[Path], symbol: str) -> list[dict]:
+def dedupe_transfers(paths: list[Path], symbol: str) -> tuple[list[dict], int]:
     rows = []
     for path in paths:
         rows.extend(read_jsonl(path))
@@ -66,7 +64,9 @@ def dedupe_transfers(paths: list[Path], symbol: str) -> list[dict]:
         seen.add(key)
         if row.get("amount_raw_units") is not None and row.get("from") and row.get("to"):
             out.append(row)
-    return sorted(out, key=lambda row: (transfer_time_ms(row), int(row.get("log_index") or 0)))
+    timed = [row for row in out if transfer_time_ms(row) is not None]
+    untimed_count = len(out) - len(timed)
+    return sorted(timed, key=lambda row: (transfer_time_ms(row), int(row.get("log_index") or 0))), untimed_count
 
 
 def latest_holder_snapshot(path: Path, before_ms: int | None = None) -> dict | None:
@@ -100,7 +100,8 @@ def reconstruct_cohorts(transfers: list[dict], holders: list[dict], labels: dict
     migration_in = defaultdict(float)
     first_in = {}
     for row in transfers:
-        if transfer_time_ms(row) < int(record_ms):
+        row_ms = transfer_time_ms(row)
+        if row_ms is None or row_ms < int(record_ms):
             continue
         try:
             amount = float(row["amount_raw_units"])
@@ -123,7 +124,7 @@ def reconstruct_cohorts(transfers: list[dict], holders: list[dict], labels: dict
             net[source] -= amount
             gross_out[source] += amount
         if target not in labels and target not in first_in and gross_in[target] > 0:
-            first_in[target] = {"utc": utc(transfer_time_ms(row)), "amount_raw_units": amount, "from_label": labels.get(source, "unlabeled"), "transfer_type": kind}
+            first_in[target] = {"utc": utc(row_ms), "amount_raw_units": amount, "from_label": labels.get(source, "unlabeled"), "transfer_type": kind}
 
     holder_rows = []
     total_unlabeled = 0.0
@@ -169,20 +170,60 @@ def reconstruct_cohorts(transfers: list[dict], holders: list[dict], labels: dict
     }
 
 
-def analyze(symbol: str, transfer_paths: list[Path], holder_path: Path, labels: dict[str, str], record_ms: int, before_ms: int | None = None) -> dict:
+def analyze(symbol: str, transfer_paths: list[Path], holder_path: Path, labels: dict[str, str], record_ms: int, before_ms: int | None = None, transfer_coverage_start_ms: int | None = None) -> dict:
     snapshot = latest_holder_snapshot(holder_path, before_ms)
-    transfers = dedupe_transfers(transfer_paths, symbol)
-    if before_ms is not None:
+    transfers, untimed_count = dedupe_transfers(transfer_paths, symbol)
+    snapshot_ms = int((snapshot or {}).get("captured_ms") or 0) or None
+    if snapshot_ms is not None:
+        # The balance sheet and flow ledger must end at the same state. Never
+        # compare a snapshot with transfers that had not yet occurred.
+        transfers = [row for row in transfers if transfer_time_ms(row) <= snapshot_ms]
+    elif before_ms is not None:
         transfers = [row for row in transfers if transfer_time_ms(row) <= before_ms]
-    cohorts = reconstruct_cohorts(transfers, (snapshot or {}).get("holders", []), labels, record_ms)
+
+    coverage_reasons = []
+    if snapshot is None:
+        coverage_reasons.append("no_holder_snapshot_before_cutoff")
+    if transfer_coverage_start_ms is None or int(transfer_coverage_start_ms) > int(record_ms):
+        coverage_reasons.append("transfer_coverage_start_not_at_or_before_record")
+    if untimed_count:
+        coverage_reasons.append("untimed_transfers_excluded")
+    coverage_complete = not coverage_reasons
+
+    cohorts = reconstruct_cohorts(transfers, (snapshot or {}).get("holders", []), labels, record_ms) if snapshot is not None else {
+        "record_utc": utc(record_ms),
+        "unlabeled_holder_count": 0,
+        "current_unlabeled_raw_units": None,
+        "postrecord_retained_lower_bound_raw_units": None,
+        "postrecord_retained_upper_bound_raw_units": None,
+        "labeled_to_unlabeled_migration_upper_bound_raw_units": None,
+        "holders": [],
+        "interpretation": "no holder snapshot is available at or before the requested cutoff",
+    }
+    if not coverage_complete:
+        # Flow rows remain diagnostic, but cohort bounds are not meaningful when
+        # part of the post-record ledger may be missing.
+        cohorts["postrecord_retained_lower_bound_raw_units"] = None
+        cohorts["postrecord_retained_upper_bound_raw_units"] = None
+        cohorts["labeled_to_unlabeled_migration_upper_bound_raw_units"] = None
+        for holder in cohorts.get("holders", []):
+            holder["postrecord_retained_lower_bound_raw_units"] = None
+            holder["postrecord_retained_upper_bound_raw_units"] = None
+
     payload = {
         "event_type": "bstock_postrecord_cohort_analysis",
         "research_only": True,
         "live_trading_authorized": False,
         "symbol": symbol.upper(),
-        "analysis_before_utc": utc(before_ms) if before_ms is not None else None,
+        "requested_before_utc": utc(before_ms) if before_ms is not None else None,
+        "analysis_asof_utc": utc(snapshot_ms) if snapshot_ms is not None else None,
         "holder_snapshot_utc": (snapshot or {}).get("captured_utc"),
+        "holder_snapshot_stale_for_requested_cutoff": bool(before_ms is not None and snapshot_ms is not None and snapshot_ms < before_ms),
         "transfer_rows": len(transfers),
+        "untimed_transfer_rows_excluded": int(untimed_count),
+        "transfer_coverage_start_utc": utc(transfer_coverage_start_ms) if transfer_coverage_start_ms is not None else None,
+        "cohort_bounds_valid": bool(coverage_complete),
+        "coverage_status": "complete" if coverage_complete else "incomplete:" + ",".join(coverage_reasons),
         **cohorts,
     }
     encoded = json.dumps(payload, sort_keys=True, separators=(",", ":"), allow_nan=False)
@@ -197,6 +238,7 @@ def parse_args(argv=None):
     parser.add_argument("--holder-path", type=Path, required=True)
     parser.add_argument("--record-utc", required=True)
     parser.add_argument("--before-utc", default=None)
+    parser.add_argument("--transfer-coverage-start-utc", default=None, help="proven start of complete transfer scan; required for valid cohort bounds")
     parser.add_argument("--address", action="append", default=[], help="label=address; repeatable")
     parser.add_argument("--out", type=Path, default=None)
     return parser.parse_args(argv)
@@ -211,6 +253,7 @@ def main(argv=None) -> int:
         parse_labeled(args.address),
         parse_time(args.record_utc),
         parse_time(args.before_utc) if args.before_utc else None,
+        parse_time(args.transfer_coverage_start_utc) if args.transfer_coverage_start_utc else None,
     )
     text = json.dumps(result, indent=2, allow_nan=False)
     if args.out:

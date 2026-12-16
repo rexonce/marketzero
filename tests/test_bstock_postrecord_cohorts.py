@@ -22,7 +22,7 @@ def test_postrecord_cohort_bounds_and_migration(tmp_path):
         {"address": "0xminted", "raw_balance": 4.0},
         {"address": "0xhot", "raw_balance": 100.0},
     ]}])
-    result = analyze("MUU", [transfers], holders, {"0xhot": "hotwallet"}, record)
+    result = analyze("MUU", [transfers], holders, {"0xhot": "hotwallet"}, record, transfer_coverage_start_ms=record)
     rows = {row["address"]: row for row in result["holders"]}
     assert rows["0xuser"]["postrecord_retained_lower_bound_raw_units"] == 3.0
     assert rows["0xuser"]["postrecord_retained_upper_bound_raw_units"] == 5.0
@@ -45,7 +45,50 @@ def test_before_time_excludes_future_transfers_and_holders(tmp_path):
         {"captured_ms": record + 10_000, "holders": [{"address": "0xuser", "raw_balance": 8.0}]},
         {"captured_ms": record + 20_000, "holders": [{"address": "0xuser", "raw_balance": 13.0}]},
     ])
-    result = analyze("MUU", [transfers], holders, {"0xhot": "hotwallet"}, record, before)
+    result = analyze("MUU", [transfers], holders, {"0xhot": "hotwallet"}, record, before, transfer_coverage_start_ms=record)
     assert result["holder_snapshot_utc"] is None
     assert result["transfer_rows"] == 1
     assert result["postrecord_retained_upper_bound_raw_units"] == 5.0
+
+
+
+def test_missing_transfer_coverage_nulls_bounds():
+    import json
+    from pathlib import Path
+    import tempfile
+    with tempfile.TemporaryDirectory() as td:
+        transfers = Path(td) / "transfers.jsonl"
+        holders = Path(td) / "holders.jsonl"
+        record = parse_time("2026-12-10T01:00:00Z")
+        write_jsonl(transfers, [{"transaction_hash": "a", "log_index": 0, "block_timestamp_unix": record / 1000 + 10, "from": "0xhot", "to": "0xuser", "amount_raw_units": 5.0, "transfer_type": "transfer"}])
+        write_jsonl(holders, [{"captured_ms": record + 100_000, "holders": [{"address": "0xuser", "raw_balance": 8.0}]}])
+        result = analyze("MUU", [transfers], holders, {"0xhot": "hotwallet"}, record)
+        assert result["postrecord_retained_upper_bound_raw_units"] is None
+        assert result["cohort_bounds_valid"] is False
+        assert "transfer_coverage_start" in result["coverage_status"]
+
+
+def test_missing_holder_snapshot_does_not_fabricate_zero_holdings():
+    import tempfile
+    from pathlib import Path
+    with tempfile.TemporaryDirectory() as td:
+        transfers = Path(td) / "transfers.jsonl"
+        holders = Path(td) / "holders.jsonl"
+        record = parse_time("2026-12-10T01:00:00Z")
+        write_jsonl(transfers, [])
+        write_jsonl(holders, [{"captured_ms": record + 100_000, "holders": [{"address": "0xuser", "raw_balance": 8.0}]}])
+        result = analyze("MUU", [transfers], holders, {"0xhot": "hotwallet"}, record, record + 10_000, transfer_coverage_start_ms=record)
+        assert result["holders"] == []
+        assert result["current_unlabeled_raw_units"] is None
+        assert "no_holder_snapshot" in result["coverage_status"]
+
+
+def test_untimed_transfer_invalidates_bounds(tmp_path):
+    transfers = tmp_path / "transfers.jsonl"
+    holders = tmp_path / "holders.jsonl"
+    record = parse_time("2026-12-10T01:00:00Z")
+    write_jsonl(transfers, [{"transaction_hash": "u", "log_index": 0, "from": "0xhot", "to": "0xuser", "amount_raw_units": 5.0, "transfer_type": "transfer"}])
+    write_jsonl(holders, [{"captured_ms": record + 100_000, "holders": [{"address": "0xuser", "raw_balance": 8.0}]}])
+    result = analyze("MUU", [transfers], holders, {"0xhot": "hotwallet"}, record, transfer_coverage_start_ms=record)
+    assert result["untimed_transfer_rows_excluded"] == 1
+    assert result["postrecord_retained_upper_bound_raw_units"] is None
