@@ -109,13 +109,14 @@ def load_contracts(snapshot_path: Path) -> dict[str, str]:
         if not line.strip():
             continue
         row = json.loads(line)
-        for asset in row.get("assets") or []:
-            if asset.get("ticker") and asset.get("contract"):
-                contracts[str(asset["ticker"]).upper()] = str(asset["contract"])
         for asset in (row.get("dynamic") or {}).values():
             if asset.get("ticker") and asset.get("contract"):
-                contracts[str(asset["ticker"]).upper()] = str(asset["contract"])
-        if contracts:
+                contracts.setdefault(str(asset["ticker"]).upper(), str(asset["contract"]))
+        assets = row.get("assets") or []
+        for asset in assets:
+            if asset.get("ticker") and asset.get("contract"):
+                contracts.setdefault(str(asset["ticker"]).upper(), str(asset["contract"]))
+        if assets:
             break
     return contracts
 

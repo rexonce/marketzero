@@ -55,3 +55,13 @@ def test_load_contracts_reads_compact_dynamic_rows(tmp_path):
     path=tmp_path/'compact.jsonl'
     path.write_text(json.dumps({'assets':[],'dynamic':{'MUU':{'ticker':'MUU','contract':'0xabc'}}})+'\n')
     assert load_contracts(path)=={'MUU':'0xabc'}
+
+
+def test_load_contracts_unions_full_and_compact_snapshot_rows(tmp_path):
+    path=tmp_path/'mixed.jsonl'
+    rows=[
+        {'assets':[{'ticker':'MUU','contract':'0xmuu'},{'ticker':'AVGO','contract':'0xavgo'}],'dynamic':{}},
+        {'assets':[],'dynamic':{'MUU':{'ticker':'MUU','contract':'0xmuu-new'}}},
+    ]
+    path.write_text(''.join(json.dumps(row)+'\n' for row in rows))
+    assert load_contracts(path)=={'MUU':'0xmuu-new','AVGO':'0xavgo'}
