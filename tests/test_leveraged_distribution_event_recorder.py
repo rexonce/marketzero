@@ -130,4 +130,8 @@ def test_tradr_rows_skip_tbd_amounts(monkeypatch):
         "scripts.leveraged_distribution_event_recorder.tradr_pdf_text",
         lambda content: "SNXX Tradr 2X Long SNDK Daily ETF 12/28/2026 12/28/2026 12/31/2026 TBD TBD TBD Estimated\n",
     )
-    assert tradr_rows("SNXX", "2026-12-20T00:00:00+00:00", {"2026-12-28"}) == []
+    rows = tradr_rows("SNXX", "2026-12-20T00:00:00+00:00", {"2026-12-28"})
+    assert len(rows) == 1
+    assert rows[0]["dividend_rate_usd"] is None
+    assert rows[0]["amount_status"] == "estimated"
+    assert rows[0]["raw_pdf_sha256"]

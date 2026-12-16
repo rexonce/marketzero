@@ -197,9 +197,8 @@ def tradr_rows(symbol: str, captured_utc: str, ex_dates: set[str]) -> list[dict]
         "long_term_capital_gain": money_value(long_raw),
         "return_of_capital": None,
     }
-    if all(value is None for value in components.values()):
-        return []
-    total = sum(value or 0.0 for value in components.values())
+    amount_known = not all(value is None for value in components.values())
+    total = sum(value or 0.0 for value in components.values()) if amount_known else None
     line = match.group(0)
     return [{
         "symbol": symbol,
