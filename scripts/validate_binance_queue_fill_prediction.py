@@ -284,9 +284,19 @@ def fit_binary_probabilities(x: np.ndarray, y: np.ndarray, train: np.ndarray) ->
 
 def validate_queue_fill_prediction(paths: list[Path], episode_interval_seconds: float, timeout_seconds: float, horizon_seconds: int, max_epochs: int = 40) -> dict:
     plain_paths = materialize_plain_paths(paths)
-    _, trades = load_stream_rows(plain_paths)
-    depth = load_depth_rows(plain_paths)
-    episodes = simulate_queue_execution(depth, trades, episode_interval_seconds, timeout_seconds, (int(horizon_seconds),))
+    episode_parts = []
+    depth_rows = 0
+    trade_rows = 0
+    for path in plain_paths:
+        _, trades = load_stream_rows([path])
+        depth = load_depth_rows([path])
+        depth_rows += int(len(depth))
+        trade_rows += int(len(trades))
+        part = simulate_queue_execution(depth, trades, episode_interval_seconds, timeout_seconds, (int(horizon_seconds),))
+        if not part.empty:
+            episode_parts.append(part)
+        del depth, trades, part
+    episodes = pd.concat(episode_parts, ignore_index=True) if episode_parts else pd.DataFrame()
     frame, columns = prepare_frame(episodes, horizon_seconds)
     if frame.empty or len(frame) < 200 or not columns:
         return {"research_only": True, "episode_rows": int(len(episodes)), "error": "insufficient episodes"}
@@ -348,8 +358,8 @@ def validate_queue_fill_prediction(paths: list[Path], episode_interval_seconds: 
         "research_only": True,
         "live_trading_authorized": False,
         "method": "causal end-of-visible-queue episode features; chronological split purged by fill/timeout event plus markout horizon; value is gross passive markout before commissions and hidden-queue/latency risk",
-        "depth_rows": int(len(depth)),
-        "trade_rows": int(len(trades)),
+        "depth_rows": int(depth_rows),
+        "trade_rows": int(trade_rows),
         "episode_rows": int(len(episodes)),
         "model_rows": int(len(frame)),
         "feature_count": int(len(columns)),
