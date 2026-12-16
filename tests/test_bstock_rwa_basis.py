@@ -43,3 +43,14 @@ def test_load_spot_rows_computes_mid_from_bid_ask(tmp_path):
     rows=load_spot_rows(tmp_path,{"MUU"})["MUU"]
     assert rows[0]["mid"]==10.1
     assert abs(rows[0]["spread_bps"]-200.0)<1e-9
+
+
+def test_analyzer_counts_zero_token_volume_rows(tmp_path):
+    import json
+    from scripts.analyze_bstock_rwa_basis import analyze_basis
+    rwa=tmp_path/'rwa.jsonl'
+    rwa.write_text(json.dumps({'event_type':'bstock_rwa_public_snapshot','captured_ms':1000,'dynamic':{'MUU':{'reference_price':10.0,'token_volume24h':0.0}}})+'\n')
+    spot=tmp_path/'spot';spot.mkdir()
+    (spot/'binance_spot_execution_stream_20200101_00.jsonl').write_text(json.dumps({'type':'spot_book_ticker','recv_ms':1000,'symbols':{'MUU':{'bid':9.9,'ask':10.1}}})+'\n')
+    out=analyze_basis(rwa,spot,{'MUU'},[300])['symbols']['MUU']
+    assert out['zero_token_volume_observations']==1

@@ -3,7 +3,8 @@
 This is public market-structure evidence only: no credentials and no trading.
 The list endpoint is authoritative for the supported bStock universe, contract
 addresses, spot symbols, and current share multipliers.  Dynamic rows add the
-raw on-chain token price, holder counts, supply, and asset trading status.
+raw token reference price, holder counts, supply, volume, and asset trading status.
+A zero-volume token price is venue/oracle reference evidence, not proof of executable liquidity.
 """
 from __future__ import annotations
 
@@ -83,6 +84,7 @@ def fetch_dynamic(session: requests.Session, asset: dict, timeout_secs: float) -
         "market_cap": float(token["marketCap"]) if token.get("marketCap") is not None else None,
         "bn_trader": int(token["bnTrader"]) if token.get("bnTrader") is not None else None,
         "bn_holder": int(token["bnHolder"]) if token.get("bnHolder") is not None else None,
+        "token_volume24h": float(token["volume24h"]) if token.get("volume24h") is not None else None,
         "stock_price": float(stock["price"]) if stock.get("price") is not None else None,
         "stock_volume24h_usd": float(stock["volume24h"]) if stock.get("volume24h") is not None else None,
         "last_cash_amount": float(stock["lastCashAmount"]) if stock.get("lastCashAmount") is not None else None,

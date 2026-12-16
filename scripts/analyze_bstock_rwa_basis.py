@@ -1,4 +1,8 @@
-"""Validate Binance CEX spot versus public Web3 RWA reference-price basis."""
+"""Validate Binance CEX spot versus public Web3 RWA reference-price basis.
+
+The public dynamic price is a reference/oracle-like feed when token volume is zero;
+this module does not treat it as executable on-chain liquidity.
+"""
 from __future__ import annotations
 
 import argparse
@@ -43,6 +47,7 @@ def load_rwa_rows(path: Path, symbols: set[str]) -> dict[str, list[dict]]:
                     "reference_price": float(ref),
                     "token_price": dynamic.get("token_price"),
                     "shares_multiplier": dynamic.get("shares_multiplier"),
+                    "token_volume24h": dynamic.get("token_volume24h"),
                     "market_status": (row.get("market_status") or {}).get("marketStatus"),
                     "reason_code": dynamic.get("reason_code"),
                 })
@@ -138,6 +143,7 @@ def analyze_symbol(rwa_rows: list[dict], spot_rows: list[dict], horizons_secs: l
             "spot_mid": spot["mid"],
             "spot_spread_bps": spot["spread_bps"],
             "market_status": rwa.get("market_status"),
+            "token_volume24h": rwa.get("token_volume24h"),
         }
         for horizon in horizons_secs:
             target = int(rwa["ts_ms"]) + int(horizon) * 1000
@@ -156,6 +162,8 @@ def analyze_symbol(rwa_rows: list[dict], spot_rows: list[dict], horizons_secs: l
         "observations": len(observations),
         "basis_bp": summarize([row["basis_bp"] for row in observations]),
         "spot_spread_bps": summarize([row["spot_spread_bps"] for row in observations]),
+        "zero_token_volume_observations": sum(1 for row in observations if row.get("token_volume24h") == 0.0),
+        "missing_token_volume_observations": sum(1 for row in observations if row.get("token_volume24h") is None),
     }
     for horizon in horizons_secs:
         key = f"fwd_basis_change_{horizon}s_bp"
