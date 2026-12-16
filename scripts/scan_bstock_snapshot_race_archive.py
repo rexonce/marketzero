@@ -6,6 +6,7 @@ that a particular participant could have filled the measured volume.
 from __future__ import annotations
 
 import argparse
+import bisect
 import csv
 import io
 import json
@@ -214,6 +215,45 @@ def load_archive_trades(paths: list[Path]) -> list[dict]:
     return sorted(trades, key=lambda row: row["time_ms"])
 
 
+def analyze_basis_corrected_seller_race(spot_trades: list[dict], futures_trades: list[dict], snapshot_ms: int, offsets: tuple[int, ...] = OFFSET_SECONDS) -> dict:
+    pre_start = snapshot_ms - 1_800_000
+    spot_pre = vwap([row for row in spot_trades if pre_start <= row["time_ms"] < snapshot_ms])
+    futures_pre = vwap([row for row in futures_trades if pre_start <= row["time_ms"] < snapshot_ms])
+    out = {
+        "status": "ok" if spot_pre is not None and futures_pre is not None and futures_trades else "insufficient_reference_coverage",
+        "pre_spot_vwap": spot_pre,
+        "pre_futures_vwap": futures_pre,
+        "pre_spot_futures_basis_bp": None if spot_pre is None or futures_pre is None else (spot_pre / futures_pre - 1.0) * 10_000.0,
+        "offsets": {},
+    }
+    if spot_pre is None or futures_pre is None or not futures_trades:
+        return out
+    prebasis = spot_pre / futures_pre
+    futures_times = [row["time_ms"] for row in futures_trades]
+    for offset in offsets:
+        end_ms = snapshot_ms + int(offset) * 1000
+        seller_rows = [row for row in spot_trades if snapshot_ms <= row["time_ms"] < end_ms and row["buyer_maker"]]
+        excess = 0.0
+        notional = 0.0
+        matched = 0
+        for trade in seller_rows:
+            index = bisect.bisect_right(futures_times, trade["time_ms"]) - 1
+            if index < 0:
+                continue
+            expected = futures_trades[index]["price"] * prebasis
+            excess += (trade["price"] - expected) * trade["quantity"]
+            notional += trade["price"] * trade["quantity"]
+            matched += 1
+        out["offsets"][str(offset)] = {
+            "seller_taker_trade_count": len(seller_rows),
+            "reference_matched_trade_count": matched,
+            "seller_taker_notional_usd": notional,
+            "basis_corrected_excess_usd": excess,
+            "basis_corrected_excess_bp": None if notional <= 0.0 else excess / notional * 10_000.0,
+        }
+    return out
+
+
 def scan_event(symbol: str, snapshot_utc: str, cache_dir: Path, equilibrium_offset_secs: int, include_futures_reference: bool = False) -> dict:
     snapshot = parse_utc(snapshot_utc)
     canonical_base, token = normalize_bstock_base(symbol)
@@ -238,7 +278,9 @@ def scan_event(symbol: str, snapshot_utc: str, cache_dir: Path, equilibrium_offs
         try:
             futures_paths, futures_warnings = download_available_futures_archives(futures_symbol, snapshot, cache_dir)
             if futures_paths:
-                reference = analyze_reference_race_trades(load_archive_trades(futures_paths), int(snapshot.timestamp() * 1000))
+                futures_trades = load_archive_trades(futures_paths)
+                reference = analyze_reference_race_trades(futures_trades, int(snapshot.timestamp() * 1000))
+                reference["basis_corrected_seller_race"] = analyze_basis_corrected_seller_race(trades, futures_trades, int(snapshot.timestamp() * 1000))
                 reference["archive_paths"] = [str(path) for path in futures_paths]
                 reference["archive_warnings"] = futures_warnings
                 reference["futures_symbol"] = futures_symbol

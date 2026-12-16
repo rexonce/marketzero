@@ -1,6 +1,6 @@
 import io
 
-from scripts.scan_bstock_snapshot_race_archive import analyze_reference_race_trades, analyze_snapshot_race_trades, normalize_trade_time_ms, parse_aggtrade_rows
+from scripts.scan_bstock_snapshot_race_archive import analyze_basis_corrected_seller_race, analyze_reference_race_trades, analyze_snapshot_race_trades, normalize_trade_time_ms, parse_aggtrade_rows
 
 
 def test_normalize_trade_time_supports_micro_and_milli():
@@ -120,3 +120,15 @@ def test_reference_race_adjustment_times():
     assert out["time_to_10pct_adjustment_ms"] == 100
     assert out["time_to_50pct_adjustment_ms"] == 200
     assert out["time_to_90pct_adjustment_ms"] == 300
+
+
+def test_basis_corrected_seller_race_uses_contemporaneous_reference():
+    snap = 10_000_000
+    spot = [{"time_ms": snap - 60_000, "price": 101.0, "quantity": 1.0, "buyer_maker": False}]
+    fut = [{"time_ms": snap - 60_000, "price": 100.0, "quantity": 1.0, "buyer_maker": False}]
+    spot.append({"time_ms": snap + 100, "price": 101.0, "quantity": 2.0, "buyer_maker": True})
+    fut.append({"time_ms": snap + 90, "price": 90.0, "quantity": 1.0, "buyer_maker": False})
+    out = analyze_basis_corrected_seller_race(spot, fut, snap)
+    row = out["offsets"]["1"]
+    assert row["seller_taker_notional_usd"] == 202.0
+    assert round(row["basis_corrected_excess_usd"], 6) == 20.2
