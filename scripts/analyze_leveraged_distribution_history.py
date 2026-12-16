@@ -175,12 +175,14 @@ def attach_yields(events: list[dict], closes: dict[str, float], min_date: str, m
         share_factor = post_event_share_conversion_factor(ex_date, splits)
         if share_factor <= 0:
             continue
-        split_adjusted_amount = amount / share_factor
+        issuer_restated = str(event.get("source") or "").startswith("proshares_")
+        split_adjusted_amount = amount if issuer_restated else amount / share_factor
         rows.append({
             **event,
             "price_date": price_date,
             "contemporaneous_prior_close_usd": close,
             "post_event_share_conversion_factor": share_factor,
+            "issuer_amount_share_unit_basis": "issuer_split_adjusted" if issuer_restated else "as_paid_adjusted_in_this_script",
             "split_adjusted_distribution_amount_usd": split_adjusted_amount,
             "gross_distribution_yield_bp": split_adjusted_amount / close * 10_000.0,
             "net70_distribution_yield_bp": split_adjusted_amount * 0.7 / close * 10_000.0,

@@ -69,3 +69,19 @@ def test_covered_years_includes_every_year_in_requested_range():
 
 def test_price_history_start_includes_prior_close_lookback():
     assert price_history_start("2026-01-01") == "2025-11-27"
+
+
+
+def test_proshares_amounts_are_not_split_adjusted_twice():
+    events = [{
+        "symbol": "TQQQ",
+        "ex_date": "2025-09-24",
+        "distribution_amount_usd": 0.048906,
+        "distribution_components_usd": {"cash_dividend": 0.048906},
+        "source": "proshares_official_distribution_api",
+    }]
+    splits = [{"ex_date": "2025-11-20", "share_conversion_factor": 2.0}]
+    rows = attach_yields(events, {"2025-09-23": 40.0}, "2025-01-01", "2026-12-31", splits)
+    assert rows[0]["split_adjusted_distribution_amount_usd"] == 0.048906
+    assert rows[0]["issuer_amount_share_unit_basis"] == "issuer_split_adjusted"
+    assert round(rows[0]["gross_distribution_yield_bp"], 1) == 12.2
