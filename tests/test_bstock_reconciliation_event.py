@@ -1,0 +1,52 @@
+from scripts.analyze_bstock_reconciliation_event import analyze_reconciliation_event
+
+
+def burn(ms, amount):
+    return {
+        "event_type": "bstock_transfer",
+        "symbol": "MUU",
+        "transfer_type": "burn",
+        "amount_raw_units": amount,
+        "block_timestamp_unix": ms // 1000,
+        "block_timestamp_utc": "2026-12-16T23:27:00+00:00",
+        "transaction_hash": "0xabc",
+        "log_index": 1,
+    }
+
+
+def supply(ms, total):
+    return {"symbol": "MUU", "captured_ms": ms, "captured_utc": "x", "total_supply_raw_units": total}
+
+
+def freeze():
+    return {
+        "event_type": "muu_reconciliation_burn_forecast_freeze",
+        "symbol": "MUU",
+        "payload_sha256": "abc",
+        "record_total_supply_raw_units": 100.0,
+        "neutralizing_burn_proxy_raw_units": 50.0,
+    }
+
+
+def test_reconciliation_analysis_computes_burn_and_supply_ratios():
+    row = analyze_reconciliation_event(
+        "MUU",
+        freeze(),
+        [burn(20_000, 40.0), burn(30_000, 5.0)],
+        [supply(10_000, 150.0), supply(40_000, 105.0), supply(50_000, 104.0)],
+        15_000,
+        35_000,
+        60_000,
+    )
+    assert row["burn_event_count"] == 2
+    assert row["burn_total_raw_units"] == 45.0
+    assert row["burn_ratio_to_frozen_proxy"] == 0.9
+    assert row["activation_supply_ratio_vs_record"] == 1.04
+    assert row["final_net_postrecord_inflation_raw_units"] == 4.0
+    assert row["reconciliation_observation"] == "large_burn_consistent_with_operator_reconciliation"
+
+
+def test_reconciliation_analysis_marks_missing_burns():
+    row = analyze_reconciliation_event("MUU", freeze(), [], [supply(50_000, 150.0)], 15_000, 35_000, 60_000)
+    assert row["burn_total_raw_units"] == 0.0
+    assert row["reconciliation_observation"] == "no_burn_observed_in_frozen_window"

@@ -1,0 +1,165 @@
+"""Evaluate a frozen bStock reconciliation-burn forecast from live capture artifacts."""
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+from datetime import datetime, timezone
+from pathlib import Path
+
+
+def parse_ms(value: str) -> int:
+    parsed = datetime.fromisoformat(str(value).replace("Z", "+00:00"))
+    if parsed.tzinfo is None:
+        parsed = parsed.replace(tzinfo=timezone.utc)
+    return int(parsed.timestamp() * 1000)
+
+
+def iso_ms(ms: int) -> str:
+    return datetime.fromtimestamp(ms / 1000.0, tz=timezone.utc).isoformat()
+
+
+def read_jsonl(path: Path) -> list[dict]:
+    if not path.exists():
+        return []
+    return [json.loads(line) for line in path.read_text().splitlines() if line.strip()]
+
+
+def nearest_before(rows: list[dict], target_ms: int) -> dict | None:
+    candidates = []
+    for row in rows:
+        try:
+            ms = int(row.get("captured_ms") or parse_ms(row["captured_utc"]))
+        except (KeyError, TypeError, ValueError):
+            continue
+        if ms <= target_ms:
+            candidates.append((ms, row))
+    if not candidates:
+        return None
+    ms, row = max(candidates, key=lambda item: item[0])
+    return {**row, "distance_to_target_ms": target_ms - ms}
+
+
+def burn_rows(transfers: list[dict], symbol: str, start_ms: int, end_ms: int) -> list[dict]:
+    out = []
+    for row in transfers:
+        if row.get("event_type") != "bstock_transfer" or str(row.get("symbol") or "").upper() != symbol.upper():
+            continue
+        if row.get("transfer_type") != "burn":
+            continue
+        try:
+            ms = int(row["block_timestamp_unix"]) * 1000
+        except (KeyError, TypeError, ValueError):
+            continue
+        if start_ms <= ms <= end_ms:
+            out.append(row)
+    return sorted(out, key=lambda row: (int(row["block_timestamp_unix"]), int(row.get("log_index") or 0)))
+
+
+def analyze_reconciliation_event(
+    symbol: str,
+    freeze: dict,
+    transfers: list[dict],
+    supply_rows: list[dict],
+    burn_start_ms: int,
+    burn_end_ms: int,
+    activation_ms: int,
+) -> dict:
+    symbol = symbol.upper()
+    burns = burn_rows(transfers, symbol, burn_start_ms, burn_end_ms)
+    burn_total = sum(float(row.get("amount_raw_units") or 0.0) for row in burns)
+    frozen_proxy = float(freeze.get("neutralizing_burn_proxy_raw_units") or 0.0)
+    record_total = float(freeze.get("record_total_supply_raw_units") or 0.0)
+    pre_burn = nearest_before(supply_rows, burn_start_ms)
+    post_burn = nearest_before(supply_rows, burn_end_ms)
+    pre_activation = nearest_before(supply_rows, activation_ms)
+    activation_total = None if pre_activation is None else pre_activation.get("total_supply_raw_units")
+    final_net_inflation = None
+    if activation_total is not None and record_total > 0.0:
+        final_net_inflation = float(activation_total) - record_total
+    row = {
+        "event_type": "bstock_reconciliation_event_analysis",
+        "research_only": True,
+        "live_trading_authorized": False,
+        "analysis_utc": datetime.now(timezone.utc).isoformat(),
+        "symbol": symbol,
+        "freeze_type": freeze.get("event_type") or freeze.get("freeze_type"),
+        "freeze_sha256": freeze.get("payload_sha256") or freeze.get("freeze_sha256"),
+        "burn_window_start_utc": iso_ms(burn_start_ms),
+        "burn_window_end_utc": iso_ms(burn_end_ms),
+        "activation_utc": iso_ms(activation_ms),
+        "burn_event_count": len(burns),
+        "burn_total_raw_units": burn_total,
+        "burn_events": [
+            {
+                "utc": row.get("block_timestamp_utc"),
+                "amount_raw_units": row.get("amount_raw_units"),
+                "transaction_hash": row.get("transaction_hash"),
+                "log_index": row.get("log_index"),
+            }
+            for row in burns
+        ],
+        "frozen_neutralizing_burn_proxy_raw_units": frozen_proxy or None,
+        "burn_ratio_to_frozen_proxy": burn_total / frozen_proxy if frozen_proxy > 0.0 else None,
+        "record_total_supply_raw_units": record_total or None,
+        "pre_burn_supply": pre_burn,
+        "post_burn_supply": post_burn,
+        "pre_activation_supply": pre_activation,
+        "preactivation_total_supply_raw_units": activation_total,
+        "activation_supply_ratio_vs_record": float(activation_total) / record_total if activation_total is not None and record_total > 0.0 else None,
+        "final_net_postrecord_inflation_raw_units": final_net_inflation,
+        "burn_ratio_to_final_net_inflation": burn_total / final_net_inflation if final_net_inflation and final_net_inflation > 0.0 else None,
+        "interpretation_note": "continuous evidence only; interpret jointly with exact multiplier increment, cohort entitlement evidence, and transfer/conversion gates",
+    }
+    if burn_total <= 0.0:
+        row["reconciliation_observation"] = "no_burn_observed_in_frozen_window"
+    elif frozen_proxy > 0.0 and burn_total / frozen_proxy >= 0.8:
+        row["reconciliation_observation"] = "large_burn_consistent_with_operator_reconciliation"
+    elif frozen_proxy > 0.0 and burn_total / frozen_proxy >= 0.2:
+        row["reconciliation_observation"] = "partial_burn_reconciliation"
+    else:
+        row["reconciliation_observation"] = "small_burn_or_passive_mechanical_branch"
+    return row
+
+
+def latest_freeze(rows: list[dict], symbol: str) -> dict:
+    matches = [
+        row for row in rows
+        if str(row.get("symbol") or "").upper() == symbol.upper()
+        and "reconciliation_burn_forecast_freeze" in str(row.get("event_type") or row.get("freeze_type") or "")
+    ]
+    if not matches:
+        raise ValueError(f"no reconciliation burn freeze for {symbol}")
+    return matches[-1]
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--symbol", required=True)
+    parser.add_argument("--freeze-path", type=Path, required=True)
+    parser.add_argument("--transfer-path", type=Path, required=True)
+    parser.add_argument("--supply-path", type=Path, required=True)
+    parser.add_argument("--burn-start-utc", required=True)
+    parser.add_argument("--burn-end-utc", required=True)
+    parser.add_argument("--activation-utc", required=True)
+    parser.add_argument("--out", type=Path, required=True)
+    args = parser.parse_args()
+    freeze = latest_freeze(read_jsonl(args.freeze_path), args.symbol)
+    row = analyze_reconciliation_event(
+        args.symbol,
+        freeze,
+        read_jsonl(args.transfer_path),
+        [row for row in read_jsonl(args.supply_path) if str(row.get("symbol") or "").upper() == args.symbol.upper()],
+        parse_ms(args.burn_start_utc),
+        parse_ms(args.burn_end_utc),
+        parse_ms(args.activation_utc),
+    )
+    args.out.parent.mkdir(parents=True, exist_ok=True)
+    with args.out.open("a", encoding="utf-8") as handle:
+        handle.write(json.dumps(row, sort_keys=True) + "\n")
+    print(json.dumps({"out": str(args.out), "burn_total_raw_units": row["burn_total_raw_units"], "observation": row["reconciliation_observation"]}, sort_keys=True))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
