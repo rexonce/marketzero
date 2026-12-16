@@ -19,6 +19,7 @@ import requests
 UI_MULTIPLIER_SELECTOR = "0xa60bf13d"
 NEW_UI_MULTIPLIER_SELECTOR = "0xdc767007"
 PENDING_MULTIPLIER_SELECTOR = "0x6fe968a3"
+TOTAL_SUPPLY_SELECTOR = "0x18160ddd"
 
 CONTRACTS = {
     "AVGO": "0x76682c454467b3a1150ad8b6a92fc5ee2c21d7ed",
@@ -112,6 +113,17 @@ def snapshot_symbol(session: requests.Session, symbol: str, address: str, timeou
             row[f"{key}_rpc"] = endpoint
         except ValueError as exc:
             row[f"{key}_error"] = str(exc)
+    result, endpoint, error = call_with_fallback(session, address, TOTAL_SUPPLY_SELECTOR, timeout_secs)
+    if error:
+        row["total_supply_error"] = error
+    else:
+        try:
+            row["total_supply_raw_units"] = scaled_multiplier(result)
+            if row.get("ui_multiplier") is not None:
+                row["total_supply_ui_units"] = row["total_supply_raw_units"] * row["ui_multiplier"]
+            row["total_supply_rpc"] = endpoint
+        except ValueError as exc:
+            row["total_supply_error"] = str(exc)
     result, endpoint, error = call_with_fallback(session, address, PENDING_MULTIPLIER_SELECTOR, timeout_secs)
     if error:
         row["pending_multiplier_error"] = error
