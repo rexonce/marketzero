@@ -149,11 +149,23 @@ def latest_at_or_before(rows: list[dict], target_ms: int) -> dict | None:
     return best
 
 
+def expected_funding_settlements(entry_ms: int, end_ms: int, interval_ms: int = 8 * 3_600_000) -> list[int]:
+    """UTC-aligned Binance funding settlement grid crossed while a position is open."""
+    first = (int(entry_ms) // int(interval_ms) + 1) * int(interval_ms)
+    return [int(target) for target in range(int(first), int(end_ms) + 1, int(interval_ms))]
+
+
 def settlement_proxy_events(marks: list[dict], entry_ms: int, end_ms: int) -> tuple[list[dict], list[int]]:
-    """Final pre-settlement stream rate for each settlement crossed while open."""
+    """Final pre-settlement stream rate for each settlement crossed while open.
+
+    Settlement times are known from the exchange's regular 8h grid even when a
+    quote-only tape lacks mark-price rows. Missing mark evidence must therefore
+    be explicit instead of silently becoming zero funding.
+    """
     events = []
     missing = []
-    targets = sorted({int(row.get("next_funding_ms") or 0) for row in marks if int(row.get("next_funding_ms") or 0) > 0})
+    observed_targets = {int(row.get("next_funding_ms") or 0) for row in marks if int(row.get("next_funding_ms") or 0) > 0}
+    targets = sorted(set(expected_funding_settlements(entry_ms, end_ms)) | observed_targets)
     for target in targets:
         if target <= entry_ms or target > end_ms:
             continue
@@ -317,7 +329,8 @@ def replay_decision(decision: dict, tape: dict[str, dict], end_ms: int | None = 
         portfolios[name] = {
             "pairs": pair_rows,
             "errors": errors,
-            "complete": not errors,
+            "complete": not errors and not any(row.get("missing_funding_settlements") for row in pair_rows),
+            "funding_complete": not any(row.get("missing_funding_settlements") for row in pair_rows),
             "weighted_price_bps": total["price"],
             "weighted_funding_proxy_bps": total["funding"],
             "weighted_gross_before_fee_bps": total["gross"],

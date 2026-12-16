@@ -85,3 +85,9 @@ def test_condense_tape_keeps_only_needed_rows(tmp_path):
     assert "extra" not in futures_rows[0]["data"]
     assert len(spot_rows) == 1
     assert list(spot_rows[0]["symbols"]) == ["NVDA"]
+
+
+def test_missing_mark_rows_make_funding_incomplete_not_zero():
+    events, missing = settlement_proxy_events([], 0, 9 * 3_600_000)
+    assert events == []
+    assert missing == [8 * 3_600_000]
