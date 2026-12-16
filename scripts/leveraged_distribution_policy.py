@@ -9,6 +9,7 @@ CONFIDENCE_WEIGHTS = {
     "low": 0.75,
     "very_low": 0.5,
     "no_evidence": 0.0,
+    "negative_control": 0.0,
 }
 
 

@@ -42,7 +42,7 @@ def latest_rows(path: Path, freeze_type: str, freeze_ms: int | None = None) -> d
     return rows
 
 
-def ensemble_rows(trailing: dict, structural: dict, freeze_ms: int) -> list[dict]:
+def ensemble_rows(trailing: dict, structural: dict, freeze_ms: int, overrides: dict | None = None) -> list[dict]:
     out = []
     for key in sorted(set(trailing) | set(structural)):
         trail = trailing.get(key)
@@ -65,6 +65,11 @@ def ensemble_rows(trailing: dict, structural: dict, freeze_ms: int) -> list[dict
             point = float(trail["forecast_distribution_yield_bp"])
             mode = "trailing_only_no_evidence"
             confidence = "no_evidence"
+        override = (overrides or {}).get(key)
+        if override is not None:
+            point = float(override.get("ensemble_distribution_yield_override_bp") or 0.0)
+            mode += "_audited_negative_control"
+            confidence = "negative_control"
         row = {
             "research_only": True,
             "live_trading_authorized": False,
@@ -80,6 +85,11 @@ def ensemble_rows(trailing: dict, structural: dict, freeze_ms: int) -> list[dict
             "ensemble_mode": mode,
             "confidence": confidence,
         }
+        if override is not None:
+            row["audited_tax_override"] = {
+                key_: override.get(key_) for key_ in sorted(override)
+                if key_ not in {"freeze_type", "freeze_utc", "symbol", "ex_date"}
+            }
         if trail:
             row["trailing_distribution_yield_bp"] = trail.get("forecast_distribution_yield_bp")
             row["trailing_event_key"] = trail.get("event_key")
@@ -97,6 +107,7 @@ def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser()
     parser.add_argument("--trailing-path", type=Path, required=True)
     parser.add_argument("--structural-path", type=Path, required=True)
+    parser.add_argument("--override-path", type=Path, default=None)
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--freeze-ms", type=int, default=None)
     return parser.parse_args()
@@ -109,6 +120,7 @@ def main() -> None:
         latest_rows(args.trailing_path, "leveraged_distribution_amount_forecast", freeze_ms),
         latest_rows(args.structural_path, "leveraged_distribution_structural_forecast", freeze_ms),
         freeze_ms,
+        latest_rows(args.override_path, "leveraged_distribution_audited_tax_override", freeze_ms) if args.override_path else {},
     )
     args.out.parent.mkdir(parents=True, exist_ok=True)
     with open(args.out, "a", encoding="utf-8") as handle:

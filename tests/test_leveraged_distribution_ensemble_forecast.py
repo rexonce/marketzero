@@ -63,3 +63,12 @@ def test_latest_rows_respects_backdated_freeze_time(tmp_path):
     cutoff = 1_797_386_800_000  # 2026-12-16T02:06:40Z
     out = latest_rows(path, "leveraged_distribution_structural_forecast", cutoff)
     assert out[("SQQQ", "2026-12-23")]["structural_distribution_yield_bp"] == 10.0
+
+
+def test_audited_negative_control_overrides_structural_only_forecast():
+    structural = {("MVLL", "2026-12-29"): {"structural_distribution_yield_bp": 250.0, "event_key": "s"}}
+    overrides = {("MVLL", "2026-12-29"): {"ensemble_distribution_yield_override_bp": 0.0, "override_reason": "audited net investment and realized losses"}}
+    rows = ensemble_rows({}, structural, 1_800_000_000_000, overrides)
+    assert rows[0]["ensemble_distribution_yield_bp"] == 0.0
+    assert rows[0]["confidence"] == "negative_control"
+    assert rows[0]["audited_tax_override"]["override_reason"].startswith("audited")
