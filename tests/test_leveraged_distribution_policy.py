@@ -47,7 +47,7 @@ def test_freeze_decisions_ranks_top_three_positive_candidates(monkeypatch):
 
     edges = {"AAA": 50.0, "BBB": 40.0, "CCC": 30.0, "DDD": 20.0, "EEE": -5.0}
 
-    def fake_candidate(freeze, calendar_rows, forecast_rows, futures_dir, spot_dir, decision_ms):
+    def fake_candidate(freeze, calendar_rows, forecast_rows, futures_dir, spot_dir, decision_ms, *extra):
         return {
             "event_key": freeze["event_key"], "symbol": freeze["symbol"], "ex_date": freeze["ex_date"],
             "decision_time_utc": mod.iso_ms(decision_ms), "status": "evaluated",
