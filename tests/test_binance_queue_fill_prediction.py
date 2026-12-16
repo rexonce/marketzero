@@ -1,7 +1,7 @@
 import numpy as np
 import pandas as pd
 
-from scripts.validate_binance_queue_fill_prediction import chronological_masks, fit_binary_probabilities, policy_rows, prepare_frame
+from scripts.validate_binance_queue_fill_prediction import chronological_masks, fit_binary_probabilities, policy_rows, prepare_frame, simulate_streaming_segments
 
 
 def synthetic_episodes():
@@ -78,3 +78,25 @@ def test_policy_threshold_is_fixed_from_validation_not_test_future():
     # The final test row is selected only because it exceeds the validation-frozen threshold;
     # the threshold is not recomputed from that future test score itself.
     assert np.quantile(score[val], 0.9) < 1.0
+
+
+def depth_segment(start_index, stop_index):
+    rows = []
+    for i in range(start_index, stop_index):
+        rows.append({
+            "symbol": "X", "time_ms": i * 1000, "recv_ms": i * 1000,
+            "bids": [[99.0, 10.0], [98.0, 5.0]], "asks": [[101.0, 10.0], [102.0, 5.0]],
+        })
+    return pd.DataFrame(rows)
+
+
+def test_streaming_segments_carry_fills_across_hourly_rollover():
+    first = depth_segment(0, 60)
+    second = depth_segment(60, 121)
+    empty = pd.DataFrame(columns=["symbol", "recv_ms", "transact_time", "agg_trade_id", "price", "quantity", "is_buyer_maker"])
+    trades = pd.DataFrame([["X", 65_000, 65_000, 1, 98.5, 1.0, True]], columns=empty.columns)
+    episodes = simulate_streaming_segments([(first, empty), (second, trades)], 10.0, 60.0, 30)
+    row = episodes[(episodes.start_ms == 50_000) & (episodes.side == "buy")].iloc[0]
+    assert bool(row["filled"])
+    assert row["fill_delay_seconds"] == 15.0
+

@@ -271,6 +271,53 @@ def materialize_plain_paths(paths: list[Path]) -> list[Path]:
     return plain
 
 
+def simulate_streaming_segments(
+    segments: list[tuple[pd.DataFrame, pd.DataFrame]],
+    episode_interval_seconds: float,
+    timeout_seconds: float,
+    horizon_seconds: int,
+) -> pd.DataFrame:
+    """Simulate hourly segments without making episode outcomes depend on file rollover."""
+    episode_parts = []
+    pending: tuple[pd.DataFrame, pd.DataFrame] | None = None
+    future_ms = int((float(timeout_seconds) + int(horizon_seconds)) * 1000.0) + 5_000
+    for depth, trades in segments:
+        if depth.empty:
+            continue
+        if pending is None:
+            pending = (depth, trades)
+            continue
+        pending_depth, pending_trades = pending
+        boundary = int(depth["recv_ms"].min())
+        head_depth = depth.loc[depth["recv_ms"] <= boundary + future_ms]
+        if trades.empty:
+            head_trades = trades
+        elif "transact_time" in trades:
+            head_trades = trades.loc[trades["transact_time"] <= boundary + future_ms]
+        else:
+            head_trades = trades.loc[trades["recv_ms"] <= boundary + future_ms]
+        combined_depth = pd.concat([pending_depth, head_depth], ignore_index=True)
+        combined_trades = pd.concat([pending_trades, head_trades], ignore_index=True)
+        episodes = simulate_queue_execution(combined_depth, combined_trades, episode_interval_seconds, timeout_seconds, (int(horizon_seconds),))
+        if not episodes.empty:
+            pending_start = int(pending_depth["recv_ms"].min())
+            episodes = episodes.loc[(episodes["start_ms"] >= pending_start) & (episodes["start_ms"] < boundary)]
+            if not episodes.empty:
+                episode_parts.append(episodes)
+        pending = (depth, trades)
+    if pending is not None:
+        pending_depth, pending_trades = pending
+        episodes = simulate_queue_execution(pending_depth, pending_trades, episode_interval_seconds, timeout_seconds, (int(horizon_seconds),))
+        if not episodes.empty:
+            pending_start = int(pending_depth["recv_ms"].min())
+            episodes = episodes.loc[episodes["start_ms"] >= pending_start]
+            if not episodes.empty:
+                episode_parts.append(episodes)
+    if not episode_parts:
+        return pd.DataFrame()
+    return pd.concat(episode_parts, ignore_index=True).drop_duplicates(["symbol", "side", "start_ms"], keep="first")
+
+
 def fit_binary_probabilities(x: np.ndarray, y: np.ndarray, train: np.ndarray) -> tuple[np.ndarray, str]:
     train_y = y[train]
     if len(np.unique(train_y)) < 2:
@@ -284,19 +331,19 @@ def fit_binary_probabilities(x: np.ndarray, y: np.ndarray, train: np.ndarray) ->
 
 def validate_queue_fill_prediction(paths: list[Path], episode_interval_seconds: float, timeout_seconds: float, horizon_seconds: int, max_epochs: int = 40) -> dict:
     plain_paths = materialize_plain_paths(paths)
-    episode_parts = []
     depth_rows = 0
     trade_rows = 0
-    for path in plain_paths:
-        _, trades = load_stream_rows([path])
-        depth = load_depth_rows([path])
-        depth_rows += int(len(depth))
-        trade_rows += int(len(trades))
-        part = simulate_queue_execution(depth, trades, episode_interval_seconds, timeout_seconds, (int(horizon_seconds),))
-        if not part.empty:
-            episode_parts.append(part)
-        del depth, trades, part
-    episodes = pd.concat(episode_parts, ignore_index=True) if episode_parts else pd.DataFrame()
+
+    def load_segments():
+        nonlocal depth_rows, trade_rows
+        for path in plain_paths:
+            _, trades = load_stream_rows([path])
+            depth = load_depth_rows([path])
+            depth_rows += int(len(depth))
+            trade_rows += int(len(trades))
+            yield depth, trades
+
+    episodes = simulate_streaming_segments(load_segments(), episode_interval_seconds, timeout_seconds, int(horizon_seconds))
     frame, columns = prepare_frame(episodes, horizon_seconds)
     if frame.empty or len(frame) < 200 or not columns:
         return {"research_only": True, "episode_rows": int(len(episodes)), "error": "insufficient episodes"}
