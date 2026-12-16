@@ -128,3 +128,13 @@ def test_entry_after_snapshot_does_not_receive_spot_credit():
     arm = evaluate_race(e, spot, fut, snap + 1500)["arms"][0]
     assert arm["snapshot_credit_eligible"] is False
     assert arm["full_credit_total_pnl_usd"] == arm["zero_credit_total_pnl_usd"]
+
+
+def test_select_entry_freeze_ignores_cost_policy_amendment_rows():
+    from scripts.evaluate_bstock_snapshot_race_forward import select_entry_freeze
+    frozen = entry()
+    amendment = {"amends_freeze_sha256": "x", "cost_policy": {"no_ex_post_cost_relaxation": True}}
+    selected = select_entry_freeze([frozen, amendment])
+    assert selected["status"] == "frozen_entry"
+    assert selected["snapshot_utc"] == "2026-12-17T01:00:00Z"
+    assert selected["cost_policy_amendments"] == [amendment]

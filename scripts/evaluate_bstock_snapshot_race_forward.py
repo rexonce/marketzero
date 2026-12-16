@@ -50,6 +50,17 @@ def depth_levels(row: dict, bid_key: str, ask_key: str) -> tuple[list, list]:
     return data.get(bid_key) or [], data.get(ask_key) or []
 
 
+def select_entry_freeze(rows: list[dict]) -> dict:
+    frozen = [row for row in rows if row.get("status") == "frozen_entry" and row.get("snapshot_utc")]
+    if not frozen:
+        return rows[-1]
+    entry = dict(frozen[-1])
+    amendments = [row for row in rows if row.get("amends_freeze_sha256") == entry.get("freeze_sha256")]
+    if amendments:
+        entry["cost_policy_amendments"] = amendments
+    return entry
+
+
 def evaluate_race(entry_freeze: dict, spot_rows: list[dict], futures_rows: list[dict], evaluation_ms: int) -> dict:
     base = {
         "event_type": "bstock_snapshot_race_forward_evaluation",
@@ -145,7 +156,7 @@ def main() -> int:
     parser.add_argument("--out", type=Path, required=True)
     args = parser.parse_args()
     lines = [json.loads(line) for line in args.entry_freeze.read_text().splitlines() if line.strip()]
-    entry = lines[-1]
+    entry = select_entry_freeze(lines)
     snapshot_ms = parse_ms(str(entry["snapshot_utc"]))
     evaluation_ms = int(datetime.now(timezone.utc).timestamp() * 1000)
     canonical_base, _ = normalize_bstock_base(str(entry["symbol"]))
