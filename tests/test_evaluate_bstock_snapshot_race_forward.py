@@ -1,4 +1,5 @@
 from scripts.evaluate_bstock_snapshot_race_forward import evaluate_race
+from scripts.freeze_bstock_snapshot_race_entry import parse_ms
 
 
 def depth(ts, bids, asks, futures=False):
@@ -12,6 +13,7 @@ def entry():
         "status": "frozen_entry",
         "symbol": "CRM",
         "snapshot_utc": "2026-12-17T01:00:00Z",
+        "decision_utc": "2026-12-16T22:55:00Z",
         "forecast_net_increment_bp": 19.0,
         "notional_usd_target": 1000.0,
         "freeze_sha256": "x",
@@ -64,3 +66,11 @@ def test_fixed_exit_uses_latest_quote_before_exit_not_closer_future_quote():
     ]
     out = evaluate_race(entry(), spot, fut, snap + 1500)
     assert out["arms"][0]["spot_exit_vwap"] == 100.0
+
+
+
+def test_exit_at_or_before_entry_decision_is_not_scored():
+    e = entry()
+    e["decision_utc"] = "2026-12-17T01:00:01Z"
+    out = evaluate_race(e, [], [], parse_ms("2026-12-17T01:00:02Z"))
+    assert out["arms"][0]["status"] == "before_entry_decision"

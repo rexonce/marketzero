@@ -60,6 +60,9 @@ def evaluate_race(entry_freeze: dict, spot_rows: list[dict], futures_rows: list[
     if entry_freeze.get("status") != "frozen_entry":
         return {**base, "status": "no_entry frozen_input_fail_closed", "entry_status": entry_freeze.get("status")}
     snapshot_ms = parse_ms(str(entry_freeze["snapshot_utc"]))
+    if not entry_freeze.get("decision_utc"):
+        return {**base, "status": "invalid_entry_freeze_missing_decision_time"}
+    decision_ms = parse_ms(str(entry_freeze["decision_utc"]))
     quantity = float(entry_freeze["entry"]["spot_buy"]["quantity"])
     entry_spot_cost = float(entry_freeze["entry"]["spot_buy"]["filled_notional_usd"])
     entry_perp_proceeds = float(entry_freeze["entry"]["perp_short"]["filled_notional_usd"])
@@ -70,6 +73,9 @@ def evaluate_race(entry_freeze: dict, spot_rows: list[dict], futures_rows: list[
         target_ms = snapshot_ms + int(offset) * 1000
         if target_ms > int(evaluation_ms):
             arms.append({"offset_secs": offset, "status": "not_yet_reached"})
+            continue
+        if target_ms <= decision_ms:
+            arms.append({"offset_secs": offset, "status": "before_entry_decision"})
             continue
         spot_row = latest_before([row for row in spot_rows if row.get("type") == "spot_ws_partial_depth"], lambda row: True, target_ms, max_age_ms=NEAREST_TOLERANCE_MS)
         futures_row = latest_before([row for row in futures_rows if row.get("event") == "depthUpdate"], lambda row: True, target_ms, max_age_ms=NEAREST_TOLERANCE_MS)
