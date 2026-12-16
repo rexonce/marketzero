@@ -198,6 +198,22 @@ def analyze_adjustment(
             "nearest_funding_mark_utc": None if mark is None else iso_ms(int(mark["recv_ms"])),
             "diagnostic_note": "public tape/chain reconstruction; not executable-order proof",
         }
+        if ratio_bp is not None and forecast is not None:
+            try:
+                amount = float(forecast.get("official_amount_usd"))
+                ratio = float(ratio_bp) / 10_000.0
+                if amount > 0.0 and ratio > 0.0:
+                    row["implied_conversion_price_no_withholding"] = amount / ratio
+                    row["implied_conversion_price_with_30pct_withholding"] = amount * 0.7 / ratio
+                    effective_snapshot = next((item for item in snapshots if item["label"] == "effective"), {})
+                    effective_spot = effective_snapshot.get("spot_mid")
+                    if effective_spot:
+                        row["implied_price_vs_effective_spot_pct"] = {
+                            "no_withholding": (row["implied_conversion_price_no_withholding"] / float(effective_spot) - 1.0) * 100.0,
+                            "with_30pct_withholding": (row["implied_conversion_price_with_30pct_withholding"] / float(effective_spot) - 1.0) * 100.0,
+                        }
+            except (TypeError, ValueError, ZeroDivisionError):
+                pass
         if ratio_bp is not None:
             row.update(classify_ratio(ratio_bp, forecast))
         if forecast is not None:
