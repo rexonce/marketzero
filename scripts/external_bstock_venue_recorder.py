@@ -10,6 +10,8 @@ from pathlib import Path
 import requests
 
 LBANK_BASE = "https://api.lbkex.com"
+COINGECKO_BASE = "https://api.coingecko.com/api/v3"
+COINGECKO_IDS = {"MUUB": "direxion-mu-bull-2x-etf-bstocks-tokenized-stock"}
 HEADERS = {"User-Agent": "marketzero-research/1.0", "Accept-Encoding": "identity"}
 
 
@@ -58,14 +60,47 @@ def fetch_lbank(session: requests.Session, symbol: str, timeout_secs: float) -> 
     }
 
 
+def fetch_coingecko(session: requests.Session, symbol: str, timeout_secs: float) -> dict:
+    coin_id = COINGECKO_IDS[symbol.upper()]
+    response = session.get(
+        f"{COINGECKO_BASE}/coins/{coin_id}/tickers",
+        params={"include_exchange_logo": "false", "depth": "true"},
+        headers=HEADERS,
+        timeout=timeout_secs,
+    )
+    response.raise_for_status()
+    rows = response.json().get("tickers") or []
+    venues = {}
+    for row in rows:
+        venue = ((row.get("market") or {}).get("identifier") or "unknown").lower()
+        venues[venue] = {
+            "base": row.get("base"),
+            "target": row.get("target"),
+            "last": row.get("last"),
+            "volume_base": row.get("volume"),
+            "bid_ask_spread_bp": None if row.get("bid_ask_spread_percentage") is None else row["bid_ask_spread_percentage"] * 100,
+            "cost_to_move_up_usd": row.get("cost_to_move_up_usd"),
+            "cost_to_move_down_usd": row.get("cost_to_move_down_usd"),
+            "venue_timestamp": row.get("timestamp"),
+            "converted_volume_usd": (row.get("converted_volume") or {}).get("usd"),
+        }
+    return {"venue": "coingecko", "coin_id": coin_id, "venues": venues, "ticker_count": len(rows)}
+
+
 def snapshot(session: requests.Session, symbols: list[str], timeout_secs: float) -> dict:
     request_started_utc = utc_now()
     venues = {}
     for symbol in symbols:
+        symbol_upper = symbol.upper()
         try:
-            venues[symbol.upper()] = {"lbank": fetch_lbank(session, symbol, timeout_secs)}
+            venues[symbol_upper] = {"lbank": fetch_lbank(session, symbol, timeout_secs)}
         except Exception as exc:  # measurement tape: preserve partial coverage explicitly
-            venues.setdefault(symbol.upper(), {})["lbank_error"] = str(exc)
+            venues.setdefault(symbol_upper, {})["lbank_error"] = str(exc)
+        if symbol_upper in COINGECKO_IDS:
+            try:
+                venues.setdefault(symbol_upper, {})["coingecko"] = fetch_coingecko(session, symbol, timeout_secs)
+            except Exception as exc:
+                venues.setdefault(symbol_upper, {})["coingecko_error"] = str(exc)
     return {
         "event_type": "external_bstock_venue_snapshot",
         "research_only": True,
