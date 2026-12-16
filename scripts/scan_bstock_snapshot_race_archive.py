@@ -1,0 +1,187 @@
+"""Measure historical post-snapshot stale-price selling races from public aggTrades archives.
+
+Research-only descriptive evidence. Trade tape cannot prove queue position or
+that a particular participant could have filled the measured volume.
+"""
+from __future__ import annotations
+
+import argparse
+import csv
+import io
+import json
+import sys
+import zipfile
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+
+import requests
+
+ARCHIVE_URL = "https://data.binance.vision/data/spot/daily/aggTrades/{symbol}/{symbol}-aggTrades-{date}.zip"
+HEADERS = {"User-Agent": "marketzero-research/1.0", "Accept-Encoding": "identity"}
+OFFSET_SECONDS = (1, 2, 5, 10, 20, 30, 60, 120)
+
+
+def parse_utc(value: str) -> datetime:
+    return datetime.fromisoformat(value.replace("Z", "+00:00")).astimezone(timezone.utc)
+
+
+def normalize_trade_time_ms(value) -> int:
+    raw = int(value)
+    return raw // 1000 if raw > 10**14 else raw
+
+
+def parse_aggtrade_rows(handle) -> list[dict]:
+    rows = []
+    for row in csv.reader(handle):
+        if not row or row[0] == "agg_trade_id":
+            continue
+        rows.append({
+            "agg_id": int(row[0]),
+            "price": float(row[1]),
+            "quantity": float(row[2]),
+            "time_ms": normalize_trade_time_ms(row[5]),
+            "buyer_maker": str(row[6]).lower() == "true",
+        })
+    rows.sort(key=lambda row: row["time_ms"])
+    return rows
+
+
+def vwap(rows: list[dict]) -> float | None:
+    quantity = sum(row["quantity"] for row in rows)
+    if quantity <= 0.0:
+        return None
+    return sum(row["price"] * row["quantity"] for row in rows) / quantity
+
+
+def download_daily_aggtrades(symbol: str, day, cache_dir: Path) -> Path:
+    cache_dir.mkdir(parents=True, exist_ok=True)
+    date_text = day.strftime("%Y-%m-%d")
+    out = cache_dir / f"{symbol}-aggTrades-{date_text}.csv"
+    if out.exists():
+        return out
+    response = requests.get(ARCHIVE_URL.format(symbol=symbol, date=date_text), headers=HEADERS, timeout=60)
+    response.raise_for_status()
+    with zipfile.ZipFile(io.BytesIO(response.content)) as archive:
+        name = archive.namelist()[0]
+        out.write_bytes(archive.read(name))
+    return out
+
+
+def analyze_snapshot_race_trades(
+    trades: list[dict],
+    snapshot_ms: int,
+    *,
+    equilibrium_offset_secs: int = 3600,
+    equilibrium_window_secs: int = 300,
+    pre_reference_window_secs: int = 1800,
+    offsets: tuple[int, ...] = OFFSET_SECONDS,
+) -> dict:
+    pre_window = [row for row in trades if snapshot_ms - pre_reference_window_secs * 1000 <= row["time_ms"] < snapshot_ms]
+    pre_rows = [row for row in trades if row["time_ms"] < snapshot_ms]
+    post_rows = [row for row in trades if row["time_ms"] >= snapshot_ms]
+    pre_reference = vwap(pre_window)
+    pre_reference_method = "pre_window_vwap"
+    if pre_reference is None and pre_rows:
+        pre_reference = pre_rows[-1]["price"]
+        pre_reference_method = "last_pre_trade"
+    eq_end = snapshot_ms + int(equilibrium_offset_secs) * 1000
+    eq_start = eq_end - int(equilibrium_window_secs) * 1000
+    equilibrium_rows = [row for row in trades if eq_start <= row["time_ms"] < eq_end]
+    equilibrium = vwap(equilibrium_rows)
+    out = {
+        "status": "ok" if pre_reference is not None and equilibrium is not None and post_rows else "insufficient_trade_coverage",
+        "trade_rows": len(trades),
+        "pre_reference_price": pre_reference,
+        "pre_reference_method": pre_reference_method if pre_reference is not None else None,
+        "post_equilibrium_price": equilibrium,
+        "equilibrium_rows": len(equilibrium_rows),
+        "snapshot_adjustment_bp": None if pre_reference is None or equilibrium is None else (equilibrium / pre_reference - 1.0) * 10000.0,
+        "first_post_trade_delay_ms": None if not post_rows else post_rows[0]["time_ms"] - snapshot_ms,
+        "offsets": {},
+    }
+    if equilibrium is None:
+        return out
+    for offset in offsets:
+        rows = [row for row in post_rows if row["time_ms"] < snapshot_ms + int(offset) * 1000]
+        seller_rows = [row for row in rows if row["buyer_maker"]]
+        buyer_rows = [row for row in rows if not row["buyer_maker"]]
+        seller_notional = sum(row["price"] * row["quantity"] for row in seller_rows)
+        buyer_notional = sum(row["price"] * row["quantity"] for row in buyer_rows)
+        seller_premium = sum(max(0.0, row["price"] - equilibrium) * row["quantity"] for row in seller_rows)
+        all_premium = sum(max(0.0, row["price"] - equilibrium) * row["quantity"] for row in rows)
+        out["offsets"][str(offset)] = {
+            "trade_count": len(rows),
+            "quantity": sum(row["quantity"] for row in rows),
+            "vwap": vwap(rows),
+            "seller_taker_notional_usd": seller_notional,
+            "buyer_taker_notional_usd": buyer_notional,
+            "seller_taker_stale_premium_usd": seller_premium,
+            "all_trade_stale_premium_usd": all_premium,
+            "seller_taker_premium_bp": None if seller_notional <= 0.0 else seller_premium / seller_notional * 10000.0,
+        }
+    return out
+
+
+def scan_event(symbol: str, snapshot_utc: str, cache_dir: Path, equilibrium_offset_secs: int) -> dict:
+    snapshot = parse_utc(snapshot_utc)
+    spot_symbol = symbol.upper()
+    if not spot_symbol.endswith("USDT"):
+        token = spot_symbol if spot_symbol.endswith("B") else f"{spot_symbol}B"
+        spot_symbol = f"{token}USDT"
+    paths = [
+        download_daily_aggtrades(spot_symbol, (snapshot - timedelta(days=1)).date(), cache_dir),
+        download_daily_aggtrades(spot_symbol, snapshot.date(), cache_dir),
+    ]
+    trades = []
+    for path in paths:
+        with open(path, newline="") as handle:
+            trades.extend(parse_aggtrade_rows(handle))
+    trades.sort(key=lambda row: row["time_ms"])
+    result = analyze_snapshot_race_trades(trades, int(snapshot.timestamp() * 1000), equilibrium_offset_secs=int(equilibrium_offset_secs))
+    result.update({
+        "event_type": "bstock_snapshot_race_archive_scan",
+        "research_only": True,
+        "symbol": symbol.upper(),
+        "spot_symbol": spot_symbol,
+        "snapshot_utc": snapshot.isoformat().replace("+00:00", "Z"),
+        "source": "data.binance.vision public aggTrades archive",
+        "archive_paths": [str(path) for path in paths],
+    })
+    return result
+
+
+def append_jsonl(path: Path, row: dict) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with open(path, "a") as handle:
+        handle.write(json.dumps(row, sort_keys=True) + "\n")
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--event", action="append", required=True, help="SYMBOL=UTC snapshot time; repeatable")
+    parser.add_argument("--cache-dir", type=Path, required=True)
+    parser.add_argument("--out", type=Path, required=True)
+    parser.add_argument("--equilibrium-offset-secs", type=int, default=3600)
+    args = parser.parse_args()
+    rc = 0
+    for spec in args.event:
+        symbol, snapshot_utc = spec.split("=", 1)
+        try:
+            row = scan_event(symbol, snapshot_utc, args.cache_dir, args.equilibrium_offset_secs)
+        except Exception as exc:  # noqa: BLE001 - preserve explicit scan failure in evidence tape
+            row = {
+                "event_type": "bstock_snapshot_race_archive_scan",
+                "research_only": True,
+                "symbol": symbol.upper(),
+                "snapshot_utc": snapshot_utc,
+                "status": "scan_error",
+                "error": f"{type(exc).__name__}: {exc}",
+            }
+            rc = 1
+        append_jsonl(args.out, row)
+        print(json.dumps(row, sort_keys=True))
+    return rc
+
+
+if __name__ == "__main__":
+    sys.exit(main())

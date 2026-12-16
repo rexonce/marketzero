@@ -1,0 +1,38 @@
+import io
+
+from scripts.scan_bstock_snapshot_race_archive import analyze_snapshot_race_trades, normalize_trade_time_ms, parse_aggtrade_rows
+
+
+def test_normalize_trade_time_supports_micro_and_milli():
+    assert normalize_trade_time_ms(1_700_000_000_000) == 1_700_000_000_000
+    assert normalize_trade_time_ms(1_700_000_000_000_000) == 1_700_000_000_000
+
+
+def test_parse_aggtrade_rows_sorts_and_types():
+    rows = parse_aggtrade_rows(io.StringIO("agg_trade_id,price,quantity,first,last,time,maker\n2,10.0,1.0,1,1,1700000000100,True\n1,9.0,2.0,1,1,1700000000000,False\n"))
+    assert [row["agg_id"] for row in rows] == [1, 2]
+    assert rows[0]["buyer_maker"] is False
+
+
+def test_snapshot_race_metrics_use_seller_taker_only():
+    snapshot = 1_700_000_000_000
+    trades = [
+        {"agg_id": 1, "price": 100.0, "quantity": 1.0, "time_ms": snapshot - 60_000, "buyer_maker": False},
+        {"agg_id": 2, "price": 100.0, "quantity": 1.0, "time_ms": snapshot + 999, "buyer_maker": True},
+        {"agg_id": 3, "price": 100.0, "quantity": 1.0, "time_ms": snapshot + 999, "buyer_maker": False},
+        {"agg_id": 4, "price": 98.0, "quantity": 2.0, "time_ms": snapshot + 3_600_000 - 1000, "buyer_maker": False},
+    ]
+    out = analyze_snapshot_race_trades(trades, snapshot)
+    assert out["status"] == "ok"
+    assert out["first_post_trade_delay_ms"] == 999
+    one = out["offsets"]["1"]
+    assert one["seller_taker_notional_usd"] == 100.0
+    assert one["buyer_taker_notional_usd"] == 100.0
+    assert one["seller_taker_stale_premium_usd"] == 2.0
+    assert one["seller_taker_premium_bp"] == 200.0
+
+
+def test_missing_equilibrium_is_explicit():
+    out = analyze_snapshot_race_trades([], 1_700_000_000_000)
+    assert out["status"] == "insufficient_trade_coverage"
+    assert out["post_equilibrium_price"] is None
