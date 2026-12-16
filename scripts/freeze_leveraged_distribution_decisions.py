@@ -399,6 +399,12 @@ def freeze_decisions(
         decision_ms = decision_time_ms(freeze)
         if now_ms < decision_ms:
             continue
+        try:
+            frozen_ms = parse_ms(freeze.get("freeze_utc"))
+        except (TypeError, ValueError):
+            frozen_ms = None
+        if frozen_ms is not None and frozen_ms > decision_ms:
+            continue
         rows.append((freeze, decision_ms))
     candidates = []
     for freeze, decision_ms in rows:

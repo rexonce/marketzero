@@ -62,6 +62,22 @@ def test_freeze_decisions_ranks_top_three_positive_candidates(monkeypatch):
     assert [row for row in out if row["symbol"] == "EEE"][0]["decision_reason"] == "nonpositive_expected_net_edge"
 
 
+def test_freeze_decisions_does_not_backdate_entry_before_shadow_freeze(monkeypatch):
+    import scripts.freeze_leveraged_distribution_decisions as mod
+
+    freeze = {
+        "freeze_type": "leveraged_distribution_announcement_reaction_shadow",
+        "freeze_utc": "2026-12-23T00:30:00+00:00",
+        "event_key": "AAA|2026-12-23",
+        "symbol": "AAA",
+        "ex_date": "2026-12-23",
+        "reference_time_utc": "2026-12-23T01:00:00+00:00",
+    }
+    monkeypatch.setattr(mod, "candidate_row", lambda *args, **kwargs: (_ for _ in ()).throw(AssertionError("backdated candidate evaluated")))
+    out = mod.freeze_decisions([freeze], [], [], __import__('pathlib').Path('.'), __import__('pathlib').Path('.'), "2026-12-23", now_ms=1_800_000_000_000)
+    assert out == []
+
+
 def test_freeze_decision_main_skips_already_frozen_due_events(tmp_path, monkeypatch, capsys):
     import sys
     import scripts.freeze_leveraged_distribution_decisions as mod
