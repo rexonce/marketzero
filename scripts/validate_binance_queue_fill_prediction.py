@@ -227,7 +227,7 @@ def policy_rows(frame: pd.DataFrame, test: np.ndarray, threshold_source: np.ndar
     })
     for name, score in scores.items():
         values = score[finite_test]
-        if len(values) < 10 or np.std(values) <= 0:
+        if len(values) < 10 or float(np.std(values)) <= 1e-12:
             continue
         source_values = score[threshold_source]
         if not len(source_values):

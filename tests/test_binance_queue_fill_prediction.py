@@ -100,3 +100,10 @@ def test_streaming_segments_carry_fills_across_hourly_rollover():
     assert bool(row["filled"])
     assert row["fill_delay_seconds"] == 15.0
 
+
+def test_constant_scores_do_not_create_fake_top_decile_policy():
+    frame = pd.DataFrame({"filled": [True] * 20})
+    test = np.ones(20, dtype=bool)
+    val = np.ones(20, dtype=bool)
+    rows = policy_rows(frame, test, val, {"constant": np.full(20, 0.5)}, np.ones(20))
+    assert all(row["policy"] != "top10_constant" for row in rows)
