@@ -210,7 +210,7 @@ def safe_ic(y: np.ndarray, p: np.ndarray) -> float | None:
     return float(val) if np.isfinite(val) else None
 
 
-def policy_rows(frame: pd.DataFrame, test: np.ndarray, scores: dict[str, np.ndarray], realized: np.ndarray) -> list[dict]:
+def policy_rows(frame: pd.DataFrame, test: np.ndarray, threshold_source: np.ndarray, scores: dict[str, np.ndarray], realized: np.ndarray) -> list[dict]:
     rows = []
     finite_test = test & np.isfinite(realized)
     test_index = np.flatnonzero(finite_test)
@@ -229,7 +229,10 @@ def policy_rows(frame: pd.DataFrame, test: np.ndarray, scores: dict[str, np.ndar
         values = score[finite_test]
         if len(values) < 10 or np.std(values) <= 0:
             continue
-        threshold = float(np.quantile(values, 0.90))
+        source_values = score[threshold_source]
+        if not len(source_values):
+            continue
+        threshold = float(np.quantile(source_values, 0.90))
         selected_local = values >= threshold
         selected_global = test_index[selected_local]
         if not len(selected_global):
@@ -342,7 +345,7 @@ def validate_queue_fill_prediction(paths: list[Path], episode_interval_seconds: 
         "feature_count": int(len(columns)),
         "split_counts": {"train": int(train.sum()), "validation": int(val.sum()), "test": int(test.sum())},
         "metrics": metrics,
-        "policy": policy_rows(frame, test, scores, realized),
+        "policy": policy_rows(frame, test, val, scores, realized),
         "episodes_path_note": "episodes are reconstructed in memory and not persisted by this validator",
     }
 

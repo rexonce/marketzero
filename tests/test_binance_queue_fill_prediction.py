@@ -1,7 +1,7 @@
 import numpy as np
 import pandas as pd
 
-from scripts.validate_binance_queue_fill_prediction import chronological_masks, prepare_frame
+from scripts.validate_binance_queue_fill_prediction import chronological_masks, policy_rows, prepare_frame
 
 
 def synthetic_episodes():
@@ -53,3 +53,15 @@ def test_prepare_frame_retains_fills_with_missing_markout_and_uses_actual_quote_
     assert np.isnan(frame.iloc[0]["passive_value_bps"])
     assert frame.iloc[0]["label_end_ms"] == 65_700
     assert bool(frame.iloc[0]["value_label_available"]) is False
+
+
+def test_policy_threshold_is_fixed_from_validation_not_test_future():
+    frame = pd.DataFrame({"filled": [True] * 20})
+    test = np.zeros(20, dtype=bool); test[10:] = True
+    val = np.zeros(20, dtype=bool); val[:10] = True
+    score = np.array([0.9] * 9 + [0.8] + [0.7] * 9 + [1.0])
+    realized = np.ones(20)
+    rows = policy_rows(frame, test, val, {"model": score}, realized)
+    selected = [row for row in rows if row["policy"] == "top10_model"]
+    assert selected and selected[0]["episodes"] == 1
+    assert np.quantile(score[val], 0.9) < 1.0
