@@ -265,6 +265,7 @@ def parse_args(argv=None):
     parser.add_argument('--processes',type=int,default=4)
     parser.add_argument('--max-epochs',type=int,default=30)
     parser.add_argument('--out',default=None)
+    parser.add_argument('--predictions-out',default=None)
     return parser.parse_args(argv)
 
 
@@ -302,8 +303,8 @@ def main(argv=None):
     pr=ridge.predict(xr[test]);ridge_metrics=metrics(pr,y[test],sid[test],spr[test]);print('RIDGE',json.dumps(ridge_metrics),flush=True)
     dev='cuda' if torch.cuda.is_available() else 'cpu';print('device',dev,flush=True)
     ystd=float(np.std(y[train]))+1e-9;yscaled=(y/ystd).astype(np.float32)
-    gru_metrics,_=train_model(GRUModel(Xn.shape[-1]),Xn,yscaled,train,val,test,y,sid,spr,dev,ystd,'gru',args.max_epochs)
-    deeplob_metrics,_=train_model(DeepLOB(Xn.shape[-1]),Xn,yscaled,train,val,test,y,sid,spr,dev,ystd,'deeplob',args.max_epochs)
+    gru_metrics,gru_pred=train_model(GRUModel(Xn.shape[-1]),Xn,yscaled,train,val,test,y,sid,spr,dev,ystd,'gru',args.max_epochs)
+    deeplob_metrics,deeplob_pred=train_model(DeepLOB(Xn.shape[-1]),Xn,yscaled,train,val,test,y,sid,spr,dev,ystd,'deeplob',args.max_epochs)
     row={
         'event_type':'binance_deeplob_sequence_validation',
         'research_only':True,
@@ -321,6 +322,22 @@ def main(argv=None):
         'gru':gru_metrics,
         'deeplob':deeplob_metrics,
     }
+    if args.predictions_out:
+        pred_path=Path(args.predictions_out);pred_path.parent.mkdir(parents=True,exist_ok=True)
+        np.savez_compressed(
+            pred_path,
+            event_time_ms=tt[test],
+            label_time_ms=ltt[test],
+            symbol_id=sid[test],
+            symbol=np.array(SYMS),
+            target_bp=y[test],
+            spread_bp=spr[test],
+            ridge_pred_bp=pr,
+            gru_pred_bp=gru_pred,
+            deeplob_pred_bp=deeplob_pred,
+        )
+        row['predictions_out']=str(pred_path)
+        row['predictions_note']='test rows only; predictions are validation-selected causal model outputs in basis points'
     if args.out:
         out=Path(args.out);out.parent.mkdir(parents=True,exist_ok=True)
         with out.open('a',encoding='utf-8') as handle:
