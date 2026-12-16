@@ -321,7 +321,7 @@ def first_positive_amount_ms(calendar_rows: list[dict], symbol: str, ex_date: st
 
 def amount_source_rank(row: dict) -> int:
     source = str(row.get("source") or "")
-    if source in {"proshares_official_distribution_api", "direxion_official_funds_api", "graniteshares_official_distribution_api", "binance_square_distribution_notice", "binance_support_distribution_notice"}:
+    if source in {"proshares_official_distribution_api", "direxion_official_funds_api", "graniteshares_official_distribution_api", "tradr_official_capgains_pdf", "binance_square_distribution_notice", "binance_support_distribution_notice"}:
         return 2
     if source == "yahoo_public_chart_dividend_event":
         return 1
