@@ -158,6 +158,21 @@ def simulate_passive_episode(
     side_sign = float(spec["side"])
     capture = side_sign * (mid0 - order_price) / mid0 * 10_000.0
     out["capture_bps"] = float(capture)
+    immediate_taker_cost = (ask_price - mid0) / mid0 * 10_000.0 if side_name == "buy" else (mid0 - bid_price) / mid0 * 10_000.0
+    out["immediate_taker_cost_bps"] = float(immediate_taker_cost)
+    out["cleanup_cost_bps"] = np.nan
+    out["cleanup_quote_delay_ms"] = np.nan
+    if not filled:
+        pos = int(np.searchsorted(depth_times, event_ms, side="left"))
+        if pos < len(depth_rows):
+            future = depth_rows.iloc[pos]
+            delay = int(future["recv_ms"]) - event_ms
+            if delay <= 2_000:
+                fb_price, _fb_qty, fa_price, _fa_qty, _fmid = _depth_top(future)
+                aggressive_price = fa_price if side_name == "buy" else fb_price
+                cleanup_cost = (aggressive_price - mid0) / mid0 * 10_000.0 if side_name == "buy" else (mid0 - aggressive_price) / mid0 * 10_000.0
+                out["cleanup_cost_bps"] = float(cleanup_cost)
+                out["cleanup_quote_delay_ms"] = int(delay)
     for horizon in markout_horizons_seconds:
         target = event_ms + int(horizon) * 1000
         pos = int(np.searchsorted(depth_times, target, side="left"))

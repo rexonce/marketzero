@@ -171,3 +171,31 @@ def test_duplicate_trade_uses_earliest_arrival_not_file_order():
     row = episodes[(episodes.start_ms == 50_000) & (episodes.side == "buy")].iloc[0]
     assert bool(row["filled"])
     assert row["fill_delay_seconds"] == 15.0
+
+
+def test_filled_execution_savings_is_spread_capture_not_post_fill_markout():
+    episode = {
+        "symbol": "X", "side": "buy", "start_ms": 0, "event_ms": 5_000,
+        "filled": True, "net_markout_60s_bps": -7.0, "capture_bps": 1.2,
+        "immediate_taker_cost_bps": 1.2, "initial_spread_bps": 2.4,
+    }
+    frame, _columns = prepare_frame(pd.DataFrame([episode]), 60)
+    row = frame.iloc[0]
+    assert row["required_execution_value_bps"] == 1.2
+    assert row["execution_savings_vs_taker_bps"] == 2.4
+
+
+def test_timeout_cleanup_cost_and_taker_savings_are_causal_labels():
+    depth = depth_segment(0, 121).copy()
+    depth.at[depth.index[depth["recv_ms"] == 60_000][0], "asks"] = [[102.0, 10.0], [103.0, 5.0]]
+    empty = pd.DataFrame(columns=["symbol", "recv_ms", "transact_time", "agg_trade_id", "price", "quantity", "is_buyer_maker"])
+    episode = None
+    import scripts.validate_binance_queue_execution as qe
+    for side in ("buy",):
+        episode = qe.simulate_passive_episode(depth, empty, 0, side, 60.0, (60,), episode_start_ms=0)
+    assert episode is not None and not bool(episode["filled"])
+    assert episode["cleanup_cost_bps"] == 200.0
+    frame, _columns = prepare_frame(pd.DataFrame([episode]), 60)
+    row = frame.iloc[0]
+    assert row["required_execution_value_bps"] == -200.0
+    assert row["execution_savings_vs_taker_bps"] == -100.0

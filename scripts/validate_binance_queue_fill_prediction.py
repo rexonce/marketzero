@@ -78,6 +78,19 @@ def prepare_frame(episodes: pd.DataFrame, horizon_seconds: int) -> tuple[pd.Data
     key = f"net_markout_{int(horizon_seconds)}s_bps"
     frame = episodes.copy()
     frame["passive_value_bps"] = np.where(frame["filled"], frame[key], 0.0)
+    if "capture_bps" not in frame:
+        frame["capture_bps"] = np.nan
+    if "cleanup_cost_bps" not in frame:
+        frame["cleanup_cost_bps"] = np.nan
+    if "immediate_taker_cost_bps" not in frame:
+        frame["immediate_taker_cost_bps"] = np.nan
+    # Implementation shortfall is separate from optional-entry alpha. A filled
+    # passive order saves its capture relative to mid; an unfilled must-execute
+    # order pays the aggressive cleanup price at timeout. Post-fill markout is
+    # alpha/adverse-selection evidence, not an execution-cost difference once
+    # both passive and taker benchmarks hold the same asset.
+    frame["required_execution_value_bps"] = np.where(frame["filled"], frame["capture_bps"], -frame["cleanup_cost_bps"])
+    frame["execution_savings_vs_taker_bps"] = frame["required_execution_value_bps"] + frame["immediate_taker_cost_bps"]
     frame = frame.copy()
     frame["side_buy"] = (frame["side"] == "buy").astype(float)
     frame = pd.concat([frame, pd.get_dummies(frame["symbol"], prefix="symbol", dtype=float)], axis=1)
@@ -210,21 +223,27 @@ def safe_ic(y: np.ndarray, p: np.ndarray) -> float | None:
     return float(val) if np.isfinite(val) else None
 
 
-def policy_rows(frame: pd.DataFrame, test: np.ndarray, threshold_source: np.ndarray, scores: dict[str, np.ndarray], realized: np.ndarray) -> list[dict]:
+def policy_rows(frame: pd.DataFrame, test: np.ndarray, threshold_source: np.ndarray, scores: dict[str, np.ndarray], realized: np.ndarray, execution_savings: np.ndarray | None = None) -> list[dict]:
     rows = []
     finite_test = test & np.isfinite(realized)
     test_index = np.flatnonzero(finite_test)
     if not len(test_index):
         return rows
     all_value = realized[finite_test]
-    rows.append({
+    all_row = {
         "policy": "all_episodes",
         "episodes": int(len(test_index)),
         "coverage": float(len(test_index) / max(1, int(test.sum()))),
         "fill_rate": float(frame.iloc[test_index]["filled"].mean()),
         "mean_passive_value_bps": float(np.mean(all_value)),
         "total_value_bp_episodes": float(np.sum(all_value)),
-    })
+    }
+    if execution_savings is not None:
+        finite_exec = np.isfinite(execution_savings[test_index])
+        if finite_exec.any():
+            all_row["mean_execution_savings_vs_taker_bps"] = float(np.mean(execution_savings[test_index][finite_exec]))
+            all_row["execution_label_coverage"] = float(finite_exec.mean())
+    rows.append(all_row)
     for name, score in scores.items():
         values = score[finite_test]
         if len(values) < 10 or float(np.std(values)) <= 1e-12:
@@ -238,14 +257,21 @@ def policy_rows(frame: pd.DataFrame, test: np.ndarray, threshold_source: np.ndar
         if not len(selected_global):
             continue
         outcome = realized[selected_global]
-        rows.append({
+        row = {
             "policy": f"top10_{name}",
             "episodes": int(len(selected_global)),
             "coverage": float(len(selected_global) / max(1, int(test.sum()))),
             "fill_rate": float(frame.iloc[selected_global]["filled"].mean()),
             "mean_passive_value_bps": float(np.mean(outcome)),
             "total_value_bp_episodes": float(np.sum(outcome)),
-        })
+        }
+        if execution_savings is not None:
+            selected_exec = execution_savings[selected_global]
+            finite_selected = np.isfinite(selected_exec)
+            if finite_selected.any():
+                row["mean_execution_savings_vs_taker_bps"] = float(np.mean(selected_exec[finite_selected]))
+                row["execution_label_coverage"] = float(finite_selected.mean())
+        rows.append(row)
     return rows
 
 
@@ -463,7 +489,30 @@ def validate_queue_fill_prediction(paths: list[Path], episode_interval_seconds: 
     else:
         value_metrics = {"error": "insufficient filled train/validation rows"}
 
+    execution_savings = frame["execution_savings_vs_taker_bps"].to_numpy(dtype=np.float64) if "execution_savings_vs_taker_bps" in frame else np.full(len(frame), np.nan)
+    finite_execution = np.isfinite(execution_savings)
+    train_execution = train & finite_execution
+    val_execution = val & finite_execution
+    execution_metrics = {}
+    execution_scores = {}
+    if int(train_execution.sum()) >= 30 and int(val_execution.sum()) >= 10:
+        execution_ridge = RidgeCV(alphas=np.logspace(-4, 4, 17)).fit(x[train_execution], execution_savings[train_execution])
+        p_ridge_execution = execution_ridge.predict(x)
+        (execution_mlp, execution_scale), execution_train_meta = torch_regression_fit(x, execution_savings, train_execution, val_execution, max_epochs=max_epochs)
+        p_mlp_execution = predict_torch(execution_mlp, x, binary=False) * execution_scale
+        execution_scores = {"ridge_execution_savings": p_ridge_execution, "mlp_execution_savings": p_mlp_execution}
+        test_execution = test & finite_execution
+        execution_metrics = {
+            "test_rows": int(test_execution.sum()),
+            "ridge_execution_savings_ic": safe_ic(execution_savings[test_execution], p_ridge_execution[test_execution]),
+            "mlp_execution_savings_ic": safe_ic(execution_savings[test_execution], p_mlp_execution[test_execution]),
+            "mlp_training": execution_train_meta,
+        }
+    else:
+        execution_metrics = {"error": "insufficient execution-savings train/validation rows"}
+
     scores = {"logistic_fill": p_log, "mlp_fill": p_mlp}
+    scores.update(execution_scores)
     scores["mlp_expected_value"] = p_mlp * value_scores.get("mlp_value", np.zeros_like(p_mlp))
     scores["logistic_ridge_expected_value"] = p_log * value_scores.get("ridge_value", np.zeros_like(p_log))
 
@@ -481,11 +530,12 @@ def validate_queue_fill_prediction(paths: list[Path], episode_interval_seconds: 
         "mlp_fill_training": fill_train_meta,
         "missing_value_labels_test": int((test & ~finite_value).sum()),
         "value": value_metrics,
+        "execution_savings": execution_metrics,
     }
     return {
         "research_only": True,
         "live_trading_authorized": False,
-        "method": "causal end-of-visible-queue episode features; chronological split purged by fill/timeout event plus markout horizon; value is gross passive markout before commissions and hidden-queue/latency risk",
+        "method": "causal end-of-visible-queue episode features; chronological split purged by fill/timeout event plus markout horizon; passive value is gross optional-entry markout, while execution savings is implementation shortfall versus immediate taker before commissions and hidden-queue/latency risk",
         "depth_rows": int(depth_rows),
         "trade_rows": int(trade_rows),
         "episode_rows": int(len(episodes)),
@@ -493,7 +543,7 @@ def validate_queue_fill_prediction(paths: list[Path], episode_interval_seconds: 
         "feature_count": int(len(columns)),
         "split_counts": {"train": int(train.sum()), "validation": int(val.sum()), "test": int(test.sum())},
         "metrics": metrics,
-        "policy": policy_rows(frame, test, val, scores, realized),
+        "policy": policy_rows(frame, test, val, scores, realized, execution_savings),
         "episodes_path_note": "episodes are reconstructed in memory and not persisted by this validator",
     }
 
