@@ -38,6 +38,26 @@ def test_coingecko_parse(monkeypatch):
 
 
 
+def test_hotcoin_status_parse(monkeypatch):
+    import scripts.external_bstock_venue_recorder as recorder
+
+    class Response:
+        def raise_for_status(self):
+            pass
+
+        def json(self):
+            return {"data": {"lastUpdate": 123, "list": [{"coinId": 2594, "coin": "MUUB", "assetType": "Token", "deposits": "Offline", "withdrawals": "Offline", "trading": "Active"}]}}
+
+    class Session:
+        def get(self, *args, **kwargs):
+            return Response()
+
+    row = recorder.fetch_hotcoin_status(Session(), ["MUUB"], 1.0)
+    assert row["last_update_ms"] == 123
+    assert row["rows"]["MUUB"]["deposits"] == "Offline"
+    assert row["rows"]["MUUB"]["trading"] == "Active"
+
+
 def test_hotcoin_parse(monkeypatch):
     import scripts.external_bstock_venue_recorder as recorder
 
