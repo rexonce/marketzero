@@ -227,53 +227,60 @@ def safe_ic(y: np.ndarray, p: np.ndarray) -> float | None:
 
 def policy_rows(frame: pd.DataFrame, test: np.ndarray, threshold_source: np.ndarray, scores: dict[str, np.ndarray], realized: np.ndarray, execution_savings: np.ndarray | None = None) -> list[dict]:
     rows = []
-    finite_test = test & np.isfinite(realized)
-    test_index = np.flatnonzero(finite_test)
+    test_index = np.flatnonzero(test)
     if not len(test_index):
         return rows
-    all_value = realized[finite_test]
-    all_row = {
+
+    def passive_stats(indices: np.ndarray) -> dict:
+        values = realized[indices]
+        finite = np.isfinite(values)
+        if not finite.any():
+            return {"value_label_coverage": 0.0}
+        return {
+            "mean_passive_value_bps": float(np.mean(values[finite])),
+            "total_value_bp_episodes": float(np.sum(values[finite])),
+            "value_label_coverage": float(finite.mean()),
+        }
+
+    def execution_stats(indices: np.ndarray) -> dict:
+        if execution_savings is None:
+            return {}
+        values = execution_savings[indices]
+        finite = np.isfinite(values)
+        if not finite.any():
+            return {"execution_label_coverage": 0.0}
+        return {
+            "mean_execution_savings_vs_taker_bps": float(np.mean(values[finite])),
+            "execution_label_coverage": float(finite.mean()),
+        }
+
+    rows.append({
         "policy": "all_episodes",
         "episodes": int(len(test_index)),
         "coverage": float(len(test_index) / max(1, int(test.sum()))),
         "fill_rate": float(frame.iloc[test_index]["filled"].mean()),
-        "mean_passive_value_bps": float(np.mean(all_value)),
-        "total_value_bp_episodes": float(np.sum(all_value)),
-    }
-    if execution_savings is not None:
-        finite_exec = np.isfinite(execution_savings[test_index])
-        if finite_exec.any():
-            all_row["mean_execution_savings_vs_taker_bps"] = float(np.mean(execution_savings[test_index][finite_exec]))
-            all_row["execution_label_coverage"] = float(finite_exec.mean())
-    rows.append(all_row)
+        **passive_stats(test_index),
+        **execution_stats(test_index),
+    })
     for name, score in scores.items():
-        values = score[finite_test]
+        values = score[test_index]
         if len(values) < 10 or float(np.std(values)) <= 1e-12:
             continue
         source_values = score[threshold_source]
         if not len(source_values):
             continue
         threshold = float(np.quantile(source_values, 0.90))
-        selected_local = values >= threshold
-        selected_global = test_index[selected_local]
+        selected_global = test_index[values >= threshold]
         if not len(selected_global):
             continue
-        outcome = realized[selected_global]
-        row = {
+        rows.append({
             "policy": f"top10_{name}",
             "episodes": int(len(selected_global)),
             "coverage": float(len(selected_global) / max(1, int(test.sum()))),
             "fill_rate": float(frame.iloc[selected_global]["filled"].mean()),
-            "mean_passive_value_bps": float(np.mean(outcome)),
-            "total_value_bp_episodes": float(np.sum(outcome)),
-        }
-        if execution_savings is not None:
-            selected_exec = execution_savings[selected_global]
-            finite_selected = np.isfinite(selected_exec)
-            if finite_selected.any():
-                row["mean_execution_savings_vs_taker_bps"] = float(np.mean(selected_exec[finite_selected]))
-                row["execution_label_coverage"] = float(finite_selected.mean())
-        rows.append(row)
+            **passive_stats(selected_global),
+            **execution_stats(selected_global),
+        })
     return rows
 
 
@@ -415,6 +422,7 @@ def fit_binary_probabilities(x: np.ndarray, y: np.ndarray, train: np.ndarray) ->
     logistic = LogisticRegression(max_iter=1000)
     logistic.fit(x[train], y[train])
     return logistic.predict_proba(x)[:, 1], "logistic_regression"
+
 
 
 def path_start_ms(path: Path) -> int:

@@ -201,7 +201,6 @@ def test_timeout_cleanup_cost_and_taker_savings_are_causal_labels():
     assert row["execution_savings_vs_taker_bps"] == -100.0
 
 
-
 def test_timeout_label_end_includes_cleanup_quote_delay():
     episode = {
         "symbol": "X", "side": "buy", "start_ms": 0, "event_ms": 60_000,
@@ -212,3 +211,21 @@ def test_timeout_label_end_includes_cleanup_quote_delay():
     }
     frame, _columns = prepare_frame(pd.DataFrame([episode]), 60)
     assert frame.iloc[0]["label_end_ms"] == 61_500
+
+
+def test_policy_execution_metrics_do_not_condition_on_passive_markout_availability():
+    frame = pd.DataFrame({"filled": [True] * 20})
+    test = np.ones(20, dtype=bool)
+    val = np.ones(20, dtype=bool)
+    realized = np.full(20, np.nan)
+    realized[:10] = 1.0
+    execution = np.linspace(0.5, 1.5, 20)
+    score = np.linspace(0.0, 1.0, 20)
+    rows = policy_rows(frame, test, val, {"score": score}, realized, execution)
+    baseline = rows[0]
+    assert baseline["episodes"] == 20
+    assert baseline["value_label_coverage"] == 0.5
+    assert baseline["execution_label_coverage"] == 1.0
+    assert baseline["mean_execution_savings_vs_taker_bps"] == 1.0
+    selected = next(row for row in rows if row["policy"] == "top10_score")
+    assert selected["execution_label_coverage"] == 1.0
