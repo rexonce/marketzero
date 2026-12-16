@@ -15,6 +15,8 @@ from pathlib import Path
 
 UTC_DT = re.compile(r"(20\d{2}-\d{2}-\d{2} \d{2}:\d{2}) \(UTC\)")
 SYMBOL_TOKEN = re.compile(r"\b([A-Z]{2,8})B\b")
+UTC_DT_TEXT = r"20\d{2}-\d{2}-\d{2} \d{2}:\d{2} \(UTC\)"
+NO_UTC_GAP = r"(?:(?!" + UTC_DT_TEXT + r").){0,180}"
 
 
 def parse_utc(text: str) -> int | None:
@@ -40,10 +42,6 @@ def extract_symbols(row: dict) -> list[str]:
         base = match.group(1)
         if base not in found:
             found.append(base)
-    for symbol in row.get("symbols") or []:
-        clean = str(symbol).removesuffix("USDT").removesuffix("B")
-        if clean and clean not in found:
-            found.append(clean)
     return found
 
 
@@ -53,16 +51,31 @@ def parse_notice(row: dict) -> dict:
     combined = re.sub(r"\s+", " ", f"{title}\n{text}")
     snapshot_ts = extract_time(combined, r"snapshot at 20\d{2}-\d{2}-\d{2} \d{2}:\d{2} \(UTC\)")
     activation_ts = extract_time(combined, r"multiplier adjustment at 20\d{2}-\d{2}-\d{2} \d{2}:\d{2} \(UTC\)")
-    withdrawal_ts = extract_time(combined, r"(?:at\s+)?20\d{2}-\d{2}-\d{2} \d{2}:\d{2} \(UTC\)[^.]{0,160}deposits and withdrawals|deposits and withdrawals[^.]{0,160}(?:at\s+)?20\d{2}-\d{2}-\d{2} \d{2}:\d{2} \(UTC\)")
+    withdrawal_ts = extract_time(
+        combined,
+        rf"(?:at\s+)?{UTC_DT_TEXT}{NO_UTC_GAP}deposits and withdrawals{NO_UTC_GAP}(?:suspended|suspend)"
+        rf"|deposits and withdrawals{NO_UTC_GAP}(?:suspended|suspend){NO_UTC_GAP}(?:at\s+)?{UTC_DT_TEXT}",
+    )
     conversion_not_affected = bool(re.search(r"token conversion service[^\n.]*will not be affected", combined, flags=re.IGNORECASE))
-    conversion_suspension_ts = extract_time(combined, r"(?:at\s+)?20\d{2}-\d{2}-\d{2} \d{2}:\d{2} \(UTC\)[^.]{0,160}token conversion service[^.]{0,160}(?:suspended|suspend)|token conversion service[^.]{0,160}(?:suspended|suspend)[^.]{0,160}(?:at\s+)?20\d{2}-\d{2}-\d{2} \d{2}:\d{2} \(UTC\)") if not conversion_not_affected else None
-    if conversion_suspension_ts is None and not conversion_not_affected:
-        conversion_suspension_ts = extract_time(combined, r"(?:at\s+)?20\d{2}-\d{2}-\d{2} \d{2}:\d{2} \(UTC\)[^.]{0,160}conversion service[^.]{0,160}(?:suspended|suspend)|conversion service[^.]{0,160}(?:suspended|suspend)[^.]{0,160}(?:at\s+)?20\d{2}-\d{2}-\d{2} \d{2}:\d{2} \(UTC\)")
+    conversion_suspension_ts = None
+    if not conversion_not_affected:
+        conversion_suspension_ts = extract_time(
+            combined,
+            rf"(?:at\s+)?{UTC_DT_TEXT}{NO_UTC_GAP}token conversion service{NO_UTC_GAP}(?:suspended|suspend)"
+            rf"|token conversion service{NO_UTC_GAP}(?:suspended|suspend){NO_UTC_GAP}(?:at\s+)?{UTC_DT_TEXT}",
+        )
+        if conversion_suspension_ts is None:
+            conversion_suspension_ts = extract_time(
+                combined,
+                rf"(?:at\s+)?{UTC_DT_TEXT}{NO_UTC_GAP}conversion service{NO_UTC_GAP}(?:suspended|suspend)"
+                rf"|conversion service{NO_UTC_GAP}(?:suspended|suspend){NO_UTC_GAP}(?:at\s+)?{UTC_DT_TEXT}",
+            )
     delay_hours = None if snapshot_ts is None or activation_ts is None else (activation_ts - snapshot_ts) / 3600
     withdrawal_open_hours = None if snapshot_ts is None or withdrawal_ts is None else max(0, withdrawal_ts - snapshot_ts) / 3600
     conversion_open = conversion_not_affected or (conversion_suspension_ts is not None and snapshot_ts is not None and conversion_suspension_ts > snapshot_ts)
-    seam_flag = bool(delay_hours is not None and delay_hours > 2 and withdrawal_open_hours is not None and withdrawal_open_hours > 2)
-    if seam_flag and conversion_open:
+    withdrawal_open = withdrawal_open_hours is not None and withdrawal_open_hours > 2
+    seam_flag = bool(delay_hours is not None and delay_hours > 2 and (withdrawal_open or conversion_open))
+    if seam_flag and conversion_open and withdrawal_open:
         severity = "high"
     elif seam_flag:
         severity = "medium"
@@ -92,7 +105,7 @@ def parse_notice(row: dict) -> dict:
 
 
 def scan_rows(rows: list[dict]) -> list[dict]:
-    return [parse_notice(row) for row in rows if "bstock" in (row.get("text", "") + row.get("title", "")).lower()]
+    return [parse_notice(row) for row in rows if "bstock" in ((row.get("text") or "") + (row.get("title") or "")).lower()]
 
 
 def main() -> None:
