@@ -113,6 +113,34 @@ def undated_burn_rows(rows: list[dict], symbol: str, start_ms: int) -> list[dict
     return out
 
 
+def labeled_raw_balances(row: dict | None) -> dict[str, float]:
+    if not row:
+        return {}
+    out = {}
+    for label, value in (row.get("labeled_balances") or {}).items():
+        try:
+            out[str(label)] = float((value or {}).get("raw_balance") or 0.0)
+        except (TypeError, ValueError, AttributeError):
+            continue
+    return out
+
+
+def balance_deltas(before: dict | None, after: dict | None) -> dict:
+    before_labels = labeled_raw_balances(before)
+    after_labels = labeled_raw_balances(after)
+    labels = sorted(set(before_labels) | set(after_labels))
+    labeled_delta = {label: after_labels.get(label, 0.0) - before_labels.get(label, 0.0) for label in labels}
+    before_unlabeled = float((before or {}).get("unlabeled_raw_units") or 0.0)
+    after_unlabeled = float((after or {}).get("unlabeled_raw_units") or 0.0)
+    return {
+        "labeled_delta_raw_units": labeled_delta,
+        "unlabeled_delta_raw_units": after_unlabeled - before_unlabeled,
+        "hotwallet_delta_raw_units": labeled_delta.get("hotwallet"),
+        "custody_proxy_delta_raw_units": labeled_delta.get("bstock_custody_proxy"),
+        "operator_labeled_delta_raw_units": sum(labeled_delta.get(label, 0.0) for label in ("hotwallet", "minting", "redemption", "issuer_operator", "admin")),
+    }
+
+
 def analyze_reconciliation_event(
     symbol: str,
     freeze: dict,
@@ -173,6 +201,8 @@ def analyze_reconciliation_event(
         "post_burn_supply": post_burn,
         "pre_activation_supply": pre_activation,
         "preactivation_total_supply_raw_units": activation_total,
+        "burn_window_balance_deltas": balance_deltas(pre_burn, post_burn),
+        "preactivation_balance_deltas_vs_pre_burn": balance_deltas(pre_burn, pre_activation),
         "supply_snapshots_required_after_latest_burn_ms": latest_burn_ms,
         "activation_supply_ratio_vs_record": float(activation_total) / record_total if activation_total is not None and record_total > 0.0 else None,
         "final_net_postrecord_inflation_raw_units": final_net_inflation,

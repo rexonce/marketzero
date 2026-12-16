@@ -133,3 +133,36 @@ def test_old_undated_burn_does_not_invalidate_later_window():
     assert row["transfer_capture_coverage"]["undated_burn_event_count"] == 0
     assert row["burn_total_is_complete_window_evidence"] is True
     assert row["reconciliation_observation"] == "no_burn_observed_in_frozen_window"
+
+
+def test_reconciliation_analysis_reports_label_balance_deltas():
+    before = supply(10_000, 150.0) | {
+        "unlabeled_raw_units": 10.0,
+        "labeled_balances": {
+            "hotwallet": {"raw_balance": 100.0},
+            "minting": {"raw_balance": 20.0},
+            "bstock_custody_proxy": {"raw_balance": 5.0},
+        },
+    }
+    after = supply(30_000, 105.0) | {
+        "unlabeled_raw_units": 12.0,
+        "labeled_balances": {
+            "hotwallet": {"raw_balance": 55.0},
+            "minting": {"raw_balance": 20.0},
+            "bstock_custody_proxy": {"raw_balance": 6.0},
+        },
+    }
+    row = analyze_reconciliation_event(
+        "MUU",
+        freeze(),
+        [hb(10_000), hb(20_000), hb(35_000), burn(20_000, 40.0)],
+        [before, after, supply(40_000, 104.0)],
+        15_000,
+        35_000,
+        60_000,
+    )
+    deltas = row["burn_window_balance_deltas"]
+    assert deltas["hotwallet_delta_raw_units"] == -45.0
+    assert deltas["unlabeled_delta_raw_units"] == 2.0
+    assert deltas["custody_proxy_delta_raw_units"] == 1.0
+    assert deltas["operator_labeled_delta_raw_units"] == -45.0
