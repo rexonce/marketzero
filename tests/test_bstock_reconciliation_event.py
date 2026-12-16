@@ -14,6 +14,10 @@ def burn(ms, amount):
     }
 
 
+def hb(ms):
+    return {"event_type": "bstock_transfer_scan_heartbeat", "captured_ms": ms, "captured_utc": "x"}
+
+
 def supply(ms, total):
     return {"symbol": "MUU", "captured_ms": ms, "captured_utc": "x", "total_supply_raw_units": total}
 
@@ -32,7 +36,7 @@ def test_reconciliation_analysis_computes_burn_and_supply_ratios():
     row = analyze_reconciliation_event(
         "MUU",
         freeze(),
-        [burn(20_000, 40.0), burn(30_000, 5.0)],
+        [hb(10_000), hb(20_000), hb(35_000), burn(20_000, 40.0), burn(30_000, 5.0)],
         [supply(10_000, 150.0), supply(40_000, 105.0), supply(50_000, 104.0)],
         15_000,
         35_000,
@@ -47,7 +51,7 @@ def test_reconciliation_analysis_computes_burn_and_supply_ratios():
 
 
 def test_reconciliation_analysis_marks_missing_burns():
-    row = analyze_reconciliation_event("MUU", freeze(), [], [supply(50_000, 150.0)], 15_000, 35_000, 60_000)
+    row = analyze_reconciliation_event("MUU", freeze(), [hb(10_000), hb(20_000), hb(35_000)], [supply(50_000, 150.0)], 15_000, 35_000, 60_000)
     assert row["burn_total_raw_units"] == 0.0
     assert row["reconciliation_observation"] == "no_burn_observed_in_frozen_window"
 
@@ -57,7 +61,7 @@ def test_post_burn_supply_must_postdate_latest_burn():
     row = analyze_reconciliation_event(
         "MUU",
         freeze(),
-        [burn(20_000, 40.0), burn(30_000, 5.0)],
+        [hb(10_000), hb(20_000), hb(35_000), burn(20_000, 40.0), burn(30_000, 5.0)],
         [supply(10_000, 150.0), supply(25_000, 145.0)],
         15_000,
         35_000,
@@ -66,3 +70,20 @@ def test_post_burn_supply_must_postdate_latest_burn():
     assert row["post_burn_supply"] is None
     assert row["pre_activation_supply"] is None
     assert row["preactivation_total_supply_raw_units"] is None
+
+
+
+def test_incomplete_heartbeat_coverage_overrides_burn_interpretation():
+    row = analyze_reconciliation_event(
+        "MUU",
+        freeze(),
+        [hb(20_000), burn(25_000, 40.0)],
+        [supply(30_000, 110.0), supply(50_000, 104.0)],
+        15_000,
+        35_000,
+        60_000,
+    )
+    assert row["burn_total_raw_units"] == 40.0
+    assert row["burn_total_is_complete_window_evidence"] is False
+    assert row["transfer_capture_coverage"]["incomplete_reason"] == "first_heartbeat_after_burn_window_start"
+    assert row["reconciliation_observation"] == "incomplete_transfer_capture_coverage"

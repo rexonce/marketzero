@@ -56,6 +56,41 @@ def burn_rows(transfers: list[dict], symbol: str, start_ms: int, end_ms: int) ->
     return sorted(out, key=lambda row: (int(row["block_timestamp_unix"]), int(row.get("log_index") or 0)))
 
 
+def heartbeat_coverage(rows: list[dict], start_ms: int, end_ms: int, max_gap_ms: int = 120_000) -> dict:
+    times = sorted(
+        int(row.get("captured_ms") or parse_ms(row["captured_utc"]))
+        for row in rows
+        if row.get("event_type") == "bstock_transfer_scan_heartbeat" and (row.get("captured_ms") or row.get("captured_utc"))
+    )
+    before_start = [value for value in times if value <= start_ms]
+    after_end = [value for value in times if value >= end_ms]
+    anchor_start = max(before_start) if before_start else None
+    anchor_end = min(after_end) if after_end else None
+    relevant = [value for value in times if (anchor_start is not None and value >= anchor_start) and (anchor_end is not None and value <= anchor_end)]
+    out = {
+        "heartbeat_count": len(relevant),
+        "first_heartbeat_utc": iso_ms(relevant[0]) if relevant else None,
+        "last_heartbeat_utc": iso_ms(relevant[-1]) if relevant else None,
+        "max_heartbeat_gap_ms": None,
+        "complete": False,
+    }
+    if not times:
+        out["incomplete_reason"] = "no_transfer_scan_heartbeats"
+        return out
+    gaps = [b - a for a, b in zip(relevant, relevant[1:])]
+    max_gap = max(gaps, default=0)
+    out["max_heartbeat_gap_ms"] = max_gap
+    if anchor_start is None:
+        out["incomplete_reason"] = "first_heartbeat_after_burn_window_start"
+    elif anchor_end is None:
+        out["incomplete_reason"] = "last_heartbeat_before_burn_window_end"
+    elif max_gap > max_gap_ms:
+        out["incomplete_reason"] = "heartbeat_gap_exceeds_coverage_threshold"
+    else:
+        out["complete"] = True
+    return out
+
+
 def analyze_reconciliation_event(
     symbol: str,
     freeze: dict,
@@ -79,6 +114,7 @@ def analyze_reconciliation_event(
     final_net_inflation = None
     if activation_total is not None and record_total > 0.0:
         final_net_inflation = float(activation_total) - record_total
+    coverage = heartbeat_coverage(transfers, burn_start_ms, burn_end_ms)
     row = {
         "event_type": "bstock_reconciliation_event_analysis",
         "research_only": True,
@@ -92,6 +128,8 @@ def analyze_reconciliation_event(
         "activation_utc": iso_ms(activation_ms),
         "burn_event_count": len(burns),
         "burn_total_raw_units": burn_total,
+        "burn_total_is_complete_window_evidence": coverage["complete"],
+        "transfer_capture_coverage": coverage,
         "burn_events": [
             {
                 "utc": row.get("block_timestamp_utc"),
@@ -114,7 +152,9 @@ def analyze_reconciliation_event(
         "burn_ratio_to_final_net_inflation": burn_total / final_net_inflation if final_net_inflation and final_net_inflation > 0.0 else None,
         "interpretation_note": "continuous evidence only; interpret jointly with exact multiplier increment, cohort entitlement evidence, and transfer/conversion gates",
     }
-    if burn_total <= 0.0:
+    if not coverage["complete"]:
+        row["reconciliation_observation"] = "incomplete_transfer_capture_coverage"
+    elif burn_total <= 0.0:
         row["reconciliation_observation"] = "no_burn_observed_in_frozen_window"
     elif frozen_proxy > 0.0 and burn_total / frozen_proxy >= 0.8:
         row["reconciliation_observation"] = "large_burn_consistent_with_operator_reconciliation"
