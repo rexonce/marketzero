@@ -10,6 +10,7 @@ from pathlib import Path
 import requests
 
 LBANK_BASE = "https://api.lbkex.com"
+HOTCOIN_BASE = "https://api.hotcoinfin.com"
 COINGECKO_BASE = "https://api.coingecko.com/api/v3"
 COINGECKO_IDS = {"MUUB": "direxion-mu-bull-2x-etf-bstocks-tokenized-stock"}
 HEADERS = {"User-Agent": "marketzero-research/1.0", "Accept-Encoding": "identity"}
@@ -60,6 +61,35 @@ def fetch_lbank(session: requests.Session, symbol: str, timeout_secs: float) -> 
     }
 
 
+def fetch_hotcoin(session: requests.Session, symbol: str, timeout_secs: float) -> dict:
+    pair = f"{symbol.lower()}_usdt"
+    response = session.get(f"{HOTCOIN_BASE}/v1/market/ticker", params={"symbol": pair}, headers=HEADERS, timeout=timeout_secs)
+    response.raise_for_status()
+    body = response.json()
+    rows = body.get("ticker") or []
+    if not rows:
+        raise ValueError(f"missing Hotcoin ticker rows for {pair}")
+    nested = rows[0].get("ticker") or rows
+    if not nested:
+        raise ValueError(f"missing Hotcoin nested ticker for {pair}")
+    ticker = nested[0]
+    bid = float(ticker["buy"])
+    ask = float(ticker["sell"])
+    return {
+        "venue": "hotcoin",
+        "symbol": symbol.upper(),
+        "pair": pair,
+        "last": float(ticker["last"]),
+        "volume24h_base": float(ticker["vol"]),
+        "turnover24h_quote": float(ticker["amount"]),
+        "best_bid": bid,
+        "best_ask": ask,
+        "mid": (bid + ask) / 2,
+        "spread_bp": (ask / bid - 1) * 10_000,
+        "venue_ticker_ms": ticker.get("ts"),
+    }
+
+
 def fetch_coingecko(session: requests.Session, symbol: str, timeout_secs: float) -> dict:
     coin_id = COINGECKO_IDS[symbol.upper()]
     response = session.get(
@@ -96,6 +126,10 @@ def snapshot(session: requests.Session, symbols: list[str], timeout_secs: float)
             venues[symbol_upper] = {"lbank": fetch_lbank(session, symbol, timeout_secs)}
         except Exception as exc:  # measurement tape: preserve partial coverage explicitly
             venues.setdefault(symbol_upper, {})["lbank_error"] = str(exc)
+        try:
+            venues.setdefault(symbol_upper, {})["hotcoin"] = fetch_hotcoin(session, symbol, timeout_secs)
+        except Exception as exc:
+            venues.setdefault(symbol_upper, {})["hotcoin_error"] = str(exc)
         if symbol_upper in COINGECKO_IDS:
             try:
                 venues.setdefault(symbol_upper, {})["coingecko"] = fetch_coingecko(session, symbol, timeout_secs)
