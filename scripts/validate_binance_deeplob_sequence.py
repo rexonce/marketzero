@@ -213,7 +213,10 @@ def metrics(pred,y,sid,spr):
 def train_model(model,Xn,yscaled,train,val,test,y,sid,spr,dev,ystd,name,max_epochs=30):
     model=model.to(dev);opt=torch.optim.AdamW(model.parameters(),lr=1e-3,weight_decay=1e-4)
     lossfn=nn.HuberLoss(delta=1.5)
-    dl=DataLoader(TensorDataset(torch.tensor(Xn[train]),torch.tensor(yscaled[train])),batch_size=512,shuffle=True,drop_last=True,num_workers=0)
+    train_rows=int(train.sum())
+    if train_rows < 2:
+        raise ValueError("insufficient training rows for sequence model")
+    dl=DataLoader(TensorDataset(torch.tensor(Xn[train]),torch.tensor(yscaled[train])),batch_size=min(512,train_rows),shuffle=True,drop_last=False,num_workers=0)
     best=-999;beststate=None;bad=0
     for ep in range(1,int(max_epochs)+1):
         model.train();tot=0;cnt=0
