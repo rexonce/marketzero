@@ -3,6 +3,7 @@ from scripts.analyze_leveraged_distribution_history import (
     covered_years,
     post_event_share_conversion_factor,
     price_history_start,
+    yahoo_splits,
     prior_close,
     summarize,
 )
@@ -85,3 +86,16 @@ def test_proshares_amounts_are_not_split_adjusted_twice():
     assert rows[0]["split_adjusted_distribution_amount_usd"] == 0.048906
     assert rows[0]["issuer_amount_share_unit_basis"] == "issuer_split_adjusted"
     assert round(rows[0]["gross_distribution_yield_bp"], 1) == 12.2
+
+
+
+def test_yahoo_splits_returns_empty_when_symbol_has_no_prelaunch_data(monkeypatch):
+    class Response:
+        status_code = 400
+        text = "{\"chart\":{\"error\":{\"description\":\"Data doesn't exist for startDate\"}}}"
+
+        def raise_for_status(self):
+            raise AssertionError("prelaunch 400 should be handled")
+
+    monkeypatch.setattr("scripts.analyze_leveraged_distribution_history.requests.get", lambda *args, **kwargs: Response())
+    assert yahoo_splits("MUU", "2023-01-01", "2023-12-31") == []

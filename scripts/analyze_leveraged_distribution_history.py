@@ -133,6 +133,8 @@ def yahoo_splits(symbol: str, min_date: str, max_date: str) -> list[dict]:
     end = int(datetime.fromisoformat(max_date).replace(tzinfo=timezone.utc).timestamp()) + 86400
     url = f"https://query1.finance.yahoo.com/v8/finance/chart/{symbol}?period1={start}&period2={end}&interval=1d&events=split"
     response = requests.get(url, timeout=20, headers=USER_AGENT)
+    if response.status_code == 400 and "Data doesn't exist" in response.text:
+        return []
     response.raise_for_status()
     result = ((response.json().get("chart") or {}).get("result") or [{}])[0]
     splits = []
