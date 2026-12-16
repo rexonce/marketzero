@@ -136,3 +136,14 @@ def test_episode_features_use_only_causal_trade_and_book_history():
     assert second_buy["opposite_side_aggression_10s"] == 3.0
     assert second_buy["queue_per_same_side_aggression_10s"] == 2.0
     assert second_buy["log_queue_ahead"] == float(np.log1p(10.0))
+
+
+def test_probes_intersecting_depth_capture_gap_are_not_counted_as_timeouts():
+    first = depth_frame(21)
+    second = depth_frame(181).iloc[100:].copy()
+    depth = pd.concat([first, second], ignore_index=True)
+    episodes = simulate_queue_execution(depth, trade_frame([]), episode_interval_seconds=10, timeout_seconds=30, markout_horizons_seconds=(30,))
+    buy_starts = sorted(episodes[episodes.side == "buy"]["start_ms"].unique())
+    assert 0 not in buy_starts
+    assert 10_000 not in buy_starts
+    assert 100_000 in buy_starts

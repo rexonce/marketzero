@@ -187,6 +187,7 @@ def simulate_queue_execution(
     episode_interval_seconds: float = 30.0,
     timeout_seconds: float = 60.0,
     markout_horizons_seconds: tuple[int, ...] = (5, 30, 60, 300),
+    max_depth_gap_seconds: float = 2.5,
 ) -> pd.DataFrame:
     rows = []
     if depth.empty:
@@ -206,9 +207,18 @@ def simulate_queue_execution(
         first_probe_ms = ((first_ms + interval_ms - 1) // interval_ms) * interval_ms
         last_probe_ms = last_ms - timeout_ms
         recv_times = depth_group["recv_ms"].to_numpy(dtype=np.int64)
+        max_gap_ms = int(float(max_depth_gap_seconds) * 1000.0)
+        deltas = np.diff(recv_times)
+        gap_positions = np.flatnonzero(deltas > max_gap_ms)
+        gap_starts = recv_times[gap_positions]
+        gap_ends = recv_times[gap_positions + 1]
         for probe_ms in range(int(first_probe_ms), int(last_probe_ms) + 1, interval_ms):
             idx = int(np.searchsorted(recv_times, probe_ms, side="right")) - 1
             if idx < 0:
+                continue
+            timeout_end_ms = probe_ms + timeout_ms
+            gap_index = int(np.searchsorted(gap_ends, probe_ms, side="right"))
+            if gap_index < len(gap_starts) and int(gap_starts[gap_index]) < timeout_end_ms:
                 continue
             for side_name in SIDE_COLUMNS:
                 episode = simulate_passive_episode(depth_group, trade_group, idx, side_name, timeout_seconds, markout_horizons_seconds, episode_start_ms=probe_ms)
