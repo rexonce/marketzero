@@ -3,8 +3,11 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 import sys
 from pathlib import Path
+
+SYMBOL_RE = re.compile(r'"symbol"\s*:\s*"([A-Z0-9]+)USDT"')
 
 
 def compact_row(row: dict) -> dict | None:
@@ -35,6 +38,9 @@ def condense_file(src: Path, dst: Path, symbols: set[str]) -> int:
     with open(src, encoding="utf-8") as inp, open(tmp, "w", encoding="utf-8") as out:
         for line in inp:
             if "bookTicker" not in line and "markPriceUpdate" not in line:
+                continue
+            match = SYMBOL_RE.search(line)
+            if match is None or match.group(1) not in symbols:
                 continue
             try:
                 row = json.loads(line)
