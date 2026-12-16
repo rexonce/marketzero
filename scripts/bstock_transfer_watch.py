@@ -123,15 +123,19 @@ def scan_contract(session: requests.Session, symbol: str, contract: str, start_b
             rows.append(decode_transfer_log(log, symbol, contract, block_times.get(block_number)))
         except (KeyError, TypeError, ValueError) as exc:
             errors.append(f"decode {log.get('transactionHash')}: {exc}")
+    if errors:
+        return [], errors
     return rows, errors
 
 
 def scan_once(out: Path, state_path: Path, symbols: list[str], timeout_secs: float, chunk_blocks: int, lookback_blocks: int, confirmations: int) -> dict:
+    if chunk_blocks <= 0:
+        raise ValueError("chunk_blocks must be positive")
+    if lookback_blocks < 0 or confirmations < 0:
+        raise ValueError("lookback_blocks and confirmations must be non-negative")
     session = requests.Session()
     state = load_state(state_path)
-    all_rows = []
     symbol_summaries = {}
-    captured_ms = int(time.time() * 1000)
     for symbol in symbols:
         contract = CONTRACTS.get(symbol)
         if not contract:
@@ -144,22 +148,27 @@ def scan_once(out: Path, state_path: Path, symbols: list[str], timeout_secs: flo
         latest = int(latest_hex, 16)
         end_block = max(0, latest - confirmations)
         key = symbol.lower()
-        if state.get(key, {}).get("last_scanned_block") is None:
+        previous_cursor = state.get(key, {}).get("last_scanned_block")
+        if previous_cursor is None:
             start_block = max(0, end_block - lookback_blocks)
+            cursor = start_block - 1
         else:
-            start_block = int(state[key]["last_scanned_block"]) + 1
+            cursor = int(previous_cursor)
+            start_block = cursor + 1
         if start_block > end_block:
             rows, errors = [], []
         else:
             rows, errors = scan_contract(session, symbol, contract, start_block, end_block, timeout_secs, chunk_blocks)
         scan_error = "; ".join(errors) if errors else None
+        if scan_error is not None:
+            rows = []
+        elif start_block <= end_block:
+            cursor = end_block
         for row in rows:
             row["captured_utc"] = utc_now()
-            row["captured_ms"] = captured_ms
+            row["captured_ms"] = int(time.time() * 1000)
             append_jsonl(out, row)
-        all_rows.extend(rows)
-        if scan_error is None:
-            state[key] = {"last_scanned_block": end_block, "contract": contract, "updated_utc": utc_now()}
+        state[key] = {"last_scanned_block": cursor, "contract": contract, "updated_utc": utc_now()}
         symbol_summaries[symbol] = {
             "contract": contract,
             "latest_block": latest,
@@ -177,7 +186,7 @@ def scan_once(out: Path, state_path: Path, symbols: list[str], timeout_secs: flo
         "event_type": "bstock_transfer_scan_heartbeat",
         "research_only": True,
         "captured_utc": utc_now(),
-        "captured_ms": captured_ms,
+        "captured_ms": int(time.time() * 1000),
         "source": "public_bsc_json_rpc_transfer_logs",
         "symbols": symbol_summaries,
     }

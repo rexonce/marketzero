@@ -31,3 +31,65 @@ def test_decode_burn_transfer() -> None:
 
 def test_topic_address_keeps_last_twenty_bytes() -> None:
     assert topic_address("0x" + "12" * 32) == "0x" + "12" * 20
+
+
+def test_scan_once_rejects_nonpositive_chunk(tmp_path) -> None:
+    import pytest
+    from scripts.bstock_transfer_watch import scan_once
+
+    with pytest.raises(ValueError, match="chunk_blocks"):
+        scan_once(tmp_path / "events.jsonl", tmp_path / "state.json", ["MUU"], 1.0, 0, 10, 0)
+
+
+def test_failed_startup_scan_retries_same_blocks(monkeypatch, tmp_path) -> None:
+    import scripts.bstock_transfer_watch as watch
+
+    latest_values = iter([100, 120])
+    starts = []
+
+    def fake_rpc(session, method, params, timeout):
+        assert method == "eth_blockNumber"
+        return hex(next(latest_values)), "rpc", None
+
+    def fake_scan(session, symbol, contract, start_block, end_block, timeout_secs, chunk_blocks):
+        starts.append(start_block)
+        if len(starts) == 1:
+            return [], ["rpc failed"]
+        return [], []
+
+    monkeypatch.setattr(watch, "rpc_with_fallback", fake_rpc)
+    monkeypatch.setattr(watch, "scan_contract", fake_scan)
+    out = tmp_path / "events.jsonl"
+    state = tmp_path / "state.json"
+    first = watch.scan_once(out, state, ["MUU"], 1.0, 10, 20, 0)
+    second = watch.scan_once(out, state, ["MUU"], 1.0, 10, 20, 0)
+    assert first["symbols"]["MUU"]["error"] == "rpc failed"
+    assert starts == [80, 80]
+    assert second["symbols"]["MUU"]["end_block"] == 120
+
+
+def test_partial_scan_appends_no_rows_and_keeps_cursor(monkeypatch, tmp_path) -> None:
+    import scripts.bstock_transfer_watch as watch
+
+    monkeypatch.setattr(watch, "rpc_with_fallback", lambda session, method, params, timeout: (hex(100), "rpc", None))
+    row = {"transfer_type": "mint"}
+    monkeypatch.setattr(watch, "scan_contract", lambda *args: ([row], ["one chunk failed"]))
+    out = tmp_path / "events.jsonl"
+    state = tmp_path / "state.json"
+    result = watch.scan_once(out, state, ["MUU"], 1.0, 10, 20, 0)
+    assert result["symbols"]["MUU"]["transfers"] == 0
+    assert sum(1 for line in out.read_text().splitlines() if '"event_type": "bstock_transfer"' in line) == 0
+    assert watch.load_state(state)["muu"]["last_scanned_block"] == 79
+
+
+def test_checkpoint_does_not_rewind_when_tip_lags(monkeypatch, tmp_path) -> None:
+    import scripts.bstock_transfer_watch as watch
+
+    latest_values = iter([100, 98])
+    monkeypatch.setattr(watch, "rpc_with_fallback", lambda session, method, params, timeout: (hex(next(latest_values)), "rpc", None))
+    monkeypatch.setattr(watch, "scan_contract", lambda *args: ([], []))
+    out = tmp_path / "events.jsonl"
+    state = tmp_path / "state.json"
+    watch.scan_once(out, state, ["MUU"], 1.0, 10, 20, 0)
+    watch.scan_once(out, state, ["MUU"], 1.0, 10, 20, 0)
+    assert watch.load_state(state)["muu"]["last_scanned_block"] == 100
