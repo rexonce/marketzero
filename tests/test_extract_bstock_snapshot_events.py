@@ -20,7 +20,7 @@ def test_does_not_cross_sentence_into_snapshot_eligibility():
     assert [row["symbol"] for row in rows] == ["BBBBB"]
 
 
-def test_read_announcements_uses_latest_version(tmp_path):
+def test_read_announcements_preserves_versioned_history(tmp_path):
     from scripts.extract_bstock_snapshot_events import read_announcements
     path = tmp_path / "ann.jsonl"
     rows = [
@@ -29,5 +29,13 @@ def test_read_announcements_uses_latest_version(tmp_path):
     ]
     path.write_text("".join(__import__("json").dumps(row) + "\n" for row in rows))
     events = read_announcements(path)
-    assert len(events) == 1
-    assert events[0]["snapshot_utc"] == "2026-01-10T01:00:00Z"
+    assert len(events) == 2
+    assert sorted(row["snapshot_utc"] for row in events) == ["2026-01-09T01:00:00Z", "2026-01-10T01:00:00Z"]
+    latest = [row for row in events if row["snapshot_utc"] == "2026-01-10T01:00:00Z"][0]
+    assert latest["announcement_version_is_latest"] is True
+
+
+def test_decimal_holding_threshold_does_not_hide_snapshot():
+    text = "Users with at least 0.1 NVDAB holdings on the record date snapshot at 2026-12-02 01:00 (UTC) will be eligible."
+    rows = extract_snapshot_events(text)
+    assert [row["symbol"] for row in rows] == ["NVDAB"]
