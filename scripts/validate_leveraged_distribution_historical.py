@@ -1,46 +1,134 @@
-import pandas as pd, json, math
-base='/home/ubuntu/repos/marketzero/artifacts'
-events={
- 'SOXL':{'amount':0.09290,'announce':'2026-09-21 21:11','ref':'2026-09-22 00:00'},
- 'SOXS':{'amount':0.43641,'announce':'2026-09-21 06:00','ref':'2026-09-22 00:00'},
- 'MUU':{'amount':0.20279,'announce':'2026-09-21 06:00','ref':'2026-09-22 00:00'},
- 'TQQQ':{'amount':0.156012,'announce':'2026-09-21 06:00','ref':'2026-09-23 00:00'},
- 'SQQQ':{'amount':0.473413,'announce':'2026-09-21 06:00','ref':'2026-09-23 00:00'},
-}
-def load(sym):
- sp=pd.read_csv(f'{base}/binance_bstock_candles/{sym.lower()}busdt_1h.csv')
- pp=pd.read_csv(f'{base}/binance_equity_futures/{sym.lower()}usdt_1h.csv')
- for df in [sp,pp]:df['ts']=pd.to_datetime(df.open_time,unit='ms',utc=True)+pd.Timedelta(hours=1)
- return sp.set_index('ts').sort_index(),pp.set_index('ts').sort_index()
-def close_at_or_after(df,t,maxhours=2):
- t=pd.Timestamp(t)
- if t.tzinfo is None:t=t.tz_localize('UTC')
- pos=df.index.searchsorted(t)
- if pos>=len(df) or df.index[pos]-t>pd.Timedelta(hours=maxhours):return None
- return float(df.iloc[pos].close),df.index[pos]
-rows=[]
-for sym,e in events.items():
- sp,pp=load(sym);ref=pd.Timestamp(e['ref'],tz='UTC');ann=pd.Timestamp(e['announce'],tz='UTC')
- entries={'ann_plus_1h':ann+pd.Timedelta(hours=1),'ref_minus_2h':ref-pd.Timedelta(hours=2),'ref_minus_1h':ref-pd.Timedelta(hours=1)}
- for en,et in entries.items():
-  se=close_at_or_after(sp,et);pe=close_at_or_after(pp,et)
-  if not se or not pe:continue
-  for exith in [2,6,24,48]:
-   xt=ref+pd.Timedelta(hours=exith);sx=close_at_or_after(sp,xt);px=close_at_or_after(pp,xt)
-   if not sx or not px:continue
-   notional=1000.0
-   spot_units=notional/se[0];perp_units=notional/pe[0]
-   spot_pnl=spot_units*(sx[0]-se[0]);perp_pnl=perp_units*(pe[0]-px[0])
-   credit70=spot_units*e['amount']*.7;creditg=spot_units*e['amount']
-   pricebp=(spot_pnl+perp_pnl)/notional*1e4
-   total70=(spot_pnl+perp_pnl+credit70)/notional*1e4
-   totalg=(spot_pnl+perp_pnl+creditg)/notional*1e4
-   rows.append(dict(symbol=sym,entry=en,exit_h=exith,pricebp=round(pricebp,1),net70bp=round(total70,1),net70_after28bp=round(total70-28,1),grossbp=round(totalg,1),entry_spot=se[0],exit_spot=sx[0],entry_perp=pe[0],exit_perp=px[0]))
-print('symbol entry exit pricebp net70bp after28bp grossbp')
-for r in rows:
- print(r['symbol'],r['entry'],r['exit_h'],r['pricebp'],r['net70bp'],r['net70_after28bp'],r['grossbp'])
-print('summary after28 net70 mean/median/positive')
+"""Close-price historical sanity replay for September leveraged-ETF distributions.
+
+This is a coarse structural diagnostic, not executable proof: it uses hourly closes,
+excludes funding/liquidity/adverse selection, and skips any branch whose spot and
+perpetual candles cannot be synchronized exactly.
+"""
+from __future__ import annotations
+
+import argparse
 import statistics
-for en in entries:
- xs=[r['net70_after28bp'] for r in rows if r['entry']==en]
- print(en,len(xs),round(statistics.mean(xs),1),round(statistics.median(xs),1),sum(x>0 for x in xs),'/',len(xs))
+from pathlib import Path
+
+import pandas as pd
+
+EVENTS = {
+    "SOXL": {"amount": 0.09290, "announce": "2026-09-21 21:11", "ref": "2026-09-22 00:00"},
+    "SOXS": {"amount": 0.43641, "announce": "2026-09-21 06:00", "ref": "2026-09-22 00:00"},
+    "MUU": {"amount": 0.20279, "announce": "2026-09-21 06:00", "ref": "2026-09-22 00:00"},
+    "TQQQ": {"amount": 0.156012, "announce": "2026-09-21 06:00", "ref": "2026-09-23 00:00"},
+    "SQQQ": {"amount": 0.473413, "announce": "2026-09-21 06:00", "ref": "2026-09-23 00:00"},
+}
+EXIT_HOURS = [2, 6, 24, 48]
+BASE_FEE_BP = 28.0
+
+
+def utc_timestamp(value) -> pd.Timestamp:
+    ts = pd.Timestamp(value)
+    if ts.tzinfo is None:
+        ts = ts.tz_localize("UTC")
+    return ts.tz_convert("UTC")
+
+
+def load(symbol: str, artifact_root: Path):
+    spot_path = artifact_root / "binance_bstock_candles" / f"{symbol.lower()}busdt_1h.csv"
+    perp_path = artifact_root / "binance_equity_futures" / f"{symbol.lower()}usdt_1h.csv"
+    spot = pd.read_csv(spot_path)
+    perp = pd.read_csv(perp_path)
+    for frame in (spot, perp):
+        frame["ts"] = pd.to_datetime(frame.open_time, unit="ms", utc=True) + pd.Timedelta(hours=1)
+    return spot.set_index("ts").sort_index(), perp.set_index("ts").sort_index()
+
+
+def paired_close_at_or_after(spot, perp, target, maxhours: int = 2):
+    """First exact shared close timestamp at/after target, or None.
+
+    Hourly candles can be missing independently in the two markets. Pairing one
+    market's later close with the other's earlier close would create a false
+    unhedged interval, so mismatched timestamps are skipped rather than repaired.
+    """
+    target = utc_timestamp(target)
+    end = target + pd.Timedelta(hours=maxhours)
+    spot_times = spot.index[(spot.index >= target) & (spot.index <= end)]
+    for ts in spot_times:
+        if ts in perp.index:
+            return {
+                "ts": ts,
+                "spot": float(spot.loc[ts].close),
+                "perp": float(perp.loc[ts].close),
+            }
+    return None
+
+
+def replay_events(artifact_root: Path) -> tuple[list[dict], list[dict]]:
+    rows = []
+    skipped = []
+    for symbol, event in EVENTS.items():
+        spot, perp = load(symbol, artifact_root)
+        reference = utc_timestamp(event["ref"])
+        announcement = utc_timestamp(event["announce"])
+        entries = {
+            "ann_plus_1h": announcement + pd.Timedelta(hours=1),
+            "ref_minus_2h": reference - pd.Timedelta(hours=2),
+            "ref_minus_1h": reference - pd.Timedelta(hours=1),
+        }
+        for entry_name, entry_target in entries.items():
+            entry = paired_close_at_or_after(spot, perp, entry_target)
+            if entry is None:
+                skipped.append({"symbol": symbol, "entry": entry_name, "reason": "missing_synchronized_entry_close"})
+                continue
+            if entry["ts"] >= reference:
+                skipped.append({"symbol": symbol, "entry": entry_name, "reason": "entry_not_before_snapshot"})
+                continue
+            for exit_hours in EXIT_HOURS:
+                exit_target = reference + pd.Timedelta(hours=exit_hours)
+                exit_pair = paired_close_at_or_after(spot, perp, exit_target)
+                if exit_pair is None:
+                    skipped.append({"symbol": symbol, "entry": entry_name, "exit_h": exit_hours, "reason": "missing_synchronized_exit_close"})
+                    continue
+                notional = 1000.0
+                spot_units = notional / entry["spot"]
+                perp_units = notional / entry["perp"]
+                spot_pnl = spot_units * (exit_pair["spot"] - entry["spot"])
+                perp_pnl = perp_units * (entry["perp"] - exit_pair["perp"])
+                credit70 = spot_units * event["amount"] * 0.7
+                credit_gross = spot_units * event["amount"]
+                pricebp = (spot_pnl + perp_pnl) / notional * 10_000.0
+                total70 = (spot_pnl + perp_pnl + credit70) / notional * 10_000.0
+                total_gross = (spot_pnl + perp_pnl + credit_gross) / notional * 10_000.0
+                rows.append({
+                    "symbol": symbol,
+                    "entry": entry_name,
+                    "exit_h": exit_hours,
+                    "entry_close_utc": entry["ts"].isoformat(),
+                    "exit_close_utc": exit_pair["ts"].isoformat(),
+                    "pricebp": round(pricebp, 1),
+                    "net70bp": round(total70, 1),
+                    "net70_after28bp": round(total70 - BASE_FEE_BP, 1),
+                    "grossbp": round(total_gross, 1),
+                })
+    return rows, skipped
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--artifact-root", type=Path, default=Path("artifacts"))
+    args = parser.parse_args()
+    rows, skipped = replay_events(args.artifact_root)
+    print("symbol entry exit pricebp net70bp after28bp grossbp")
+    for row in rows:
+        print(row["symbol"], row["entry"], row["exit_h"], row["pricebp"], row["net70bp"], row["net70_after28bp"], row["grossbp"])
+    print("summary after28 net70 mean/median/positive")
+    for entry_name in ("ann_plus_1h", "ref_minus_2h", "ref_minus_1h"):
+        values = [row["net70_after28bp"] for row in rows if row["entry"] == entry_name]
+        if not values:
+            print(entry_name, 0, "no synchronized samples")
+            continue
+        print(entry_name, len(values), round(statistics.mean(values), 1), round(statistics.median(values), 1), sum(x > 0 for x in values), "/", len(values))
+    if skipped:
+        print("skipped", len(skipped), "branches without synchronized eligible candles")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
