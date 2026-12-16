@@ -134,6 +134,8 @@ def moving_block_bootstrap(values: list[dict], score_name: str, threshold: float
 
 def analyze(episodes_path: Path, validation_path: Path, score_name: str, block_seconds: float, samples: int) -> dict:
     episodes = read_rows(episodes_path)
+    if any("split" in row for row in episodes):
+        episodes = [row for row in episodes if row.get("split", "test") == "test"]
     validation = json.loads(validation_path.read_text())
     policy_name = f"top10_{score_name}"
     matches = [row for row in validation.get("policy", []) if row.get("policy") == policy_name]

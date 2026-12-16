@@ -29,6 +29,18 @@ def test_analyze_reads_validation_frozen_threshold(tmp_path):
     assert result["episodes"] == 3
 
 
+def test_analyze_filters_split_aware_exports_to_holdout_rows(tmp_path):
+    episodes = tmp_path / "episodes.jsonl"
+    validation = tmp_path / "validation.json"
+    rows = []
+    for i, split in enumerate(("train", "validation", "purged_boundary_gap", "test")):
+        rows.append({"start_ms": i * 30_000, "split": split, "filled": True, "execution_savings_vs_taker_bps": 1.0, "score_ridge_execution_savings": 100.0})
+    episodes.write_text("".join(json.dumps(row) + "\n" for row in rows))
+    validation.write_text(json.dumps({"policy": [{"policy": "top10_ridge_execution_savings", "validation_threshold": 50.0}]}))
+    result = analyze(episodes, validation, "ridge_execution_savings", 600.0, 5)
+    assert result["episodes"] == 1
+
+
 def test_bootstrap_never_splits_simultaneous_side_pairs():
     rows = []
     for i in range(30):
