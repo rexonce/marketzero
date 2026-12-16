@@ -490,3 +490,17 @@ def test_exact_evaluation_reference_rejects_entry_after_true_snapshot():
     result = evaluate_branch(freeze, decision, 2.0, spots, perps, [], [], [], 2_000)
     assert result["status"] == "entry_after_snapshot"
     assert result["evaluation_reference_time_utc"] == "1970-01-01T00:00:02+00:00"
+
+
+def test_binance_notice_text_can_supply_exact_snapshot_for_replay():
+    from scripts.freeze_leveraged_distribution_shadow import binance_distribution_calendar_rows
+
+    raw = [{
+        "id": 1,
+        "published_at": "2026-12-22T06:00:00+00:00",
+        "text": "Users with SQQQB holdings on the record date snapshot at 2026-12-23 00:00 (UTC) will be eligible.",
+    }]
+    rows = binance_distribution_calendar_rows(raw)
+    freeze = {"symbol": "SQQQ", "ex_date": "2026-12-23", "reference_time_utc": "2026-12-23T01:00:00+00:00"}
+    expected = int(pd.Timestamp("2026-12-23T00:00:00Z").timestamp() * 1000)
+    assert exact_event_reference_ms(freeze, rows) == expected

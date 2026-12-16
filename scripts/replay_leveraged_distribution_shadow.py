@@ -13,6 +13,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 import pandas as pd
 
+from scripts.freeze_leveraged_distribution_shadow import binance_distribution_calendar_rows
+
 
 def read_jsonl(path: Path) -> list[dict]:
     if not path.exists():
@@ -866,7 +868,9 @@ def main() -> int:
     args = parser.parse_args()
     calendar_rows = []
     for path in args.calendar_paths:
-        calendar_rows.extend(read_jsonl(Path(path)))
+        raw_rows = read_jsonl(Path(path))
+        calendar_rows.extend(raw_rows)
+        calendar_rows.extend(binance_distribution_calendar_rows(raw_rows))
     rows = []
     for freeze in read_jsonl(args.freeze_path):
         rows.extend(replay_freeze(freeze, calendar_rows, args.futures_dir, args.spot_dir, args.multiplier_path))
