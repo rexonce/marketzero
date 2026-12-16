@@ -1,0 +1,23 @@
+import json
+
+from scripts.condense_binance_leveraged_execution_tape import compact_row, condense_file
+
+
+def test_condense_file_keeps_only_target_book_and_mark_rows(tmp_path):
+    src = tmp_path / "binance_execution_stream_20261216_01.jsonl"
+    rows = [
+        {"recv_unix": 1.0, "recv_utc": "t", "event": "bookTicker", "symbol": "SQQQUSDT", "data": {"b": "1", "a": "2", "B": "3", "A": "4", "E": 5, "extra": 9}},
+        {"recv_unix": 1.1, "recv_utc": "t", "event": "markPriceUpdate", "symbol": "SQQQUSDT", "data": {"p": "1", "i": "1", "r": "0", "T": 2, "E": 5, "extra": 9}},
+        {"recv_unix": 1.2, "recv_utc": "t", "event": "aggTrade", "symbol": "SQQQUSDT", "data": {"p": "1"}},
+        {"recv_unix": 1.3, "recv_utc": "t", "event": "bookTicker", "symbol": "NVDAUSDT", "data": {"b": "1", "a": "2"}},
+    ]
+    src.write_text("".join(json.dumps(row, separators=(",", ":")) + "\n" for row in rows))
+    dst = tmp_path / "out" / src.name
+    assert condense_file(src, dst, {"SQQQ"}) == 2
+    kept = [json.loads(line) for line in dst.read_text().splitlines()]
+    assert [row["event"] for row in kept] == ["bookTicker", "markPriceUpdate"]
+    assert "extra" not in kept[0]["data"]
+
+
+def test_compact_row_rejects_irrelevant_event():
+    assert compact_row({"event": "aggTrade", "data": {}}) is None

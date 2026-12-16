@@ -1,0 +1,83 @@
+"""Condense raw leveraged-perp futures tapes to replay-critical rows."""
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+from pathlib import Path
+
+
+def compact_row(row: dict) -> dict | None:
+    event = row.get("event")
+    if event not in {"bookTicker", "markPriceUpdate"}:
+        return None
+    data = row.get("data") or {}
+    if event == "bookTicker":
+        compact = {"b": data.get("b"), "a": data.get("a"), "B": data.get("B"), "A": data.get("A"), "E": data.get("E")}
+    else:
+        compact = {"p": data.get("p"), "i": data.get("i"), "r": data.get("r"), "T": data.get("T"), "E": data.get("E")}
+    return {
+        "recv_unix": row.get("recv_unix"),
+        "recv_utc": row.get("recv_utc"),
+        "recv_ms": row.get("recv_ms"),
+        "event": event,
+        "symbol": row.get("symbol"),
+        "data": compact,
+    }
+
+
+def condense_file(src: Path, dst: Path, symbols: set[str]) -> int:
+    count = 0
+    dst.parent.mkdir(parents=True, exist_ok=True)
+    tmp = dst.with_suffix(dst.suffix + ".tmp")
+    needles = tuple(f'"symbol":"{symbol}USDT"' for symbol in symbols)
+    with open(src, encoding="utf-8") as inp, open(tmp, "w", encoding="utf-8") as out:
+        for line in inp:
+            if "bookTicker" not in line and "markPriceUpdate" not in line:
+                continue
+            if not any(needle in line for needle in needles):
+                continue
+            try:
+                row = json.loads(line)
+            except json.JSONDecodeError:
+                continue
+            base = str(row.get("symbol") or "").removesuffix("USDT")
+            if base not in symbols:
+                continue
+            compact = compact_row(row)
+            if compact is not None:
+                out.write(json.dumps(compact, separators=(",", ":")) + "\n")
+                count += 1
+    tmp.replace(dst)
+    return count
+
+
+def hourly_sources(raw_dir: Path, lookback_hours: int = 3) -> list[Path]:
+    files = sorted(raw_dir.glob("binance_execution_stream_*.jsonl"))
+    return files[-max(int(lookback_hours), 1):]
+
+
+def condense_recent(raw_dir: Path, out_dir: Path, symbols: set[str], lookback_hours: int = 3) -> dict:
+    results = []
+    for src in hourly_sources(raw_dir, lookback_hours):
+        dst = out_dir / src.name
+        if dst.exists() and dst.stat().st_mtime >= src.stat().st_mtime:
+            continue
+        results.append({"input": str(src), "output": str(dst), "rows": condense_file(src, dst, symbols)})
+    return {"files": results, "symbols": sorted(symbols)}
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--raw-dir", type=Path, required=True)
+    parser.add_argument("--out-dir", type=Path, required=True)
+    parser.add_argument("--symbols", required=True)
+    parser.add_argument("--lookback-hours", type=int, default=3)
+    args = parser.parse_args()
+    symbols = {x.strip().upper() for x in args.symbols.split(",") if x.strip()}
+    print(json.dumps(condense_recent(args.raw_dir, args.out_dir, symbols, args.lookback_hours), sort_keys=True))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
