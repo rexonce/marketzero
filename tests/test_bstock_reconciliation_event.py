@@ -142,6 +142,9 @@ def test_reconciliation_analysis_reports_label_balance_deltas():
             "hotwallet": {"raw_balance": 100.0},
             "minting": {"raw_balance": 20.0},
             "bstock_custody_proxy": {"raw_balance": 5.0},
+            "redemption": {"raw_balance": 0.0},
+            "issuer_operator": {"raw_balance": 0.0},
+            "admin": {"raw_balance": 0.0},
         },
     }
     after = supply(30_000, 105.0) | {
@@ -150,6 +153,9 @@ def test_reconciliation_analysis_reports_label_balance_deltas():
             "hotwallet": {"raw_balance": 55.0},
             "minting": {"raw_balance": 20.0},
             "bstock_custody_proxy": {"raw_balance": 6.0},
+            "redemption": {"raw_balance": 0.0},
+            "issuer_operator": {"raw_balance": 0.0},
+            "admin": {"raw_balance": 0.0},
         },
     }
     row = analyze_reconciliation_event(
@@ -166,3 +172,19 @@ def test_reconciliation_analysis_reports_label_balance_deltas():
     assert deltas["unlabeled_delta_raw_units"] == 2.0
     assert deltas["custody_proxy_delta_raw_units"] == 1.0
     assert deltas["operator_labeled_delta_raw_units"] == -45.0
+
+
+def test_balance_deltas_do_not_treat_missing_snapshots_as_zero():
+    row = analyze_reconciliation_event(
+        "MUU",
+        freeze(),
+        [hb(10_000), hb(20_000), hb(35_000), burn(20_000, 40.0)],
+        [supply(10_000, 150.0)],
+        15_000,
+        35_000,
+        60_000,
+    )
+    deltas = row["burn_window_balance_deltas"]
+    assert deltas["complete"] is False
+    assert deltas["hotwallet_delta_raw_units"] is None
+    assert deltas["unlabeled_delta_raw_units"] is None

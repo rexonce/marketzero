@@ -126,18 +126,47 @@ def labeled_raw_balances(row: dict | None) -> dict[str, float]:
 
 
 def balance_deltas(before: dict | None, after: dict | None) -> dict:
+    incomplete = {
+        "complete": False,
+        "incomplete_reason": "missing_before_or_after_supply_snapshot",
+        "labeled_delta_raw_units": {},
+        "unlabeled_delta_raw_units": None,
+        "hotwallet_delta_raw_units": None,
+        "custody_proxy_delta_raw_units": None,
+        "operator_labeled_delta_raw_units": None,
+    }
+    if not before or not after:
+        return incomplete
     before_labels = labeled_raw_balances(before)
     after_labels = labeled_raw_balances(after)
     labels = sorted(set(before_labels) | set(after_labels))
-    labeled_delta = {label: after_labels.get(label, 0.0) - before_labels.get(label, 0.0) for label in labels}
-    before_unlabeled = float((before or {}).get("unlabeled_raw_units") or 0.0)
-    after_unlabeled = float((after or {}).get("unlabeled_raw_units") or 0.0)
+    missing_labels = [label for label in labels if label not in before_labels or label not in after_labels]
+    labeled_delta = {}
+    for label in labels:
+        labeled_delta[label] = None if label in missing_labels else after_labels[label] - before_labels[label]
+    before_unlabeled_raw = (before or {}).get("unlabeled_raw_units")
+    after_unlabeled_raw = (after or {}).get("unlabeled_raw_units")
+    unlabeled_delta = None
+    if before_unlabeled_raw is not None and after_unlabeled_raw is not None:
+        unlabeled_delta = float(after_unlabeled_raw) - float(before_unlabeled_raw)
+    operator_labels = ("hotwallet", "minting", "redemption", "issuer_operator", "admin")
+    operator_delta = None
+    if all(label in labeled_delta and labeled_delta[label] is not None for label in operator_labels):
+        operator_delta = sum(float(labeled_delta[label]) for label in operator_labels)
+    missing_reason = None
+    if missing_labels:
+        missing_reason = "labeled_balance_missing_in_one_snapshot"
+    elif unlabeled_delta is None:
+        missing_reason = "unlabeled_balance_missing_in_one_snapshot"
     return {
+        "complete": missing_reason is None,
+        "incomplete_reason": missing_reason,
+        "missing_labels": missing_labels,
         "labeled_delta_raw_units": labeled_delta,
-        "unlabeled_delta_raw_units": after_unlabeled - before_unlabeled,
+        "unlabeled_delta_raw_units": unlabeled_delta,
         "hotwallet_delta_raw_units": labeled_delta.get("hotwallet"),
         "custody_proxy_delta_raw_units": labeled_delta.get("bstock_custody_proxy"),
-        "operator_labeled_delta_raw_units": sum(labeled_delta.get(label, 0.0) for label in ("hotwallet", "minting", "redemption", "issuer_operator", "admin")),
+        "operator_labeled_delta_raw_units": operator_delta,
     }
 
 
