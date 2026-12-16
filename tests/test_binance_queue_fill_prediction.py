@@ -1,0 +1,42 @@
+import numpy as np
+import pandas as pd
+
+from scripts.validate_binance_queue_fill_prediction import chronological_masks, prepare_frame
+
+
+def synthetic_episodes():
+    rows = []
+    for i in range(100):
+        rows.append({
+            "symbol": "X",
+            "side": "buy" if i % 2 == 0 else "sell",
+            "start_ms": i * 30_000,
+            "event_ms": i * 30_000 + 5_000,
+            "filled": i % 3 == 0,
+            "net_markout_60s_bps": 1.0 if i % 3 == 0 else np.nan,
+            "initial_spread_bps": 1.0,
+            "log_queue_ahead": 1.0,
+        })
+    return pd.DataFrame(rows)
+
+
+def test_prepare_frame_adds_zero_inflated_passive_value_and_features():
+    frame, columns = prepare_frame(synthetic_episodes(), 60)
+    assert "passive_value_bps" in frame
+    assert frame.loc[~frame["filled"], "passive_value_bps"].eq(0.0).all()
+    assert "initial_spread_bps" in columns
+    assert "side_buy" in columns
+    assert any(c.startswith("symbol_") for c in columns)
+
+
+def test_chronological_masks_purge_full_markout_horizon():
+    frame, _columns = prepare_frame(synthetic_episodes(), 60)
+    train, val, test = chronological_masks(frame)
+    starts = frame["start_ms"].to_numpy()
+    boundary1 = frame["start_ms"].iloc[int(len(frame) * 0.60)]
+    boundary2 = frame["start_ms"].iloc[int(len(frame) * 0.80)]
+    assert frame.loc[train, "label_end_ms"].max() < boundary1
+    assert starts[val].min() >= boundary1
+    assert frame.loc[val, "label_end_ms"].max() < boundary2
+    assert starts[test].min() >= boundary2
+    assert train.sum() and val.sum() and test.sum()
