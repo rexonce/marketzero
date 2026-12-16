@@ -79,7 +79,7 @@ def test_exit_at_or_before_entry_decision_is_not_scored():
 def test_event_tape_paths_include_hour_of_last_fixed_exit(tmp_path):
     from scripts.evaluate_bstock_snapshot_race_forward import event_tape_paths
     snap = parse_ms("2026-12-17T00:59:59Z")
-    for hour in ("20261217_00", "20261217_01"):
+    for hour in ("20261216_23", "20261217_00", "20261217_01"):
         (tmp_path / f"binance_spot_race_stream_{hour}.jsonl").write_text("")
     paths = event_tape_paths(tmp_path, "binance_spot_race_stream", snap)
-    assert len(paths) == 2
+    assert len(paths) == 3

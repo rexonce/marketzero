@@ -116,7 +116,7 @@ def evaluate_race(entry_freeze: dict, spot_rows: list[dict], futures_rows: list[
 
 def event_tape_paths(directory: Path, prefix: str, snapshot_ms: int) -> list[Path]:
     last_exit_ms = int(snapshot_ms) + max(EXIT_OFFSETS_SECS) * 1000
-    paths = set(hourly_paths(directory, prefix, snapshot_ms, hours_back=0))
+    paths = set(hourly_paths(directory, prefix, snapshot_ms, hours_back=1))
     paths.update(hourly_paths(directory, prefix, last_exit_ms, hours_back=0))
     return sorted(paths)
 
