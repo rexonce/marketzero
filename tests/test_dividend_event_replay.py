@@ -3,7 +3,7 @@ import json
 import pandas as pd
 import pytest
 
-from scripts.replay_dividend_event_shadow import evaluate_event, extract_spot_quotes, load_funding_rows, load_hl_series
+from scripts.replay_dividend_event_shadow import evaluate_event, extract_spot_quotes, extract_synchronized_spot_quotes, load_funding_rows, load_hl_series
 
 
 def iso(ms):
@@ -208,3 +208,34 @@ def test_multiplier_increase_after_exit_is_not_credited(tmp_path):
     assert "exact_multiplier_mark" not in item["scenarios"]
     assert item["multiplier_ratio"] is None
     assert item["event_window_multiplier_ratio"] == pytest.approx(1.002)
+
+
+def test_spot_extraction_can_synchronize_to_hyperliquid_snapshot_time(tmp_path):
+    target = 1_797_379_200_000
+    hl_ms = target + 60_000
+    spot_path = tmp_path / "spot.jsonl"
+    rows = []
+    for recv, mid in [(hl_ms - 6_000, 99.0), (hl_ms - 500, 100.0), (hl_ms + 500, 101.0)]:
+        rows.append({
+            "recv_ms": recv,
+            "type": "spot_book_ticker",
+            "symbols": {"AVGO": {"bid": mid - 0.01, "ask": mid + 0.01, "mid": mid, "bid_qty": 10, "ask_qty": 10, "spread_bps": 2.0}},
+        })
+    write_spot(spot_path, rows)
+    quotes = extract_synchronized_spot_quotes([spot_path], "AVGO", {target: hl_ms})
+    assert quotes[target]["mid"] == 100.0
+    assert quotes[target]["quote_age_ms"] == 500
+    assert quotes[target]["latency_ms"] == 60_000
+    assert quotes[target]["synchronized_to_hl_ms"] == hl_ms
+
+
+def test_spot_synchronization_fails_closed_when_spot_state_is_stale(tmp_path):
+    target = 1_797_379_200_000
+    hl_ms = target + 60_000
+    spot_path = tmp_path / "spot.jsonl"
+    write_spot(spot_path, [{
+        "recv_ms": hl_ms - 5_001,
+        "type": "spot_book_ticker",
+        "symbols": {"AVGO": {"bid": 99.0, "ask": 99.1, "mid": 99.05, "bid_qty": 10, "ask_qty": 10, "spread_bps": 2.0}},
+    }])
+    assert extract_synchronized_spot_quotes([spot_path], "AVGO", {target: hl_ms}) == {}

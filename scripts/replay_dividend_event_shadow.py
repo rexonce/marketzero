@@ -92,6 +92,68 @@ def extract_spot_quotes(paths: list[Path], symbol: str, targets_ms: list[int], t
     return out
 
 
+
+def extract_synchronized_spot_quotes(
+    paths: list[Path],
+    symbol: str,
+    target_hl_ms: dict[int, int],
+    max_quote_age_ms: int = 5_000,
+) -> dict[int, dict]:
+    """Spot state synchronized to each causally captured Hyperliquid quote time.
+
+    Hyperliquid metrics are minute snapshots while Binance spot quotes are roughly
+    one-second polls.  Choosing first-after quotes independently can pair states
+    minutes apart and manufacture basis movement.  The executable state is instead
+    the latest spot quote causally available at the Hyperliquid snapshot time.
+    """
+    out = {}
+    windows = {
+        int(target): (int(hl_ms) - int(max_quote_age_ms), int(hl_ms))
+        for target, hl_ms in target_hl_ms.items()
+        if target is not None and hl_ms is not None
+    }
+    if not windows:
+        return out
+    hl_targets = list(windows.values())
+    scan_targets = [end for _start, end in hl_targets]
+    for path in relevant_files(paths, scan_targets):
+        if not path.exists():
+            continue
+        with path.open(encoding="utf-8") as handle:
+            for line in handle:
+                try:
+                    row = json.loads(line)
+                except json.JSONDecodeError:
+                    continue
+                if row.get("type") != "spot_book_ticker":
+                    continue
+                quote = (row.get("symbols") or {}).get(symbol)
+                if not quote:
+                    continue
+                try:
+                    recv_ms = int(row.get("recv_ms") or 0)
+                except (TypeError, ValueError):
+                    continue
+                for target, (start_ms, hl_ms) in windows.items():
+                    if not (start_ms <= recv_ms <= hl_ms):
+                        continue
+                    if target in out and int(out[target]["recv_ms"]) >= recv_ms:
+                        continue
+                    out[target] = {
+                        "recv_ms": recv_ms,
+                        "mid": float(quote["mid"]),
+                        "bid": float(quote["bid"]),
+                        "ask": float(quote["ask"]),
+                        "bid_qty": float(quote.get("bid_qty") or 0.0),
+                        "ask_qty": float(quote.get("ask_qty") or 0.0),
+                        "spread_bps": float(quote.get("spread_bps") or 0.0),
+                        "latency_ms": int(hl_ms) - int(target),
+                        "quote_age_ms": int(hl_ms) - recv_ms,
+                        "synchronized_to_hl_ms": int(hl_ms),
+                    }
+    return out
+
+
 def load_multiplier_series(paths: list[Path], symbol: str) -> list[dict]:
     rows = []
     for snap in read_jsonl(paths):
@@ -359,7 +421,7 @@ def evaluate_event(
         "primary_result": primary,
         "evaluations": evaluations,
         "multiplier_evidence": multiplier_evidence,
-        "method_note": "long bStock/short Hyperliquid unit hedge; positive xyz funding accrues to the short perp leg; cash dividend scenarios are explicit fallbacks, while exact_multiplier_mark uses the on-chain ERC-8056 ratio marked at exit and does not yet model extra-unit hedge drift or rebalance liquidity",
+        "method_note": "long bStock/short Hyperliquid unit hedge; spot states are synchronized to Hyperliquid snapshot times rather than independently first-after; positive xyz funding accrues to the short perp leg; cash dividend scenarios are explicit fallbacks, while exact_multiplier_mark uses the on-chain ERC-8056 ratio marked at exit and does not yet model extra-unit hedge drift or rebalance liquidity",
     }
 
 
@@ -385,8 +447,13 @@ def main() -> int:
                     reference + int(float(entry_hours) * 3_600_000),
                     reference + int(float(exit_hours) * 3_600_000),
                 ])
-        spot_quotes = extract_spot_quotes(expand_paths(args.spot_paths), str(freeze["symbol"]), targets)
         hl_series = load_hl_series(expand_paths(args.hl_metrics_paths), str(freeze["hl_coin"]))
+        target_hl = {}
+        for target in sorted(set(targets)):
+            hl_quote = first_after(hl_series, target, 300_000)
+            if hl_quote is not None:
+                target_hl[int(target)] = int(hl_quote["ts_ms"])
+        spot_quotes = extract_synchronized_spot_quotes(expand_paths(args.spot_paths), str(freeze["symbol"]), target_hl)
         funding_rows = load_funding_rows(expand_paths(args.funding_paths), str(freeze["hl_coin"]))
         liquidity_series = load_liquidity_series(liquidity_paths, str(freeze["symbol"]))
         multiplier_series = load_multiplier_series(expand_paths(args.multiplier_paths), str(freeze.get("symbol"))) if args.multiplier_paths else None
