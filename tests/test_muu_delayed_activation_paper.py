@@ -35,8 +35,12 @@ def depth_rows(recv_ms, bid=99.0, ask=101.0):
 
 def funding_rows():
     rows = []
-    for settlement in (1797436800000, 1797465600000):
-        rows.append({"recv_unix": (settlement - 1000) / 1000, "event": "markPriceUpdate", "data": {"T": settlement, "E": settlement - 1000, "r": "0", "p": "100"}})
+    start = 1797416411000  # just before the frozen paper entry
+    end = 1797469260000
+    settlements = (1797436800000, 1797465600000, 1797494400000)
+    for ts in range(start, end + 1, 25_000):
+        next_settlement = next(value for value in settlements if value >= ts)
+        rows.append({"recv_unix": ts / 1000, "event": "markPriceUpdate", "data": {"T": next_settlement, "E": ts, "r": "0", "p": "100"}})
     return rows
 
 
@@ -65,12 +69,14 @@ def test_future_depth_is_not_used():
 
 def test_funding_ignores_rows_received_after_fixed_exit():
     settlement = 1797465600000
+    entry_ms = settlement - 3600_000
     exit_ms = settlement + 1000
-    rows = [
-        {"recv_unix": (settlement - 2000) / 1000, "event": "markPriceUpdate", "data": {"T": settlement, "E": settlement - 2000, "r": "0.001", "p": "10"}},
-        {"recv_unix": (exit_ms + 1000) / 1000, "event": "markPriceUpdate", "data": {"T": settlement, "E": settlement - 1000, "r": "0.002", "p": "11"}},
-    ]
-    out = funding_cash(settlement - 3600_000, exit_ms, 100.0, rows)
+    rows = []
+    for ts in range(entry_ms - 1000, exit_ms + 1001, 25_000):
+        next_settlement = settlement if ts < settlement else settlement + 8 * 3600 * 1000
+        rows.append({"recv_unix": ts / 1000, "event": "markPriceUpdate", "data": {"T": next_settlement, "E": ts, "r": "0.001", "p": "10"}})
+    rows.append({"recv_unix": (exit_ms + 1000) / 1000, "event": "markPriceUpdate", "data": {"T": settlement, "E": settlement - 1000, "r": "0.002", "p": "11"}})
+    out = funding_cash(entry_ms, exit_ms, 100.0, rows)
     assert out["cash_usd"] == 100.0 * 10.0 * 0.001
     assert out["complete"] is True
 

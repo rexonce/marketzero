@@ -172,24 +172,44 @@ def rwa_multiplier(row: dict, symbol: str) -> float | None:
         return None
 
 
-def expected_funding_settlements(entry_ms: int, exit_ms: int) -> list[int]:
-    midnight_ms = int(datetime.fromtimestamp(entry_ms / 1000.0, tz=timezone.utc).replace(hour=0, minute=0, second=0, microsecond=0).timestamp() * 1000)
-    out = []
-    cursor = midnight_ms
-    while cursor <= exit_ms:
-        if entry_ms < cursor <= exit_ms:
-            out.append(cursor)
-        cursor += 8 * 3_600_000
+def mark_tape_coverage(mark_rows: list[dict], entry_ms: int, exit_ms: int, max_gap_ms: int = 30_000) -> dict:
+    times = sorted({ms for ms in (recv_ms(row) for row in mark_rows) if ms is not None and ms <= exit_ms})
+    before_start = [value for value in times if value <= entry_ms]
+    before_exit = [value for value in times if value <= exit_ms]
+    start = max(before_start) if before_start else None
+    end = max(before_exit) if before_exit else None
+    relevant = [value for value in times if start is not None and end is not None and start <= value <= end]
+    gaps = [b - a for a, b in zip(relevant, relevant[1:])]
+    max_gap = max(gaps, default=0)
+    end_age = exit_ms - end if end is not None else None
+    complete = start is not None and end is not None and end_age <= int(max_gap_ms) and max_gap <= int(max_gap_ms)
+    out = {
+        "complete": complete,
+        "first_coverage_ms": start,
+        "last_coverage_ms": end,
+        "max_gap_ms": max_gap,
+        "end_age_ms": end_age,
+        "coverage_rows": len(relevant),
+    }
+    if start is None:
+        out["incomplete_reason"] = "no_mark_price_row_at_or_before_entry"
+    elif end is None:
+        out["incomplete_reason"] = "no_mark_price_row_at_or_before_exit"
+    elif end_age > int(max_gap_ms):
+        out["incomplete_reason"] = "mark_price_tape_stale_at_exit"
+    elif max_gap > int(max_gap_ms):
+        out["incomplete_reason"] = "mark_price_tape_gap_exceeds_coverage_threshold"
     return out
 
 
 def funding_cash(entry_ms: int, exit_ms: int, perp_qty: float, mark_rows: list[dict]) -> dict:
+    coverage = mark_tape_coverage(mark_rows, entry_ms, exit_ms)
     observed = {
         int((row.get("data") or {}).get("T"))
         for row in mark_rows
         if (row.get("data") or {}).get("T") and entry_ms < int((row.get("data") or {}).get("T")) <= exit_ms
     }
-    settlements = sorted(set(expected_funding_settlements(entry_ms, exit_ms)) | observed)
+    settlements = sorted(observed)
     payments = []
     total = 0.0
     for settlement in settlements:
@@ -223,13 +243,15 @@ def funding_cash(entry_ms: int, exit_ms: int, perp_qty: float, mark_rows: list[d
             "rate_observation_event_ms": int(data.get("E") or 0),
             "rate_observation_recv_ms": recv_ms(row),
         })
-    complete = all(row.get("cash_usd_short_position") is not None for row in payments)
+    complete = coverage["complete"] and all(row.get("cash_usd_short_position") is not None for row in payments)
     return {
         "cash_usd": total,
         "payments": payments,
         "complete": complete,
         "settlement_count": len(settlements),
         "missing_settlement_count": sum(row.get("cash_usd_short_position") is None for row in payments),
+        "tape_coverage": coverage,
+        "settlement_schedule": "observed_next_funding_times_only; no invented fixed slots",
     }
 
 
