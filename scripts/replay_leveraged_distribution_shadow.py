@@ -574,6 +574,33 @@ def frozen_amount_captured_ms(freeze: dict) -> int | None:
         return None
 
 
+
+def exact_event_reference_ms(freeze: dict, calendar_rows: list[dict]) -> int:
+    """Latest point-in-time venue snapshot correction for final evaluation.
+
+    Freeze rows are immutable and may contain an approximate reference captured
+    before Binance publishes the exact bStock snapshot notice.  Entry decision
+    times must not move after the freeze, but eligibility and exits are venue
+    accounting facts and therefore use the latest captured exact correction.
+    """
+    symbol = str(freeze.get("symbol") or "").upper()
+    ex_date = str(freeze.get("ex_date") or "")
+    candidates = []
+    for row in calendar_rows:
+        if str(row.get("symbol") or "").upper() != symbol or str(row.get("ex_date") or "") != ex_date:
+            continue
+        if not row.get("reference_time_utc"):
+            continue
+        try:
+            captured = parse_ms(row.get("captured_utc")) if row.get("captured_utc") else 0
+            reference = parse_ms(row.get("reference_time_utc"))
+        except Exception:
+            continue
+        candidates.append((captured, reference))
+    if not candidates:
+        return parse_ms(freeze["reference_time_utc"])
+    return max(candidates)[1]
+
 def evaluate_branch(
     freeze: dict,
     decision: dict,
@@ -583,14 +610,17 @@ def evaluate_branch(
     marks: list[dict],
     multiplier_series: list[dict] | None = None,
     spot_depths: list[dict] | None = None,
+    evaluation_reference_ms: int | None = None,
 ) -> dict:
-    reference_ms = parse_ms(freeze["reference_time_utc"])
+    reference_ms = int(evaluation_reference_ms) if evaluation_reference_ms is not None else parse_ms(freeze["reference_time_utc"])
     exit_target_ms = reference_ms + int(float(exit_hours) * 3_600_000)
     entry = pair_after(spots, perps, int(decision["decision_ms"]))
     base = {
         "event_key": freeze.get("event_key"), "symbol": freeze.get("symbol"), "ex_date": freeze.get("ex_date"),
         "branch": decision["branch"], "decision_target_utc": iso_ms(int(decision["decision_ms"])),
         "exit_hours": float(exit_hours), "exit_target_utc": iso_ms(exit_target_ms),
+        "freeze_reference_time_utc": freeze.get("reference_time_utc"),
+        "evaluation_reference_time_utc": iso_ms(reference_ms),
     }
     if entry is None:
         return {**base, "status": "missing_entry_quotes"}
@@ -806,7 +836,7 @@ def evaluate_branch(
 
 
 def replay_freeze(freeze: dict, calendar_rows: list[dict], futures_dir: Path, spot_dir: Path, multiplier_path: Path | None = None) -> list[dict]:
-    reference_ms = parse_ms(freeze["reference_time_utc"])
+    reference_ms = exact_event_reference_ms(freeze, calendar_rows)
     exit_values = [float(x) for x in freeze.get("exit_hours_relative_to_reference") or [24.0]]
     if int(time.time() * 1000) < reference_ms + int(min(exit_values) * 3_600_000):
         return []
@@ -821,7 +851,7 @@ def replay_freeze(freeze: dict, calendar_rows: list[dict], futures_dir: Path, sp
     out = []
     for decision in decision_times(freeze, calendar_rows):
         for exit_hours in freeze.get("exit_hours_relative_to_reference") or []:
-            out.append(evaluate_branch(freeze, decision, float(exit_hours), spots, perps, marks, multipliers, depths))
+            out.append(evaluate_branch(freeze, decision, float(exit_hours), spots, perps, marks, multipliers, depths, reference_ms))
     return out
 
 

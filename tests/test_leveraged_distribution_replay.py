@@ -1,7 +1,7 @@
 import pandas as pd
 import pytest
 
-from scripts.replay_leveraged_distribution_shadow import depth_vwap, evaluate_branch, event_multiplier_evidence, funding_cash, pair_after, replay_freeze
+from scripts.replay_leveraged_distribution_shadow import depth_vwap, evaluate_branch, event_multiplier_evidence, exact_event_reference_ms, funding_cash, pair_after, replay_freeze
 
 
 def quote(ms, bid, ask, qty=100.0):
@@ -467,3 +467,26 @@ def test_latest_amount_row_is_input_order_invariant_for_rounded_duplicate():
     ]
     assert latest_amount_row(rows, "SQQQ", "2026-12-23")["dividend_rate_usd"] == 0.473413
     assert latest_amount_row(list(reversed(rows)), "SQQQ", "2026-12-23")["dividend_rate_usd"] == 0.473413
+
+
+def test_exact_binance_snapshot_controls_eligibility_when_freeze_reference_was_approximate():
+    freeze = freeze_row()
+    rows = [{
+        "symbol": freeze["symbol"],
+        "ex_date": freeze["ex_date"],
+        "reference_time_utc": "2026-12-29T00:00:00+00:00",
+        "captured_utc": "2026-12-28T20:00:00+00:00",
+    }]
+    expected = int(pd.Timestamp("2026-12-29T00:00:00Z").timestamp() * 1000)
+    assert exact_event_reference_ms(freeze, rows) == expected
+
+
+def test_exact_evaluation_reference_rejects_entry_after_true_snapshot():
+    freeze = freeze_row()
+    freeze["reference_time_utc"] = "1970-01-01T00:00:03+00:00"
+    decision = {"branch": "test", "decision_ms": 1_000}
+    spots = [quote(2_000, 9.9, 10.0)]
+    perps = [quote(2_000, 10.0, 10.1)]
+    result = evaluate_branch(freeze, decision, 2.0, spots, perps, [], [], [], 2_000)
+    assert result["status"] == "entry_after_snapshot"
+    assert result["evaluation_reference_time_utc"] == "1970-01-01T00:00:02+00:00"
