@@ -99,3 +99,24 @@ def test_dividend_blackout_requires_causal_publication_evidence():
     assert event_blackout_mask(boundaries, timely_notice).all()
     untimed = [{"ex_date": "2026-11-12", "yahoo_event_ts": 1794493800}]
     assert not event_blackout_mask(boundaries, untimed).any()
+
+
+def test_rows_without_future_exit_remain_in_decision_universe(tmp_path):
+    panel = synthetic_panel().iloc[:24].copy()
+    rows = build_symbol_rows(tmp_path, "AAA", panel, {})
+    boundary = pd.Timestamp("2026-10-01 16:00")
+    row = rows.loc[rows["boundary"] == boundary]
+    assert len(row) == 1
+    assert np.isfinite(row.iloc[0]["basis_level_bp"])
+    assert not np.isfinite(row.iloc[0]["carry8_bp"])
+
+
+def test_funding_cash_scales_with_settlement_perp_price(tmp_path):
+    panel = synthetic_panel()
+    boundary_row = pd.Timestamp("2026-10-01 16:00")
+    panel.loc[boundary_row, "fund_event"] = 0.001
+    rows = build_symbol_rows(tmp_path, "AAA", panel, {})
+    first = rows.loc[rows["boundary"] == pd.Timestamp("2026-10-01 08:00")].iloc[0]
+    # Entry perp is 101 and settlement-price perp is 100, so a nominal 10bp rate
+    # is worth 10 * 100 / 101 bp on initial pair notional before price carry.
+    assert first["funding_cash8_bp"] == pytest.approx(10.0 * 100.0 / 101.0)
