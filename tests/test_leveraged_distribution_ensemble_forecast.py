@@ -106,3 +106,26 @@ def test_degenerate_weight_cannot_disguise_single_source_as_blend():
             assert "strictly between 0 and 1" in str(exc)
         else:
             raise AssertionError("degenerate weights must fail closed")
+
+
+def test_audited_income_blend_replaces_crude_structural_component():
+    trailing = {("SOXS", "2026-12-29"): {"forecast_distribution_yield_bp": 115.0, "event_key": "t", "confidence": "low"}}
+    structural = {("SOXS", "2026-12-29"): {"structural_distribution_yield_bp": 90.0, "event_key": "s"}}
+    audited = {("SOXS", "2026-12-29"): {"audited_income_distribution_yield_bp": 90.5, "model": "audited_ncsrs_net_investment_income_runrate_v1_corrected_bp_units"}}
+    rows = ensemble_rows(trailing, structural, 1_800_000_000_000, audited_income=audited)
+    assert rows[0]["ensemble_distribution_yield_bp"] == 102.75
+    assert rows[0]["ensemble_mode"] == "audited_income_0.50_trailing_0.50_v3"
+    assert rows[0]["model"] == "audited_income_trailing_weighted_v3"
+    assert rows[0]["structural_distribution_yield_bp"] == 90.0
+    assert rows[0]["audited_income_distribution_yield_bp"] == 90.5
+
+
+def test_unit_invalid_audited_income_row_fails_closed():
+    trailing = {("SOXS", "2026-12-29"): {"forecast_distribution_yield_bp": 115.0, "confidence": "low"}}
+    audited = {("SOXS", "2026-12-29"): {"audited_income_distribution_yield_bp": 9050.0, "model": "audited_ncsrs_net_investment_income_runrate_v1"}}
+    try:
+        ensemble_rows(trailing, {}, 1_800_000_000_000, audited_income=audited)
+    except ValueError as exc:
+        assert "unit-invalid" in str(exc)
+    else:
+        raise AssertionError("unit-invalid audited income rows must fail closed")

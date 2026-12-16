@@ -42,14 +42,37 @@ def latest_rows(path: Path, freeze_type: str, freeze_ms: int | None = None) -> d
     return rows
 
 
-def ensemble_rows(trailing: dict, structural: dict, freeze_ms: int, overrides: dict | None = None, trailing_weight: float = 0.5) -> list[dict]:
+def ensemble_rows(
+    trailing: dict,
+    structural: dict,
+    freeze_ms: int,
+    overrides: dict | None = None,
+    trailing_weight: float = 0.5,
+    audited_income: dict | None = None,
+    audited_weight: float = 0.5,
+) -> list[dict]:
     out = []
-    for key in sorted(set(trailing) | set(structural)):
+    audited_income = audited_income or {}
+    for key in sorted(set(trailing) | set(structural) | set(audited_income)):
         trail = trailing.get(key)
         struct = structural.get(key)
+        audit = audited_income.get(key)
         symbol, ex_date = key
         trail_has_evidence = trail is not None and trail.get("confidence") != "no_evidence"
-        if trail_has_evidence and struct:
+        if audit is not None and audit.get("model") == "audited_ncsrs_net_investment_income_runrate_v1":
+            raise ValueError("unit-invalid audited income rows must not be used")
+        if trail_has_evidence and audit:
+            weight = float(audited_weight)
+            if not 0.0 < weight < 1.0:
+                raise ValueError("audited_weight must be strictly between 0 and 1 when both evidence sources exist")
+            point = weight * float(audit["audited_income_distribution_yield_bp"]) + (1.0 - weight) * float(trail["forecast_distribution_yield_bp"])
+            mode = f"audited_income_{weight:.2f}_trailing_{1.0 - weight:.2f}_v3"
+            confidence = "medium_low"
+        elif audit:
+            point = float(audit["audited_income_distribution_yield_bp"])
+            mode = "audited_income_only_trailing_no_evidence_v3"
+            confidence = "low"
+        elif trail_has_evidence and struct:
             weight = float(trailing_weight)
             if not 0.0 < weight < 1.0:
                 raise ValueError("trailing_weight must be strictly between 0 and 1 when both evidence sources exist")
@@ -80,7 +103,7 @@ def ensemble_rows(trailing: dict, structural: dict, freeze_ms: int, overrides: d
             "live_trading_authorized": False,
             "freeze_type": "leveraged_distribution_ensemble_forecast",
             "freeze_utc": iso_ms(freeze_ms),
-            "model": "nport_trailing_equal_weight_v1" if float(trailing_weight) == 0.5 else "nport_trailing_weighted_v2",
+            "model": "audited_income_trailing_weighted_v3" if audit else ("nport_trailing_equal_weight_v1" if float(trailing_weight) == 0.5 else "nport_trailing_weighted_v2"),
             "symbol": symbol,
             "ex_date": ex_date,
             "ensemble_distribution_yield_bp": point,
@@ -104,6 +127,12 @@ def ensemble_rows(trailing: dict, structural: dict, freeze_ms: int, overrides: d
             row["nport_accession"] = struct.get("nport_accession")
             row["nport_period_end"] = struct.get("nport_period_end")
             row["nport_filed_date"] = struct.get("nport_filed_date")
+        if audit:
+            row["audited_income_distribution_yield_bp"] = audit.get("audited_income_distribution_yield_bp")
+            row["audited_net_investment_income_annual_pct"] = audit.get("audited_net_investment_income_annual_pct")
+            row["audited_income_source_accession"] = audit.get("source_accession")
+            row["audited_income_source_period_end"] = audit.get("source_period_end")
+            row["audited_income_source_filed_date"] = audit.get("source_filed_date")
         out.append(row)
     return out
 
@@ -113,9 +142,11 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--trailing-path", type=Path, required=True)
     parser.add_argument("--structural-path", type=Path, required=True)
     parser.add_argument("--override-path", type=Path, default=None)
+    parser.add_argument("--audited-income-path", type=Path, default=None)
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--freeze-ms", type=int, default=None)
     parser.add_argument("--trailing-weight", type=float, default=0.5)
+    parser.add_argument("--audited-weight", type=float, default=0.5)
     return parser.parse_args()
 
 
@@ -130,6 +161,8 @@ def main() -> None:
         freeze_ms,
         latest_rows(args.override_path, "leveraged_distribution_audited_tax_override", freeze_ms) if args.override_path else {},
         args.trailing_weight,
+        latest_rows(args.audited_income_path, "leveraged_distribution_audited_income_forecast", freeze_ms) if args.audited_income_path else {},
+        args.audited_weight,
     )
     args.out.parent.mkdir(parents=True, exist_ok=True)
     with open(args.out, "a", encoding="utf-8") as handle:
