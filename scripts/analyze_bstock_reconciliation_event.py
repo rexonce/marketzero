@@ -25,14 +25,14 @@ def read_jsonl(path: Path) -> list[dict]:
     return [json.loads(line) for line in path.read_text().splitlines() if line.strip()]
 
 
-def nearest_before(rows: list[dict], target_ms: int) -> dict | None:
+def nearest_before(rows: list[dict], target_ms: int, min_captured_ms: int | None = None) -> dict | None:
     candidates = []
     for row in rows:
         try:
             ms = int(row.get("captured_ms") or parse_ms(row["captured_utc"]))
         except (KeyError, TypeError, ValueError):
             continue
-        if ms <= target_ms:
+        if ms <= target_ms and (min_captured_ms is None or ms >= int(min_captured_ms)):
             candidates.append((ms, row))
     if not candidates:
         return None
@@ -70,9 +70,11 @@ def analyze_reconciliation_event(
     burn_total = sum(float(row.get("amount_raw_units") or 0.0) for row in burns)
     frozen_proxy = float(freeze.get("neutralizing_burn_proxy_raw_units") or 0.0)
     record_total = float(freeze.get("record_total_supply_raw_units") or 0.0)
+    latest_burn_ms = max((int(row["block_timestamp_unix"]) * 1000 for row in burns), default=None)
+    supply_floor_ms = None if latest_burn_ms is None else latest_burn_ms + 1
     pre_burn = nearest_before(supply_rows, burn_start_ms)
-    post_burn = nearest_before(supply_rows, burn_end_ms)
-    pre_activation = nearest_before(supply_rows, activation_ms)
+    post_burn = nearest_before(supply_rows, burn_end_ms, supply_floor_ms)
+    pre_activation = nearest_before(supply_rows, activation_ms, supply_floor_ms)
     activation_total = None if pre_activation is None else pre_activation.get("total_supply_raw_units")
     final_net_inflation = None
     if activation_total is not None and record_total > 0.0:
@@ -106,6 +108,7 @@ def analyze_reconciliation_event(
         "post_burn_supply": post_burn,
         "pre_activation_supply": pre_activation,
         "preactivation_total_supply_raw_units": activation_total,
+        "supply_snapshots_required_after_latest_burn_ms": latest_burn_ms,
         "activation_supply_ratio_vs_record": float(activation_total) / record_total if activation_total is not None and record_total > 0.0 else None,
         "final_net_postrecord_inflation_raw_units": final_net_inflation,
         "burn_ratio_to_final_net_inflation": burn_total / final_net_inflation if final_net_inflation and final_net_inflation > 0.0 else None,

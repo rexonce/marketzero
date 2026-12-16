@@ -50,3 +50,19 @@ def test_reconciliation_analysis_marks_missing_burns():
     row = analyze_reconciliation_event("MUU", freeze(), [], [supply(50_000, 150.0)], 15_000, 35_000, 60_000)
     assert row["burn_total_raw_units"] == 0.0
     assert row["reconciliation_observation"] == "no_burn_observed_in_frozen_window"
+
+
+
+def test_post_burn_supply_must_postdate_latest_burn():
+    row = analyze_reconciliation_event(
+        "MUU",
+        freeze(),
+        [burn(20_000, 40.0), burn(30_000, 5.0)],
+        [supply(10_000, 150.0), supply(25_000, 145.0)],
+        15_000,
+        35_000,
+        60_000,
+    )
+    assert row["post_burn_supply"] is None
+    assert row["pre_activation_supply"] is None
+    assert row["preactivation_total_supply_raw_units"] is None
