@@ -271,6 +271,17 @@ def materialize_plain_paths(paths: list[Path]) -> list[Path]:
     return plain
 
 
+def fit_binary_probabilities(x: np.ndarray, y: np.ndarray, train: np.ndarray) -> tuple[np.ndarray, str]:
+    train_y = y[train]
+    if len(np.unique(train_y)) < 2:
+        probability = float(train_y.mean()) if len(train_y) else 0.0
+        probability = min(max(probability, 1e-6), 1.0 - 1e-6)
+        return np.full(len(y), probability, dtype=float), "constant_single_class_train"
+    logistic = LogisticRegression(max_iter=1000)
+    logistic.fit(x[train], y[train])
+    return logistic.predict_proba(x)[:, 1], "logistic_regression"
+
+
 def validate_queue_fill_prediction(paths: list[Path], episode_interval_seconds: float, timeout_seconds: float, horizon_seconds: int, max_epochs: int = 40) -> dict:
     plain_paths = materialize_plain_paths(paths)
     _, trades = load_stream_rows(plain_paths)
@@ -287,9 +298,7 @@ def validate_queue_fill_prediction(paths: list[Path], episode_interval_seconds: 
     yfill = frame["filled"].to_numpy(dtype=np.float32)
     realized = frame["passive_value_bps"].to_numpy(dtype=np.float64)
 
-    logistic = LogisticRegression(max_iter=1000)
-    logistic.fit(x[train], yfill[train])
-    p_log = logistic.predict_proba(x)[:, 1]
+    p_log, logistic_model_type = fit_binary_probabilities(x, yfill, train)
     fill_mlp, fill_train_meta = torch_binary_fit(x, yfill, train, val, max_epochs=max_epochs)
     p_mlp = predict_torch(fill_mlp, x, binary=True)
 
@@ -325,11 +334,12 @@ def validate_queue_fill_prediction(paths: list[Path], episode_interval_seconds: 
         "fill_rate_test": float(yfill[test].mean()),
         "logistic_fill_auc": safe_auc(yfill[test], p_log[test]),
         "mlp_fill_auc": safe_auc(yfill[test], p_mlp[test]),
-        "logistic_logloss": float(log_loss(yfill[test], np.clip(p_log[test], 1e-6, 1 - 1e-6))),
-        "mlp_logloss": float(log_loss(yfill[test], np.clip(p_mlp[test], 1e-6, 1 - 1e-6))),
+        "logistic_logloss": float(log_loss(yfill[test], np.clip(p_log[test], 1e-6, 1 - 1e-6), labels=[0.0, 1.0])),
+        "mlp_logloss": float(log_loss(yfill[test], np.clip(p_mlp[test], 1e-6, 1 - 1e-6), labels=[0.0, 1.0])),
         "logistic_fill_ic": safe_ic(yfill[test], p_log[test]),
         "mlp_fill_ic": safe_ic(yfill[test], p_mlp[test]),
         "filled_test_rows": int(test_filled.sum()),
+        "logistic_model_type": logistic_model_type,
         "mlp_fill_training": fill_train_meta,
         "missing_value_labels_test": int((test & ~finite_value).sum()),
         "value": value_metrics,

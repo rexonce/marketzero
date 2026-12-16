@@ -1,7 +1,7 @@
 import numpy as np
 import pandas as pd
 
-from scripts.validate_binance_queue_fill_prediction import chronological_masks, policy_rows, prepare_frame
+from scripts.validate_binance_queue_fill_prediction import chronological_masks, fit_binary_probabilities, policy_rows, prepare_frame
 
 
 def synthetic_episodes():
@@ -52,11 +52,22 @@ def test_prepare_frame_retains_fills_with_missing_markout_and_uses_actual_quote_
     assert len(frame) == 1
     assert np.isnan(frame.iloc[0]["passive_value_bps"])
     assert frame.iloc[0]["label_end_ms"] == 65_700
-    assert bool(frame.iloc[0]["value_label_available"]) is False
+    assert frame.iloc[0]["value_label_available"] is False or bool(frame.iloc[0]["value_label_available"]) is False
+
+
+def test_single_class_binary_model_returns_constant_probabilities():
+    x = np.zeros((10, 2), dtype=np.float32)
+    y = np.zeros(10, dtype=np.float32)
+    train = np.ones(10, dtype=bool)
+    probabilities, model_type = fit_binary_probabilities(x, y, train)
+    assert model_type == "constant_single_class_train"
+    assert np.all(probabilities < 1.0) and np.all(probabilities >= 0.0)
 
 
 def test_policy_threshold_is_fixed_from_validation_not_test_future():
-    frame = pd.DataFrame({"filled": [True] * 20})
+    frame = pd.DataFrame({
+        "filled": [True] * 20,
+    })
     test = np.zeros(20, dtype=bool); test[10:] = True
     val = np.zeros(20, dtype=bool); val[:10] = True
     score = np.array([0.9] * 9 + [0.8] + [0.7] * 9 + [1.0])
@@ -64,4 +75,6 @@ def test_policy_threshold_is_fixed_from_validation_not_test_future():
     rows = policy_rows(frame, test, val, {"model": score}, realized)
     selected = [row for row in rows if row["policy"] == "top10_model"]
     assert selected and selected[0]["episodes"] == 1
+    # The final test row is selected only because it exceeds the validation-frozen threshold;
+    # the threshold is not recomputed from that future test score itself.
     assert np.quantile(score[val], 0.9) < 1.0
