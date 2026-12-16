@@ -12,6 +12,7 @@ import requests
 LBANK_BASE = "https://api.lbkex.com"
 HOTCOIN_BASE = "https://api.hotcoinfin.com"
 HOTCOIN_STATUS_URL = "https://www.hotcoin.com/hk-web/coinmarketcap/status"
+OURBIT_STATUS_URL = "https://www.ourbit.com/api/platform/common/currency/deposit_withdraw/status"
 COINGECKO_BASE = "https://api.coingecko.com/api/v3"
 COINGECKO_IDS = {"MUUB": "direxion-mu-bull-2x-etf-bstocks-tokenized-stock"}
 HEADERS = {"User-Agent": "marketzero-research/1.0", "Accept-Encoding": "identity"}
@@ -117,6 +118,27 @@ def fetch_hotcoin_status(session: requests.Session, symbols: list[str], timeout_
     return {"venue": "hotcoin_status", "last_update_ms": body.get("lastUpdate"), "rows": rows}
 
 
+def fetch_ourbit_status(session: requests.Session, symbols: list[str], timeout_secs: float) -> dict:
+    response = session.get(
+        OURBIT_STATUS_URL,
+        headers={**HEADERS, "Referer": "https://www.ourbit.com/assets/status", "Accept": "application/json"},
+        timeout=timeout_secs,
+    )
+    response.raise_for_status()
+    body = response.json()
+    wanted = {symbol.upper() for symbol in symbols}
+    rows = {}
+    for row in body.get("data") or []:
+        coin = str(row.get("displayAlias") or row.get("currency") or "").upper()
+        if coin in wanted:
+            rows[coin] = {
+                "deposit_state": row.get("depositState"),
+                "withdraw_state": row.get("withdrawState"),
+                "chains": row.get("chains") or [],
+            }
+    return {"venue": "ourbit_status", "rows": rows}
+
+
 def fetch_coingecko(session: requests.Session, symbol: str, timeout_secs: float) -> dict:
     coin_id = COINGECKO_IDS[symbol.upper()]
     response = session.get(
@@ -148,11 +170,16 @@ def snapshot(session: requests.Session, symbols: list[str], timeout_secs: float)
     request_started_utc = utc_now()
     venues = {}
     hotcoin_status = None
+    ourbit_status = None
     if symbols:
         try:
             hotcoin_status = fetch_hotcoin_status(session, symbols, timeout_secs)
         except Exception as exc:
             hotcoin_status = {"venue": "hotcoin_status", "error": str(exc)}
+        try:
+            ourbit_status = fetch_ourbit_status(session, symbols, timeout_secs)
+        except Exception as exc:
+            ourbit_status = {"venue": "ourbit_status", "error": str(exc)}
     for symbol in symbols:
         symbol_upper = symbol.upper()
         try:
@@ -169,6 +196,8 @@ def snapshot(session: requests.Session, symbols: list[str], timeout_secs: float)
             venues.setdefault(symbol_upper, {})["hotcoin_error"] = str(exc)
         if hotcoin_status is not None:
             venues.setdefault(symbol_upper, {})["hotcoin_status"] = hotcoin_status
+        if ourbit_status is not None:
+            venues.setdefault(symbol_upper, {})["ourbit_status"] = ourbit_status
         if symbol_upper in COINGECKO_IDS:
             try:
                 venues.setdefault(symbol_upper, {})["coingecko"] = fetch_coingecko(session, symbol, timeout_secs)

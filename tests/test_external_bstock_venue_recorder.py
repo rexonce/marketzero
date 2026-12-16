@@ -58,6 +58,25 @@ def test_hotcoin_status_parse(monkeypatch):
     assert row["rows"]["MUUB"]["trading"] == "Active"
 
 
+def test_ourbit_status_parse():
+    import scripts.external_bstock_venue_recorder as recorder
+
+    class Response:
+        def raise_for_status(self):
+            pass
+
+        def json(self):
+            return {"data": [{"currency": "MUUB", "displayAlias": "MUUB", "depositState": 2, "withdrawState": 2, "chains": [{"enableDeposit": False, "enableWithdraw": False}]}]}
+
+    class Session:
+        def get(self, *args, **kwargs):
+            return Response()
+
+    row = recorder.fetch_ourbit_status(Session(), ["MUUB"], 1.0)
+    assert row["rows"]["MUUB"]["deposit_state"] == 2
+    assert row["rows"]["MUUB"]["chains"][0]["enableDeposit"] is False
+
+
 def test_hotcoin_parse(monkeypatch):
     import scripts.external_bstock_venue_recorder as recorder
 
