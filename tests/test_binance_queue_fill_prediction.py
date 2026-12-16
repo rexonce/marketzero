@@ -199,3 +199,16 @@ def test_timeout_cleanup_cost_and_taker_savings_are_causal_labels():
     row = frame.iloc[0]
     assert row["required_execution_value_bps"] == -200.0
     assert row["execution_savings_vs_taker_bps"] == -100.0
+
+
+
+def test_timeout_label_end_includes_cleanup_quote_delay():
+    episode = {
+        "symbol": "X", "side": "buy", "start_ms": 0, "event_ms": 60_000,
+        "filled": False, "net_markout_60s_bps": np.nan,
+        "cleanup_cost_bps": 2.0, "cleanup_quote_delay_ms": 1_500,
+        "immediate_taker_cost_bps": 1.0, "capture_bps": 1.0,
+        "initial_spread_bps": 2.0,
+    }
+    frame, _columns = prepare_frame(pd.DataFrame([episode]), 60)
+    assert frame.iloc[0]["label_end_ms"] == 61_500

@@ -99,7 +99,9 @@ def prepare_frame(episodes: pd.DataFrame, horizon_seconds: int) -> tuple[pd.Data
     delay_key = f"quote_delay_{int(horizon_seconds)}s_ms"
     quote_delay = frame[delay_key].fillna(0.0) if delay_key in frame else pd.Series(0.0, index=frame.index)
     value_end = frame["event_ms"] + int(horizon_seconds) * 1000 + quote_delay.astype(np.int64)
-    frame["label_end_ms"] = np.where(frame["filled"], value_end, frame["event_ms"]).astype(np.int64)
+    cleanup_delay = frame["cleanup_quote_delay_ms"].fillna(0.0).astype(np.int64) if "cleanup_quote_delay_ms" in frame else pd.Series(0, index=frame.index, dtype=np.int64)
+    timeout_end = frame["event_ms"] + cleanup_delay
+    frame["label_end_ms"] = np.where(frame["filled"], value_end, timeout_end).astype(np.int64)
     frame["value_label_available"] = (~frame["filled"]) | frame[key].notna()
     return frame.sort_values(["start_ms", "symbol", "side"]).reset_index(drop=True), columns
 
