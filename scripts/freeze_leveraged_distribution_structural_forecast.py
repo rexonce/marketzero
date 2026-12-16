@@ -33,10 +33,10 @@ SERIES = {
     "TMF": {"cik": "1424958", "series_id": "S000025257", "proxy": "TLT", "expense_pct": 0.90},
     "KORU": {"cik": "1424958", "series_id": "S000029358", "proxy": "EWY", "expense_pct": 0.75},
     "MUU": {"cik": "1424958", "series_id": "S000088050", "proxy": "MU", "expense_pct": 0.75},
-    "INTW": {"cik": "1689873", "series_id": "S000088287", "proxy": "INTC", "expense_pct": 1.55, "periods_per_year": 12},
-    "MVLL": {"cik": "1689873", "series_id": "S000090913", "proxy": "MRVL", "expense_pct": 1.55, "periods_per_year": 12},
-    "SKUU": {"cik": "1689873", "series_id": "S000105524", "proxy": "000660.KS", "expense_pct": 1.50, "periods_per_year": 12},
-    "SKDD": {"cik": "1689873", "series_id": "S000105525", "proxy": "000660.KS", "expense_pct": 2.20, "periods_per_year": 12},
+    "INTW": {"cik": "1689873", "series_id": "S000088287", "proxy": "INTC", "expense_pct": 1.55},
+    "MVLL": {"cik": "1689873", "series_id": "S000090913", "proxy": "MRVL", "expense_pct": 1.55},
+    "SKUU": {"cik": "1689873", "series_id": "S000105524", "proxy": "000660.KS", "expense_pct": 1.50},
+    "SKDD": {"cik": "1689873", "series_id": "S000105525", "proxy": "000660.KS", "expense_pct": 2.20},
 }
 
 
