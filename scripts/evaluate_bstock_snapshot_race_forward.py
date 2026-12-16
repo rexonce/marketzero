@@ -13,7 +13,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from scripts.binance_spot_execution_recorder import normalize_bstock_base
-from scripts.freeze_bstock_snapshot_race_entry import hourly_paths, parse_ms, read_rows, row_recv_ms, sweep_quantity
+from scripts.freeze_bstock_snapshot_race_entry import hourly_paths, normalize_levels, parse_ms, read_rows, row_recv_ms, sweep_quantity
 
 EXIT_OFFSETS_SECS = (1, 2, 5, 10, 20, 30, 60, 120)
 NEAREST_TOLERANCE_MS = 1_800
@@ -78,8 +78,8 @@ def evaluate_race(entry_freeze: dict, spot_rows: list[dict], futures_rows: list[
             continue
         spot_bids, _ = depth_levels(spot_row, "bids", "asks")
         futures_bids, futures_asks = depth_levels(futures_row, "b", "a")
-        spot_exit = sweep_quantity(spot_bids, quantity, "sell_spot")
-        perp_exit = sweep_quantity(futures_asks, quantity, "buyback_perp")
+        spot_exit = sweep_quantity(normalize_levels(spot_bids), quantity, "sell_spot")
+        perp_exit = sweep_quantity(normalize_levels(futures_asks), quantity, "buyback_perp")
         if not spot_exit["complete"] or not perp_exit["complete"]:
             arms.append({"offset_secs": offset, "status": "fail_closed_incomplete_visible_exit_depth", "spot_exit": spot_exit, "perp_exit": perp_exit})
             continue

@@ -39,3 +39,12 @@ def test_forward_evaluation_separates_race_pnl_from_credit():
 def test_fail_closed_entry_is_not_evaluated_as_a_trade():
     out = evaluate_race({"status": "fail_closed_insufficient_visible_spot_ask_depth", "symbol": "CRM"}, [], [], 0)
     assert out["status"] == "no_entry frozen_input_fail_closed"
+
+
+def test_string_depth_levels_are_numeric_before_exit_sweep():
+    from scripts.freeze_bstock_snapshot_race_entry import parse_ms
+    snap = parse_ms("2026-12-17T01:00:00Z")
+    spot = [depth(snap + 1000, [["101.0", "20.0"]], [["102.0", "1.0"]])]
+    fut = [depth(snap + 1000, [["99.0", "20.0"]], [["100.0", "20.0"]], futures=True)]
+    out = evaluate_race(entry(), spot, fut, snap + 1500)
+    assert out["arms"][0]["status"] == "evaluated"
