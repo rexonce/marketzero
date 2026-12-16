@@ -36,3 +36,9 @@ def test_missing_equilibrium_is_explicit():
     out = analyze_snapshot_race_trades([], 1_700_000_000_000)
     assert out["status"] == "insufficient_trade_coverage"
     assert out["post_equilibrium_price"] is None
+
+
+def test_parse_utc_naive_is_utc_not_host_timezone():
+    from scripts.scan_bstock_snapshot_race_archive import parse_utc
+
+    assert parse_utc("2026-09-18T00:00:00").isoformat() == "2026-09-18T00:00:00+00:00"
