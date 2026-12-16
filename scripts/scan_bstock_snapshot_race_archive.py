@@ -88,7 +88,7 @@ def analyze_snapshot_race_trades(
         pre_reference = pre_rows[-1]["price"]
         pre_reference_method = "last_pre_trade"
     eq_end = snapshot_ms + int(equilibrium_offset_secs) * 1000
-    eq_start = eq_end - int(equilibrium_window_secs) * 1000
+    eq_start = max(snapshot_ms, eq_end - int(equilibrium_window_secs) * 1000)
     equilibrium_rows = [row for row in trades if eq_start <= row["time_ms"] < eq_end]
     equilibrium = vwap(equilibrium_rows)
     out = {

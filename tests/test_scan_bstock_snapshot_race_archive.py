@@ -42,3 +42,16 @@ def test_parse_utc_naive_is_utc_not_host_timezone():
     from scripts.scan_bstock_snapshot_race_archive import parse_utc
 
     assert parse_utc("2026-09-18T00:00:00").isoformat() == "2026-09-18T00:00:00+00:00"
+
+
+def test_short_equilibrium_offset_never_uses_pre_snapshot_trades():
+    from scripts.scan_bstock_snapshot_race_archive import analyze_snapshot_race_trades
+
+    snapshot = 1_700_000_000_000
+    trades = [
+        {"agg_id": 1, "price": 100.0, "quantity": 1.0, "time_ms": snapshot - 60_000, "buyer_maker": False},
+        {"agg_id": 2, "price": 90.0, "quantity": 1.0, "time_ms": snapshot + 50_000, "buyer_maker": False},
+    ]
+    out = analyze_snapshot_race_trades(trades, snapshot, equilibrium_offset_secs=60)
+    assert out["post_equilibrium_price"] == 90.0
+    assert out["equilibrium_rows"] == 1
