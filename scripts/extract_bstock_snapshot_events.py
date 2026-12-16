@@ -13,7 +13,7 @@ SNAPSHOT_RE = re.compile(
     re.IGNORECASE,
 )
 SYMBOL_RE = re.compile(r"[A-Z0-9]+B")
-SENTENCE_END_RE = re.compile(r"(?<!\d)[.!?](?!\d)")
+SENTENCE_END_RE = re.compile(r"[.!?](?=\s|$)")
 
 
 def extract_snapshot_events(text: str, announcement: dict | None = None) -> list[dict]:

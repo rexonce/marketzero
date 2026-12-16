@@ -39,3 +39,9 @@ def test_decimal_holding_threshold_does_not_hide_snapshot():
     text = "Users with at least 0.1 NVDAB holdings on the record date snapshot at 2026-12-02 01:00 (UTC) will be eligible."
     rows = extract_snapshot_events(text)
     assert [row["symbol"] for row in rows] == ["NVDAB"]
+
+
+def test_numeric_sentence_end_still_separates_sentences():
+    text = "Users with AAAAB holdings may trade 100. Users with BBBBB holdings on the record date snapshot at 2026-12-01 01:00 (UTC) will be eligible."
+    rows = extract_snapshot_events(text)
+    assert [row["symbol"] for row in rows] == ["BBBBB"]
