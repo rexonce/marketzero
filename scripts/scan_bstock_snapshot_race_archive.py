@@ -237,7 +237,7 @@ def analyze_basis_corrected_seller_race(spot_trades: list[dict], futures_trades:
         notional = 0.0
         matched = 0
         for trade in seller_rows:
-            index = bisect.bisect_right(futures_times, trade["time_ms"]) - 1
+            index = bisect.bisect_left(futures_times, trade["time_ms"]) - 1
             if index < 0:
                 continue
             expected = futures_trades[index]["price"] * prebasis

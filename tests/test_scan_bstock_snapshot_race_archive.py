@@ -132,3 +132,14 @@ def test_basis_corrected_seller_race_uses_contemporaneous_reference():
     row = out["offsets"]["1"]
     assert row["seller_taker_notional_usd"] == 202.0
     assert round(row["basis_corrected_excess_usd"], 6) == 20.2
+
+
+def test_basis_corrected_race_excludes_same_millisecond_future_reference():
+    snap = 10_000_000
+    spot = [{"time_ms": snap - 60_000, "price": 100.0, "quantity": 1.0, "buyer_maker": False}]
+    fut = [{"time_ms": snap - 60_000, "price": 100.0, "quantity": 1.0, "buyer_maker": False}]
+    fut.append({"time_ms": snap + 99, "price": 95.0, "quantity": 1.0, "buyer_maker": False})
+    fut.append({"time_ms": snap + 100, "price": 90.0, "quantity": 1.0, "buyer_maker": False})
+    spot.append({"time_ms": snap + 100, "price": 95.0, "quantity": 1.0, "buyer_maker": True})
+    out = analyze_basis_corrected_seller_race(spot, fut, snap)
+    assert out["offsets"]["1"]["basis_corrected_excess_usd"] == 0.0
