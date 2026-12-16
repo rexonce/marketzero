@@ -124,24 +124,52 @@ def exact_previous_close_row(panel: pd.DataFrame, boundary: pd.Timestamp) -> pd.
     return row
 
 
+def causal_timestamp(value) -> pd.Timestamp | None:
+    if value in (None, ""):
+        return None
+    try:
+        ts = pd.Timestamp(value)
+    except Exception:
+        return None
+    if ts.tzinfo is not None:
+        ts = ts.tz_convert("UTC").tz_localize(None)
+    return ts
+
+
 def event_blackout_mask(boundaries: pd.Series, events: list[dict] | None) -> pd.Series:
-    """Conservatively exclude decisions within 24h before through 8h after ex-date midnight."""
+    """Exclude dividend windows only when publication evidence predates the decision.
+
+    Yahoo-style dividend rows prove that an event eventually occurred, but not when
+    the market could first know it. Untimed rows therefore cannot causally exclude
+    candidates; using them would let future notice dates alter historical rankings.
+    """
     if not events:
         return pd.Series(False, index=boundaries.index)
     ex_dates = []
+    untimed = 0
     for event in events:
         try:
-            ex_dates.append(pd.Timestamp(event.get("ex_date")).date())
+            ex_date = pd.Timestamp(event.get("ex_date")).date()
         except Exception:
             continue
+        published = None
+        for key in ("source_published_at", "captured_utc", "notice_published_at", "notice_time_utc"):
+            published = causal_timestamp(event.get(key))
+            if published is not None:
+                break
+        if published is None:
+            untimed += 1
+            continue
+        ex_dates.append((ex_date, published))
     if not ex_dates:
         return pd.Series(False, index=boundaries.index)
     out = []
     for boundary in boundaries:
         blocked = False
-        for ex_date in ex_dates:
+        boundary_naive = causal_timestamp(boundary)
+        for ex_date, published in ex_dates:
             ex_midnight = pd.Timestamp(ex_date, tz=boundary.tz)
-            if ex_midnight - pd.Timedelta(hours=24) <= boundary < ex_midnight + pd.Timedelta(hours=8):
+            if published <= boundary_naive and ex_midnight - pd.Timedelta(hours=24) <= boundary < ex_midnight + pd.Timedelta(hours=8):
                 blocked = True
                 break
         out.append(blocked)

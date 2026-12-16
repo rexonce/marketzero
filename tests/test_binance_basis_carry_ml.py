@@ -82,3 +82,20 @@ def test_model_prediction_tolerates_boundaries_with_no_complete_metric_rows(monk
     final = scored.iloc[-1]
     assert np.isfinite(final["pred_ridge_base"])
     assert not np.isfinite(final["pred_ridge_metrics"])
+
+
+def test_dividend_blackout_requires_causal_publication_evidence():
+    from scripts.validate_binance_basis_carry_ml import event_blackout_mask
+    boundaries = pd.Series(pd.to_datetime(["2026-11-11 16:00", "2026-11-12 00:00"]))
+    future_notice = [{
+        "ex_date": "2026-11-12",
+        "source_published_at": "2026-11-12T01:00:00+00:00",
+    }]
+    assert not event_blackout_mask(boundaries, future_notice).any()
+    timely_notice = [{
+        "ex_date": "2026-11-12",
+        "source_published_at": "2026-11-10T01:00:00+00:00",
+    }]
+    assert event_blackout_mask(boundaries, timely_notice).all()
+    untimed = [{"ex_date": "2026-11-12", "yahoo_event_ts": 1794493800}]
+    assert not event_blackout_mask(boundaries, untimed).any()
