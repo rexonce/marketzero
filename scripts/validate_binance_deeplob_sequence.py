@@ -159,7 +159,7 @@ def load_cached():
     return data
 
 def make_sequences(data):
-    xs=[];ys=[];ts=[];sids=[];spreads=[]
+    xs=[];ys=[];ts=[];label_ts=[];sids=[];spreads=[]
     for si,sym in enumerate(SYMS):
         d=data[sym];t=d['t'];x=d['x'];mid=d['mid'];n=len(t)
         spread_idx=4*LEVELS+3
@@ -167,11 +167,11 @@ def make_sequences(data):
             st=end-L+1;last=end+H
             gaps=np.diff(t[st:last+1])
             if len(gaps)==0 or gaps.max()>MAXGAP:continue
-            xs.append(x[st:end+1]);ys.append((mid[last]/mid[end]-1)*1e4);ts.append(int(t[end]));sids.append(si);spreads.append(x[end,spread_idx])
-    X=np.stack(xs).astype(np.float32);y=np.array(ys,dtype=np.float32);tt=np.array(ts,dtype=np.int64);sid=np.array(sids,dtype=np.int64);spr=np.array(spreads,dtype=np.float32)
+            xs.append(x[st:end+1]);ys.append((mid[last]/mid[end]-1)*1e4);ts.append(int(t[end]));label_ts.append(int(t[last]));sids.append(si);spreads.append(x[end,spread_idx])
+    X=np.stack(xs).astype(np.float32);y=np.array(ys,dtype=np.float32);tt=np.array(ts,dtype=np.int64);ltt=np.array(label_ts,dtype=np.int64);sid=np.array(sids,dtype=np.int64);spr=np.array(spreads,dtype=np.float32)
     order=np.argsort(tt)
     print('sequences',len(y),'per-symbol',np.bincount(sid,minlength=len(SYMS)),'target std',float(np.std(y)),flush=True)
-    return X[order],y[order],tt[order],sid[order],spr[order]
+    return X[order],y[order],tt[order],ltt[order],sid[order],spr[order]
 
 class GRUModel(nn.Module):
     def __init__(self,nf):
@@ -273,11 +273,13 @@ def main(argv=None):
     secure_cache_dir(CACHE)
     jobs=[(hour,BASE,list(SYMS),CACHE,LEVELS) for hour in HOURS]
     with Pool(max(1,args.processes)) as pool:print(list(pool.map(parse_file_job,jobs)),flush=True)
-    data=load_cached();X,y,tt,sid,spr=make_sequences(data)
+    data=load_cached();X,y,tt,ltt,sid,spr=make_sequences(data)
     n=len(y)
     if n<100:raise ValueError('insufficient causal sequence rows')
-    b1=int(n*.6);b2=int(n*.8);purge_ms=10000
-    train=(tt<tt[b1]-purge_ms);val=(tt>=tt[b1])&(tt<tt[b2]-purge_ms);test=tt>=tt[b2]
+    b1=int(n*.6);b2=int(n*.8)
+    train=ltt<tt[b1]
+    val=(tt>=tt[b1])&(ltt<tt[b2])
+    test=tt>=tt[b2]
     print('split',train.sum(),val.sum(),test.sum(),flush=True)
     ns=len(SYMS);oh=np.zeros((len(y),L,ns),dtype=np.float32)
     for i in range(len(y)):oh[i,:,sid[i]]=1

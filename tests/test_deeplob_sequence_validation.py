@@ -21,10 +21,11 @@ def test_make_sequences_uses_fixed_causal_window_and_horizon(monkeypatch):
     monkeypatch.setattr(seq, "H", 20)
     monkeypatch.setattr(seq, "STRIDE", 25)
     monkeypatch.setattr(seq, "MAXGAP", 760)
-    X, y, tt, sid, spr = seq.make_sequences(synthetic_data())
+    X, y, tt, ltt, sid, spr = seq.make_sequences(synthetic_data())
     assert X.shape[1:] == (20, 49)
     assert len(y) == 3
     assert tt.tolist() == [9500, 22000, 34500]
+    assert ltt.tolist() == [19500, 32000, 44500]
     assert np.all(np.isfinite(y))
 
 
