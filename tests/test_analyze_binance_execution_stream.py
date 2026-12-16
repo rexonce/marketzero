@@ -91,3 +91,17 @@ def test_cli_writes_empty_report_when_no_markouts(tmp_path):
     assert completed.returncode == 0, completed.stderr
     report = json.loads(out.read_text())
     assert report["results"] == []
+
+
+def test_load_stream_rows_reads_gzip(tmp_path):
+    import gzip
+    from scripts.analyze_binance_execution_stream import load_stream_rows
+
+    path = tmp_path / "stream.jsonl.gz"
+    row = {"event":"bookTicker","symbol":"NVDAUSDT","recv_unix":1.0,"data":{"T":1000,"b":"99","a":"101","B":"2","A":"1"}}
+    with gzip.open(path, "wt", encoding="utf-8") as handle:
+        handle.write(json.dumps(row) + "\n")
+    quotes, trades = load_stream_rows([path])
+    assert len(quotes) == 1
+    assert len(trades) == 0
+    assert quotes.iloc[0]["symbol"] == "NVDAUSDT"

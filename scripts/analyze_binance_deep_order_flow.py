@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import gzip
 import json
 import sys
 from pathlib import Path
@@ -21,7 +22,8 @@ DEPTH_LEVELS = (1, 5, 10, 20)
 def load_depth_rows(paths: list[Path]) -> pd.DataFrame:
     rows = []
     for path in paths:
-        with open(path, encoding="utf-8") as handle:
+        handle_cm = gzip.open(path, "rt", encoding="utf-8") if str(path).endswith(".gz") else open(path, encoding="utf-8")
+        with handle_cm as handle:
             for line in handle:
                 try:
                     row = json.loads(line)

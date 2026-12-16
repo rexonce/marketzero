@@ -73,3 +73,16 @@ def test_deep_order_flow_cli_empty_is_strict_json(tmp_path):
     )
     assert completed.returncode == 0, completed.stderr
     assert json.loads(completed.stdout)["observation_rows"] == 0
+
+
+def test_load_depth_rows_reads_gzip(tmp_path):
+    import gzip
+    from scripts.analyze_binance_deep_order_flow import load_depth_rows
+
+    path = tmp_path / "depth.jsonl.gz"
+    row = {"event":"depthUpdate","symbol":"NVDAUSDT","recv_unix":1.0,"data":{"T":1000,"b":[["99","2"]],"a":[["101","1"]]}}
+    with gzip.open(path, "wt", encoding="utf-8") as handle:
+        handle.write(json.dumps(row) + "\n")
+    out = load_depth_rows([path])
+    assert len(out) == 1
+    assert out.iloc[0]["symbol"] == "NVDAUSDT"
