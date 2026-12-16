@@ -294,7 +294,7 @@ def append_rows(path: Path, rows: list[dict]) -> None:
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--symbols", default=",".join(DEFAULT_SYMBOLS))
-    parser.add_argument("--ex-dates", default="2026-12-23,2026-12-29")
+    parser.add_argument("--ex-dates", default="2026-12-23,2026-12-28,2026-12-29")
     parser.add_argument("--year", type=int, default=2026)
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--interval-secs", type=float, default=300.0)
