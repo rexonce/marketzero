@@ -21,7 +21,10 @@ INTERVAL_MS = {"1m": 60_000, "5m": 300_000, "15m": 900_000, "1h": 3_600_000, "4h
 
 
 def parse_ms(value: str) -> int:
-    return int(datetime.fromisoformat(str(value).replace("Z", "+00:00")).timestamp() * 1000)
+    parsed = datetime.fromisoformat(str(value).replace("Z", "+00:00"))
+    if parsed.tzinfo is None:
+        parsed = parsed.replace(tzinfo=timezone.utc)
+    return int(parsed.timestamp() * 1000)
 
 
 def iso_ms(ms: int) -> str:
@@ -73,22 +76,26 @@ def fetch_klines(symbol: str, contract: str, interval: str, start_ms: int, end_m
     cursor = int(start_ms)
     step = INTERVAL_MS[interval]
     while cursor < end_ms:
+        page_start = cursor
         page = fetch_page(session, contract, interval, cursor, limit, timeout_secs)
         if not page:
-            break
-        advanced = False
+            cursor = page_start + int(limit) * step
+            time.sleep(0.05)
+            continue
+        last_open_ms = None
         for raw in page:
             open_ms = int(raw[0])
+            close_ms = int(raw[6])
+            last_open_ms = open_ms if last_open_ms is None else max(last_open_ms, open_ms)
             if open_ms in seen:
                 continue
             seen.add(open_ms)
-            if int(start_ms) <= open_ms < int(end_ms):
+            if int(start_ms) <= open_ms < int(end_ms) and close_ms < int(end_ms):
                 rows.append(candle_row(symbol.upper(), contract, interval, raw))
-            if open_ms >= cursor:
-                cursor = open_ms + step
-                advanced = True
-        if not advanced or len(page) < int(limit):
-            break
+        if last_open_ms is None or last_open_ms < page_start:
+            cursor = page_start + int(limit) * step
+        else:
+            cursor = last_open_ms + step
         time.sleep(0.05)
     rows.sort(key=lambda row: row["open_time_ms"])
     return rows

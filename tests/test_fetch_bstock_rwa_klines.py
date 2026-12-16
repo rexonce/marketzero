@@ -1,5 +1,5 @@
 import json
-from scripts.fetch_bstock_rwa_klines import candle_row, fetch_klines, load_contracts
+from scripts.fetch_bstock_rwa_klines import candle_row, fetch_klines, load_contracts, parse_ms
 
 
 def test_candle_row_marks_raw_token_units():
@@ -24,3 +24,28 @@ def test_load_contracts_uses_latest_rwa_snapshot(tmp_path):
     path=tmp_path/'rwa.jsonl'
     path.write_text(json.dumps({'assets':[{'ticker':'OLD','contract':'0xold'}]})+'\n'+json.dumps({'assets':[{'ticker':'MUU','contract':'0xabc'}]})+'\n')
     assert load_contracts(path)=={'MUU':'0xabc'}
+
+
+def test_parse_ms_treats_naive_input_as_utc():
+    assert parse_ms("2026-12-15T00:55:00") == parse_ms("2026-12-15T00:55:00Z")
+
+
+def test_fetch_klines_continues_after_sparse_short_page(monkeypatch):
+    import scripts.fetch_bstock_rwa_klines as mod
+
+    pages={
+        0:[[0,'1','1','1','1','0',59999]],
+        60000:[[60000,'2','2','2','2','0',119999]],
+        120000:[[120000,'3','3','3','3','0',179999]],
+    }
+    monkeypatch.setattr(mod,'fetch_page',lambda session,contract,interval,start,limit,timeout:pages.get(start,[]))
+    rows=fetch_klines('MUU','0xabc','1m',0,180000,limit=2)
+    assert [r['open_time_ms'] for r in rows]==[0,60000,120000]
+
+
+def test_fetch_klines_excludes_candle_open_at_cutoff_but_unclosed(monkeypatch):
+    import scripts.fetch_bstock_rwa_klines as mod
+
+    monkeypatch.setattr(mod,'fetch_page',lambda session,contract,interval,start,limit,timeout:[[0,'1','1','1','1','0',59999],[60000,'2','2','2','2','0',119999]])
+    rows=fetch_klines('MUU','0xabc','1m',0,90000,limit=2)
+    assert [r['open_time_ms'] for r in rows]==[0]
