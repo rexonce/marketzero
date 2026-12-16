@@ -71,12 +71,12 @@ def read_rows(paths: list[Path], tail_bytes: int = 8_000_000) -> list[dict]:
     return rows
 
 
-def row_recv_ms(row: dict) -> int | None:
+def row_recv_ms(row: dict) -> float | None:
     try:
         if row.get("recv_ms") is not None:
-            return int(row["recv_ms"])
+            return float(row["recv_ms"])
         if row.get("recv_unix") is not None:
-            return int(float(row["recv_unix"]) * 1000.0)
+            return float(row["recv_unix"]) * 1000.0
     except (TypeError, ValueError):
         return None
     return None

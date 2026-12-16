@@ -59,3 +59,12 @@ def test_spot_symbol_input_is_normalized_to_canonical_base():
     assert out["status"] == "frozen_entry"
     assert out["symbol"] == "CRM"
     assert out["perp_symbol"] == "CRMUSDT"
+
+
+def test_submillisecond_futures_quote_after_decision_is_not_causal():
+    fut = fut_depth()
+    del fut["recv_ms"]
+    fut["recv_unix"] = 1.0005
+    out = freeze_entry([spot_depth()], [fut], "CRM", 10_000_000, 1_000, 19.0, 1000.0)
+    assert out["status"] == "fail_closed_missing_causal_executable_depth"
+    assert out["futures_depth_found"] is False
