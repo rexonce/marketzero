@@ -42,7 +42,7 @@ def latest_rows(path: Path, freeze_type: str, freeze_ms: int | None = None) -> d
     return rows
 
 
-def ensemble_rows(trailing: dict, structural: dict, freeze_ms: int, overrides: dict | None = None) -> list[dict]:
+def ensemble_rows(trailing: dict, structural: dict, freeze_ms: int, overrides: dict | None = None, trailing_weight: float = 0.5) -> list[dict]:
     out = []
     for key in sorted(set(trailing) | set(structural)):
         trail = trailing.get(key)
@@ -50,8 +50,11 @@ def ensemble_rows(trailing: dict, structural: dict, freeze_ms: int, overrides: d
         symbol, ex_date = key
         trail_has_evidence = trail is not None and trail.get("confidence") != "no_evidence"
         if trail_has_evidence and struct:
-            point = 0.5 * float(trail["forecast_distribution_yield_bp"]) + 0.5 * float(struct["structural_distribution_yield_bp"])
-            mode = "equal_weight_structural_trailing"
+            weight = float(trailing_weight)
+            if not 0.0 <= weight <= 1.0:
+                raise ValueError("trailing_weight must be between 0 and 1")
+            point = weight * float(trail["forecast_distribution_yield_bp"]) + (1.0 - weight) * float(struct["structural_distribution_yield_bp"])
+            mode = "equal_weight_structural_trailing" if weight == 0.5 else f"weighted_{weight:.2f}_trailing_structural"
             confidence = "medium_low"
         elif trail_has_evidence:
             point = float(trail["forecast_distribution_yield_bp"])
@@ -77,7 +80,7 @@ def ensemble_rows(trailing: dict, structural: dict, freeze_ms: int, overrides: d
             "live_trading_authorized": False,
             "freeze_type": "leveraged_distribution_ensemble_forecast",
             "freeze_utc": iso_ms(freeze_ms),
-            "model": "nport_trailing_equal_weight_v1",
+            "model": "nport_trailing_equal_weight_v1" if float(trailing_weight) == 0.5 else "nport_trailing_weighted_v2",
             "symbol": symbol,
             "ex_date": ex_date,
             "ensemble_distribution_yield_bp": point,
@@ -112,6 +115,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--override-path", type=Path, default=None)
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--freeze-ms", type=int, default=None)
+    parser.add_argument("--trailing-weight", type=float, default=0.5)
     return parser.parse_args()
 
 
@@ -125,6 +129,7 @@ def main() -> None:
         latest_rows(args.structural_path, "leveraged_distribution_structural_forecast", freeze_ms),
         freeze_ms,
         latest_rows(args.override_path, "leveraged_distribution_audited_tax_override", freeze_ms) if args.override_path else {},
+        args.trailing_weight,
     )
     args.out.parent.mkdir(parents=True, exist_ok=True)
     with open(args.out, "a", encoding="utf-8") as handle:

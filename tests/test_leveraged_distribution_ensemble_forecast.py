@@ -83,3 +83,13 @@ def test_audited_override_missing_yield_fails_closed():
         assert "missing ensemble_distribution_yield_override_bp" in str(exc)
     else:
         raise AssertionError("missing override yield must fail closed")
+
+
+
+def test_weighted_ensemble_can_prioritize_realized_trailing_evidence():
+    trailing = {("MUU", "2026-12-29"): {"forecast_distribution_yield_bp": 40.0, "event_key": "t", "confidence": "low"}}
+    structural = {("MUU", "2026-12-29"): {"structural_distribution_yield_bp": 120.0, "event_key": "s"}}
+    rows = ensemble_rows(trailing, structural, 1_800_000_000_000, trailing_weight=0.75)
+    assert rows[0]["ensemble_distribution_yield_bp"] == 60.0
+    assert rows[0]["ensemble_mode"] == "weighted_0.75_trailing_structural"
+    assert rows[0]["model"] == "nport_trailing_weighted_v2"
