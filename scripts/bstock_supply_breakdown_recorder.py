@@ -129,7 +129,13 @@ def merge_role_addresses(labeled_addresses: dict[str, str], roles: dict) -> dict
     for role_name, members in roles.items():
         for index, address in enumerate(members or []):
             if address.lower() not in known:
-                merged[f"{role_name}_role_{index}"] = address
+                base_label = f"{role_name}_role_{index}"
+                label = base_label
+                suffix = 2
+                while label in merged:
+                    label = f"{base_label}_{suffix}"
+                    suffix += 1
+                merged[label] = address
                 known.add(address.lower())
     return merged
 

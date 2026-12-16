@@ -45,3 +45,14 @@ def test_missing_block_number_returns_error_row(monkeypatch):
     assert row["block_number"] is None
     assert row["contract_state"] is None
     assert row["labeled_balances"]["hot"]["raw_balance"] is None
+
+
+
+def test_role_merge_never_overwrites_configured_label():
+    from scripts.bstock_supply_breakdown_recorder import merge_role_addresses
+
+    configured = {"issuer_role_0": "0x" + "1" * 40}
+    discovered = {"issuer": ["0x" + "2" * 40]}
+    merged = merge_role_addresses(configured, discovered)
+    assert merged["issuer_role_0"] == "0x" + "1" * 40
+    assert merged["issuer_role_0_2"] == "0x" + "2" * 40
