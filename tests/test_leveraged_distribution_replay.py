@@ -506,6 +506,25 @@ def test_binance_notice_text_can_supply_exact_snapshot_for_replay():
     assert exact_event_reference_ms(freeze, rows) == expected
 
 
+def test_binance_capgain_notice_preserves_multiplier_adjustment_time():
+    from scripts.freeze_leveraged_distribution_shadow import binance_distribution_calendar_rows
+
+    raw = [{
+        "id": 2,
+        "published_at": "2026-12-14T05:00:00+00:00",
+        "text": (
+            "Users with MUUB holdings in their Binance accounts at the snapshot at 2026-12-10 01:00 (UTC) "
+            "will be eligible. For on-chain holders of MUUB, the distribution will be applied through a "
+            "multiplier adjustment at 2026-12-17 01:00 (UTC)."
+        ),
+    }]
+    rows = binance_distribution_calendar_rows(raw)
+    assert len(rows) == 1
+    assert rows[0]["symbol"] == "MUU"
+    assert rows[0]["reference_time_utc"].startswith("2026-12-10T01:00:00")
+    assert rows[0]["multiplier_adjustment_time_utc"].startswith("2026-12-17T01:00:00")
+
+
 def test_same_capture_snapshot_corrections_fail_closed_to_earliest_time():
     freeze = {"symbol": "SQQQ", "ex_date": "2026-12-23", "reference_time_utc": "2026-12-23T01:00:00+00:00"}
     rows = [

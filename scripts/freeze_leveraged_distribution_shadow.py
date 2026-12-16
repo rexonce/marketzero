@@ -42,8 +42,13 @@ def binance_distribution_calendar_rows(rows: list[dict]) -> list[dict]:
     import re
     out = []
     pattern = re.compile(
-        r"Users with\s+(.+?)\s+holdings on the record date snapshot at\s+"
+        r"Users with\s+(.+?)\s+holdings(?:\s+in their Binance accounts at the snapshot|"
+        r"\s+on the record date snapshot)\s+at\s+"
         r"(\d{4}-\d{2}-\d{2}\s+\d{2}:\d{2})\s*\(UTC\)",
+        re.IGNORECASE,
+    )
+    adjustment_pattern = re.compile(
+        r"multiplier adjustment at\s+(\d{4}-\d{2}-\d{2}\s+\d{2}:\d{2})\s*\(UTC\)",
         re.IGNORECASE,
     )
     for row in rows:
@@ -51,6 +56,10 @@ def binance_distribution_calendar_rows(rows: list[dict]) -> list[dict]:
         published = row.get("published_at") or row.get("observed_ts")
         if not text or not published:
             continue
+        adjustment_match = adjustment_pattern.search(text)
+        adjustment_time = None
+        if adjustment_match:
+            adjustment_time = pd.Timestamp(adjustment_match.group(1), tz="UTC").isoformat()
         for match in pattern.finditer(text):
             tokens = re.findall(r"\b([A-Z0-9]{2,15}B)\b", match.group(1).upper())
             if not tokens:
@@ -64,6 +73,7 @@ def binance_distribution_calendar_rows(rows: list[dict]) -> list[dict]:
                     "dividend_rate_usd": None,
                     "captured_utc": published,
                     "reference_time_utc": snapshot.isoformat(),
+                    "multiplier_adjustment_time_utc": adjustment_time,
                     "company_name": row.get("title"),
                     "source": "binance_bstock_support_notice",
                     "source_announcement_id": row.get("id") or row.get("code"),
