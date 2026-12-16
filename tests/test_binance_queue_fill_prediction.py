@@ -40,3 +40,16 @@ def test_chronological_masks_purge_full_markout_horizon():
     assert frame.loc[val, "label_end_ms"].max() < boundary2
     assert starts[test].min() >= boundary2
     assert train.sum() and val.sum() and test.sum()
+
+
+def test_prepare_frame_retains_fills_with_missing_markout_and_uses_actual_quote_delay():
+    episodes = pd.DataFrame([{
+        "symbol": "X", "side": "buy", "start_ms": 0, "event_ms": 5_000,
+        "filled": True, "net_markout_60s_bps": np.nan, "quote_delay_60s_ms": 700,
+        "initial_spread_bps": 1.0,
+    }])
+    frame, _columns = prepare_frame(episodes, 60)
+    assert len(frame) == 1
+    assert np.isnan(frame.iloc[0]["passive_value_bps"])
+    assert frame.iloc[0]["label_end_ms"] == 65_700
+    assert bool(frame.iloc[0]["value_label_available"]) is False

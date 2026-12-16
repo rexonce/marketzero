@@ -78,12 +78,16 @@ def prepare_frame(episodes: pd.DataFrame, horizon_seconds: int) -> tuple[pd.Data
     key = f"net_markout_{int(horizon_seconds)}s_bps"
     frame = episodes.copy()
     frame["passive_value_bps"] = np.where(frame["filled"], frame[key], 0.0)
-    frame = frame.loc[~(frame["filled"] & frame[key].isna())].copy()
+    frame = frame.copy()
     frame["side_buy"] = (frame["side"] == "buy").astype(float)
     frame = pd.concat([frame, pd.get_dummies(frame["symbol"], prefix="symbol", dtype=float)], axis=1)
     columns = feature_columns(frame) + ["side_buy"] + sorted(c for c in frame.columns if c.startswith("symbol_"))
     frame[columns] = frame[columns].replace([np.inf, -np.inf], np.nan).fillna(0.0)
-    frame["label_end_ms"] = frame["event_ms"] + int(horizon_seconds) * 1000
+    delay_key = f"quote_delay_{int(horizon_seconds)}s_ms"
+    quote_delay = frame[delay_key].fillna(0.0) if delay_key in frame else pd.Series(0.0, index=frame.index)
+    value_end = frame["event_ms"] + int(horizon_seconds) * 1000 + quote_delay.astype(np.int64)
+    frame["label_end_ms"] = np.where(frame["filled"], value_end, frame["event_ms"]).astype(np.int64)
+    frame["value_label_available"] = (~frame["filled"]) | frame[key].notna()
     return frame.sort_values(["start_ms", "symbol", "side"]).reset_index(drop=True), columns
 
 
@@ -208,20 +212,21 @@ def safe_ic(y: np.ndarray, p: np.ndarray) -> float | None:
 
 def policy_rows(frame: pd.DataFrame, test: np.ndarray, scores: dict[str, np.ndarray], realized: np.ndarray) -> list[dict]:
     rows = []
-    test_index = np.flatnonzero(test)
+    finite_test = test & np.isfinite(realized)
+    test_index = np.flatnonzero(finite_test)
     if not len(test_index):
         return rows
-    all_value = realized[test]
+    all_value = realized[finite_test]
     rows.append({
         "policy": "all_episodes",
         "episodes": int(len(test_index)),
-        "coverage": 1.0,
-        "fill_rate": float(frame.loc[test, "filled"].mean()),
+        "coverage": float(len(test_index) / max(1, int(test.sum()))),
+        "fill_rate": float(frame.iloc[test_index]["filled"].mean()),
         "mean_passive_value_bps": float(np.mean(all_value)),
         "total_value_bp_episodes": float(np.sum(all_value)),
     })
     for name, score in scores.items():
-        values = score[test]
+        values = score[finite_test]
         if len(values) < 10 or np.std(values) <= 0:
             continue
         threshold = float(np.quantile(values, 0.90))
@@ -233,7 +238,7 @@ def policy_rows(frame: pd.DataFrame, test: np.ndarray, scores: dict[str, np.ndar
         rows.append({
             "policy": f"top10_{name}",
             "episodes": int(len(selected_global)),
-            "coverage": float(len(selected_global) / len(test_index)),
+            "coverage": float(len(selected_global) / max(1, int(test.sum()))),
             "fill_rate": float(frame.iloc[selected_global]["filled"].mean()),
             "mean_passive_value_bps": float(np.mean(outcome)),
             "total_value_bp_episodes": float(np.sum(outcome)),
@@ -286,8 +291,9 @@ def validate_queue_fill_prediction(paths: list[Path], episode_interval_seconds: 
     p_mlp = predict_torch(fill_mlp, x, binary=True)
 
     filled_mask = frame["filled"].to_numpy(dtype=bool)
-    train_filled = train & filled_mask
-    val_filled = val & filled_mask
+    finite_value = np.isfinite(realized)
+    train_filled = train & filled_mask & finite_value
+    val_filled = val & filled_mask & finite_value
     yvalue = realized.copy()
     value_scores = {}
     value_metrics = {}
@@ -297,7 +303,7 @@ def validate_queue_fill_prediction(paths: list[Path], episode_interval_seconds: 
         (value_mlp, scale), value_train_meta = torch_regression_fit(x, yvalue, train_filled, val_filled, max_epochs=max_epochs)
         p_mlp_value = predict_torch(value_mlp, x, binary=False) * scale
         value_scores = {"ridge_value": p_ridge_value, "mlp_value": p_mlp_value}
-        test_filled = test & filled_mask
+        test_filled = test & filled_mask & finite_value
         value_metrics = {
             "filled_test_rows": int(test_filled.sum()),
             "ridge_filled_ic": safe_ic(yvalue[test_filled], p_ridge_value[test_filled]),
@@ -311,7 +317,7 @@ def validate_queue_fill_prediction(paths: list[Path], episode_interval_seconds: 
     scores["mlp_expected_value"] = p_mlp * value_scores.get("mlp_value", np.zeros_like(p_mlp))
     scores["logistic_ridge_expected_value"] = p_log * value_scores.get("ridge_value", np.zeros_like(p_log))
 
-    test_filled = test & filled_mask
+    test_filled = test & filled_mask & finite_value
     metrics = {
         "fill_rate_test": float(yfill[test].mean()),
         "logistic_fill_auc": safe_auc(yfill[test], p_log[test]),
@@ -322,6 +328,7 @@ def validate_queue_fill_prediction(paths: list[Path], episode_interval_seconds: 
         "mlp_fill_ic": safe_ic(yfill[test], p_mlp[test]),
         "filled_test_rows": int(test_filled.sum()),
         "mlp_fill_training": fill_train_meta,
+        "missing_value_labels_test": int((test & ~finite_value).sum()),
         "value": value_metrics,
     }
     return {
