@@ -338,7 +338,8 @@ def evaluate_predictions(features: pd.DataFrame, min_train_rows: int = 1000) -> 
             model, train_rows = fit_ridge(train, cols)
             if model is not None:
                 valid = test[list(cols)].replace([np.inf, -np.inf], np.nan).notna().all(axis=1)
-                test.loc[valid, f"pred_{name}"] = model.predict(test.loc[valid, list(cols)])
+                if valid.any():
+                    test.loc[valid, f"pred_{name}"] = model.predict(test.loc[valid, list(cols)])
         test["train_rows"] = len(train)
         rows.append(test)
     if not rows:
