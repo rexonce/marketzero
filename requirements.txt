@@ -14,3 +14,4 @@ torch>=2.2
 huggingface_hub>=0.20
 safetensors>=0.4
 einops>=0.7
+pypdf>=4.0

@@ -2,7 +2,10 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
+import io
 import json
+import re
 import sys
 import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
@@ -16,6 +19,8 @@ import requests
 PROSHARES_SYMBOLS = ("SQQQ", "TQQQ", "UVXY")
 DIREXION_SYMBOLS = ("KORU", "MUU", "SOXL", "SOXS", "TMF")
 GRANITESHARES_PRODUCT_IDS = {"INTW": 1122, "MVLL": 1126, "SKUU": 1195, "SKDD": 1196}
+TRADR_SYMBOLS = ("SNXX",)
+TRADR_DISTRIBUTIONS_URL = "https://www.tradretfs.com/hubfs/ALL%20TRADR%20ETFS%20SHARED%20FILES/Tradr%20ETFs%20-%20Estimated%20Distributions.pdf?hsLang=en"
 DEFAULT_SYMBOLS = ("INTW", "KORU", "MUU", "MVLL", "SKDD", "SKUU", "SNXX", "SOXL", "SOXS", "SQQQ", "TMF", "TQQQ", "UVXY")
 USER_AGENT = {"User-Agent": "Mozilla/5.0 (compatible; MarketZero research-only distribution capture)"}
 
@@ -153,6 +158,65 @@ def graniteshares_rows(symbol: str, captured_utc: str, ex_dates: set[str]) -> li
     return rows
 
 
+def tradr_pdf_text(content: bytes) -> str:
+    from pypdf import PdfReader
+
+    return "\n".join(page.extract_text() or "" for page in PdfReader(io.BytesIO(content)).pages)
+
+
+def money_value(value: str) -> float | None:
+    value = str(value or "").strip()
+    if not value.startswith("$"):
+        return None
+    return numeric(value.removeprefix("$"))
+
+
+def tradr_rows(symbol: str, captured_utc: str, ex_dates: set[str]) -> list[dict]:
+    response = requests.get(TRADR_DISTRIBUTIONS_URL, timeout=30, headers=USER_AGENT)
+    response.raise_for_status()
+    received_utc = utc_now()
+    text = tradr_pdf_text(response.content)
+    pattern = re.compile(
+        rf"^{re.escape(symbol)}\s+.+?\s+"
+        r"(\d{1,2}/\d{1,2}/\d{4})\s+(\d{1,2}/\d{1,2}/\d{4})\s+(\d{1,2}/\d{1,2}/\d{4})\s+"
+        r"(\$[\d.]+|TBD)\s+(\$[\d.]+|TBD)\s+(\$[\d.]+|TBD)\s+(Estimated|Final)\s*$",
+        re.MULTILINE,
+    )
+    match = pattern.search(text)
+    if match is None:
+        return []
+    record_raw, ex_raw, pay_raw, income_raw, short_raw, long_raw, estimate_status = match.groups()
+    def parse_us_date(value: str) -> str:
+        return datetime.strptime(value, "%m/%d/%Y").date().isoformat()
+    ex_date = parse_us_date(ex_raw)
+    if ex_date not in ex_dates:
+        return []
+    components = {
+        "cash_dividend": money_value(income_raw),
+        "short_term_capital_gain": money_value(short_raw),
+        "long_term_capital_gain": money_value(long_raw),
+        "return_of_capital": None,
+    }
+    if all(value is None for value in components.values()):
+        return []
+    total = sum(value or 0.0 for value in components.values())
+    line = match.group(0)
+    return [{
+        "symbol": symbol,
+        "ex_date": ex_date,
+        "dividend_rate_usd": total,
+        "distribution_components_usd": components,
+        "record_date": parse_us_date(record_raw),
+        "payment_date": parse_us_date(pay_raw),
+        "amount_status": estimate_status.lower(),
+        "captured_utc": received_utc,
+        "source": "tradr_official_capgains_pdf",
+        "source_url": TRADR_DISTRIBUTIONS_URL,
+        "raw_pdf_sha256": hashlib.sha256(response.content).hexdigest(),
+        "raw_event": line,
+    }]
+
+
 def yahoo_rows(symbol: str, captured_utc: str, ex_dates: set[str]) -> list[dict]:
     url = f"https://query1.finance.yahoo.com/v8/finance/chart/{symbol}?range=2y&interval=1d&events=dividends"
     response = requests.get(url, timeout=20, headers=USER_AGENT)
@@ -197,6 +261,8 @@ def collect_rows(symbols: list[str], ex_dates: set[str], year: int) -> list[dict
                 tasks.append((pool.submit(direxion_rows, symbol, captured, ex_dates), symbol, "direxion"))
             if symbol in GRANITESHARES_PRODUCT_IDS:
                 tasks.append((pool.submit(graniteshares_rows, symbol, captured, ex_dates), symbol, "graniteshares"))
+            if symbol in TRADR_SYMBOLS:
+                tasks.append((pool.submit(tradr_rows, symbol, captured, ex_dates), symbol, "tradr"))
             tasks.append((pool.submit(yahoo_rows, symbol, captured, ex_dates), symbol, "yahoo"))
         for future, symbol, source in tasks:
             try:

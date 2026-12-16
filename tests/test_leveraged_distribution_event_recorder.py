@@ -3,7 +3,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from scripts.leveraged_distribution_event_recorder import direxion_rows, graniteshares_rows, proshares_rows, yahoo_rows
+from scripts.leveraged_distribution_event_recorder import direxion_rows, graniteshares_rows, proshares_rows, tradr_rows, yahoo_rows
 
 
 class Response:
@@ -96,3 +96,38 @@ def test_graniteshares_rows_skip_null_amounts_but_capture_explicit_zero(monkeypa
     assert len(rows) == 1
     assert rows[0]["dividend_rate_usd"] == 0.0
     assert rows[0]["source"] == "graniteshares_official_distribution_api"
+
+
+def test_tradr_rows_capture_numeric_capgain_components(monkeypatch):
+    class Response:
+        content = b"pdf"
+
+        def raise_for_status(self):
+            pass
+
+    monkeypatch.setattr("scripts.leveraged_distribution_event_recorder.requests.get", lambda *a, **k: Response())
+    monkeypatch.setattr(
+        "scripts.leveraged_distribution_event_recorder.tradr_pdf_text",
+        lambda content: "SNXX Tradr 2X Long SNDK Daily ETF 12/28/2026 12/28/2026 12/31/2026 $0.10 $1.20 $0.00 Final\n",
+    )
+    rows = tradr_rows("SNXX", "2026-12-20T00:00:00+00:00", {"2026-12-28"})
+    assert len(rows) == 1
+    assert rows[0]["dividend_rate_usd"] == 1.3
+    assert rows[0]["distribution_components_usd"]["short_term_capital_gain"] == 1.2
+    assert rows[0]["amount_status"] == "final"
+    assert rows[0]["source"] == "tradr_official_capgains_pdf"
+
+
+def test_tradr_rows_skip_tbd_amounts(monkeypatch):
+    class Response:
+        content = b"pdf"
+
+        def raise_for_status(self):
+            pass
+
+    monkeypatch.setattr("scripts.leveraged_distribution_event_recorder.requests.get", lambda *a, **k: Response())
+    monkeypatch.setattr(
+        "scripts.leveraged_distribution_event_recorder.tradr_pdf_text",
+        lambda content: "SNXX Tradr 2X Long SNDK Daily ETF 12/28/2026 12/28/2026 12/31/2026 TBD TBD TBD Estimated\n",
+    )
+    assert tradr_rows("SNXX", "2026-12-20T00:00:00+00:00", {"2026-12-28"}) == []
