@@ -72,3 +72,40 @@ def test_visible_depth_impact_cost_fail_closed_when_depth_incomplete():
     assert cost is None
     assert status == "insufficient_visible_spot_depth"
     assert detail["spot_depth_complete"] is False
+
+
+def test_pending_multiplier_yield_requires_positive_effect_inside_holding_window():
+    from scripts.freeze_leveraged_distribution_decisions import pending_multiplier_net_bp
+
+    rows = [{
+        "captured_ms": 9_000,
+        "symbols": {
+            "SQQQ": {
+                "ui_multiplier": 1.0,
+                "pending_multiplier": 1.01,
+                "pending_effective_at_unix": 15,
+                "pending_effective_at_utc": "1970-01-01T00:00:15+00:00",
+                "contract": "0xabc",
+            }
+        },
+    }]
+    ratio, detail = pending_multiplier_net_bp(rows, "SQQQ", 10_000, 20_000)
+    assert abs(ratio - 100.0) < 1e-12
+    assert detail["status"] == "pending_multiplier_visible"
+    ratio, detail = pending_multiplier_net_bp(rows, "SQQQ", 15_000, 20_000)
+    assert ratio is None
+    assert detail["status"] == "pending_multiplier_not_positive_within_holding_window"
+
+
+def test_pending_multiplier_uses_latest_point_in_time_snapshot_only():
+    from scripts.freeze_leveraged_distribution_decisions import pending_multiplier_net_bp
+
+    rows = [
+        {"captured_ms": 8_000, "symbols": {"MUU": {"ui_multiplier": 1.0, "pending_multiplier": 1.02, "pending_effective_at_unix": 15}}},
+        {"captured_ms": 11_000, "symbols": {"MUU": {"ui_multiplier": 1.0, "pending_multiplier": None}}},
+    ]
+    ratio, detail = pending_multiplier_net_bp(rows, "MUU", 10_000, 20_000)
+    assert abs(ratio - 200.0) < 1e-12
+    ratio, detail = pending_multiplier_net_bp(rows, "MUU", 12_000, 20_000)
+    assert ratio is None
+    assert detail["status"] == "no_positive_pending_multiplier_visible"

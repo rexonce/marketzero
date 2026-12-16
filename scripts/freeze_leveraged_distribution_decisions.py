@@ -29,7 +29,7 @@ SAFETY_MARGIN_BP = 10.0
 MAX_POSITIONS_PER_EX_DATE = 3
 MAX_STRUCTURAL_ONLY_PER_EX_DATE = 1
 NOTIONAL_USD_PER_LEG = 1000.0
-POLICY_NAME = "leveraged_distribution_event_carry_v1_1_conservative_depth_gated"
+POLICY_NAME = "leveraged_distribution_event_carry_v1_2_pending_multiplier_aware"
 DECISION_HOURS_BEFORE_REFERENCE = 2.0
 # bookTicker is event-driven: no update means the best quote is unchanged, not necessarily stale.
 BOOKQUOTE_MAX_AGE_MS = 120_000
@@ -69,6 +69,54 @@ def latest_forecast_row(rows: list[dict], symbol: str, ex_date: str, asof_ms: in
     return None if not candidates else sorted(candidates, key=lambda item: (item[0], item[1]))[-1][2]
 
 
+def latest_multiplier_item(snapshot_rows: list[dict], symbol: str, asof_ms: int) -> dict | None:
+    """Latest point-in-time ERC-8056 symbol state knowable at asof."""
+    best = None
+    best_ms = None
+    for row in snapshot_rows:
+        try:
+            captured_ms = int(row.get("captured_ms") or parse_ms(row.get("captured_utc")))
+        except Exception:
+            continue
+        if captured_ms > int(asof_ms):
+            continue
+        item = (row.get("symbols") or {}).get(symbol)
+        if item is None:
+            continue
+        if best_ms is None or captured_ms >= best_ms:
+            best = item
+            best_ms = captured_ms
+    return best
+
+
+def pending_multiplier_net_bp(snapshot_rows: list[dict], symbol: str, entry_ms: int, exit_ms: int) -> tuple[float | None, dict]:
+    """Positive scheduled multiplier yield visible before entry and effective before exit.
+
+    `newUIMultiplier`/the pending struct are absolute cumulative multipliers, so the
+    incremental event yield is `pending/current - 1`.  A negative split adjustment is
+    never treated as distribution income.
+    """
+    item = latest_multiplier_item(snapshot_rows, symbol, entry_ms)
+    if not item:
+        return None, {"status": "missing_pre_decision_multiplier_snapshot"}
+    try:
+        current = float(item.get("ui_multiplier"))
+        pending = float(item.get("pending_multiplier"))
+        effective_ms = int(float(item.get("pending_effective_at_unix")) * 1000)
+    except (TypeError, ValueError):
+        return None, {"status": "no_positive_pending_multiplier_visible"}
+    detail = {
+        "status": "pending_multiplier_visible",
+        "captured_ui_multiplier": current,
+        "pending_multiplier": pending,
+        "pending_effective_at_utc": item.get("pending_effective_at_utc"),
+        "contract": item.get("contract"),
+    }
+    if current <= 0.0 or pending <= current or not (int(entry_ms) < effective_ms <= int(exit_ms)):
+        return None, {**detail, "status": "pending_multiplier_not_positive_within_holding_window"}
+    return (pending / current - 1.0) * 10_000.0, detail
+
+
 def candidate_row(
     freeze: dict,
     calendar_rows: list[dict],
@@ -76,6 +124,7 @@ def candidate_row(
     futures_dir: Path,
     spot_dir: Path,
     decision_ms: int,
+    multiplier_rows: list[dict] | None = None,
 ) -> dict:
     symbol = str(freeze["symbol"]).upper()
     perp_symbol = str(freeze.get("perp_symbol") or f"{symbol}USDT")
@@ -117,6 +166,12 @@ def candidate_row(
     amount_row = latest_amount_row(calendar_rows, symbol, str(freeze.get("ex_date")), decision_ms)
     forecast_row = latest_forecast_row(forecast_rows, symbol, str(freeze.get("ex_date")), decision_ms)
     net70_bp, amount_basis = distribution_net70_bp(amount_row, forecast_row, spot_mid)
+    exact_pending_bp, pending_detail = pending_multiplier_net_bp(
+        multiplier_rows or [], symbol, decision_ms, decision_ms + 24 * 3_600_000
+    )
+    if exact_pending_bp is not None:
+        net70_bp = exact_pending_bp
+        amount_basis = "point_in_time_pending_multiplier"
     visible_spread_cost = spot_spread + perp_spread
     visible_execution_cost = visible_spread_cost + float(depth_impact or 0.0)
     edge = expected_edge_bp(
@@ -152,6 +207,7 @@ def candidate_row(
         "latest_funding_rate_recv_utc": iso_ms(int(mark["recv_ms"])),
         "net70_distribution_bp": net70_bp,
         "amount_basis": amount_basis,
+        "pending_multiplier_evidence": pending_detail,
         "amount_row_used": amount_row,
         "forecast_row_used": None if forecast_row is None else {
             "freeze_utc": forecast_row.get("freeze_utc"),
@@ -231,6 +287,7 @@ def freeze_decisions(
     spot_dir: Path,
     ex_date: str,
     now_ms: int | None = None,
+    multiplier_rows: list[dict] | None = None,
 ) -> list[dict]:
     now_ms = int(time.time() * 1000) if now_ms is None else int(now_ms)
     rows = []
@@ -245,7 +302,7 @@ def freeze_decisions(
         rows.append((freeze, decision_ms))
     candidates = []
     for freeze, decision_ms in rows:
-        candidates.append(candidate_row(freeze, calendar_rows, forecast_rows, futures_dir, spot_dir, decision_ms))
+        candidates.append(candidate_row(freeze, calendar_rows, forecast_rows, futures_dir, spot_dir, decision_ms, multiplier_rows))
     positive = [row for row in candidates if row.get("status") == "evaluated" and float(row.get("expected_net_edge_bp") or 0.0) > 0.0]
     positive.sort(key=lambda row: float(row.get("expected_net_edge_bp")), reverse=True)
     accepted, structural_capped = select_positive_candidates(positive)
@@ -287,6 +344,7 @@ def main() -> int:
     parser.add_argument("--forecast-path", type=Path, required=True)
     parser.add_argument("--futures-dir", type=Path, required=True)
     parser.add_argument("--spot-dir", type=Path, required=True)
+    parser.add_argument("--multiplier-snapshot-path", type=Path)
     parser.add_argument("--ex-date", required=True)
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--asof-utc", default=None, help="testing/backfill override; normal operation uses current time")
@@ -313,7 +371,10 @@ def main() -> int:
     if due_keys and due_keys.issubset(existing):
         print(json.dumps({"evaluated": 0, "new_rows": 0, "entered": 0, "skipped_existing_decisions": len(due_keys)}))
         return 0
-    rows = freeze_decisions(shadow_rows, calendar_rows, forecast_rows, args.futures_dir, args.spot_dir, args.ex_date, now_ms)
+    multiplier_rows = read_jsonl(args.multiplier_snapshot_path) if args.multiplier_snapshot_path else []
+    rows = freeze_decisions(
+        shadow_rows, calendar_rows, forecast_rows, args.futures_dir, args.spot_dir, args.ex_date, now_ms, multiplier_rows
+    )
     new_rows = [row for row in rows if (str(row.get("event_key")), str(row.get("decision_time_utc"))) not in existing]
     if new_rows:
         args.out.parent.mkdir(parents=True, exist_ok=True)
