@@ -129,3 +129,45 @@ def test_unit_invalid_audited_income_row_fails_closed():
         assert "unit-invalid" in str(exc)
     else:
         raise AssertionError("unit-invalid audited income rows must fail closed")
+
+
+def test_backdated_freeze_excludes_filings_not_yet_public(tmp_path):
+    import json
+    from datetime import datetime, timezone
+
+    path = tmp_path / "audited.jsonl"
+    row = {
+        "freeze_type": "leveraged_distribution_audited_income_forecast",
+        "symbol": "SQQQ",
+        "ex_date": "2026-12-23",
+        "freeze_utc": "2026-12-10T00:00:00+00:00",
+        "source_filed_date": "2026-12-16",
+        "audited_income_distribution_yield_bp": 100.0,
+    }
+    path.write_text(json.dumps(row) + "\n")
+    cutoff = int(datetime(2026, 12, 15, tzinfo=timezone.utc).timestamp() * 1000)
+    assert latest_rows(path, "leveraged_distribution_audited_income_forecast", cutoff) == {}
+
+
+def test_missing_requested_audited_input_fails_closed(tmp_path, monkeypatch):
+    import sys
+
+    from scripts import freeze_leveraged_distribution_ensemble_forecast as mod
+
+    trailing = tmp_path / "trailing.jsonl"
+    structural = tmp_path / "structural.jsonl"
+    trailing.write_text("")
+    structural.write_text("")
+    monkeypatch.setattr(sys, "argv", [
+        "freeze",
+        "--trailing-path", str(trailing),
+        "--structural-path", str(structural),
+        "--audited-income-path", str(tmp_path / "missing.jsonl"),
+        "--out", str(tmp_path / "out.jsonl"),
+    ])
+    try:
+        mod.main()
+    except FileNotFoundError as exc:
+        assert "audited income path" in str(exc)
+    else:
+        raise AssertionError("missing audited input must fail closed")

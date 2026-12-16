@@ -4,7 +4,7 @@ from __future__ import annotations
 import argparse
 import json
 import time
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 
@@ -17,6 +17,23 @@ def parse_utc_ms(value: str | None) -> int | None:
         return None
     try:
         return int(datetime.fromisoformat(str(value).replace("Z", "+00:00")).timestamp() * 1000)
+    except ValueError:
+        return None
+
+
+def publication_end_ms(value: str | None) -> int | None:
+    """Conservative UTC availability time for a filing date or timestamp."""
+    if not value:
+        return None
+    text = str(value)
+    try:
+        if len(text) == 10 and text[4] == "-" and text[7] == "-":
+            dt = datetime.fromisoformat(text).replace(tzinfo=timezone.utc) + timedelta(days=1) - timedelta(milliseconds=1)
+        else:
+            dt = datetime.fromisoformat(text.replace("Z", "+00:00"))
+            if dt.tzinfo is None:
+                dt = dt.replace(tzinfo=timezone.utc)
+        return int(dt.timestamp() * 1000)
     except ValueError:
         return None
 
@@ -34,6 +51,11 @@ def latest_rows(path: Path, freeze_type: str, freeze_ms: int | None = None) -> d
                 continue
             row_ms = parse_utc_ms(row.get("freeze_utc"))
             if freeze_ms is not None and (row_ms is None or row_ms > int(freeze_ms)):
+                continue
+            if freeze_ms is not None and any(
+                (publication_ms := publication_end_ms(row.get(field))) is not None and publication_ms > int(freeze_ms)
+                for field in ("source_filed_date", "nport_filed_date")
+            ):
                 continue
             key = (row.get("symbol"), row.get("ex_date"))
             prior = rows.get(key)
