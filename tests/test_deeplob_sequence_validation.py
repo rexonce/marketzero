@@ -32,3 +32,33 @@ def test_deeplob_forward_shape():
     model = seq.DeepLOB(12)
     out = model(torch.zeros((4, 20, 12)))
     assert out.shape == (4,)
+
+
+def test_parse_file_computes_spread_from_each_row_not_last_row(monkeypatch, tmp_path):
+    import gzip, json
+    monkeypatch.setattr(seq, "BASE", str(tmp_path))
+    monkeypatch.setattr(seq, "CACHE", str(tmp_path / "cache"))
+    monkeypatch.setattr(seq, "SYMS", ["TESTUSDT"])
+    monkeypatch.setattr(seq, "LEVELS", 2)
+    (tmp_path / "cache").mkdir()
+    path = tmp_path / "binance_execution_stream_20260101_00.jsonl.gz"
+    with gzip.open(path, "wt") as handle:
+        for i in range(100):
+            bb = 100.0 + i * 0.01
+            aa = bb + (0.01 if i == 0 else 0.03)
+            row = {
+                "recv_unix": 1000.0 + i * 0.5,
+                "stream": "testusdt@depth20@500ms",
+                "symbol": "TESTUSDT",
+                "data": {
+                    "b": [[f"{bb:.2f}", "1"], [f"{bb - 0.01:.2f}", "2"]],
+                    "a": [[f"{aa:.2f}", "1"], [f"{aa + 0.01:.2f}", "2"]],
+                },
+            }
+            handle.write(json.dumps(row) + "\n")
+    assert seq.parse_file("20260101_00") == ("20260101_00", "parsed")
+    z = np.load(seq.cache_path("20260101_00"))
+    x = z["s0_x"]
+    spread_idx = 4 * 2 + 3
+    assert abs(float(x[0, spread_idx]) - ((100.01 / 100.0 - 1) * 1e4)) < 1e-5
+    assert float(x[1, spread_idx]) > float(x[0, spread_idx])

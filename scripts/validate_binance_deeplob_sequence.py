@@ -24,7 +24,7 @@ def openp(p):
     return gzip.open(p,'rt',encoding='utf8',errors='ignore') if p.endswith('.gz') else open(p,encoding='utf8',errors='ignore')
 
 def cache_path(hour):
-    key=hashlib.sha256((str(BASE)+"|"+hour+"|"+",".join(SYMS)+"|"+str(LEVELS)).encode()).hexdigest()[:16]
+    key=hashlib.sha256((str(BASE)+"|"+hour+"|"+",".join(SYMS)+"|"+str(LEVELS)+"|v2").encode()).hexdigest()[:16]
     return f'{CACHE}/{hour}_{key}.npz'
 
 def parse_file(hour):
@@ -56,6 +56,7 @@ def parse_file(hour):
         if len(rows)<100:continue
         rows.sort(key=lambda z:z[0]);mids=[]
         for t,mid,bp,ap in rows:
+            bb=bp[0,0];aa=ap[0,0]
             mids.append(mid)
             feat=[]
             for i in range(LEVELS):
