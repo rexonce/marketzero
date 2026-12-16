@@ -23,7 +23,7 @@ MARKET_STATUS_URL = "https://www.binance.com/bapi/defi/v1/public/wallet-direct/b
 HEADERS = {"Accept-Encoding": "identity", "User-Agent": "marketzero-research/1.0"}
 
 CORE_SYMBOLS = [
-    "AVGO", "AGPU", "AMD", "CRCL", "DRAM", "EWY", "GOOGL", "INTC", "INTW", "KORU", "LITE", "MRVL", "MSTR", "MU", "MUU", "MVLL", "NBIS", "NVDA", "QQQ", "SKDD", "SKHY", "SKUU", "SNDK", "SNXX", "SOXL", "SOXS", "SPCX", "SQQQ", "TQQQ", "TSLA", "TMF", "UVXY",
+    "AVGO", "AGPU", "AMD", "CRCL", "CRM", "DRAM", "EWY", "GOOGL", "INTC", "INTW", "KORU", "LITE", "META", "MRVL", "MSTR", "MU", "MUU", "MVLL", "NBIS", "NVDA", "QQQ", "SKDD", "SKHY", "SKUU", "SNDK", "SNXX", "SOXL", "SOXS", "SPCX", "SPY", "SQQQ", "TQQQ", "TSLA", "TMF", "UVXY",
 ]
 
 
