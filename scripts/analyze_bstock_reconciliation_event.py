@@ -91,7 +91,7 @@ def heartbeat_coverage(rows: list[dict], start_ms: int, end_ms: int, max_gap_ms:
     return out
 
 
-def undated_burn_rows(rows: list[dict], symbol: str) -> list[dict]:
+def undated_burn_rows(rows: list[dict], symbol: str, start_ms: int) -> list[dict]:
     out = []
     for row in rows:
         if row.get("event_type") != "bstock_transfer" or str(row.get("symbol") or "").upper() != symbol.upper():
@@ -100,8 +100,16 @@ def undated_burn_rows(rows: list[dict], symbol: str) -> list[dict]:
             continue
         try:
             int(row["block_timestamp_unix"])
+            continue
         except (KeyError, TypeError, ValueError):
-            out.append(row)
+            pass
+        try:
+            captured_ms = int(row.get("captured_ms") or parse_ms(row["captured_utc"]))
+        except (KeyError, TypeError, ValueError):
+            captured_ms = None
+        if captured_ms is not None and captured_ms < start_ms:
+            continue
+        out.append(row)
     return out
 
 
@@ -129,7 +137,7 @@ def analyze_reconciliation_event(
     if activation_total is not None and record_total > 0.0:
         final_net_inflation = float(activation_total) - record_total
     coverage = heartbeat_coverage(transfers, burn_start_ms, burn_end_ms)
-    undated_burns = undated_burn_rows(transfers, symbol)
+    undated_burns = undated_burn_rows(transfers, symbol, burn_start_ms)
     coverage["undated_burn_event_count"] = len(undated_burns)
     if undated_burns and coverage["complete"]:
         coverage["complete"] = False

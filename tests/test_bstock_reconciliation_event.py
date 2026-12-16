@@ -110,3 +110,26 @@ def test_undated_burn_prevents_certified_window_total():
     assert row["transfer_capture_coverage"]["undated_burn_event_count"] == 1
     assert row["burn_total_is_complete_window_evidence"] is False
     assert row["reconciliation_observation"] == "incomplete_transfer_capture_coverage"
+
+
+
+def test_old_undated_burn_does_not_invalidate_later_window():
+    undated = {
+        "event_type": "bstock_transfer",
+        "symbol": "MUU",
+        "transfer_type": "burn",
+        "amount_raw_units": 20.0,
+        "captured_ms": 5_000,
+    }
+    row = analyze_reconciliation_event(
+        "MUU",
+        freeze(),
+        [hb(10_000), hb(20_000), hb(35_000), undated],
+        [supply(10_000, 150.0), supply(40_000, 130.0), supply(50_000, 130.0)],
+        15_000,
+        35_000,
+        60_000,
+    )
+    assert row["transfer_capture_coverage"]["undated_burn_event_count"] == 0
+    assert row["burn_total_is_complete_window_evidence"] is True
+    assert row["reconciliation_observation"] == "no_burn_observed_in_frozen_window"
