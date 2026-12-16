@@ -44,28 +44,33 @@ def source_path(hour, base_dir=None):
     return compressed if compressed.exists() else base / f"binance_execution_stream_{hour}.jsonl"
 
 
-def cache_path(hour, base_dir=None, symbols=None, cache_dir=None, levels=None):
+def source_metadata(hour, base_dir=None):
+    source = source_path(hour, base_dir)
+    try:
+        info = source.stat()
+        return f"{source}:{info.st_size}:{info.st_mtime_ns}"
+    except FileNotFoundError:
+        return f"{source}:missing"
+
+
+def cache_path(hour, base_dir=None, symbols=None, cache_dir=None, levels=None, source_meta=None):
     base = str(base_dir or BASE)
     syms = list(symbols or SYMS)
     cache = str(cache_dir or CACHE)
     level_count = int(levels or LEVELS)
-    source = source_path(hour, base)
-    try:
-        info = source.stat()
-        source_meta = f"{source}:{info.st_size}:{info.st_mtime_ns}"
-    except FileNotFoundError:
-        source_meta = f"{source}:missing"
+    if source_meta is None:
+        source_meta = source_metadata(hour, base)
     key = hashlib.sha256((base + "|" + hour + "|" + ",".join(syms) + "|" + str(level_count) + "|" + source_meta + "|v3").encode()).hexdigest()[:16]
     return str(Path(cache) / f"{hour}_{key}.npz")
 
 
-def parse_file(hour, base_dir=None, symbols=None, cache_dir=None, levels=None):
+def parse_file(hour, base_dir=None, symbols=None, cache_dir=None, levels=None, source_meta=None):
     base = str(base_dir or BASE)
     syms = list(symbols or SYMS)
     cache = str(cache_dir or CACHE)
     level_count = int(levels or LEVELS)
     secure_cache_dir(cache)
-    outcache = cache_path(hour, base, syms, cache, level_count)
+    outcache = cache_path(hour, base, syms, cache, level_count, source_meta)
     if os.path.exists(outcache):
         return hour, "cached"
     p = str(source_path(hour, base))
@@ -139,14 +144,14 @@ def parse_file(hour, base_dir=None, symbols=None, cache_dir=None, levels=None):
 
 
 def parse_file_job(job):
-    hour, base, syms, cache, level_count = job
-    return parse_file(hour, base, syms, cache, level_count)
+    hour, base, syms, cache, level_count, source_meta = job
+    return parse_file(hour, base, syms, cache, level_count, source_meta)
 
 
-def load_cached():
+def load_cached(source_metas=None):
     data={s:{'t':[],'x':[],'mid':[]} for s in SYMS}
     for hour in HOURS:
-        z=np.load(cache_path(hour))
+        z=np.load(cache_path(hour, source_meta=(source_metas or {}).get(hour)))
         for si,sym in enumerate(SYMS):
             data[sym]['t'].append(z[f's{si}_t']);data[sym]['x'].append(z[f's{si}_x']);data[sym]['mid'].append(z[f's{si}_mid'])
     for sym in SYMS:
@@ -274,9 +279,10 @@ def main(argv=None):
     LEVELS=args.levels;L=args.context_steps;H=args.horizon_steps;STRIDE=args.stride_steps;MAXGAP=args.max_gap_ms
     torch.manual_seed(11);np.random.seed(11)
     secure_cache_dir(CACHE)
-    jobs=[(hour,BASE,list(SYMS),CACHE,LEVELS) for hour in HOURS]
+    source_metas={hour:source_metadata(hour,BASE) for hour in HOURS}
+    jobs=[(hour,BASE,list(SYMS),CACHE,LEVELS,source_metas[hour]) for hour in HOURS]
     with Pool(max(1,args.processes)) as pool:print(list(pool.map(parse_file_job,jobs)),flush=True)
-    data=load_cached();X,y,tt,ltt,sid,spr=make_sequences(data)
+    data=load_cached(source_metas);X,y,tt,ltt,sid,spr=make_sequences(data)
     n=len(y)
     if n<100:raise ValueError('insufficient causal sequence rows')
     b1=int(n*.6);b2=int(n*.8)
