@@ -170,8 +170,9 @@ def analyze_snapshot_race(
     pre_mid = statistics.median(pre_mids)
     eq_mid = statistics.median(eq_mids)
     offsets = []
+    post_depth = [row for row in depth if int(row["recv_ms"]) >= snapshot_ms]
     for offset_secs in (1, 2, 5, 10, 20, 30, 60):
-        row = nearest_row(depth, snapshot_ms + offset_secs * 1000, 1800)
+        row = nearest_row(post_depth, snapshot_ms + offset_secs * 1000, 1800)
         if row is None:
             offsets.append({"offset_secs": offset_secs, "status": "missing_depth"})
             continue

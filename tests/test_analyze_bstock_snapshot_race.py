@@ -30,6 +30,16 @@ def test_snapshot_race_detects_stale_positive_bid():
     assert one["fixed_notional_sale"]["complete"] is False
 
 
+def test_post_offset_never_uses_pre_snapshot_depth():
+    snapshot = 1_000_000
+    rows = [depth(snapshot - 5_000, 99.8, 100.0), depth(snapshot - 500, 99.9, 100.1)]
+    for offset in (190_000, 240_000, 290_000):
+        rows.append(depth(snapshot + offset, 97.9, 98.1))
+    out = analyze_snapshot_race(rows, "MUU", snapshot)
+    one = next(row for row in out["offset_metrics"] if row["offset_secs"] == 1)
+    assert one["status"] == "missing_depth"
+
+
 def test_snapshot_race_insufficient_data_fails_closed():
     out = analyze_snapshot_race([], "MUU", 1_000_000)
     assert out["status"] == "insufficient_pre_or_equilibrium_depth"
