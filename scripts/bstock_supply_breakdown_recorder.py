@@ -176,6 +176,7 @@ def snapshot_supply_breakdown(session: requests.Session, symbol: str, contract: 
         errors = dict.fromkeys(labeled_addresses, "missing block number")
         roles = {}
         control = {}
+        contract_state = {}
     else:
         contract_state = {}
         control = {}

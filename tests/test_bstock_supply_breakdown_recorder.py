@@ -31,3 +31,17 @@ def test_bool_and_address_results():
     assert bool_hex_quantity(hex(1)) is True
     assert bool_hex_quantity(hex(0)) is False
     assert address_hex_result("0x" + "0" * 24 + "a" * 40) == "0x" + "a" * 40
+
+
+
+def test_missing_block_number_returns_error_row(monkeypatch):
+    import scripts.bstock_supply_breakdown_recorder as recorder
+
+    def failing_rpc(session, endpoint, method, params, timeout_secs):
+        raise RuntimeError("rpc unavailable")
+
+    monkeypatch.setattr(recorder, "rpc_call", failing_rpc)
+    row = recorder.snapshot_supply_breakdown(None, "MUU", "0x" + "1" * 40, {"hot": "0x" + "2" * 40}, 0.01)
+    assert row["block_number"] is None
+    assert row["contract_state"] is None
+    assert row["labeled_balances"]["hot"]["raw_balance"] is None
