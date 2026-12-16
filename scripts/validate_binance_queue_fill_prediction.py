@@ -127,6 +127,32 @@ def chronological_masks(frame: pd.DataFrame) -> tuple[np.ndarray, np.ndarray, np
     return train, val, test
 
 
+def episode_export_rows(frame: pd.DataFrame, columns: list[str], scores: dict[str, np.ndarray], train: np.ndarray, val: np.ndarray, test: np.ndarray, export_split: str, realized: np.ndarray, execution_savings: np.ndarray) -> list[dict]:
+    split = np.full(len(frame), "purged_boundary_gap", dtype=object)
+    split[train] = "train"
+    split[val] = "validation"
+    split[test] = "test"
+    indices = np.arange(len(frame)) if export_split == "all" else np.flatnonzero(test)
+    rows = []
+    for idx in indices:
+        item = {
+            "symbol": frame.iloc[idx]["symbol"],
+            "side": frame.iloc[idx]["side"],
+            "start_ms": int(frame.iloc[idx]["start_ms"]),
+            "event_ms": int(frame.iloc[idx]["event_ms"]),
+            "label_end_ms": int(frame.iloc[idx]["label_end_ms"]),
+            "split": str(split[idx]),
+            "filled": bool(frame.iloc[idx]["filled"]),
+            "passive_value_bps": float(realized[idx]) if np.isfinite(realized[idx]) else None,
+            "execution_savings_vs_taker_bps": float(execution_savings[idx]) if np.isfinite(execution_savings[idx]) else None,
+        }
+        item["features"] = {name: float(frame.iloc[idx][name]) for name in columns}
+        for score_name, score_values in scores.items():
+            item[f"score_{score_name}"] = float(score_values[idx])
+        rows.append(item)
+    return rows
+
+
 def standardize(x: np.ndarray, train: np.ndarray) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     mean = x[train].mean(axis=0)
     std = x[train].std(axis=0) + 1e-8
@@ -450,7 +476,7 @@ def path_start_ms(path: Path) -> int:
     return 2**62
 
 
-def validate_queue_fill_prediction(paths: list[Path], episode_interval_seconds: float, timeout_seconds: float, horizon_seconds: int, max_epochs: int = 40, episodes_out: Path | None = None) -> dict:
+def validate_queue_fill_prediction(paths: list[Path], episode_interval_seconds: float, timeout_seconds: float, horizon_seconds: int, max_epochs: int = 40, episodes_out: Path | None = None, episodes_split: str = "test") -> dict:
     plain_paths = sorted(materialize_plain_paths(paths), key=path_start_ms)
     depth_rows = 0
     trade_rows = 0
@@ -547,27 +573,12 @@ def validate_queue_fill_prediction(paths: list[Path], episode_interval_seconds: 
         "execution_savings": execution_metrics,
     }
     if episodes_out is not None:
-        test_rows = []
-        for idx in np.flatnonzero(test):
-            item = {
-                "symbol": frame.iloc[idx]["symbol"],
-                "side": frame.iloc[idx]["side"],
-                "start_ms": int(frame.iloc[idx]["start_ms"]),
-                "event_ms": int(frame.iloc[idx]["event_ms"]),
-                "label_end_ms": int(frame.iloc[idx]["label_end_ms"]),
-                "filled": bool(frame.iloc[idx]["filled"]),
-                "passive_value_bps": float(realized[idx]) if np.isfinite(realized[idx]) else None,
-                "execution_savings_vs_taker_bps": float(execution_savings[idx]) if np.isfinite(execution_savings[idx]) else None,
-            }
-            item["features"] = {name: float(frame.iloc[idx][name]) for name in columns}
-            for score_name, score_values in scores.items():
-                item[f"score_{score_name}"] = float(score_values[idx])
-            test_rows.append(item)
+        export_rows = episode_export_rows(frame, columns, scores, train, val, test, episodes_split, realized, execution_savings)
         episodes_out = Path(episodes_out)
         episodes_out.parent.mkdir(parents=True, exist_ok=True)
         opener = gzip.open if episodes_out.suffix == ".gz" else open
         with opener(episodes_out, "wt", encoding="utf-8") as handle:
-            for item in test_rows:
+            for item in export_rows:
                 handle.write(json.dumps(item, allow_nan=False) + "\n")
 
     return {
@@ -582,7 +593,7 @@ def validate_queue_fill_prediction(paths: list[Path], episode_interval_seconds: 
         "split_counts": {"train": int(train.sum()), "validation": int(val.sum()), "test": int(test.sum())},
         "metrics": metrics,
         "policy": policy_rows(frame, test, val, scores, realized, execution_savings),
-        "episodes_path_note": "test episodes include outcome labels, validation-frozen scores, and causal feature values when --episodes-out is provided",
+        "episodes_path_note": "exported episodes include outcome labels, causal feature values, model scores, and split labels when --episodes-out is provided; --episodes-split all additionally exports train/validation and purged boundary rows for downstream research. Scores are in-sample for train rows and must not be reused as downstream validation evidence",
     }
 
 
@@ -595,12 +606,13 @@ def parse_args(argv=None):
     parser.add_argument("--max-epochs", type=int, default=40)
     parser.add_argument("--out", type=Path, default=None)
     parser.add_argument("--episodes-out", type=Path, default=None)
+    parser.add_argument("--episodes-split", choices=("test", "all"), default="test")
     return parser.parse_args(argv)
 
 
 def main(argv=None) -> int:
     args = parse_args(argv)
-    result = validate_queue_fill_prediction(args.paths, args.episode_interval_secs, args.timeout_secs, args.horizon_secs, args.max_epochs, args.episodes_out)
+    result = validate_queue_fill_prediction(args.paths, args.episode_interval_secs, args.timeout_secs, args.horizon_secs, args.max_epochs, args.episodes_out, args.episodes_split)
     text = json.dumps(result, indent=2, allow_nan=False)
     if args.out:
         args.out.parent.mkdir(parents=True, exist_ok=True)

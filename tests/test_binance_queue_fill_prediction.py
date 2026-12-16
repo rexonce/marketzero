@@ -1,7 +1,7 @@
 import numpy as np
 import pandas as pd
 
-from scripts.validate_binance_queue_fill_prediction import chronological_masks, fit_binary_probabilities, policy_rows, prepare_frame, simulate_streaming_segments
+from scripts.validate_binance_queue_fill_prediction import chronological_masks, episode_export_rows, fit_binary_probabilities, policy_rows, prepare_frame, simulate_streaming_segments
 
 
 def synthetic_episodes():
@@ -229,6 +229,30 @@ def test_policy_execution_metrics_do_not_condition_on_passive_markout_availabili
     assert baseline["mean_execution_savings_vs_taker_bps"] == 1.0
     selected = next(row for row in rows if row["policy"] == "top10_score")
     assert selected["execution_label_coverage"] == 1.0
+
+
+def test_episode_export_all_preserves_split_labels_and_purge_gaps():
+    frame = pd.DataFrame({
+        "symbol": ["X", "X", "X"],
+        "side": ["buy", "buy", "sell"],
+        "start_ms": [0, 30_000, 60_000],
+        "event_ms": [5_000, 35_000, 65_000],
+        "label_end_ms": [65_000, 95_000, 125_000],
+        "filled": [True, False, True],
+        "initial_spread_bps": [1.0, 1.0, 2.0],
+    })
+    train = np.array([True, False, False])
+    val = np.array([False, False, False])
+    test = np.array([False, False, True])
+    realized = np.array([1.0, np.nan, 2.0])
+    execution = np.array([0.5, -1.0, 1.5])
+    scores = {"toy": np.array([0.1, 0.2, 0.3])}
+    rows = episode_export_rows(frame, ["initial_spread_bps"], scores, train, val, test, "all", realized, execution)
+    assert [row["split"] for row in rows] == ["train", "purged_boundary_gap", "test"]
+    assert rows[1]["passive_value_bps"] is None
+    test_rows = episode_export_rows(frame, ["initial_spread_bps"], scores, train, val, test, "test", realized, execution)
+    assert len(test_rows) == 1 and test_rows[0]["split"] == "test"
+    assert test_rows[0]["score_toy"] == 0.3
 
 
 def test_missing_cleanup_quote_does_not_change_timeout_split_membership():
