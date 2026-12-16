@@ -52,3 +52,10 @@ def test_futures_recv_unix_is_accepted_as_causal_timestamp():
     fut["recv_unix"] = 1.0
     out = freeze_entry([spot_depth()], [fut], "CRM", 10_000_000, 1_000, 19.0, 1000.0)
     assert out["status"] == "frozen_entry"
+
+
+def test_spot_symbol_input_is_normalized_to_canonical_base():
+    out = freeze_entry([spot_depth()], [fut_depth()], "CRMBUSDT", 10_000_000, 1_000, 19.0, 1000.0)
+    assert out["status"] == "frozen_entry"
+    assert out["symbol"] == "CRM"
+    assert out["perp_symbol"] == "CRMUSDT"

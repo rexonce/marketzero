@@ -211,7 +211,7 @@ def freeze_entry(
     forecast_net_increment_bp: float,
     notional_usd: float,
 ) -> dict:
-    symbol = symbol.upper()
+    symbol, _ = normalize_bstock_base(symbol)
     spot = latest_before(
         spot_rows,
         lambda row: row.get("symbol") == symbol and row.get("type") == "spot_ws_partial_depth",
