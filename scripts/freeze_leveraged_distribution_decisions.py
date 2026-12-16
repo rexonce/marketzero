@@ -223,8 +223,23 @@ def main() -> int:
     for path in args.calendar_paths:
         calendar_rows.extend(read_jsonl(Path(path)))
     forecast_rows = read_jsonl(args.forecast_path)
-    rows = freeze_decisions(shadow_rows, calendar_rows, forecast_rows, args.futures_dir, args.spot_dir, args.ex_date, now_ms)
     existing = existing_keys(args.out)
+    due_keys = set()
+    for freeze in shadow_rows:
+        if freeze.get("freeze_type") != "leveraged_distribution_announcement_reaction_shadow":
+            continue
+        if str(freeze.get("ex_date")) != args.ex_date:
+            continue
+        try:
+            decision_ms = parse_ms(freeze["reference_time_utc"]) - 3_600_000
+        except Exception:
+            continue
+        if now_ms >= decision_ms:
+            due_keys.add((str(freeze.get("event_key")), iso_ms(decision_ms)))
+    if due_keys and due_keys.issubset(existing):
+        print(json.dumps({"evaluated": 0, "new_rows": 0, "entered": 0, "skipped_existing_decisions": len(due_keys)}))
+        return 0
+    rows = freeze_decisions(shadow_rows, calendar_rows, forecast_rows, args.futures_dir, args.spot_dir, args.ex_date, now_ms)
     new_rows = [row for row in rows if (str(row.get("event_key")), str(row.get("decision_time_utc"))) not in existing]
     if new_rows:
         args.out.parent.mkdir(parents=True, exist_ok=True)

@@ -1,3 +1,4 @@
+import json
 from scripts.leveraged_distribution_policy import distribution_net70_bp, expected_edge_bp
 
 
@@ -58,3 +59,35 @@ def test_freeze_decisions_ranks_top_three_positive_candidates(monkeypatch):
     assert entered == {"AAA", "BBB", "CCC"}
     assert [row for row in out if row["symbol"] == "DDD"][0]["decision_reason"] == "positive_edge_but_ranked_below_max_positions"
     assert [row for row in out if row["symbol"] == "EEE"][0]["decision_reason"] == "nonpositive_expected_net_edge"
+
+
+def test_freeze_decision_main_skips_already_frozen_due_events(tmp_path, monkeypatch, capsys):
+    import sys
+    import scripts.freeze_leveraged_distribution_decisions as mod
+
+    shadow = tmp_path / "shadow.jsonl"
+    calendar = tmp_path / "calendar.jsonl"
+    forecast = tmp_path / "forecast.jsonl"
+    out = tmp_path / "decisions.jsonl"
+    shadow.write_text(json.dumps({
+        "freeze_type": "leveraged_distribution_announcement_reaction_shadow",
+        "event_key": "AAA|2026-12-23",
+        "symbol": "AAA",
+        "ex_date": "2026-12-23",
+        "reference_time_utc": "2026-12-23T01:00:00+00:00",
+    }) + "\n")
+    calendar.write_text("")
+    forecast.write_text("")
+    out.write_text(json.dumps({
+        "freeze_type": "leveraged_distribution_policy_decision",
+        "event_key": "AAA|2026-12-23",
+        "decision_time_utc": "2026-12-23T00:00:00+00:00",
+    }) + "\n")
+    monkeypatch.setattr(mod, "freeze_decisions", lambda *args, **kwargs: (_ for _ in ()).throw(AssertionError("must not re-evaluate")))
+    monkeypatch.setattr(sys, "argv", [
+        "freeze", "--shadow-freeze-path", str(shadow), "--calendar-paths", str(calendar),
+        "--forecast-path", str(forecast), "--futures-dir", str(tmp_path), "--spot-dir", str(tmp_path),
+        "--ex-date", "2026-12-23", "--out", str(out), "--asof-utc", "2026-12-23T00:00:01+00:00",
+    ])
+    assert mod.main() == 0
+    assert "skipped_existing_decisions" in capsys.readouterr().out
