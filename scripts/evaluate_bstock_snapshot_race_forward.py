@@ -19,6 +19,10 @@ EXIT_OFFSETS_SECS = (1, 2, 5, 10, 20, 30, 60, 120)
 NEAREST_TOLERANCE_MS = 1_800
 SPOT_FEE_RATE = 0.001
 PERP_TAKER_FEE_RATE = 0.0004
+LEVERAGED_SPECIAL_FUNDING_EXCLUDED = {
+    "INTW", "KORU", "MUU", "MVLL", "SKDD", "SKUU", "SNXX",
+    "SOXL", "SOXS", "SQQQ", "TMF", "TQQQ", "UVXY",
+}
 
 
 def utc_now() -> str:
@@ -93,6 +97,10 @@ def evaluate_race(entry_freeze: dict, spot_rows: list[dict], futures_rows: list[
         net_pnl = gross_pnl - roundtrip_fees
         forecast_bp = float(entry_freeze.get("forecast_net_increment_bp") or 0.0)
         credit_full = notional * forecast_bp / 10_000.0
+        canonical_base = str(entry_freeze.get("symbol") or "").upper()
+        leveraged_excluded = canonical_base in LEVERAGED_SPECIAL_FUNDING_EXCLUDED
+        special_cost_lower = 0.0 if leveraged_excluded else credit_full
+        special_cost_upper = 0.0 if leveraged_excluded else credit_full / 0.7
         arms.append({
             "offset_secs": offset,
             "status": "evaluated",
@@ -106,7 +114,12 @@ def evaluate_race(entry_freeze: dict, spot_rows: list[dict], futures_rows: list[
             "net_race_execution_return_bp": net_pnl / notional * 10_000.0,
             "zero_credit_total_pnl_usd": net_pnl,
             "full_credit_total_pnl_usd": net_pnl + credit_full,
-            "credit_scenario_note": "zero-credit is the conservative control; full-credit is only an accounting scenario until issuer/venue entitlement evidence is exact",
+            "perp_special_funding_treatment": "leveraged_etf_excluded" if leveraged_excluded else "estimated_regular_equity_short_pays_gross_dividend",
+            "estimated_perp_special_funding_cost_lower_usd": special_cost_lower,
+            "estimated_perp_special_funding_cost_upper_usd": special_cost_upper,
+            "full_credit_after_perp_special_funding_lower_pnl_usd": net_pnl + credit_full - special_cost_lower,
+            "full_credit_after_perp_special_funding_upper_pnl_usd": net_pnl + credit_full - special_cost_upper,
+            "credit_scenario_note": "zero-credit is the conservative execution control; special funding bounds use forecast net credit as gross (lower) and net/0.7 as gross withholding-normalized (upper) until exact dividend composition is known",
         })
     row = {**base, "status": "evaluated", "quantity": quantity, "arms": arms}
     canonical = json.dumps(row, sort_keys=True, separators=(",", ":"))

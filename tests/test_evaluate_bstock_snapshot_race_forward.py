@@ -83,3 +83,24 @@ def test_event_tape_paths_include_hour_of_last_fixed_exit(tmp_path):
         (tmp_path / f"binance_spot_race_stream_{hour}.jsonl").write_text("")
     paths = event_tape_paths(tmp_path, "binance_spot_race_stream", snap)
     assert len(paths) == 3
+
+
+def test_regular_equity_full_credit_includes_short_special_funding_bounds():
+    snap = parse_ms("2026-12-17T01:00:00Z")
+    spot = [depth(snap + 1000, [[101.0, 20.0]], [[102.0, 1.0]])]
+    fut = [depth(snap + 1000, [[99.0, 20.0]], [[100.0, 20.0]], futures=True)]
+    arm = evaluate_race(entry(), spot, fut, snap + 1500)["arms"][0]
+    assert arm["estimated_perp_special_funding_cost_lower_usd"] == 1.9
+    assert round(arm["estimated_perp_special_funding_cost_upper_usd"], 6) == round(1.9 / 0.7, 6)
+    assert round(arm["full_credit_after_perp_special_funding_lower_pnl_usd"], 6) == 7.2
+
+
+def test_leveraged_symbol_has_no_perp_special_funding_cost():
+    e = entry()
+    e["symbol"] = "MUU"
+    snap = parse_ms("2026-12-17T01:00:00Z")
+    spot = [depth(snap + 1000, [[101.0, 20.0]], [[102.0, 1.0]])]
+    fut = [depth(snap + 1000, [[99.0, 20.0]], [[100.0, 20.0]], futures=True)]
+    arm = evaluate_race(e, spot, fut, snap + 1500)["arms"][0]
+    assert arm["perp_special_funding_treatment"] == "leveraged_etf_excluded"
+    assert arm["estimated_perp_special_funding_cost_upper_usd"] == 0.0
