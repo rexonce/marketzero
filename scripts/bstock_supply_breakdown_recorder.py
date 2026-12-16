@@ -20,6 +20,9 @@ IS_TOKEN_PAUSED_SELECTOR = "0x5e76ad54"
 ALL_TOKENS_PAUSED_SELECTOR = "0xe1d4cf1f"
 BLOCKED_ADDRESSES_SELECTOR = "0x3f0a76c2"
 SANCTIONED_ADDRESSES_SELECTOR = "0xa556a563"
+DEFAULT_ADMIN_ROLE_SELECTOR = "0xa217fddf"
+ISSUER_ROLE_SELECTOR = "0x82aefa24"
+GET_ROLE_MEMBERS_SELECTOR = "0xa3246ad3"
 RPC_ENDPOINTS = ["https://bsc.publicnode.com", "https://bsc-rpc.publicnode.com", "https://bsc.api.pocket.network"]
 
 
@@ -89,6 +92,48 @@ def encode_address_word(address: str) -> str:
     return "0" * 24 + address.lower().removeprefix("0x")
 
 
+def decode_address_array(result: str | None) -> list[str] | None:
+    if result is None:
+        return None
+    try:
+        payload = result.removeprefix("0x")
+        offset = int(payload[:64], 16) * 2
+        count = int(payload[offset : offset + 64], 16)
+        start = offset + 64
+        return ["0x" + payload[start + i * 64 + 24 : start + (i + 1) * 64] for i in range(count)]
+    except (IndexError, TypeError, ValueError):
+        return None
+
+
+def role_members(session: requests.Session, contract: str, timeout_secs: float, block_tag: str) -> tuple[dict, dict]:
+    roles = {}
+    errors = {}
+    for key, selector in (("default_admin", DEFAULT_ADMIN_ROLE_SELECTOR), ("issuer", ISSUER_ROLE_SELECTOR)):
+        role_result, _, error = eth_call(session, contract, selector, timeout_secs, block_tag)
+        members = None
+        if not error and role_result is not None:
+            data = GET_ROLE_MEMBERS_SELECTOR + role_result.removeprefix("0x")
+            members_result, _, member_error = eth_call(session, contract, data, timeout_secs, block_tag)
+            members = decode_address_array(members_result)
+            if member_error:
+                error = member_error
+        roles[key] = members
+        if error or members is None:
+            errors[f"{key}_role_members"] = error or "could not decode role members"
+    return roles, errors
+
+
+def merge_role_addresses(labeled_addresses: dict[str, str], roles: dict) -> dict[str, str]:
+    merged = dict(labeled_addresses)
+    known = {address.lower() for address in labeled_addresses.values()}
+    for role_name, members in roles.items():
+        for index, address in enumerate(members or []):
+            if address.lower() not in known:
+                merged[f"{role_name}_role_{index}"] = address
+                known.add(address.lower())
+    return merged
+
+
 def control_state(session: requests.Session, contract: str, contract_state: dict, labeled_addresses: dict[str, str], timeout_secs: float, block_tag: str) -> tuple[dict, dict]:
     state = {}
     errors = {}
@@ -129,21 +174,25 @@ def snapshot_supply_breakdown(session: requests.Session, symbol: str, contract: 
         total_error = block_error or "missing block number"
         balances = {label: {"address": address.lower(), "raw_balance": None} for label, address in labeled_addresses.items()}
         errors = dict.fromkeys(labeled_addresses, "missing block number")
+        roles = {}
+        control = {}
     else:
         contract_state = {}
         control = {}
+        roles, role_errors = role_members(session, contract, timeout_secs, block_tag)
+        effective_addresses = merge_role_addresses(labeled_addresses, roles)
         total_result, _, total_error = eth_call(session, contract, TOTAL_SUPPLY_SELECTOR, timeout_secs, block_tag)
         total_supply = uint256_hex_quantity(total_result)
         balances = {}
-        errors = {}
-        for label, address in labeled_addresses.items():
+        errors = dict(role_errors)
+        for label, address in effective_addresses.items():
             value, error = balance_of(session, contract, address, timeout_secs, block_tag)
             balances[label] = {"address": address.lower(), "raw_balance": value}
             if error or value is None:
                 errors[label] = error or "missing balance"
         contract_state, state_errors = scalar_contract_state(session, contract, timeout_secs, block_tag)
         errors.update(state_errors)
-        control, control_errors = control_state(session, contract, contract_state, labeled_addresses, timeout_secs, block_tag)
+        control, control_errors = control_state(session, contract, contract_state, effective_addresses, timeout_secs, block_tag)
         errors.update(control_errors)
     tracked = sum(row["raw_balance"] or 0 for row in balances.values())
     critical_missing = total_supply is None or any(row["raw_balance"] is None for row in balances.values())
@@ -161,6 +210,7 @@ def snapshot_supply_breakdown(session: requests.Session, symbol: str, contract: 
         "total_supply_raw_units": total_supply,
         "contract_state": contract_state or None,
         "control_state": control or None,
+        "role_members": roles or None,
         "labeled_balances": balances,
         "tracked_labeled_raw_units": tracked,
         "unlabeled_raw_units": other,
