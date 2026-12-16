@@ -67,7 +67,9 @@ def ensemble_rows(trailing: dict, structural: dict, freeze_ms: int, overrides: d
             confidence = "no_evidence"
         override = (overrides or {}).get(key)
         if override is not None:
-            point = float(override.get("ensemble_distribution_yield_override_bp") or 0.0)
+            if override.get("ensemble_distribution_yield_override_bp") is None:
+                raise ValueError(f"audited override missing ensemble_distribution_yield_override_bp for {key}")
+            point = float(override["ensemble_distribution_yield_override_bp"])
             mode += "_audited_negative_control"
             confidence = "negative_control"
         row = {
@@ -116,6 +118,8 @@ def parse_args() -> argparse.Namespace:
 def main() -> None:
     args = parse_args()
     freeze_ms = int(args.freeze_ms) if args.freeze_ms is not None else int(time.time() * 1000)
+    if args.override_path and not args.override_path.exists():
+        raise FileNotFoundError(f"override path does not exist: {args.override_path}")
     rows = ensemble_rows(
         latest_rows(args.trailing_path, "leveraged_distribution_amount_forecast", freeze_ms),
         latest_rows(args.structural_path, "leveraged_distribution_structural_forecast", freeze_ms),

@@ -72,3 +72,14 @@ def test_audited_negative_control_overrides_structural_only_forecast():
     assert rows[0]["ensemble_distribution_yield_bp"] == 0.0
     assert rows[0]["confidence"] == "negative_control"
     assert rows[0]["audited_tax_override"]["override_reason"].startswith("audited")
+
+
+def test_audited_override_missing_yield_fails_closed():
+    structural = {("MVLL", "2026-12-29"): {"structural_distribution_yield_bp": 250.0}}
+    overrides = {("MVLL", "2026-12-29"): {"override_reason": "incomplete evidence"}}
+    try:
+        ensemble_rows({}, structural, 1_800_000_000_000, overrides)
+    except ValueError as exc:
+        assert "missing ensemble_distribution_yield_override_bp" in str(exc)
+    else:
+        raise AssertionError("missing override yield must fail closed")
