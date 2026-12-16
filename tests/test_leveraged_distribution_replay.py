@@ -542,3 +542,18 @@ def test_same_capture_snapshot_corrections_fail_closed_to_earliest_time():
         {"symbol": "SQQQ", "ex_date": "2026-12-23", "reference_time_utc": "2026-12-23T00:00:00+00:00", "captured_utc": "2026-12-22T20:00:00+00:00"},
     ]
     assert exact_event_reference_ms(freeze, rows) == int(pd.Timestamp("2026-12-23T00:00:00Z").timestamp() * 1000)
+
+
+def test_exact_multiplier_credit_after_exit_is_not_fixed_horizon_cash():
+    freeze = freeze_row()
+    freeze["reference_time_utc"] = "1970-01-01T00:00:03+00:00"
+    decision = {"branch": "test", "decision_ms": 1_000}
+    spots = [quote(2_000, 9.9, 10.0), quote(7_203_000, 10.5, 10.6), quote(8_000_000, 10.4, 10.5)]
+    perps = [quote(2_100, 10.0, 10.1), quote(7_203_100, 10.4, 10.5)]
+    series = [mult(0, 1.0), mult(8_000_000, 1.01)]
+    result = evaluate_branch(freeze, decision, 2.0, spots, perps, [], series)
+    assert result["multiplier_evidence"]["status"] == "observed"
+    assert result["exact_multiplier_credit_timing"] == "credited_after_exit"
+    assert result["credit_usd_scenarios"]["exact_multiplier_mark"] is None
+    assert result["total_bp_scenarios"]["exact_multiplier_mark"] is None
+    assert result["exact_multiplier_rebalanced_usd"] == pytest.approx(10.4)

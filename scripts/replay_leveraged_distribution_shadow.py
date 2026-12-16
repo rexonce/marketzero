@@ -705,10 +705,16 @@ def evaluate_branch(
     exact_rebalance_status = "unavailable"
     if ratio is not None and ratio > 1.0:
         exact_extra_units = spot_units * (ratio - 1.0)
-        credits["exact_multiplier_mark"] = exact_extra_units * spot_exit["bid"]
         saleable_ms = multiplier_saleable_ms(multiplier_evidence)
         if saleable_ms is not None:
             exact_credit_timing = "credited_before_exit" if saleable_ms <= exit_pair["execution_ms"] else "credited_after_exit"
+            # A fixed-horizon branch may consume only units that were effective
+            # and knowable before its exit. Post-exit credits are diagnostics
+            # for a longer horizon, not cash available to this branch.
+            if exact_credit_timing == "credited_before_exit":
+                credits["exact_multiplier_mark"] = exact_extra_units * spot_exit["bid"]
+            else:
+                credits["exact_multiplier_mark"] = None
             rebalance_quote = first_quote_at_or_after(spots, saleable_ms)
             if rebalance_quote is not None:
                 exact_rebalance_time = int(rebalance_quote["recv_ms"])
