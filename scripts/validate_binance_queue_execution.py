@@ -34,6 +34,7 @@ def simulate_passive_episode(
     side_name: str,
     timeout_seconds: float,
     markout_horizons_seconds: tuple[int, ...],
+    episode_start_ms: int | None = None,
 ) -> dict | None:
     """Simulate joining the visible best-touch queue behind all displayed size.
 
@@ -52,7 +53,7 @@ def simulate_passive_episode(
         order_price, queue_ahead = ask_price, ask_qty
     if not np.isfinite(order_price) or not np.isfinite(queue_ahead) or queue_ahead <= 0.0 or mid0 <= 0.0:
         return None
-    start_ms = int(start["recv_ms"])
+    start_ms = int(episode_start_ms) if episode_start_ms is not None else int(start["recv_ms"])
     timeout_ms = int(float(timeout_seconds) * 1000.0)
     end_ms = start_ms + timeout_ms
     symbol = start["symbol"]
@@ -202,16 +203,17 @@ def simulate_queue_execution(
         timeout_ms = int(float(timeout_seconds) * 1000.0)
         interval_ms = int(float(episode_interval_seconds) * 1000.0)
         first_ms = int(depth_group["recv_ms"].iloc[0])
-        next_ms = ((first_ms + interval_ms - 1) // interval_ms) * interval_ms
-        for idx, row in depth_group.iterrows():
-            recv_ms = int(row["recv_ms"])
-            if recv_ms < next_ms or recv_ms + timeout_ms > last_ms:
+        first_probe_ms = ((first_ms + interval_ms - 1) // interval_ms) * interval_ms
+        last_probe_ms = last_ms - timeout_ms
+        recv_times = depth_group["recv_ms"].to_numpy(dtype=np.int64)
+        for probe_ms in range(int(first_probe_ms), int(last_probe_ms) + 1, interval_ms):
+            idx = int(np.searchsorted(recv_times, probe_ms, side="right")) - 1
+            if idx < 0:
                 continue
             for side_name in SIDE_COLUMNS:
-                episode = simulate_passive_episode(depth_group, trade_group, idx, side_name, timeout_seconds, markout_horizons_seconds)
+                episode = simulate_passive_episode(depth_group, trade_group, idx, side_name, timeout_seconds, markout_horizons_seconds, episode_start_ms=probe_ms)
                 if episode is not None:
                     rows.append(episode)
-            next_ms = recv_ms + interval_ms
     return pd.DataFrame(rows)
 
 
