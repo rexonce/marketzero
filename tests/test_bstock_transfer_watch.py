@@ -93,3 +93,33 @@ def test_checkpoint_does_not_rewind_when_tip_lags(monkeypatch, tmp_path) -> None
     watch.scan_once(out, state, ["MUU"], 1.0, 10, 20, 0)
     watch.scan_once(out, state, ["MUU"], 1.0, 10, 20, 0)
     assert watch.load_state(state)["muu"]["last_scanned_block"] == 100
+
+
+def test_missing_block_timestamp_does_not_discard_transfer(monkeypatch) -> None:
+    import scripts.bstock_transfer_watch as watch
+
+    transfer_log = {
+        "topics": [
+            "0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef",
+            "0x" + "0" * 64,
+            "0x" + "5948602680fe4aea08d98302337a2715b3aadad1".rjust(64, "0"),
+        ],
+        "data": hex(10**18),
+        "blockNumber": hex(123),
+        "transactionHash": "0xabc",
+        "logIndex": "0x0",
+    }
+
+    def fake_rpc(session, method, params, timeout):
+        if method == "eth_getLogs":
+            return [transfer_log], "rpc", None
+        if method == "eth_getBlockByNumber":
+            return None, None, "header unavailable"
+        raise AssertionError(method)
+
+    monkeypatch.setattr(watch, "rpc_with_fallback", fake_rpc)
+    rows, errors = watch.scan_contract(None, "MUU", "0xcontract", 1, 1, 1.0, 10)
+    assert errors == []
+    assert len(rows) == 1
+    assert rows[0]["block_timestamp_unix"] is None
+    assert rows[0]["block_timestamp_error"] == "header unavailable"

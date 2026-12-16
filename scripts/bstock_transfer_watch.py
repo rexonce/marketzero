@@ -109,18 +109,21 @@ def scan_contract(session: requests.Session, symbol: str, contract: str, start_b
             continue
         logs.extend(result or [])
     rows = []
-    block_times: dict[int, int] = {}
+    block_times: dict[int, tuple[int | None, str | None]] = {}
     for log in logs:
         block_number = int(log["blockNumber"], 16)
         if block_number not in block_times:
             block, _, block_error = rpc_with_fallback(session, "eth_getBlockByNumber", [hex(block_number), False], timeout_secs)
             if block_error or not block:
-                errors.append(block_error or "missing block")
-                block_times[block_number] = None
+                block_times[block_number] = (None, block_error or "missing block")
             else:
-                block_times[block_number] = int(block["timestamp"], 16)
+                block_times[block_number] = (int(block["timestamp"], 16), None)
+        timestamp, timestamp_error = block_times[block_number]
         try:
-            rows.append(decode_transfer_log(log, symbol, contract, block_times.get(block_number)))
+            row = decode_transfer_log(log, symbol, contract, timestamp)
+            if timestamp_error is not None:
+                row["block_timestamp_error"] = timestamp_error
+            rows.append(row)
         except (KeyError, TypeError, ValueError) as exc:
             errors.append(f"decode {log.get('transactionHash')}: {exc}")
     if errors:
