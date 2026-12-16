@@ -82,13 +82,13 @@ def test_freeze_decision_main_skips_already_frozen_due_events(tmp_path, monkeypa
     out.write_text(json.dumps({
         "freeze_type": "leveraged_distribution_policy_decision",
         "event_key": "AAA|2026-12-23",
-        "decision_time_utc": "2026-12-22T23:00:00+00:00",
+        "decision_time_utc": "2026-12-22T22:00:00+00:00",
     }) + "\n")
     monkeypatch.setattr(mod, "freeze_decisions", lambda *args, **kwargs: (_ for _ in ()).throw(AssertionError("must not re-evaluate")))
     monkeypatch.setattr(sys, "argv", [
         "freeze", "--shadow-freeze-path", str(shadow), "--calendar-paths", str(calendar),
         "--forecast-path", str(forecast), "--futures-dir", str(tmp_path), "--spot-dir", str(tmp_path),
-        "--ex-date", "2026-12-23", "--out", str(out), "--asof-utc", "2026-12-22T23:00:01+00:00",
+        "--ex-date", "2026-12-23", "--out", str(out), "--asof-utc", "2026-12-22T22:00:01+00:00",
     ])
     assert mod.main() == 0
     assert "skipped_existing_decisions" in capsys.readouterr().out
@@ -102,3 +102,12 @@ def test_structural_only_very_low_confidence_forecast_is_halved():
     )
     assert value == 50.0
     assert "confidence_x0.5" in source
+
+
+def test_decision_time_uses_ex_midnight_only_for_same_day_events():
+    import scripts.freeze_leveraged_distribution_decisions as mod
+
+    same_day = {"ex_date": "2026-12-23", "reference_time_utc": "2026-12-23T01:00:00+00:00"}
+    delayed = {"ex_date": "2026-12-10", "reference_time_utc": "2026-12-17T01:00:00+00:00"}
+    assert mod.iso_ms(mod.decision_time_ms(same_day)) == "2026-12-22T22:00:00+00:00"
+    assert mod.iso_ms(mod.decision_time_ms(delayed)) == "2026-12-16T23:00:00+00:00"

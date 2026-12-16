@@ -29,12 +29,28 @@ SAFETY_MARGIN_BP = 10.0
 MAX_POSITIONS_PER_EX_DATE = 3
 MAX_STRUCTURAL_ONLY_PER_EX_DATE = 1
 NOTIONAL_USD_PER_LEG = 1000.0
-POLICY_NAME = "leveraged_distribution_event_carry_v1_3_two_sided_depth_gated"
+POLICY_NAME = "leveraged_distribution_event_carry_v1_4_snapshot_clock_gated"
 DECISION_HOURS_BEFORE_REFERENCE = 2.0
 # bookTicker is event-driven: no update means the best quote is unchanged, not necessarily stale.
 BOOKQUOTE_MAX_AGE_MS = 120_000
 BOOKQUOTE_SYNC_MAX_GAP_MS = 120_000
 PERP_DEPTH_TAIL_BYTES = 2_000_000
+
+
+
+
+def decision_time_ms(freeze: dict) -> int:
+    reference_ms = parse_ms(freeze["reference_time_utc"])
+    anchor_ms = reference_ms
+    try:
+        ex_date = datetime.fromisoformat(str(freeze.get("ex_date"))).date()
+        reference_dt = datetime.fromtimestamp(reference_ms / 1000, tz=timezone.utc)
+        if ex_date == reference_dt.date():
+            midnight_ms = int(datetime.combine(ex_date, datetime.min.time(), tzinfo=timezone.utc).timestamp() * 1000)
+            anchor_ms = min(reference_ms, midnight_ms)
+    except (TypeError, ValueError):
+        pass
+    return anchor_ms - int(DECISION_HOURS_BEFORE_REFERENCE * 3_600_000)
 
 
 def utc_now() -> str:
@@ -380,7 +396,7 @@ def freeze_decisions(
             continue
         if str(freeze.get("ex_date")) != ex_date:
             continue
-        decision_ms = parse_ms(freeze["reference_time_utc"]) - int(DECISION_HOURS_BEFORE_REFERENCE * 3_600_000)
+        decision_ms = decision_time_ms(freeze)
         if now_ms < decision_ms:
             continue
         rows.append((freeze, decision_ms))
@@ -448,7 +464,7 @@ def main() -> int:
         if str(freeze.get("ex_date")) != args.ex_date:
             continue
         try:
-            decision_ms = parse_ms(freeze["reference_time_utc"]) - int(DECISION_HOURS_BEFORE_REFERENCE * 3_600_000)
+            decision_ms = decision_time_ms(freeze)
         except Exception:
             continue
         if now_ms >= decision_ms:
