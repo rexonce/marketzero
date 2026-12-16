@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import argparse
 import bisect
+import gzip
 import json
 import sys
 import time
@@ -32,10 +33,25 @@ def read_jsonl(path: Path) -> list[dict]:
 
 
 
+def jsonl_variants(path: Path) -> list[Path]:
+    """Existing uncompressed or gzip-compressed variants of an hourly JSONL path."""
+    out = []
+    if path.exists():
+        out.append(path)
+    compressed = path.with_name(path.name + ".gz")
+    if compressed.exists():
+        out.append(compressed)
+    return out
+
+
 def iter_jsonl(path: Path):
     if not path.exists():
         return
-    with open(path, encoding="utf-8") as handle:
+    if str(path).endswith(".gz"):
+        handle_cm = gzip.open(path, "rt", encoding="utf-8")
+    else:
+        handle_cm = open(path, encoding="utf-8")
+    with handle_cm as handle:
         for line in handle:
             if not line.strip():
                 continue
@@ -63,21 +79,16 @@ def hourly_files(directory: Path, prefix: str, start_ms: int, end_ms: int) -> li
     cursor = start
     while cursor <= end:
         path = directory / f"{prefix}_{cursor:%Y%m%d_%H}.jsonl"
-        if path.exists():
-            out.append(path)
+        out.extend(jsonl_variants(path))
         cursor += timedelta(hours=1)
     return out
 
 
 def compact_covers_hour(path: Path, hour_start: datetime, tolerance_ms: int = 120_000) -> bool:
     try:
-        with open(path, encoding="utf-8") as handle:
-            for line in handle:
-                if not line.strip():
-                    continue
-                row = json.loads(line)
-                hour_ms = int(hour_start.replace(tzinfo=timezone.utc).timestamp() * 1000)
-                return int(row.get("recv_ms") or 0) <= hour_ms + tolerance_ms
+        for row in iter_jsonl(path):
+            hour_ms = int(hour_start.replace(tzinfo=timezone.utc).timestamp() * 1000)
+            return int(row.get("recv_ms") or 0) <= hour_ms + tolerance_ms
     except (OSError, json.JSONDecodeError, TypeError, ValueError):
         return False
     return False
@@ -91,13 +102,14 @@ def hourly_files_preferring_compact(directory: Path, compact_prefix: str, fallba
     while cursor <= end:
         compact = directory / f"{compact_prefix}_{cursor:%Y%m%d_%H}.jsonl"
         fallback = directory / f"{fallback_prefix}_{cursor:%Y%m%d_%H}.jsonl"
-        if compact.exists() and compact_covers_hour(compact, cursor):
-            out.append(compact)
+        compact_variants = jsonl_variants(compact)
+        fallback_variants = jsonl_variants(fallback)
+        covering_compact = next((path for path in compact_variants if compact_covers_hour(path, cursor)), None)
+        if covering_compact is not None:
+            out.append(covering_compact)
         else:
-            if fallback.exists():
-                out.append(fallback)
-            if compact.exists():
-                out.append(compact)
+            out.extend(fallback_variants)
+            out.extend(compact_variants)
         cursor += timedelta(hours=1)
     return out
 

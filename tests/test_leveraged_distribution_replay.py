@@ -589,3 +589,16 @@ def test_exact_multiplier_event_rows_become_effective_time_series(tmp_path):
     assert rows[0]["captured_ms"] == 3_600_000
     assert rows[0]["ui_multiplier"] == 1.01
     assert rows[0]["exact_event_transaction_hash"] == "0xabc"
+
+
+def test_hourly_files_read_gzip_compressed_jsonl(tmp_path):
+    import gzip
+    import json
+    from scripts.replay_leveraged_distribution_shadow import hourly_files, iter_jsonl
+
+    path = tmp_path / "binance_execution_stream_19700101_00.jsonl.gz"
+    with gzip.open(path, "wt", encoding="utf-8") as handle:
+        handle.write(json.dumps({"recv_ms": 0, "event": "x"}) + "\n")
+    files = hourly_files(tmp_path, "binance_execution_stream", 0, 1000)
+    assert files == [path]
+    assert list(iter_jsonl(files[0]))[0]["event"] == "x"
