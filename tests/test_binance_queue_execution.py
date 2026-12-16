@@ -147,3 +147,14 @@ def test_probes_intersecting_depth_capture_gap_are_not_counted_as_timeouts():
     assert 0 not in buy_starts
     assert 10_000 not in buy_starts
     assert 100_000 in buy_starts
+
+
+def test_quick_fill_before_depth_gap_is_not_discarded_by_post_fill_outage():
+    first = depth_frame(21)
+    second = depth_frame(181).iloc[100:].copy()
+    depth = pd.concat([first, second], ignore_index=True)
+    trades = trade_frame([["X", 5_000, 5_000, 1, 98.5, 1.0, True]])
+    episodes = simulate_queue_execution(depth, trades, episode_interval_seconds=10, timeout_seconds=30, markout_horizons_seconds=(30,))
+    first_buy = episodes[(episodes.start_ms == 0) & (episodes.side == "buy")].iloc[0]
+    assert bool(first_buy["filled"])
+    assert first_buy["fill_delay_seconds"] == 5.0

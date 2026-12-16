@@ -218,12 +218,14 @@ def simulate_queue_execution(
                 continue
             timeout_end_ms = probe_ms + timeout_ms
             gap_index = int(np.searchsorted(gap_ends, probe_ms, side="right"))
-            if gap_index < len(gap_starts) and int(gap_starts[gap_index]) < timeout_end_ms:
-                continue
             for side_name in SIDE_COLUMNS:
                 episode = simulate_passive_episode(depth_group, trade_group, idx, side_name, timeout_seconds, markout_horizons_seconds, episode_start_ms=probe_ms)
-                if episode is not None:
-                    rows.append(episode)
+                if episode is None:
+                    continue
+                observed_end_ms = int(episode["event_ms"]) if bool(episode["filled"]) else timeout_end_ms
+                if gap_index < len(gap_starts) and int(gap_starts[gap_index]) < observed_end_ms:
+                    continue
+                rows.append(episode)
     return pd.DataFrame(rows)
 
 
