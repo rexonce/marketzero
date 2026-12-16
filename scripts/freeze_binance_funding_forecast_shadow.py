@@ -29,6 +29,16 @@ from scripts.validate_binance_samevenue_carry import LEVERAGED_OR_INVERSE_SYMBOL
 from scripts.binance_live_basis_gate import evaluate_basis_gate, load_live_basis_quotes
 
 
+
+def utc_epoch_ms(ts: pd.Timestamp) -> int:
+    return int((as_naive_utc(ts) - pd.Timestamp("1970-01-01")).total_seconds() * 1000)
+
+
+def require_before_boundary(timestamp_ms: int, boundary: pd.Timestamp, label: str) -> None:
+    if int(timestamp_ms) >= utc_epoch_ms(boundary):
+        raise ValueError(f"{label} is not causally before decision boundary {boundary.isoformat()}")
+
+
 def train_funding_forecast_model(features: pd.DataFrame):
     from sklearn.linear_model import RidgeCV
     from sklearn.pipeline import make_pipeline
@@ -162,6 +172,7 @@ def main() -> int:
         candidate_symbols = [str(row["symbol"]) for row in selected]
         try:
             asof_ms = int(time.time() * 1000)
+            require_before_boundary(asof_ms, boundary, "live basis signal timestamp")
             live_quotes = load_live_basis_quotes(root, candidate_symbols, asof_ms, 3_600_000)
             basis_gate = evaluate_basis_gate(live_quotes, candidate_symbols, asof_ms)
             passed = {symbol for symbol, row in (basis_gate.get("symbols") or {}).items() if row.get("pass")}
@@ -203,6 +214,7 @@ def main() -> int:
             },
         },
     }
+    require_before_boundary(int(time.time() * 1000), boundary, "immutable decision write time")
     path = Path(args.decisions)
     if path.exists():
         for line in path.read_text().splitlines():

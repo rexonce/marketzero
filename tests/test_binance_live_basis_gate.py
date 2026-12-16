@@ -66,3 +66,14 @@ def test_live_quote_loader_uses_receive_time_and_symbol_subset(tmp_path):
     loaded = load_live_basis_quotes(tmp_path, ["NVDA"], end_ms, 60 * 60_000)
     assert loaded["NVDA"]["perp"][0]["ms"] == ts
     assert loaded["NVDA"]["spot"][0]["ms"] == ts + 100
+
+
+def test_freeze_timing_guard_rejects_boundary_or_later_timestamps():
+    import pandas as pd
+    import pytest
+    from scripts.freeze_binance_funding_forecast_shadow import require_before_boundary, utc_epoch_ms
+
+    boundary = pd.Timestamp("2026-12-16T08:00:00")
+    require_before_boundary(utc_epoch_ms(boundary) - 1, boundary, "test timestamp")
+    with pytest.raises(ValueError, match="causally before"):
+        require_before_boundary(utc_epoch_ms(boundary), boundary, "test timestamp")
