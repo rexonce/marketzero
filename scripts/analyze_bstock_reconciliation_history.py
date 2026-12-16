@@ -202,6 +202,13 @@ def summarize_operations(symbol: str, contract: str, start_unix: int, operations
     return row
 
 
+def parse_unix_utc(value: str) -> int:
+    parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
+    if parsed.tzinfo is None:
+        parsed = parsed.replace(tzinfo=timezone.utc)
+    return int(parsed.timestamp())
+
+
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--symbol", required=True)
@@ -212,7 +219,7 @@ def main() -> int:
     parser.add_argument("--sleep-secs", type=float, default=3.0)
     parser.add_argument("--out", type=Path, required=True)
     args = parser.parse_args()
-    start_unix = int(datetime.fromisoformat(args.start_utc.replace("Z", "+00:00")).timestamp())
+    start_unix = parse_unix_utc(args.start_utc)
     operations, fetch_meta = fetch_binplorer_operations(args.contract, start_unix, args.max_pages, args.sleep_secs)
     row = summarize_operations(args.symbol, args.contract, start_unix, operations, args.inventory_address)
     row.update(fetch_meta)

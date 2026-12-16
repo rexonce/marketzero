@@ -1,6 +1,7 @@
 from scripts.analyze_bstock_reconciliation_history import (
     burn_time_pattern,
     fetch_binplorer_operations,
+    parse_unix_utc,
     daily_totals,
     net_address_flows,
     summarize_operations,
@@ -118,3 +119,8 @@ def test_binplorer_max_pages_marks_history_partial(monkeypatch):
     _, meta = fetch_binplorer_operations("0xabc", 50, max_pages=1, sleep_secs=0)
     assert meta["history_complete_to_start"] is False
     assert meta["partial_history_reason"] == "max_pages reached before crossing start_unix"
+
+
+
+def test_naive_start_utc_is_interpreted_as_utc():
+    assert parse_unix_utc("2026-12-10T01:00:00") == parse_unix_utc("2026-12-10T01:00:00Z")
