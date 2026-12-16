@@ -111,3 +111,21 @@ def test_condense_tape_reads_gzip_and_strips_suffix(tmp_path):
     out = out_dir / "binance_execution_stream_20261216_00.jsonl"
     assert out.exists()
     assert json.loads(out.read_text().splitlines()[0])["event"] == "bookTicker"
+
+
+def test_condense_compressed_archive_replaces_partial_active_output(tmp_path):
+    import gzip
+    import json
+    import os
+    from scripts.condense_binance_samevenue_tape import should_refresh
+
+    src = tmp_path / "binance_execution_stream_20261216_00.jsonl.gz"
+    dst = tmp_path / "binance_execution_stream_20261216_00.jsonl"
+    src.write_bytes(b"x")
+    dst.write_text("partial")
+    old = src.stat().st_mtime - 10
+    os.utime(dst, (old, old))
+    assert should_refresh(src, dst, refresh_current=False) is True
+    new = src.stat().st_mtime + 10
+    os.utime(dst, (new, new))
+    assert should_refresh(src, dst, refresh_current=False) is False

@@ -87,6 +87,8 @@ def condense_spot_file(src: Path, dst: Path, symbols: set[str]) -> int:
 def should_refresh(src: Path, dst: Path, refresh_current: bool) -> bool:
     if not dst.exists():
         return True
+    if src.name.endswith(".gz"):
+        return src.stat().st_mtime > dst.stat().st_mtime
     return refresh_current and src.stat().st_mtime > dst.stat().st_mtime
 
 
