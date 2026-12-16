@@ -212,6 +212,23 @@ def analyze_adjustment(
                             "no_withholding": (row["implied_conversion_price_no_withholding"] / float(effective_spot) - 1.0) * 100.0,
                             "with_30pct_withholding": (row["implied_conversion_price_with_30pct_withholding"] / float(effective_spot) - 1.0) * 100.0,
                         }
+                    distance_by_label = {}
+                    for item in snapshots:
+                        spot_mid = item.get("spot_mid")
+                        if not spot_mid:
+                            continue
+                        distance_by_label[item["label"]] = {
+                            "no_withholding": abs(row["implied_conversion_price_no_withholding"] / float(spot_mid) - 1.0) * 100.0,
+                            "with_30pct_withholding": abs(row["implied_conversion_price_with_30pct_withholding"] / float(spot_mid) - 1.0) * 100.0,
+                        }
+                    if distance_by_label:
+                        row["implied_price_distance_to_spot_pct"] = distance_by_label
+                        effective_distances = distance_by_label.get("effective")
+                        if effective_distances:
+                            row["nearest_withholding_hypothesis_at_effective_spot"] = min(
+                                effective_distances,
+                                key=lambda key: effective_distances[key],
+                            )
             except (TypeError, ValueError, ZeroDivisionError):
                 pass
         if ratio_bp is not None:
