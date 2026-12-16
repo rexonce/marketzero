@@ -142,7 +142,7 @@ def event_rows(logs: list[tuple[str, dict]], rpc_url: str, scan_meta: dict) -> l
             "block_utc": datetime.fromtimestamp(block_unix, timezone.utc).isoformat() if block_unix else None,
             "captured_utc": utc_now(),
             "lead_seconds": vals[2] - block_unix if block_unix else None,
-            "scan_mode": "all_bstock_recent_block_batch_poll",
+            "scan_mode": "all_bstock_confirmed_checkpoint_batch_poll",
             "scan_latest_block": scan_meta.get("latest_block"),
         }
         rows.append(row)
@@ -166,49 +166,68 @@ def append_rows(path: Path, rows: list[dict]) -> None:
             handle.write(json.dumps(row, sort_keys=True) + "\n")
 
 
-def scan_once(rpc_url: str, contracts: dict[str, str], out: Path, lookback_blocks: int = 499, catchup: bool = True) -> dict:
+def coverage_checkpoint(rows: list[dict]) -> int | None:
+    values = []
+    for row in rows:
+        if row.get("event_type") != "bstock_multiplier_precommitment_scan_heartbeat":
+            continue
+        if row.get("coverage_complete_through_block") is not None:
+            values.append(int(row["coverage_complete_through_block"]))
+        elif row.get("latest_block") is not None and not row.get("rpc_error_count"):
+            values.append(int(row["latest_block"]))
+    return max(values) if values else None
+
+
+def scan_once(rpc_url: str, contracts: dict[str, str], out: Path, lookback_blocks: int = 499, confirmation_blocks: int = 15) -> dict:
     existing = read_jsonl(out)
     seen = seen_keys(existing)
+    chain_latest = int(single_result(rpc_batch(rpc_url, [{"method": "eth_blockNumber", "params": []}])[0]), 16)
+    confirmed_latest = max(0, chain_latest - int(confirmation_blocks))
+    previous_checkpoint = coverage_checkpoint(existing)
+    scan_start = max(0, confirmed_latest - int(lookback_blocks)) if previous_checkpoint is None else previous_checkpoint + 1
+    complete_through = previous_checkpoint
     all_new_rows = []
     errors = []
-    latest_scanned = None
-    if catchup:
-        heartbeats = [row for row in existing if row.get("event_type") == "bstock_multiplier_precommitment_scan_heartbeat" and row.get("latest_block") is not None]
-        if heartbeats:
-            previous_latest = max(int(row["latest_block"]) for row in heartbeats)
-            current_latest = int(single_result(rpc_batch(rpc_url, [{"method": "eth_blockNumber", "params": []}])[0]), 16)
-            if current_latest - previous_latest > int(lookback_blocks):
-                # Re-scan any sleep/restart gap in RPC-sized chunks. One log query covers every contract.
-                chunk_start = previous_latest + 1
-                while chunk_start <= current_latest:
-                    chunk_end = min(current_latest, chunk_start + int(lookback_blocks))
-                    logs, chunk_errors = scan_range_logs(rpc_url, contracts, chunk_start, chunk_end)
-                    rows = event_rows(logs, rpc_url, {"latest_block": chunk_end})
-                    all_new_rows.extend(row for row in rows if (str(row.get("transaction_hash")), int(row.get("log_index") or 0)) not in seen)
-                    seen.update((str(row.get("transaction_hash")), int(row.get("log_index") or 0)) for row in rows)
-                    errors.extend(chunk_errors)
-                    latest_scanned = chunk_end
-                    chunk_start = chunk_end + 1
-    logs, meta = scan_contracts(rpc_url, contracts, lookback_blocks)
-    rows = event_rows(logs, rpc_url, meta)
-    new_rows = [row for row in rows if (str(row.get("transaction_hash")), int(row.get("log_index") or 0)) not in seen]
-    all_new_rows.extend(new_rows)
-    errors.extend(meta.get("errors") or [])
-    latest_scanned = meta["latest_block"] if latest_scanned is None else max(latest_scanned, meta["latest_block"])
+    raw_event_count = 0
+    chunk_start = scan_start
+    while chunk_start <= confirmed_latest:
+        chunk_end = min(confirmed_latest, chunk_start + int(lookback_blocks))
+        logs, chunk_errors = scan_range_logs(rpc_url, contracts, chunk_start, chunk_end)
+        if chunk_errors:
+            errors.extend(chunk_errors)
+            break
+        rows = event_rows(logs, rpc_url, {"latest_block": chunk_end})
+        raw_event_count += len(rows)
+        new_rows = [row for row in rows if (str(row.get("transaction_hash")), int(row.get("log_index") or 0)) not in seen]
+        all_new_rows.extend(new_rows)
+        seen.update((str(row.get("transaction_hash")), int(row.get("log_index") or 0)) for row in rows)
+        complete_through = chunk_end
+        chunk_start = chunk_end + 1
     heartbeat = {
         "event_type": "bstock_multiplier_precommitment_scan_heartbeat",
         "research_only": True,
         "captured_utc": utc_now(),
-        "contract_count": meta["contract_count"],
-        "start_block": meta["start_block"],
-        "latest_block": latest_scanned,
-        "raw_event_count": len(rows),
+        "contract_count": len(contracts),
+        "start_block": scan_start,
+        "latest_block": confirmed_latest,
+        "chain_head_block": chain_latest,
+        "confirmation_blocks": int(confirmation_blocks),
+        "coverage_complete_through_block": complete_through,
+        "scan_complete": not errors and complete_through == confirmed_latest,
+        "raw_event_count": raw_event_count,
         "new_event_count": len(all_new_rows),
         "rpc_error_count": len(errors),
         "rpc_errors": errors,
     }
     append_rows(out, all_new_rows + [heartbeat])
-    return {"new_events": len(all_new_rows), "raw_events": len(rows), "contracts": meta["contract_count"], "errors": len(errors)}
+    return {
+        "new_events": len(all_new_rows),
+        "raw_events": raw_event_count,
+        "contracts": len(contracts),
+        "errors": len(errors),
+        "scan_complete": heartbeat["scan_complete"],
+        "coverage_complete_through_block": complete_through,
+    }
 
 
 def main() -> int:
@@ -218,6 +237,7 @@ def main() -> int:
     parser.add_argument("--out", type=Path, default=DEFAULT_OUT)
     parser.add_argument("--lookback-blocks", type=int, default=499)
     parser.add_argument("--interval-secs", type=float, default=30.0)
+    parser.add_argument("--confirmation-blocks", type=int, default=15)
     parser.add_argument("--once", action="store_true")
     args = parser.parse_args()
     while True:
@@ -225,7 +245,7 @@ def main() -> int:
             contracts = contracts_from_assets(latest_assets(read_jsonl(args.rwa_path)))
             if not contracts:
                 raise ValueError("no bStock contracts in RWA snapshot")
-            result = scan_once(args.rpc_url, contracts, args.out, args.lookback_blocks)
+            result = scan_once(args.rpc_url, contracts, args.out, args.lookback_blocks, args.confirmation_blocks)
             print(json.dumps({"utc": utc_now(), **result}, sort_keys=True), flush=True)
         except Exception as exc:
             print(json.dumps({"utc": utc_now(), "error": repr(exc)}, sort_keys=True), flush=True)

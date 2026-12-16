@@ -1,4 +1,4 @@
-from scripts.scan_bstock_multiplier_precommitments import contracts_from_assets, data_words, seen_keys
+from scripts.scan_bstock_multiplier_precommitments import contracts_from_assets, coverage_checkpoint, data_words, seen_keys
 
 
 def test_contracts_from_assets_uses_symbol_and_valid_contract():
@@ -18,3 +18,11 @@ def test_data_words_and_seen_keys():
     assert data_words(data) == vals
     rows = [{"transaction_hash": "0xabc", "log_index": 3}]
     assert seen_keys(rows) == {("0xabc", 3)}
+
+
+def test_coverage_checkpoint_prefers_complete_checkpoint_and_ignores_failed_latest():
+    rows = [
+        {"event_type": "bstock_multiplier_precommitment_scan_heartbeat", "latest_block": 100, "rpc_error_count": 0},
+        {"event_type": "bstock_multiplier_precommitment_scan_heartbeat", "latest_block": 150, "coverage_complete_through_block": 120, "rpc_error_count": 1},
+    ]
+    assert coverage_checkpoint(rows) == 120
