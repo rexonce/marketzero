@@ -254,6 +254,7 @@ def collect_rows(symbols: list[str], ex_dates: set[str], year: int) -> list[dict
     captured = utc_now()
     rows = []
     errors = []
+    endpoint_results = []
     tasks = []
     with ThreadPoolExecutor(max_workers=8) as pool:
         for symbol in symbols:
@@ -268,12 +269,28 @@ def collect_rows(symbols: list[str], ex_dates: set[str], year: int) -> list[dict
             tasks.append((pool.submit(yahoo_rows, symbol, captured, ex_dates), symbol, "yahoo"))
         for future, symbol, source in tasks:
             try:
-                rows.extend(future.result())
+                result = future.result()
+                rows.extend(result)
+                endpoint_results.append({"symbol": symbol, "source": source, "status": "ok", "row_count": len(result)})
             except Exception as exc:  # noqa: BLE001 - one source must not erase the panel
-                errors.append({"symbol": symbol, "source": source, "error": str(exc)[:300]})
+                error = str(exc)[:300]
+                errors.append({"symbol": symbol, "source": source, "error": error})
+                endpoint_results.append({"symbol": symbol, "source": source, "status": "error", "error": error})
     if errors:
         rows.append({"event_type": "distribution_recorder_errors", "captured_utc": captured, "errors": errors})
-    if not rows:
+    # Always leave positive evidence that each source was queried successfully.
+    # Otherwise a scan that finds one Tradr row but no ProShares/Direxion amount is
+    # indistinguishable from a scan where those issuer endpoints silently failed.
+    rows.append({
+        "event_type": "distribution_recorder_scan_status",
+        "captured_utc": captured,
+        "symbols": list(symbols),
+        "ex_dates": sorted(ex_dates),
+        "endpoint_results": endpoint_results,
+        "amount_rows": sum(1 for row in rows if row.get("symbol")),
+        "error_count": len(errors),
+    })
+    if not any(row.get("symbol") for row in rows):
         rows.append({
             "event_type": "distribution_recorder_heartbeat",
             "captured_utc": captured,

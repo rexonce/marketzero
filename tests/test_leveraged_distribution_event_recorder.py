@@ -136,3 +136,21 @@ def test_tradr_rows_skip_tbd_amounts(monkeypatch):
     assert rows[0]["dividend_rate_usd"] is None
     assert rows[0]["amount_status"] == "estimated"
     assert rows[0]["raw_pdf_sha256"]
+
+
+def test_collect_rows_always_records_endpoint_scan_status(monkeypatch):
+    from scripts.leveraged_distribution_event_recorder import collect_rows
+
+    def empty(*args, **kwargs):
+        return []
+
+    monkeypatch.setattr("scripts.leveraged_distribution_event_recorder.proshares_rows", empty)
+    monkeypatch.setattr("scripts.leveraged_distribution_event_recorder.direxion_rows", empty)
+    monkeypatch.setattr("scripts.leveraged_distribution_event_recorder.graniteshares_rows", empty)
+    monkeypatch.setattr("scripts.leveraged_distribution_event_recorder.tradr_rows", empty)
+    monkeypatch.setattr("scripts.leveraged_distribution_event_recorder.yahoo_rows", empty)
+    rows = collect_rows(["SQQQ"], {"2026-12-23"}, 2026)
+    status = next(row for row in rows if row.get("event_type") == "distribution_recorder_scan_status")
+    assert {"proshares", "yahoo"} == {row["source"] for row in status["endpoint_results"]}
+    assert all(row["status"] == "ok" for row in status["endpoint_results"])
+    assert any(row.get("event_type") == "distribution_recorder_heartbeat" for row in rows)
