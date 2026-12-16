@@ -15,6 +15,7 @@ def load_spot_stream_rows(paths: list[Path]) -> tuple[pd.DataFrame, pd.DataFrame
     """Flatten aggregated spot book-ticker and aggregate-trade rows."""
     quote_rows = []
     trade_rows = []
+    trade_coverage_symbols = set()
     for path in paths:
         with open(path, encoding="utf-8") as handle:
             for line in handle:
@@ -40,6 +41,8 @@ def load_spot_stream_rows(paths: list[Path]) -> tuple[pd.DataFrame, pd.DataFrame
                             "symbol": symbol, "recv_ms": recv_ms, "bid": bid, "ask": ask,
                             "bid_qty": bid_qty, "ask_qty": ask_qty, "mid": (bid + ask) / 2.0,
                         })
+                elif row.get("type") == "spot_depth20" and row.get("symbol"):
+                    trade_coverage_symbols.add(str(row["symbol"]))
                 elif row.get("type") == "spot_agg_trades":
                     recv_ms = int(row.get("recv_ms") or 0)
                     symbol = str(row.get("symbol") or "")
@@ -62,7 +65,9 @@ def load_spot_stream_rows(paths: list[Path]) -> tuple[pd.DataFrame, pd.DataFrame
         quotes = quotes.sort_values(["symbol", "recv_ms"]).reset_index(drop=True)
     if not trades.empty:
         trades = trades.sort_values(["symbol", "trade_time_ms", "recv_ms", "agg_id"]).reset_index(drop=True)
-    return quotes, trades
+    if not trades.empty:
+        trades = trades.drop_duplicates(subset=["symbol", "agg_id", "trade_time_ms", "price", "quantity", "buyer_maker"], keep="first").reset_index(drop=True)
+    return quotes, trades, trade_coverage_symbols
 
 
 def simulate_spot_passive_episode(
@@ -115,7 +120,7 @@ def simulate_spot_passive_episode(
                 break
             if price == order_price:
                 consumed += float(trade.quantity)
-                if consumed > queue_ahead:
+                if consumed - queue_ahead > max(1e-12, queue_ahead * 1e-12):
                     filled = True
                     fill_ms = int(trade.trade_time_ms)
                     break
@@ -194,40 +199,59 @@ def finite_mean(series: pd.Series) -> float | None:
 
 def summarize_spot_queue_execution(episodes: pd.DataFrame, horizon_seconds: int = 30) -> dict:
     if episodes.empty:
-        return {"episodes": 0, "symbols": []}
-    key = f"net_markout_{int(horizon_seconds)}s_bps"
-    adverse_key = f"adverse_{int(horizon_seconds)}s_bps"
-    rows = []
-    for (symbol, side), group in episodes.groupby(["symbol", "side"]):
-        filled_net = group.loc[group["filled"] & group[key].notna(), key] if key in group else pd.Series(dtype=float)
-        timeout_adverse = group.loc[(~group["filled"]) & group[adverse_key].notna(), adverse_key] if adverse_key in group else pd.Series(dtype=float)
-        rows.append({
-            "symbol": symbol,
-            "side": side,
-            "episodes": int(len(group)),
-            "fill_rate": float(group["filled"].mean()),
-            "median_fill_delay_seconds": float(group.loc[group["filled"], "fill_delay_seconds"].median()) if group["filled"].any() else None,
-            "median_queue_ahead": float(group["queue_ahead"].median()),
-            "mean_initial_spread_bps": float(group["initial_spread_bps"].mean()),
-            "filled_mean_net_markout_bps": finite_mean(filled_net),
-            "timeout_mean_adverse_bps": finite_mean(timeout_adverse),
-        })
+        return {"episodes": 0, "symbols": [], "horizons": {}}
+    horizon_columns = []
+    for column in episodes.columns:
+        if column.startswith("net_markout_") and column.endswith("s_bps"):
+            try:
+                horizon_columns.append(int(column.removeprefix("net_markout_").removesuffix("s_bps")))
+            except ValueError:
+                pass
+    horizon_columns = sorted(set(horizon_columns)) or [int(horizon_seconds)]
+
+    def rows_for_horizon(horizon: int) -> list[dict]:
+        key = f"net_markout_{int(horizon)}s_bps"
+        adverse_key = f"adverse_{int(horizon)}s_bps"
+        rows = []
+        for (symbol, side), group in episodes.groupby(["symbol", "side"]):
+            filled_net = group.loc[group["filled"] & group[key].notna(), key] if key in group else pd.Series(dtype=float)
+            timeout_adverse = group.loc[(~group["filled"]) & group[adverse_key].notna(), adverse_key] if adverse_key in group else pd.Series(dtype=float)
+            rows.append({
+                "symbol": symbol,
+                "side": side,
+                "episodes": int(len(group)),
+                "fill_rate": float(group["filled"].mean()),
+                "median_fill_delay_seconds": float(group.loc[group["filled"], "fill_delay_seconds"].median()) if group["filled"].any() else None,
+                "median_queue_ahead": float(group["queue_ahead"].median()),
+                "mean_initial_spread_bps": float(group["initial_spread_bps"].mean()),
+                "filled_mean_net_markout_bps": finite_mean(filled_net),
+                "timeout_mean_adverse_bps": finite_mean(timeout_adverse),
+            })
+        return rows
+
+    horizons = {str(horizon): rows_for_horizon(horizon) for horizon in horizon_columns}
+    primary = str(int(horizon_seconds)) if int(horizon_seconds) in horizon_columns else str(horizon_columns[0])
     return {
         "episodes": int(len(episodes)),
         "fill_rate": float(episodes["filled"].mean()),
-        "horizon_seconds": int(horizon_seconds),
-        "symbols": rows,
+        "horizon_seconds": int(primary),
+        "symbols": horizons[primary],
+        "horizons": horizons,
         "method": "conservative end-of-visible-queue simulation on bStock spot bookTicker plus aggregate-trade tape; cancellations ahead are not credited",
     }
 
 
 def analyze_spot_queue_execution(paths: list[Path], episode_interval_seconds: float, timeout_seconds: float, horizons: tuple[int, ...]) -> dict:
-    quotes, trades = load_spot_stream_rows(paths)
+    quotes, trades, trade_coverage_symbols = load_spot_stream_rows(paths)
+    if trade_coverage_symbols:
+        quotes = quotes.loc[quotes["symbol"].isin(sorted(trade_coverage_symbols))].reset_index(drop=True)
+        trades = trades.loc[trades["symbol"].isin(sorted(trade_coverage_symbols))].reset_index(drop=True) if not trades.empty else trades
     episodes = simulate_spot_queue_execution(quotes, trades, episode_interval_seconds, timeout_seconds, horizons)
     return {
         "research_only": True,
         "quote_rows": int(len(quotes)),
         "trade_rows": int(len(trades)),
+        "trade_coverage_symbols": sorted(trade_coverage_symbols),
         "episode_rows": int(len(episodes)),
         "summary": summarize_spot_queue_execution(episodes, horizons[0] if horizons else 30),
     }
