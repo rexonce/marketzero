@@ -525,7 +525,7 @@ def validate_queue_fill_prediction(paths: list[Path], episode_interval_seconds: 
     else:
         execution_metrics = {"error": "insufficient execution-savings train/validation rows"}
 
-    scores = {"logistic_fill": p_log, "mlp_fill": p_mlp}
+    scores = {"logistic_fill": p_log, "mlp_fill": p_mlp, "initial_spread_bps": frame["initial_spread_bps"].to_numpy(dtype=np.float64)}
     scores.update(execution_scores)
     scores["mlp_expected_value"] = p_mlp * value_scores.get("mlp_value", np.zeros_like(p_mlp))
     scores["logistic_ridge_expected_value"] = p_log * value_scores.get("ridge_value", np.zeros_like(p_log))
