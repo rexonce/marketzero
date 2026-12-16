@@ -32,18 +32,23 @@ def ensemble_rows(trailing: dict, structural: dict, freeze_ms: int) -> list[dict
         trail = trailing.get(key)
         struct = structural.get(key)
         symbol, ex_date = key
-        if trail and struct:
+        trail_has_evidence = trail is not None and trail.get("confidence") != "no_evidence"
+        if trail_has_evidence and struct:
             point = 0.5 * float(trail["forecast_distribution_yield_bp"]) + 0.5 * float(struct["structural_distribution_yield_bp"])
             mode = "equal_weight_structural_trailing"
             confidence = "medium_low"
-        elif trail:
+        elif trail_has_evidence:
             point = float(trail["forecast_distribution_yield_bp"])
             mode = "trailing_only_structural_unavailable"
             confidence = trail.get("confidence", "low")
-        else:
+        elif struct:
             point = float(struct["structural_distribution_yield_bp"])
-            mode = "structural_only_trailing_unavailable"
+            mode = "structural_only_trailing_no_evidence"
             confidence = "very_low"
+        else:
+            point = float(trail["forecast_distribution_yield_bp"])
+            mode = "trailing_only_no_evidence"
+            confidence = "no_evidence"
         row = {
             "research_only": True,
             "live_trading_authorized": False,

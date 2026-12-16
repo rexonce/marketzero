@@ -23,6 +23,7 @@ USER_AGENT = {"User-Agent": "MarketZero research contact@example.com"}
 CASHLIKE_CATS = {"STIV", "RA"}
 DERIVATIVE_CATS = {"DE", "DO"}
 CASH_TITLE_PARTS = ("money market", "cash mgmt", "cash management", "genius")
+TREASURY_BILL_TITLE_PARTS = ("treasury bill", "treasury bills", "u.s. treasury bill", "united states treasury bill")
 
 SERIES = {
     "TQQQ": {"cik": "1174610", "series_id": "S000024908", "proxy": "QQQ", "expense_pct": 0.78},
@@ -32,6 +33,10 @@ SERIES = {
     "TMF": {"cik": "1424958", "series_id": "S000025257", "proxy": "TLT", "expense_pct": 0.90},
     "KORU": {"cik": "1424958", "series_id": "S000029358", "proxy": "EWY", "expense_pct": 0.75},
     "MUU": {"cik": "1424958", "series_id": "S000088050", "proxy": "MU", "expense_pct": 0.75},
+    "INTW": {"cik": "1689873", "series_id": "S000088287", "proxy": "INTC", "expense_pct": 1.55, "periods_per_year": 12},
+    "MVLL": {"cik": "1689873", "series_id": "S000090913", "proxy": "MRVL", "expense_pct": 1.55, "periods_per_year": 12},
+    "SKUU": {"cik": "1689873", "series_id": "S000105524", "proxy": "000660.KS", "expense_pct": 1.50, "periods_per_year": 12},
+    "SKDD": {"cik": "1689873", "series_id": "S000105525", "proxy": "000660.KS", "expense_pct": 2.20, "periods_per_year": 12},
 }
 
 
@@ -79,7 +84,10 @@ def parse_nport_xml(text: str) -> dict:
         pct = float(child("n:pctVal") or 0.0)
         cat = child("n:assetCat") or "NONE"
         title = child("n:title") or child("n:name") or ""
-        title_is_cash = any(part in title.lower() for part in CASH_TITLE_PARTS)
+        title_lower = title.lower()
+        title_is_cash = any(part in title_lower for part in CASH_TITLE_PARTS) or (
+            cat == "DBT" and any(part in title_lower for part in TREASURY_BILL_TITLE_PARTS)
+        )
         if cat in CASHLIKE_CATS or title_is_cash:
             cashlike_pct += pct
             if title_is_cash:
@@ -110,7 +118,7 @@ def parse_nport_xml(text: str) -> dict:
                 if leg is None:
                     continue
                 index = str(leg.attrib.get("floatingRtIndex") or "").upper()
-                if not any(marker in index for marker in ("FEDL", "SOFR", "OIS", "FED FUNDS")):
+                if not any(marker in index for marker in ("FEDL", "SOFR", "OIS", "OBFR", "FED FUNDS")):
                     continue
                 spread = float(leg.attrib.get("floatingRtSpread") or 0.0)
                 if acc_notional == "receive":
@@ -123,7 +131,8 @@ def parse_nport_xml(text: str) -> dict:
     return {
         "series_name": first("seriesName"),
         "series_id": first("seriesId"),
-        "report_period_end": first("repPdEnd"),
+        "report_period_end": first("repPdDate") or first("repPdEnd"),
+        "fiscal_year_end": first("repPdEnd"),
         "net_assets_usd": net_assets,
         "cashlike_pct_nav": cashlike_pct,
         "equity_pct_nav": equity_pct,
@@ -227,27 +236,39 @@ def trailing_distribution_yield_pct(chart: dict, asof_unix: int, lookback_days: 
     return total
 
 
-def structural_forecast(nport: dict, short_rate_pct: float, proxy_yield_pct: float, expense_pct: float) -> dict:
-    cash_gross_pct = nport["cashlike_pct_nav"] * short_rate_pct / 100.0 / 4.0
-    equity_income_pct = nport["equity_pct_nav"] * proxy_yield_pct / 100.0 / 4.0
-    expense_pct_qtr = expense_pct / 4.0
-    central_pct = cash_gross_pct + equity_income_pct - expense_pct_qtr
+def structural_forecast(
+    nport: dict,
+    short_rate_pct: float,
+    proxy_yield_pct: float,
+    expense_pct: float,
+    periods_per_year: float = 4.0,
+) -> dict:
+    cash_gross_pct = nport["cashlike_pct_nav"] * short_rate_pct / 100.0 / periods_per_year
+    equity_income_pct = nport["equity_pct_nav"] * proxy_yield_pct / 100.0 / periods_per_year
+    expense_pct_period = expense_pct / periods_per_year
+    central_pct = cash_gross_pct + equity_income_pct - expense_pct_period
     receive_rate = receive_spread = None
     if nport.get("financing_receive_notional_pct_nav"):
         receive_spread = nport.get("financing_receive_weighted_spread_pct") or 0.0
-        receive_rate = nport["financing_receive_notional_pct_nav"] * (short_rate_pct + receive_spread) / 100.0 / 4.0
+        receive_rate = nport["financing_receive_notional_pct_nav"] * (short_rate_pct + receive_spread) / 100.0 / periods_per_year
     pay_rate = pay_spread = None
     if nport.get("financing_pay_notional_pct_nav"):
         pay_spread = nport.get("financing_pay_weighted_spread_pct") or 0.0
-        pay_rate = nport["financing_pay_notional_pct_nav"] * (short_rate_pct + pay_spread) / 100.0 / 4.0
+        pay_rate = nport["financing_pay_notional_pct_nav"] * (short_rate_pct + pay_spread) / 100.0 / periods_per_year
     return {
         "cash_collateral_gross_qtr_pct_nav": cash_gross_pct,
         "direct_equity_income_qtr_pct_nav": equity_income_pct,
-        "expense_qtr_pct_nav": expense_pct_qtr,
+        "expense_qtr_pct_nav": expense_pct_period,
+        "cash_collateral_gross_period_pct_nav": cash_gross_pct,
+        "direct_equity_income_period_pct_nav": equity_income_pct,
+        "expense_period_pct_nav": expense_pct_period,
         "structural_distribution_yield_bp": max(central_pct, 0.0) * 100.0,
         "structural_distribution_yield_pct_nav": max(central_pct, 0.0),
         "diagnostic_swap_financing_receive_qtr_pct_nav": receive_rate,
         "diagnostic_swap_financing_pay_qtr_pct_nav": pay_rate,
+        "diagnostic_swap_financing_receive_period_pct_nav": receive_rate,
+        "diagnostic_swap_financing_pay_period_pct_nav": pay_rate,
+        "distribution_periods_per_year": periods_per_year,
     }
 
 
@@ -296,7 +317,13 @@ def main() -> None:
             nport = parse_nport_xml(text)
             proxy_chart = fetch_chart(meta["proxy"], int(args.lookback_start), asof_unix + 1)
             proxy_yield = trailing_distribution_yield_pct(proxy_chart, asof_unix)
-            forecast = structural_forecast(nport, treasury["rate_pct"], proxy_yield, meta["expense_pct"])
+            forecast = structural_forecast(
+                nport,
+                treasury["rate_pct"],
+                proxy_yield,
+                meta["expense_pct"],
+                periods_per_year=float(meta.get("periods_per_year", 4)),
+            )
             rows.append({
                 "research_only": True,
                 "live_trading_authorized": False,

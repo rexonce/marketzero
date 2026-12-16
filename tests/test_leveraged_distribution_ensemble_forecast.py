@@ -16,8 +16,17 @@ def test_equal_weight_ensemble_combines_latest_rows():
 def test_ensemble_falls_back_without_structural_row():
     trailing = {("UVXY", "2026-12-23"): {"forecast_distribution_yield_bp": 0.0, "confidence": "no_evidence"}}
     rows = ensemble_rows(trailing, {}, 1_800_000_000_000)
-    assert rows[0]["ensemble_mode"] == "trailing_only_structural_unavailable"
+    assert rows[0]["ensemble_mode"] == "trailing_only_no_evidence"
     assert rows[0]["confidence"] == "no_evidence"
+
+
+def test_structural_row_is_not_diluted_by_no_evidence_trailing_zero():
+    trailing = {("INTW", "2026-12-29"): {"forecast_distribution_yield_bp": 0.0, "confidence": "no_evidence"}}
+    structural = {("INTW", "2026-12-29"): {"structural_distribution_yield_bp": 50.0, "event_key": "s"}}
+    rows = ensemble_rows(trailing, structural, 1_800_000_000_000)
+    assert rows[0]["ensemble_distribution_yield_bp"] == 50.0
+    assert rows[0]["ensemble_mode"] == "structural_only_trailing_no_evidence"
+    assert rows[0]["confidence"] == "very_low"
 
 
 def test_regression_metrics_reports_error_and_correlation():
