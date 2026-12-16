@@ -375,7 +375,7 @@ def main() -> int:
     symbol = str(paper.get("symbol") or "MUU")
     spot_paths = hourly_paths(args.spot_dir, "binance_spot_leveraged_stream", start_ms, end_ms)
     depth_paths = hourly_paths(args.perp_depth_dir, "binance_execution_stream", start_ms, end_ms)
-    mark_paths = hourly_paths(args.perp_mark_dir, "binance_execution_stream", parse_ms(paper["freeze_utc"]), end_ms)
+    mark_paths = hourly_paths(args.perp_mark_dir, "binance_execution_stream", parse_ms(paper["freeze_utc"]) - 3_600_000, end_ms)
     spot_rows = read_rows(spot_paths, lambda row: row.get("symbol") == symbol and row.get("type") == "spot_depth20")
     depth_rows = read_rows(depth_paths, lambda row: row.get("symbol") == f"{symbol}USDT" and row.get("event") == "depthUpdate")
     mark_rows = read_rows(mark_paths, lambda row: row.get("symbol") == f"{symbol}USDT" and row.get("event") == "markPriceUpdate")
