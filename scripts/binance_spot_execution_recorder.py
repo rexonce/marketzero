@@ -382,7 +382,7 @@ def record_spot_execution_data(
                 if depth_symbols and started - last_depth_unix >= depth_interval_secs:
                     with ThreadPoolExecutor(max_workers=min(max(1, int(max_workers)), len(depth_symbols))) as executor:
                         futures = {
-                            executor.submit(fetch_depth_row, None, symbol, depth_limit): symbol
+                            executor.submit(fetch_depth_row, session, symbol, depth_limit): symbol
                             for symbol in depth_symbols
                         }
                         for future in as_completed(futures):
@@ -402,7 +402,7 @@ def record_spot_execution_data(
                 if depth_symbols and trade_interval_secs > 0 and started - last_trade_unix >= trade_interval_secs:
                     with ThreadPoolExecutor(max_workers=min(max(1, int(max_workers)), len(depth_symbols))) as executor:
                         futures = {
-                            executor.submit(fetch_agg_trades_row, None, symbol, last_agg_ids.get(symbol)): symbol
+                            executor.submit(fetch_agg_trades_row, session, symbol, last_agg_ids.get(symbol)): symbol
                             for symbol in depth_symbols
                         }
                         for future in as_completed(futures):
