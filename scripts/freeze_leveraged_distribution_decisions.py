@@ -27,6 +27,9 @@ MAX_POSITIONS_PER_EX_DATE = 3
 MAX_STRUCTURAL_ONLY_PER_EX_DATE = 1
 NOTIONAL_USD_PER_LEG = 1000.0
 DECISION_HOURS_BEFORE_REFERENCE = 2.0
+# bookTicker is event-driven: no update means the best quote is unchanged, not necessarily stale.
+BOOKQUOTE_MAX_AGE_MS = 120_000
+BOOKQUOTE_SYNC_MAX_GAP_MS = 120_000
 
 
 def utc_now() -> str:
@@ -77,8 +80,8 @@ def candidate_row(
     spots = load_spot_quotes(spot_dir, symbol, start_ms, end_ms)
     perps = load_perp_quotes(futures_dir, perp_symbol, start_ms, end_ms)
     marks = load_perp_marks(futures_dir, perp_symbol, start_ms, end_ms)
-    spot = latest_before(spots, decision_ms)
-    perp = latest_before(perps, decision_ms)
+    spot = latest_before(spots, decision_ms, BOOKQUOTE_MAX_AGE_MS)
+    perp = latest_before(perps, decision_ms, BOOKQUOTE_MAX_AGE_MS)
     mark = latest_mark_before(marks, decision_ms)
     base = {
         "event_key": freeze.get("event_key"),
@@ -93,7 +96,7 @@ def candidate_row(
     if spot is None or perp is None or mark is None:
         return {**base, "decision": "cash", "status": "missing_pre_decision_quote_or_funding", "fail_closed": True}
     sync_gap_ms = abs(int(spot["recv_ms"]) - int(perp["recv_ms"]))
-    if sync_gap_ms > 2_000:
+    if sync_gap_ms > BOOKQUOTE_SYNC_MAX_GAP_MS:
         return {**base, "decision": "cash", "status": "pre_decision_quotes_not_synchronized", "sync_gap_ms": sync_gap_ms, "fail_closed": True}
     spot_mid = mid_quote(spot)
     perp_mid = mid_quote(perp)
