@@ -55,3 +55,10 @@ def test_short_equilibrium_offset_never_uses_pre_snapshot_trades():
     out = analyze_snapshot_race_trades(trades, snapshot, equilibrium_offset_secs=60)
     assert out["post_equilibrium_price"] == 90.0
     assert out["equilibrium_rows"] == 1
+
+
+def test_archive_days_include_next_day_for_late_snapshots():
+    from scripts.scan_bstock_snapshot_race_archive import archive_days, parse_utc
+
+    days = archive_days(parse_utc("2026-09-18T23:30:00Z"))
+    assert [day.isoformat() for day in days] == ["2026-09-17", "2026-09-18", "2026-09-19"]

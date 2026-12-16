@@ -125,6 +125,10 @@ def analyze_snapshot_race_trades(
     return out
 
 
+def archive_days(snapshot: datetime) -> list:
+    return [(snapshot - timedelta(days=1)).date(), snapshot.date(), (snapshot + timedelta(days=1)).date()]
+
+
 def scan_event(symbol: str, snapshot_utc: str, cache_dir: Path, equilibrium_offset_secs: int) -> dict:
     snapshot = parse_utc(snapshot_utc)
     spot_symbol = symbol.upper()
@@ -132,8 +136,8 @@ def scan_event(symbol: str, snapshot_utc: str, cache_dir: Path, equilibrium_offs
         token = spot_symbol if spot_symbol.endswith("B") else f"{spot_symbol}B"
         spot_symbol = f"{token}USDT"
     paths = [
-        download_daily_aggtrades(spot_symbol, (snapshot - timedelta(days=1)).date(), cache_dir),
-        download_daily_aggtrades(spot_symbol, snapshot.date(), cache_dir),
+        download_daily_aggtrades(spot_symbol, day, cache_dir)
+        for day in archive_days(snapshot)
     ]
     trades = []
     for path in paths:
