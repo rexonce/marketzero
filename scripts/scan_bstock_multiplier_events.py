@@ -150,6 +150,18 @@ def load_latest_contracts(multiplier_snapshot_path: Path) -> dict[str, str]:
     return {}
 
 
+def load_registry_contracts(paths: list[Path] | None) -> dict[str, str]:
+    contracts = {}
+    for path in paths or []:
+        if not path.exists():
+            continue
+        payload = json.loads(path.read_text())
+        for row in payload.get("rows") or []:
+            if row.get("ticker") and row.get("contract"):
+                contracts[str(row["ticker"]).upper()] = str(row["contract"])
+    return contracts
+
+
 def existing_event_keys(path: Path) -> set[tuple[str, str, int]]:
     keys = set()
     if not path.exists():
@@ -247,9 +259,11 @@ def main() -> int:
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--log-rpc-url", default=DEFAULT_LOG_RPC)
     parser.add_argument("--block-rpc-url", default=DEFAULT_BLOCK_RPC)
+    parser.add_argument("--contract-registry", type=Path, action="append", default=[], help="Optional bstock contract registry JSON; repeatable")
     parser.add_argument("--contract", action="append", default=[], help="Optional SYMBOL=0x... contract override; repeatable")
     args = parser.parse_args()
-    contracts = load_latest_contracts(args.multiplier_snapshot_path)
+    contracts = load_registry_contracts(args.contract_registry)
+    contracts.update(load_latest_contracts(args.multiplier_snapshot_path))
     contracts.update(parse_contract_overrides(args.contract))
     rows = scan_symbols(
         [symbol.upper() for symbol in args.symbols],

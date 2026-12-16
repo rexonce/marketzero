@@ -46,3 +46,13 @@ def test_parse_contract_overrides():
     assert parse_contract_overrides(None) == {}
     with pytest.raises(ValueError):
         parse_contract_overrides(["bad"])
+
+
+def test_load_registry_contracts(tmp_path):
+    import json
+    from scripts.scan_bstock_multiplier_events import load_registry_contracts
+
+    path = tmp_path / "registry.json"
+    path.write_text(json.dumps({"rows":[{"ticker":"avgo","contract":"0xabc"}]}))
+    assert load_registry_contracts([path]) == {"AVGO": "0xabc"}
+    assert load_registry_contracts([tmp_path / "missing.json"]) == {}
