@@ -1,6 +1,6 @@
 import math
 
-from scripts.freeze_leveraged_distribution_amount_forecast import forecast_symbol, scheduled_distribution_rows, weighted_median
+from scripts.freeze_leveraged_distribution_amount_forecast import forecast_symbol, scheduled_distribution_rows, utc_ms, weighted_median
 
 
 def chart_fixture():
@@ -37,3 +37,14 @@ def test_forecast_is_zero_without_scheduled_evidence():
     assert row["forecast_distribution_yield_bp"] == 0.0
     assert row["confidence"] == "no_evidence"
     assert not math.isnan(row["net_70pct_forecast_yield_bp"])
+
+
+def test_forecast_excludes_the_target_event_payout_even_after_ex_date():
+    chart = chart_fixture()
+    chart["events"]["dividends"]["target"] = {"amount": 10.0, "date": 1735000000}
+    row = forecast_symbol(chart, "TEST", "2024-12-23", 1735000001)
+    assert all(obs["amount_usd"] != 10.0 for obs in row["trailing_observations"])
+
+
+def test_naive_asof_is_interpreted_as_utc():
+    assert utc_ms("2026-12-16T00:00:00") == 1797379200000

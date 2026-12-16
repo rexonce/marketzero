@@ -27,7 +27,10 @@ def utc_ms(ts) -> int:
     text = str(ts)
     if text.endswith("+00:00"):
         text = text[:-6] + "Z"
-    return int(datetime.fromisoformat(text.replace("Z", "+00:00")).timestamp() * 1000)
+    parsed = datetime.fromisoformat(text.replace("Z", "+00:00"))
+    if parsed.tzinfo is None:
+        parsed = parsed.replace(tzinfo=timezone.utc)
+    return int(parsed.timestamp() * 1000)
 
 
 def iso_ms(ms: int) -> str:
@@ -73,7 +76,7 @@ def fetch_chart(symbol: str, period1: int, period2: int) -> dict:
     return payload
 
 
-def scheduled_distribution_rows(chart: dict, asof_unix: int, target_month: int) -> list[dict]:
+def scheduled_distribution_rows(chart: dict, cutoff_unix: int, target_month: int) -> list[dict]:
     timestamps = [int(x) for x in chart.get("timestamp") or []]
     closes = [x for x in ((chart.get("indicators") or {}).get("quote") or [{}])[0].get("close") or []]
     dividends = (chart.get("events") or {}).get("dividends") or {}
@@ -81,7 +84,7 @@ def scheduled_distribution_rows(chart: dict, asof_unix: int, target_month: int) 
     for row in sorted(dividends.values(), key=lambda x: int(x.get("date") or 0)):
         ex_unix = int(row.get("date") or 0)
         amount = float(row.get("amount") or 0.0)
-        if ex_unix >= int(asof_unix) or amount <= 0.0:
+        if ex_unix >= int(cutoff_unix) or amount <= 0.0:
             continue
         dt = datetime.fromtimestamp(ex_unix, tz=timezone.utc)
         if dt.month not in {3, 6, 9, 12} or dt.day < 20:
@@ -92,7 +95,7 @@ def scheduled_distribution_rows(chart: dict, asof_unix: int, target_month: int) 
         price = float(closes[idx])
         if price <= 0.0:
             continue
-        age_days = max((int(asof_unix) - ex_unix) / 86_400.0, 0.0)
+        age_days = max((int(cutoff_unix) - ex_unix) / 86_400.0, 0.0)
         recency_weight = 0.5 ** (age_days / 180.0)
         seasonal_weight = 2.0 if dt.month == int(target_month) else 1.0
         rows.append({
@@ -109,7 +112,8 @@ def scheduled_distribution_rows(chart: dict, asof_unix: int, target_month: int) 
 
 def forecast_symbol(chart: dict, symbol: str, ex_date: str, asof_unix: int) -> dict:
     target_dt = datetime.fromisoformat(ex_date).replace(tzinfo=timezone.utc)
-    rows = scheduled_distribution_rows(chart, asof_unix, target_dt.month)
+    training_cutoff = min(int(asof_unix), int(target_dt.timestamp()))
+    rows = scheduled_distribution_rows(chart, training_cutoff, target_dt.month)
     if rows:
         vals = [row["yield_bp"] for row in rows]
         weights = [row["weight"] for row in rows]
@@ -155,6 +159,8 @@ def main() -> None:
     events = load_freeze_events(args.freeze_path)
     rows = []
     for event in events:
+        if utc_ms(event.get("freeze_utc")) > asof_ms:
+            continue
         symbol = str(event["symbol"])
         chart = fetch_chart(symbol, int(args.lookback_start), asof_unix + 1)
         forecast = forecast_symbol(chart, symbol, str(event["ex_date"]), asof_unix)
