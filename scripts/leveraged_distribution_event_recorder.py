@@ -15,6 +15,7 @@ import requests
 
 PROSHARES_SYMBOLS = ("SQQQ", "TQQQ", "UVXY")
 DIREXION_SYMBOLS = ("KORU", "MUU", "SOXL", "SOXS", "TMF")
+GRANITESHARES_PRODUCT_IDS = {"INTW": 1122, "MVLL": 1126, "SKUU": 1195, "SKDD": 1196}
 DEFAULT_SYMBOLS = ("INTW", "KORU", "MUU", "MVLL", "SKDD", "SKUU", "SNXX", "SOXL", "SOXS", "SQQQ", "TMF", "TQQQ", "UVXY")
 USER_AGENT = {"User-Agent": "Mozilla/5.0 (compatible; MarketZero research-only distribution capture)"}
 
@@ -111,6 +112,47 @@ def direxion_rows(symbol: str, captured_utc: str, ex_dates: set[str]) -> list[di
     return rows
 
 
+def graniteshares_rows(symbol: str, captured_utc: str, ex_dates: set[str]) -> list[dict]:
+    product_id = GRANITESHARES_PRODUCT_IDS[symbol]
+    url = (
+        "https://knockoutv2.azurewebsites.net/api/ProductDistribution/triggers/"
+        "When_a_HTTP_request_is_received/invoke/"
+        f"{product_id}?api-version=2022-05-01&sp=%2Ftriggers%2FWhen_a_HTTP_request_is_received%2Frun"
+        "&sv=1.0&sig=4ceS-QWicTOGl-cIb8IBf-T_V8n_hQf_SVDydfaKZsU"
+    )
+    response = requests.get(url, timeout=20, headers=USER_AGENT)
+    response.raise_for_status()
+    payload = response.json()
+    received_utc = utc_now()
+    rows = []
+    for event in payload:
+        ex_date = str(event.get("ExDate") or "")[:10]
+        if ex_date not in ex_dates:
+            continue
+        components = {
+            "cash_dividend": numeric(event.get("Income")),
+            "long_term_capital_gain": numeric(event.get("LongGain")),
+            "short_term_capital_gain": numeric(event.get("ShortGain")),
+            "return_of_capital": numeric(event.get("Return")),
+        }
+        if all(value is None for value in components.values()):
+            continue
+        total = sum(value or 0.0 for value in components.values())
+        rows.append({
+            "symbol": symbol,
+            "ex_date": ex_date,
+            "dividend_rate_usd": total,
+            "distribution_components_usd": components,
+            "record_date": str(event.get("RecordDate") or "")[:10] or None,
+            "payment_date": str(event.get("PayDate") or "")[:10] or None,
+            "captured_utc": received_utc,
+            "source": "graniteshares_official_distribution_api",
+            "source_url": url,
+            "raw_event": event,
+        })
+    return rows
+
+
 def yahoo_rows(symbol: str, captured_utc: str, ex_dates: set[str]) -> list[dict]:
     url = f"https://query1.finance.yahoo.com/v8/finance/chart/{symbol}?range=2y&interval=1d&events=dividends"
     response = requests.get(url, timeout=20, headers=USER_AGENT)
@@ -153,6 +195,8 @@ def collect_rows(symbols: list[str], ex_dates: set[str], year: int) -> list[dict
                 tasks.append((pool.submit(proshares_rows, symbol, year, captured, ex_dates), symbol, "proshares"))
             if symbol in DIREXION_SYMBOLS:
                 tasks.append((pool.submit(direxion_rows, symbol, captured, ex_dates), symbol, "direxion"))
+            if symbol in GRANITESHARES_PRODUCT_IDS:
+                tasks.append((pool.submit(graniteshares_rows, symbol, captured, ex_dates), symbol, "graniteshares"))
             tasks.append((pool.submit(yahoo_rows, symbol, captured, ex_dates), symbol, "yahoo"))
         for future, symbol, source in tasks:
             try:

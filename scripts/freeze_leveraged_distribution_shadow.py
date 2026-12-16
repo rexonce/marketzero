@@ -270,6 +270,7 @@ def issuer_schedule_rows(now_utc: str) -> list[dict]:
     schedules = {
         "proshares_quarterly_2026q4": ({"SQQQ", "TQQQ", "UVXY"}, "2026-12-23"),
         "direxion_income_2026q4": ({"KORU", "MUU", "SOXL", "SOXS", "TMF"}, "2026-12-29"),
+        "graniteshares_monthly_2026m12": ({"INTW", "MVLL", "SKDD", "SKUU"}, "2026-12-29"),
     }
     rows = []
     for source, (symbols, ex_date) in schedules.items():
