@@ -23,6 +23,7 @@ if str(REPO_ROOT) not in sys.path:
 from scripts.binance_spot_execution_recorder import normalize_bstock_base
 
 ARCHIVE_URL = "https://data.binance.vision/data/spot/daily/aggTrades/{symbol}/{symbol}-aggTrades-{date}.zip"
+FUTURES_ARCHIVE_URL = "https://data.binance.vision/data/futures/um/daily/aggTrades/{symbol}/{symbol}-aggTrades-{date}.zip"
 HEADERS = {"User-Agent": "marketzero-research/1.0", "Accept-Encoding": "identity"}
 OFFSET_SECONDS = (1, 2, 5, 10, 20, 30, 60, 120)
 
@@ -63,12 +64,23 @@ def vwap(rows: list[dict]) -> float | None:
 
 
 def download_daily_aggtrades(symbol: str, day, cache_dir: Path) -> Path:
+    return download_daily_archive(ARCHIVE_URL, symbol, day, cache_dir, "spot")
+
+
+def download_daily_futures_aggtrades(symbol: str, day, cache_dir: Path) -> Path:
+    return download_daily_archive(FUTURES_ARCHIVE_URL, symbol, day, cache_dir, "futures")
+
+
+def download_daily_archive(url_template: str, symbol: str, day, cache_dir: Path, kind: str) -> Path:
     cache_dir.mkdir(parents=True, exist_ok=True)
     date_text = day.strftime("%Y-%m-%d")
-    out = cache_dir / f"{symbol}-aggTrades-{date_text}.csv"
+    out = cache_dir / f"{symbol}-{kind}-aggTrades-{date_text}.csv"
+    legacy_spot = cache_dir / f"{symbol}-aggTrades-{date_text}.csv"
+    if kind == "spot" and legacy_spot.exists():
+        return legacy_spot
     if out.exists():
         return out
-    response = requests.get(ARCHIVE_URL.format(symbol=symbol, date=date_text), headers=HEADERS, timeout=60)
+    response = requests.get(url_template.format(symbol=symbol, date=date_text), headers=HEADERS, timeout=60)
     response.raise_for_status()
     with zipfile.ZipFile(io.BytesIO(response.content)) as archive:
         name = archive.namelist()[0]
@@ -110,6 +122,15 @@ def analyze_snapshot_race_trades(
     }
     if equilibrium is None:
         return out
+    if pre_reference is not None and equilibrium != pre_reference:
+        for fraction in (0.1, 0.5, 0.9):
+            hit = None
+            for row in post_rows:
+                progress = (row["price"] - pre_reference) / (equilibrium - pre_reference)
+                if progress >= fraction:
+                    hit = row["time_ms"] - snapshot_ms
+                    break
+            out[f"time_to_{int(fraction * 100)}pct_adjustment_ms"] = hit
     for offset in offsets:
         rows = [row for row in post_rows if row["time_ms"] < snapshot_ms + int(offset) * 1000]
         seller_rows = [row for row in rows if row["buyer_maker"]]
@@ -136,34 +157,71 @@ def archive_days(snapshot: datetime) -> list:
 
 
 def download_available_archives(spot_symbol: str, snapshot: datetime, cache_dir: Path) -> tuple[list[Path], list[str]]:
+    return download_available_archive_kind(spot_symbol, snapshot, cache_dir, download_daily_aggtrades)
+
+
+def download_available_futures_archives(futures_symbol: str, snapshot: datetime, cache_dir: Path) -> tuple[list[Path], list[str]]:
+    return download_available_archive_kind(futures_symbol, snapshot, cache_dir, download_daily_futures_aggtrades)
+
+
+def download_available_archive_kind(symbol: str, snapshot: datetime, cache_dir: Path, downloader) -> tuple[list[Path], list[str]]:
     paths = []
     warnings = []
     for day in archive_days(snapshot):
         try:
-            paths.append(download_daily_aggtrades(spot_symbol, day, cache_dir))
+            paths.append(downloader(symbol, day, cache_dir))
         except requests.HTTPError as exc:
             status = exc.response.status_code if exc.response is not None else None
             if status == 404:
-                warnings.append(f"missing archive {spot_symbol} {day.isoformat()}: 404")
+                warnings.append(f"missing archive {symbol} {day.isoformat()}: 404")
                 continue
             raise
     return paths, warnings
 
 
-def scan_event(symbol: str, snapshot_utc: str, cache_dir: Path, equilibrium_offset_secs: int) -> dict:
-    snapshot = parse_utc(snapshot_utc)
-    spot_symbol = symbol.upper()
-    if not spot_symbol.endswith("USDT"):
-        _, token = normalize_bstock_base(spot_symbol)
-        spot_symbol = f"{token}USDT"
-    paths, archive_warnings = download_available_archives(spot_symbol, snapshot, cache_dir)
-    if not paths:
-        raise FileNotFoundError(f"no aggTrades archives available for {spot_symbol}")
+def analyze_reference_race_trades(trades: list[dict], snapshot_ms: int) -> dict:
+    pre_rows = [row for row in trades if snapshot_ms - 1_800_000 <= row["time_ms"] < snapshot_ms]
+    post_rows = [row for row in trades if row["time_ms"] >= snapshot_ms]
+    eq_rows = [row for row in trades if snapshot_ms + 3_300_000 <= row["time_ms"] < snapshot_ms + 3_600_000]
+    pre_reference = vwap(pre_rows)
+    equilibrium = vwap(eq_rows)
+    out = {
+        "status": "ok" if pre_reference is not None and equilibrium is not None and post_rows else "insufficient_trade_coverage",
+        "trade_rows": len(trades),
+        "pre_reference_price": pre_reference,
+        "post_equilibrium_price": equilibrium,
+        "first_post_trade_delay_ms": None if not post_rows else post_rows[0]["time_ms"] - snapshot_ms,
+    }
+    if pre_reference is None or equilibrium is None or equilibrium == pre_reference:
+        return out
+    out["snapshot_adjustment_bp"] = (equilibrium / pre_reference - 1.0) * 10_000.0
+    for fraction in (0.1, 0.5, 0.9):
+        hit = None
+        for row in post_rows:
+            progress = (row["price"] - pre_reference) / (equilibrium - pre_reference)
+            if progress >= fraction:
+                hit = row["time_ms"] - snapshot_ms
+                break
+        out[f"time_to_{int(fraction * 100)}pct_adjustment_ms"] = hit
+    return out
+
+
+def load_archive_trades(paths: list[Path]) -> list[dict]:
     trades = []
     for path in paths:
         with open(path, newline="") as handle:
             trades.extend(parse_aggtrade_rows(handle))
-    trades.sort(key=lambda row: row["time_ms"])
+    return sorted(trades, key=lambda row: row["time_ms"])
+
+
+def scan_event(symbol: str, snapshot_utc: str, cache_dir: Path, equilibrium_offset_secs: int, include_futures_reference: bool = False) -> dict:
+    snapshot = parse_utc(snapshot_utc)
+    canonical_base, token = normalize_bstock_base(symbol)
+    spot_symbol = f"{token}USDT"
+    paths, archive_warnings = download_available_archives(spot_symbol, snapshot, cache_dir)
+    if not paths:
+        raise FileNotFoundError(f"no aggTrades archives available for {spot_symbol}")
+    trades = load_archive_trades(paths)
     result = analyze_snapshot_race_trades(trades, int(snapshot.timestamp() * 1000), equilibrium_offset_secs=int(equilibrium_offset_secs))
     result.update({
         "event_type": "bstock_snapshot_race_archive_scan",
@@ -175,6 +233,20 @@ def scan_event(symbol: str, snapshot_utc: str, cache_dir: Path, equilibrium_offs
         "archive_paths": [str(path) for path in paths],
         "archive_warnings": archive_warnings,
     })
+    if include_futures_reference:
+        futures_symbol = f"{canonical_base}USDT"
+        try:
+            futures_paths, futures_warnings = download_available_futures_archives(futures_symbol, snapshot, cache_dir)
+            if futures_paths:
+                reference = analyze_reference_race_trades(load_archive_trades(futures_paths), int(snapshot.timestamp() * 1000))
+                reference["archive_paths"] = [str(path) for path in futures_paths]
+                reference["archive_warnings"] = futures_warnings
+                reference["futures_symbol"] = futures_symbol
+            else:
+                reference = {"status": "missing_futures_archive", "archive_warnings": futures_warnings, "futures_symbol": futures_symbol}
+        except Exception as exc:  # noqa: BLE001 - reference failure must not erase spot evidence
+            reference = {"status": "futures_reference_error", "error": f"{type(exc).__name__}: {exc}", "futures_symbol": futures_symbol}
+        result["futures_reference"] = reference
     return result
 
 
@@ -190,12 +262,13 @@ def main() -> int:
     parser.add_argument("--cache-dir", type=Path, required=True)
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--equilibrium-offset-secs", type=int, default=3600)
+    parser.add_argument("--include-futures-reference", action="store_true")
     args = parser.parse_args()
     rc = 0
     for spec in args.event:
         symbol, snapshot_utc = spec.split("=", 1)
         try:
-            row = scan_event(symbol, snapshot_utc, args.cache_dir, args.equilibrium_offset_secs)
+            row = scan_event(symbol, snapshot_utc, args.cache_dir, args.equilibrium_offset_secs, include_futures_reference=args.include_futures_reference)
         except Exception as exc:  # noqa: BLE001 - preserve explicit scan failure in evidence tape
             row = {
                 "event_type": "bstock_snapshot_race_archive_scan",

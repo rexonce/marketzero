@@ -1,6 +1,6 @@
 import io
 
-from scripts.scan_bstock_snapshot_race_archive import analyze_snapshot_race_trades, normalize_trade_time_ms, parse_aggtrade_rows
+from scripts.scan_bstock_snapshot_race_archive import analyze_reference_race_trades, analyze_snapshot_race_trades, normalize_trade_time_ms, parse_aggtrade_rows
 
 
 def test_normalize_trade_time_supports_micro_and_milli():
@@ -101,3 +101,22 @@ def test_missing_next_day_archive_is_warning_not_scan_error(monkeypatch, tmp_pat
     assert len(calls) == 3
     assert len(out["archive_paths"]) == 2
     assert out["archive_warnings"] == ["missing archive ARTYBUSDT 2026-12-16: 404"]
+
+
+def test_reference_race_adjustment_times():
+    snap = 10_000_000
+    rows = []
+    for i in range(30):
+        rows.append({"time_ms": snap - 60_000 + i * 1000, "price": 100.0, "quantity": 1.0, "buyer_maker": False})
+    rows.extend([
+        {"time_ms": snap + 100, "price": 99.0, "quantity": 1.0, "buyer_maker": False},
+        {"time_ms": snap + 200, "price": 95.0, "quantity": 1.0, "buyer_maker": False},
+        {"time_ms": snap + 300, "price": 91.0, "quantity": 1.0, "buyer_maker": False},
+    ])
+    for i in range(30):
+        rows.append({"time_ms": snap + 3_300_000 + i * 1000, "price": 90.0, "quantity": 1.0, "buyer_maker": False})
+    out = analyze_reference_race_trades(rows, snap)
+    assert out["status"] == "ok"
+    assert out["time_to_10pct_adjustment_ms"] == 100
+    assert out["time_to_50pct_adjustment_ms"] == 200
+    assert out["time_to_90pct_adjustment_ms"] == 300
