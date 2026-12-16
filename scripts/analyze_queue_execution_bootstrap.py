@@ -27,7 +27,7 @@ def read_rows(path: Path) -> list[dict]:
     return rows
 
 
-def moving_block_bootstrap(values: list[dict], score_name: str, threshold: float, block_seconds: float, samples: int, seed: int = 19, max_continuous_start_gap_seconds: float = 45.0) -> dict:
+def moving_block_bootstrap(values: list[dict], score_name: str, threshold: float, block_seconds: float, samples: int, seed: int = 19, max_continuous_start_gap_seconds: float | None = None) -> dict:
     rows = sorted(values, key=lambda row: (int(row["start_ms"]), str(row.get("symbol", "")), str(row.get("side", ""))))
     if not rows:
         return {"error": "no episodes"}
@@ -45,7 +45,14 @@ def moving_block_bootstrap(values: list[dict], score_name: str, threshold: float
     unique_starts = sorted(set(int(x) for x in starts))
     segments = []
     current = [unique_starts[0]]
-    max_gap_ms = int(float(max_continuous_start_gap_seconds) * 1000.0)
+    if max_continuous_start_gap_seconds is None:
+        positive_gaps = [b - a for a, b in zip(unique_starts, unique_starts[1:]) if b > a]
+        median_gap_ms = float(np.median(positive_gaps)) if positive_gaps else 30_000.0
+        max_gap_ms = int(max(1.0, median_gap_ms * 1.5 + 1_000.0))
+        inferred_max_gap_seconds = max_gap_ms / 1000.0
+    else:
+        max_gap_ms = int(float(max_continuous_start_gap_seconds) * 1000.0)
+        inferred_max_gap_seconds = float(max_continuous_start_gap_seconds)
     for ts in unique_starts[1:]:
         if ts - current[-1] <= max_gap_ms:
             current.append(ts)
@@ -91,6 +98,8 @@ def moving_block_bootstrap(values: list[dict], score_name: str, threshold: float
         coverages.append(float(finite.mean()))
         fill_rates.append(float(np.mean([bool(rows[i]["filled"]) for i in chosen])))
     arr = np.array(means, dtype=float)
+    informative_blocks = sum(1 for block in blocks if np.isfinite(savings[block[selected[block]]]).any())
+    uncertainty_available = informative_blocks >= 2
     selected_indices = np.flatnonzero(selected)
     selected_savings = savings[selected_indices]
     finite_selected = np.isfinite(selected_savings)
@@ -105,15 +114,17 @@ def moving_block_bootstrap(values: list[dict], score_name: str, threshold: float
         "score_name": score_name,
         "validation_threshold": float(threshold),
         "block_seconds": float(block_seconds),
-        "max_continuous_start_gap_seconds": float(max_continuous_start_gap_seconds),
+        "max_continuous_start_gap_seconds": inferred_max_gap_seconds,
         "bootstrap_samples_requested": int(samples),
         "bootstrap_samples_used": int(len(arr)),
-        "mean_ci95_moving_block": [float(np.quantile(arr, 0.025)), float(np.quantile(arr, 0.975))] if len(arr) else None,
-        "bootstrap_prob_mean_positive": float(np.mean(arr > 0.0)) if len(arr) else None,
+        "mean_ci95_moving_block": [float(np.quantile(arr, 0.025)), float(np.quantile(arr, 0.975))] if len(arr) and uncertainty_available else None,
+        "bootstrap_prob_mean_positive": float(np.mean(arr > 0.0)) if len(arr) and uncertainty_available else None,
         "mean_bootstrap_fill_rate": float(np.mean(fill_rates)) if fill_rates else None,
         "mean_bootstrap_selected_count": float(np.mean(counts)) if counts else None,
         "mean_bootstrap_execution_label_coverage": float(np.mean(coverages)) if coverages else None,
         "time_block_count": int(len(blocks)),
+        "informative_time_block_count": int(informative_blocks),
+        "uncertainty_available": bool(uncertainty_available),
         "method": "non-overlapping moving-time block bootstrap inside contiguous capture segments; simultaneous side probes remain together and selection threshold remains validation-frozen",
     }
 

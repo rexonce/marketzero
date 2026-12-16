@@ -10,9 +10,9 @@ def test_moving_block_bootstrap_uses_validation_threshold():
             "start_ms": i * 30_000,
             "filled": i % 3 != 0,
             "execution_savings_vs_taker_bps": 1.0 if i % 4 else -0.5,
-            "score_ridge_execution_savings": float(i),
+            "score_ridge_execution_savings": 100.0 if i % 10 == 0 else 0.0,
         })
-    result = moving_block_bootstrap(rows, "ridge_execution_savings", 72.0, 1200.0, 20, seed=1)
+    result = moving_block_bootstrap(rows, "ridge_execution_savings", 50.0, 1200.0, 20, seed=1)
     assert result["episodes"] == 8
     assert result["bootstrap_samples_used"] > 0
     assert result["mean_ci95_moving_block"] is not None
@@ -55,3 +55,18 @@ def test_unlabeled_timeout_still_counts_in_fill_rate():
     result = moving_block_bootstrap(rows, "ridge_execution_savings", 0.5, 300.0, 5, seed=4)
     assert result["fill_rate"] == 0.5
     assert result["execution_label_coverage"] == 0.5
+
+
+def test_probe_spacing_is_inferred_instead_of_splitting_regular_capture():
+    rows = [{"start_ms": i * 60_000, "filled": True, "execution_savings_vs_taker_bps": 1.0, "score_ridge_execution_savings": 1.0} for i in range(12)]
+    result = moving_block_bootstrap(rows, "ridge_execution_savings", 0.5, 600.0, 5, seed=5)
+    assert result["time_block_count"] == 2
+
+
+def test_single_informative_block_does_not_report_false_precision():
+    rows = [{"start_ms": 0, "filled": True, "execution_savings_vs_taker_bps": 1.0, "score_ridge_execution_savings": 1.0}]
+    result = moving_block_bootstrap(rows, "ridge_execution_savings", 0.5, 1200.0, 5, seed=6)
+    assert result["informative_time_block_count"] == 1
+    assert result["uncertainty_available"] is False
+    assert result["mean_ci95_moving_block"] is None
+    assert result["bootstrap_prob_mean_positive"] is None
