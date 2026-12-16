@@ -16,6 +16,8 @@ from pathlib import Path
 
 import requests
 
+from scripts.binance_spot_execution_recorder import normalize_bstock_base
+
 ARCHIVE_URL = "https://data.binance.vision/data/spot/daily/aggTrades/{symbol}/{symbol}-aggTrades-{date}.zip"
 HEADERS = {"User-Agent": "marketzero-research/1.0", "Accept-Encoding": "identity"}
 OFFSET_SECONDS = (1, 2, 5, 10, 20, 30, 60, 120)
@@ -133,7 +135,7 @@ def scan_event(symbol: str, snapshot_utc: str, cache_dir: Path, equilibrium_offs
     snapshot = parse_utc(snapshot_utc)
     spot_symbol = symbol.upper()
     if not spot_symbol.endswith("USDT"):
-        token = spot_symbol if spot_symbol.endswith("B") else f"{spot_symbol}B"
+        _, token = normalize_bstock_base(spot_symbol)
         spot_symbol = f"{token}USDT"
     paths = [
         download_daily_aggtrades(spot_symbol, day, cache_dir)

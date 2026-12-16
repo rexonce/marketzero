@@ -62,3 +62,19 @@ def test_archive_days_include_next_day_for_late_snapshots():
 
     days = archive_days(parse_utc("2026-09-18T23:30:00Z"))
     assert [day.isoformat() for day in days] == ["2026-09-17", "2026-09-18", "2026-09-19"]
+
+
+def test_scan_event_uses_authoritative_brkbb_archive(monkeypatch, tmp_path):
+    import scripts.scan_bstock_snapshot_race_archive as scanner
+
+    empty = tmp_path / "empty.csv"
+    empty.write_text("agg_trade_id,price,quantity,first,last,time,maker\n")
+    requested = []
+
+    def fake_download(symbol, day, cache_dir):
+        requested.append(symbol)
+        return empty
+
+    monkeypatch.setattr(scanner, "download_daily_aggtrades", fake_download)
+    scanner.scan_event("BRKB", "2026-09-18T00:00:00Z", tmp_path, 3600)
+    assert requested == ["BRKBBUSDT", "BRKBBUSDT", "BRKBBUSDT"]
