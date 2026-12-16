@@ -115,15 +115,20 @@ def trade_window_stats(rows: list[dict], start_ms: int, end_ms: int) -> dict:
     quantity = 0.0
     notional = 0.0
     count = 0
+    seen = set()
     for row in rows:
         for trade in row.get("trades") or []:
             try:
                 ts = int(trade["trade_time_ms"])
                 price = float(trade["price"])
                 qty = float(trade["quantity"])
+                key = int(trade["agg_id"])
             except (KeyError, TypeError, ValueError):
                 continue
+            if key in seen:
+                continue
             if start_ms <= ts < end_ms:
+                seen.add(key)
                 quantity += qty
                 notional += qty * price
                 count += 1

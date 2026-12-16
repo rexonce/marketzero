@@ -1,4 +1,4 @@
-from scripts.analyze_bstock_snapshot_race import analyze_snapshot_race, sell_vwap
+from scripts.analyze_bstock_snapshot_race import analyze_snapshot_race, sell_vwap, trade_window_stats
 
 
 def depth(ms, bid, ask, bid_qty=100.0, ask_qty=100.0):
@@ -38,6 +38,18 @@ def test_post_offset_never_uses_pre_snapshot_depth():
     out = analyze_snapshot_race(rows, "MUU", snapshot)
     one = next(row for row in out["offset_metrics"] if row["offset_secs"] == 1)
     assert one["status"] == "missing_depth"
+
+
+def test_trade_window_stats_deduplicates_overlapping_tapes():
+    trade = {"agg_id": 7, "trade_time_ms": 1_000, "price": 10.0, "quantity": 2.0}
+    rows = [
+        {"type": "spot_agg_trades", "trades": [trade]},
+        {"type": "spot_agg_trades", "trades": [dict(trade)]},
+    ]
+    out = trade_window_stats(rows, 0, 2_000)
+    assert out["trade_count"] == 1
+    assert out["quantity"] == 2.0
+    assert out["notional_usd"] == 20.0
 
 
 def test_snapshot_race_insufficient_data_fails_closed():
