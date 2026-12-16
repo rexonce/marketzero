@@ -42,7 +42,7 @@ def spot_stream_url(bases: list[str], depth_levels: int = 5, depth_update_ms: in
         streams.extend((
             f"{symbol}@aggTrade",
             f"{symbol}@bookTicker",
-            f"{symbol}@depth{int(depth_levels)}@{int(depth_update_ms)}ms",
+            f"{symbol}@depth{int(depth_levels)}" if int(depth_update_ms) == 1000 else f"{symbol}@depth{int(depth_levels)}@{int(depth_update_ms)}ms",
         ))
     return SPOT_STREAM_BASE + "/".join(streams)
 

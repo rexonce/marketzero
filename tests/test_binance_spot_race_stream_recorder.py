@@ -40,3 +40,9 @@ def test_normalize_rejects_non_bstock_symbol():
         {"stream": "btcusdt@aggTrade", "data": {"s": "BTCUSDT", "T": 1}},
         1.0,
     ) is None
+
+
+def test_one_second_spot_depth_stream_omits_interval_suffix():
+    url = spot_stream_url(["MUU"], depth_levels=5, depth_update_ms=1000)
+    assert "muubusdt@depth5/" in url or url.endswith("muubusdt@depth5")
+    assert "muubusdt@depth5@1000ms" not in url
