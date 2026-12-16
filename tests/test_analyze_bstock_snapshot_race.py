@@ -55,3 +55,24 @@ def test_trade_window_stats_deduplicates_overlapping_tapes():
 def test_snapshot_race_insufficient_data_fails_closed():
     out = analyze_snapshot_race([], "MUU", 1_000_000)
     assert out["status"] == "insufficient_pre_or_equilibrium_depth"
+
+
+def test_websocket_book_ticker_can_supply_race_depth():
+    snapshot = 1_000_000
+
+    def ws_book(ms, bid, ask):
+        return {"type": "spot_ws_book_ticker", "recv_ms": ms, "ts": str(ms), "data": {"b": str(bid), "B": "10", "a": str(ask), "A": "10"}}
+
+    rows = [ws_book(snapshot - 5_000, 99.9, 100.1), ws_book(snapshot + 1_000, 102.0, 102.5)]
+    rows.extend(ws_book(snapshot + offset, 97.9, 98.1) for offset in (190_000, 240_000, 290_000))
+    out = analyze_snapshot_race(rows, "MUU", snapshot)
+    assert out["status"] == "analyzed"
+    one = next(row for row in out["offset_metrics"] if row["offset_secs"] == 1)
+    assert one["best_bid"] == 102.0
+
+
+def test_websocket_trade_window_stats_uses_raw_aggtrade_fields():
+    rows = [{"type": "spot_ws_agg_trade", "data": {"a": 9, "T": 1_000, "p": "10", "q": "2", "m": True}}]
+    out = trade_window_stats(rows, 0, 2_000)
+    assert out["trade_count"] == 1
+    assert out["quantity"] == 2.0

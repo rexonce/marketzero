@@ -41,7 +41,7 @@ def load_spot_rows(paths: list[Path], symbol: str, start_ms: int, end_ms: int) -
             continue
         with handle:
             for line in handle:
-                if "spot_depth" not in line and "spot_agg_trades" not in line:
+                if "spot_depth" not in line and "spot_agg_trades" not in line and "spot_ws_" not in line:
                     continue
                 try:
                     row = json.loads(line)
@@ -71,9 +71,23 @@ def nearest_row(rows: list[dict], target_ms: int, max_distance_ms: int) -> dict 
     return {**best, "distance_ms": best_distance}
 
 
+def depth_book(row: dict) -> tuple[list, list]:
+    if row.get("type") == "spot_ws_book_ticker":
+        data = row.get("data") or {}
+        try:
+            return [[float(data["b"]), float(data["B"])]], [[float(data["a"]), float(data["A"])]]
+        except (KeyError, TypeError, ValueError):
+            return [], []
+    data = row.get("data") if row.get("type") == "spot_ws_partial_depth" else row
+    if not isinstance(data, dict):
+        return [], []
+    return data.get("bids") or [], data.get("asks") or []
+
+
 def mid(row: dict) -> float | None:
     try:
-        return (float(row["bids"][0][0]) + float(row["asks"][0][0])) / 2.0
+        bids, asks = depth_book(row)
+        return (float(bids[0][0]) + float(asks[0][0])) / 2.0
     except (IndexError, KeyError, TypeError, ValueError):
         return None
 
@@ -111,27 +125,45 @@ def visible_bid_notional(bids: list[list[float]]) -> float:
     return sum(float(price) * float(qty) for price, qty in bids or [] if float(price) > 0.0 and float(qty) > 0.0)
 
 
+def iter_normalized_trades(rows: list[dict]):
+    for row in rows:
+        if row.get("type") == "spot_ws_agg_trade":
+            data = row.get("data") or {}
+            try:
+                yield {
+                    "agg_id": int(data["a"]),
+                    "trade_time_ms": int(data["T"]),
+                    "price": float(data["p"]),
+                    "quantity": float(data["q"]),
+                    "buyer_maker": bool(data.get("m")),
+                }
+            except (KeyError, TypeError, ValueError):
+                continue
+            continue
+        for trade in row.get("trades") or []:
+            yield trade
+
+
 def trade_window_stats(rows: list[dict], start_ms: int, end_ms: int) -> dict:
     quantity = 0.0
     notional = 0.0
     count = 0
     seen = set()
-    for row in rows:
-        for trade in row.get("trades") or []:
-            try:
-                ts = int(trade["trade_time_ms"])
-                price = float(trade["price"])
-                qty = float(trade["quantity"])
-                key = int(trade["agg_id"])
-            except (KeyError, TypeError, ValueError):
-                continue
-            if key in seen:
-                continue
-            if start_ms <= ts < end_ms:
-                seen.add(key)
-                quantity += qty
-                notional += qty * price
-                count += 1
+    for trade in iter_normalized_trades(rows):
+        try:
+            ts = int(trade["trade_time_ms"])
+            price = float(trade["price"])
+            qty = float(trade["quantity"])
+            key = int(trade["agg_id"])
+        except (KeyError, TypeError, ValueError):
+            continue
+        if key in seen:
+            continue
+        if start_ms <= ts < end_ms:
+            seen.add(key)
+            quantity += qty
+            notional += qty * price
+            count += 1
     return {
         "trade_count": count,
         "quantity": quantity,
@@ -149,8 +181,8 @@ def analyze_snapshot_race(
     equilibrium_start_secs: float = 180.0,
     equilibrium_end_secs: float = 300.0,
 ) -> dict:
-    depth = [row for row in rows if row.get("type") == "spot_depth20"]
-    trades = [row for row in rows if row.get("type") == "spot_agg_trades"]
+    depth = [row for row in rows if row.get("type") in {"spot_depth20", "spot_ws_partial_depth", "spot_ws_book_ticker"}]
+    trades = [row for row in rows if row.get("type") in {"spot_agg_trades", "spot_ws_agg_trade"}]
     pre_start = snapshot_ms - int(pre_window_secs * 1000)
     pre_end = snapshot_ms - 3000
     pre_mids = [mid(row) for row in depth if pre_start <= int(row["recv_ms"]) <= pre_end]
@@ -181,9 +213,10 @@ def analyze_snapshot_race(
         if row is None:
             offsets.append({"offset_secs": offset_secs, "status": "missing_depth"})
             continue
-        bid = float(row["bids"][0][0]) if row.get("bids") else None
-        ask = float(row["asks"][0][0]) if row.get("asks") else None
-        sale = sell_vwap(row.get("bids") or [], notional_usd)
+        bids, asks = depth_book(row)
+        bid = float(bids[0][0]) if bids else None
+        ask = float(asks[0][0]) if asks else None
+        sale = sell_vwap(bids, notional_usd)
         offsets.append({
             "offset_secs": offset_secs,
             "captured_utc": row.get("ts"),
@@ -191,7 +224,7 @@ def analyze_snapshot_race(
             "best_bid": bid,
             "best_ask": ask,
             "best_bid_premium_vs_equilibrium_bp": None if bid is None else (bid / eq_mid - 1.0) * 10_000.0,
-            "visible_bid_notional_usd": visible_bid_notional(row.get("bids") or []),
+            "visible_bid_notional_usd": visible_bid_notional(bids),
             "fixed_notional_sale": sale,
             "fixed_notional_sale_premium_vs_equilibrium_bp": None if not sale.get("vwap") else (float(sale["vwap"]) / eq_mid - 1.0) * 10_000.0,
         })
