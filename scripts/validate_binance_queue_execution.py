@@ -98,6 +98,60 @@ def simulate_passive_episode(
         "mid0": float(mid0),
     }
 
+    bids = np.asarray(start["bids"], dtype=float)
+    asks = np.asarray(start["asks"], dtype=float)
+    microprice = (bid_price * ask_qty + ask_price * bid_qty) / (bid_qty + ask_qty) if bid_qty + ask_qty > 0.0 else mid0
+    out["microprice_deviation_bps"] = float((microprice - mid0) / mid0 * 10_000.0)
+    out["log_queue_ahead"] = float(np.log1p(queue_ahead))
+    out["queue_ahead_notional"] = float(queue_ahead * order_price)
+    out["top_depth_imbalance"] = float((bid_qty - ask_qty) / (bid_qty + ask_qty)) if bid_qty + ask_qty > 0.0 else 0.0
+    for levels in (5, 10, 20):
+        count = min(int(levels), len(bids), len(asks))
+        if count:
+            bid_depth = float(np.sum(bids[:count, 1]))
+            ask_depth = float(np.sum(asks[:count, 1]))
+            out[f"cumulative_depth_imbalance_{levels}"] = float((bid_depth - ask_depth) / (bid_depth + ask_depth)) if bid_depth + ask_depth > 0.0 else 0.0
+        else:
+            out[f"cumulative_depth_imbalance_{levels}"] = 0.0
+
+    depth_times = depth_group["recv_ms"].to_numpy(dtype=np.int64)
+    for lookback in (2, 5, 10, 30):
+        target = start_ms - int(lookback) * 1000
+        past_mid = np.nan
+        pos = int(start_index) - 1
+        while pos >= 0:
+            past = depth_group.iloc[pos]
+            past_ms = int(past["recv_ms"])
+            if past_ms <= target:
+                _pbid, _pqty, _pask, _aqty, past_mid = _depth_top(past)
+                break
+            pos -= 1
+        out[f"mid_return_{lookback}s_bps"] = float((mid0 / past_mid - 1.0) * 10_000.0) if np.isfinite(past_mid) and past_mid > 0.0 else 0.0
+
+    for window in (2, 5, 10, 30):
+        out[f"same_side_aggression_{window}s"] = 0.0
+        out[f"opposite_side_aggression_{window}s"] = 0.0
+        out[f"aggression_imbalance_{window}s"] = 0.0
+        out[f"queue_per_same_side_aggression_{window}s"] = 0.0
+    if not trade_group.empty:
+        trade_event_ms_all = trade_group["transact_time"] if "transact_time" in trade_group else trade_group["recv_ms"]
+        causal = trade_group.loc[(trade_group["recv_ms"] <= start_ms) & (trade_event_ms_all <= start_ms)]
+        if not causal.empty:
+            causal_event_ms = causal["transact_time"] if "transact_time" in causal else causal["recv_ms"]
+            for window in (2, 5, 10, 30):
+                recent = causal.loc[causal_event_ms > start_ms - int(window) * 1000]
+                if recent.empty:
+                    continue
+                buy_aggression = float(recent.loc[~recent["is_buyer_maker"], "quantity"].sum())
+                sell_aggression = float(recent.loc[recent["is_buyer_maker"], "quantity"].sum())
+                same = sell_aggression if side_name == "buy" else buy_aggression
+                opposite = buy_aggression if side_name == "buy" else sell_aggression
+                total = same + opposite
+                out[f"same_side_aggression_{window}s"] = same
+                out[f"opposite_side_aggression_{window}s"] = opposite
+                out[f"aggression_imbalance_{window}s"] = float((same - opposite) / total) if total > 0.0 else 0.0
+                out[f"queue_per_same_side_aggression_{window}s"] = float(queue_ahead / same) if same > 0.0 else 0.0
+
     depth_times = depth_group["recv_ms"].to_numpy(dtype=np.int64)
     depth_rows = depth_group.reset_index(drop=True)
     side_sign = float(spec["side"])

@@ -120,3 +120,19 @@ def test_summary_and_empty_cli(tmp_path):
     )
     assert completed.returncode == 0, completed.stderr
     assert json.loads(completed.stdout)["research_only"] is True
+
+
+def test_episode_features_use_only_causal_trade_and_book_history():
+    depth = depth_frame()
+    trades = trade_frame([
+        ["X", 5000, 5000, 1, 99.0, 5.0, True],
+        ["X", 6000, 6000, 2, 101.0, 3.0, False],
+    ])
+    episodes = simulate_queue_execution(depth, trades, episode_interval_seconds=10, timeout_seconds=60, markout_horizons_seconds=(30,))
+    first_buy = episodes[(episodes.start_ms == 0) & (episodes.side == "buy")].iloc[0]
+    assert first_buy["same_side_aggression_10s"] == 0.0
+    second_buy = episodes[(episodes.start_ms == 10000) & (episodes.side == "buy")].iloc[0]
+    assert second_buy["same_side_aggression_10s"] == 5.0
+    assert second_buy["opposite_side_aggression_10s"] == 3.0
+    assert second_buy["queue_per_same_side_aggression_10s"] == 2.0
+    assert second_buy["log_queue_ahead"] == float(np.log1p(10.0))
