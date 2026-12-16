@@ -559,6 +559,7 @@ def validate_queue_fill_prediction(paths: list[Path], episode_interval_seconds: 
                 "passive_value_bps": float(realized[idx]) if np.isfinite(realized[idx]) else None,
                 "execution_savings_vs_taker_bps": float(execution_savings[idx]) if np.isfinite(execution_savings[idx]) else None,
             }
+            item["features"] = {name: float(frame.iloc[idx][name]) for name in columns}
             for score_name, score_values in scores.items():
                 item[f"score_{score_name}"] = float(score_values[idx])
             test_rows.append(item)
@@ -581,7 +582,7 @@ def validate_queue_fill_prediction(paths: list[Path], episode_interval_seconds: 
         "split_counts": {"train": int(train.sum()), "validation": int(val.sum()), "test": int(test.sum())},
         "metrics": metrics,
         "policy": policy_rows(frame, test, val, scores, realized, execution_savings),
-        "episodes_path_note": "episodes are reconstructed in memory and not persisted by this validator",
+        "episodes_path_note": "test episodes include outcome labels, validation-frozen scores, and causal feature values when --episodes-out is provided",
     }
 
 
