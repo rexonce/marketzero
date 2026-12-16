@@ -114,6 +114,13 @@ def evaluate_race(entry_freeze: dict, spot_rows: list[dict], futures_rows: list[
     return row
 
 
+def event_tape_paths(directory: Path, prefix: str, snapshot_ms: int) -> list[Path]:
+    last_exit_ms = int(snapshot_ms) + max(EXIT_OFFSETS_SECS) * 1000
+    paths = set(hourly_paths(directory, prefix, snapshot_ms, hours_back=0))
+    paths.update(hourly_paths(directory, prefix, last_exit_ms, hours_back=0))
+    return sorted(paths)
+
+
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--entry-freeze", type=Path, required=True)
@@ -126,8 +133,8 @@ def main() -> int:
     snapshot_ms = parse_ms(str(entry["snapshot_utc"]))
     evaluation_ms = int(datetime.now(timezone.utc).timestamp() * 1000)
     canonical_base, _ = normalize_bstock_base(str(entry["symbol"]))
-    spot_paths = hourly_paths(args.spot_race_dir, "binance_spot_race_stream", snapshot_ms, hours_back=0)
-    futures_paths = hourly_paths(args.futures_depth_dir, "binance_execution_stream", snapshot_ms, hours_back=0)
+    spot_paths = event_tape_paths(args.spot_race_dir, "binance_spot_race_stream", snapshot_ms)
+    futures_paths = event_tape_paths(args.futures_depth_dir, "binance_execution_stream", snapshot_ms)
     spot_rows = read_rows(spot_paths, tail_bytes=None, keep=lambda row: row.get("symbol") == canonical_base and row.get("type") == "spot_ws_partial_depth")
     futures_rows = read_rows(futures_paths, tail_bytes=None, keep=lambda row: row.get("symbol") == f"{canonical_base}USDT" and row.get("event") == "depthUpdate")
     row = evaluate_race(entry, spot_rows, futures_rows, evaluation_ms)
