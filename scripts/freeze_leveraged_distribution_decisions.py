@@ -199,6 +199,17 @@ def delayed_activation_after_record_date(freeze: dict) -> bool:
     return bool(underlying and underlying != str(freeze.get("ex_date")))
 
 
+def multiplier_adjustment_ms(freeze: dict) -> int | None:
+    for key in ("calendar_event_latest_at_freeze", "calendar_event_first_capture"):
+        value = (freeze.get(key) or {}).get("multiplier_adjustment_time_utc")
+        if value:
+            try:
+                return parse_ms(value)
+            except (TypeError, ValueError):
+                return None
+    return None
+
+
 def candidate_row(
     freeze: dict,
     calendar_rows: list[dict],
@@ -427,6 +438,25 @@ def freeze_decisions(
     rows = [(item[1], decision_time_ms(item[1])) for item in selected.values()]
     candidates = []
     for freeze, decision_ms in rows:
+        exit_ms = decision_ms + 24 * 3_600_000
+        adjustment_ms = multiplier_adjustment_ms(freeze)
+        if adjustment_ms is not None and adjustment_ms > exit_ms:
+            candidates.append({
+                "event_key": freeze.get("event_key"),
+                "symbol": str(freeze.get("symbol") or "").upper(),
+                "spot_symbol": freeze.get("spot_symbol"),
+                "perp_symbol": str(freeze.get("perp_symbol") or f"{str(freeze.get('symbol') or '').upper()}USDT"),
+                "ex_date": freeze.get("ex_date"),
+                "underlying_calendar_ex_date": underlying_calendar_ex_date(freeze),
+                "reference_time_utc": freeze.get("reference_time_utc"),
+                "multiplier_adjustment_time_utc": (freeze.get("calendar_event_latest_at_freeze") or {}).get("multiplier_adjustment_time_utc"),
+                "decision_time_utc": iso_ms(decision_ms),
+                "exit_time_utc": iso_ms(exit_ms),
+                "decision": "cash",
+                "status": "multiplier_activation_after_policy_exit",
+                "fail_closed": True,
+            })
+            continue
         if delayed_activation_after_record_date(freeze):
             candidates.append({
                 "event_key": freeze.get("event_key"),
@@ -437,7 +467,7 @@ def freeze_decisions(
                 "underlying_calendar_ex_date": underlying_calendar_ex_date(freeze),
                 "reference_time_utc": freeze.get("reference_time_utc"),
                 "decision_time_utc": iso_ms(decision_ms),
-                "exit_time_utc": iso_ms(decision_ms + 24 * 3_600_000),
+                "exit_time_utc": iso_ms(exit_ms),
                 "decision": "cash",
                 "status": "activation_after_record_date_not_carry_eligible",
                 "fail_closed": True,

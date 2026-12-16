@@ -157,3 +157,17 @@ def test_freeze_decisions_excludes_delayed_activation_after_record_date(monkeypa
     assert out[0]["decision"]=="cash"
     assert out[0]["status"]=="activation_after_record_date_not_carry_eligible"
     assert out[0]["underlying_calendar_ex_date"]=="2026-12-10"
+
+
+def test_freeze_decisions_excludes_multiplier_activation_after_exit(monkeypatch):
+    import scripts.freeze_leveraged_distribution_decisions as mod
+    freeze={
+        "freeze_type":"leveraged_distribution_announcement_reaction_shadow",
+        "event_key":"ABC|2026-12-17","symbol":"ABC","ex_date":"2026-12-17",
+        "reference_time_utc":"2026-12-17T00:00:00+00:00","freeze_utc":"2026-12-16T06:50:00+00:00",
+        "calendar_event_latest_at_freeze":{"ex_date":"2026-12-17","multiplier_adjustment_time_utc":"2026-12-24T01:00:00+00:00"},
+    }
+    monkeypatch.setattr(mod,"candidate_row",lambda *args,**kwargs: (_ for _ in ()).throw(AssertionError("must not evaluate as carry")))
+    out=mod.freeze_decisions([freeze],[],[],__import__('pathlib').Path('.'),__import__('pathlib').Path('.'),"2026-12-17",now_ms=1_797_500_000_000)
+    assert out[0]["decision"]=="cash"
+    assert out[0]["status"]=="multiplier_activation_after_policy_exit"
