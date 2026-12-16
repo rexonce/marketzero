@@ -210,6 +210,27 @@ def multiplier_adjustment_ms(freeze: dict) -> int | None:
     return None
 
 
+def point_in_time_multiplier_adjustment_ms(calendar_rows: list[dict], symbol: str, ex_date: str, asof_ms: int) -> tuple[int | None, str | None]:
+    """Latest adjustment time knowable at decision time from forward calendar capture."""
+    best_value = None
+    best_captured = -1
+    for row in calendar_rows:
+        if str(row.get("symbol") or "").upper() != symbol or str(row.get("ex_date")) != ex_date:
+            continue
+        value = row.get("multiplier_adjustment_time_utc")
+        if not value:
+            continue
+        try:
+            captured_ms = parse_ms(row.get("captured_utc"))
+            adjustment_ms = parse_ms(value)
+        except (TypeError, ValueError):
+            continue
+        if captured_ms <= int(asof_ms) and captured_ms >= best_captured:
+            best_captured = captured_ms
+            best_value = (adjustment_ms, str(value))
+    return best_value if best_value is not None else (None, None)
+
+
 def candidate_row(
     freeze: dict,
     calendar_rows: list[dict],
@@ -439,7 +460,11 @@ def freeze_decisions(
     candidates = []
     for freeze, decision_ms in rows:
         exit_ms = decision_ms + 24 * 3_600_000
-        adjustment_ms = multiplier_adjustment_ms(freeze)
+        embedded_adjustment_ms = multiplier_adjustment_ms(freeze)
+        live_adjustment_ms, live_adjustment_utc = point_in_time_multiplier_adjustment_ms(
+            calendar_rows, str(freeze.get("symbol") or "").upper(), str(freeze.get("ex_date")), decision_ms
+        )
+        adjustment_ms = live_adjustment_ms if live_adjustment_ms is not None else embedded_adjustment_ms
         if adjustment_ms is not None and adjustment_ms > exit_ms:
             candidates.append({
                 "event_key": freeze.get("event_key"),
@@ -449,7 +474,8 @@ def freeze_decisions(
                 "ex_date": freeze.get("ex_date"),
                 "underlying_calendar_ex_date": underlying_calendar_ex_date(freeze),
                 "reference_time_utc": freeze.get("reference_time_utc"),
-                "multiplier_adjustment_time_utc": (freeze.get("calendar_event_latest_at_freeze") or {}).get("multiplier_adjustment_time_utc"),
+                "multiplier_adjustment_time_utc": live_adjustment_utc or (freeze.get("calendar_event_latest_at_freeze") or {}).get("multiplier_adjustment_time_utc"),
+                "multiplier_adjustment_evidence": "point_in_time_calendar" if live_adjustment_ms is not None else "immutable_shadow_freeze",
                 "decision_time_utc": iso_ms(decision_ms),
                 "exit_time_utc": iso_ms(exit_ms),
                 "decision": "cash",
