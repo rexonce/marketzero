@@ -1,3 +1,5 @@
+from pathlib import Path
+
 import pandas as pd
 
 from scripts.evaluate_impact_funding_reconstructed import evaluate_reconstructed, load_reconstructed_actuals
@@ -43,7 +45,7 @@ def test_cli_rejects_reconstructed_input_as_output(tmp_path):
             "--reconstructed-dir", str(tmp_path),
             "--out", str(archive),
         ],
-        cwd="/home/ubuntu/repos/marketzero-impact-premium",
+        cwd=Path(__file__).resolve().parents[1],
         capture_output=True,
         text=True,
     )
