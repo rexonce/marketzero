@@ -27,8 +27,11 @@ from scripts.validate_paired_leveraged_decay_history import row_months
 def test_row_months_uses_causal_close_timestamps():
     assert row_months([(1793577600000, 1.0)]) == {"2026-11"}
 
-from scripts.validate_paired_leveraged_decay_history import next_month
 
-
-def test_next_month_crosses_year_boundary():
-    assert next_month("2026-12") == "2027-01"
+def test_terminal_funding_is_conservatively_excluded():
+    bull_rows = [(3_600_000, 10.0), (7_200_000, 10.0), (10_800_000, 10.0)]
+    bear_rows = [(3_600_000, 10.0), (7_200_000, 10.0), (10_800_000, 10.0)]
+    funding = [(10_800_000, 0.001, 8.0)]
+    row = simulate_pair(bull_rows, bear_rows, funding, funding, "none", per_leg_notional=100.0, fee_rate=0.0)
+    assert row["funding_income_bp"] == 0.0
+    assert row["funding_events"] == 0

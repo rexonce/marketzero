@@ -118,7 +118,7 @@ def simulate_pair(bull_rows: list[tuple[int, float]], bear_rows: list[tuple[int,
     if gaps:
         return {"status": "insufficient_discontinuous_price_archive", "max_gap_hours": max(gaps) / 3_600_000.0}
     start_ms = times[0]
-    funding_times = sorted({int(row[0]) for row in bull_funding + bear_funding if times[0] < int(row[0]) <= times[-1]})
+    funding_times = sorted({int(row[0]) for row in bull_funding + bear_funding if times[0] < int(row[0]) < times[-1]})
     bull_funding_map = {int(row[0]): float(row[1]) for row in bull_funding}
     bear_funding_map = {int(row[0]): float(row[1]) for row in bear_funding}
     qb = -float(per_leg_notional) / bull[times[0]]
@@ -175,15 +175,6 @@ def simulate_pair(bull_rows: list[tuple[int, float]], bear_rows: list[tuple[int,
     }
 
 
-def next_month(month: str) -> str:
-    year, mon = [int(part) for part in month.split("-")]
-    mon += 1
-    if mon == 13:
-        year += 1
-        mon = 1
-    return f"{year:04d}-{mon:02d}"
-
-
 def row_months(rows: list[tuple]) -> set[str]:
     return {datetime.fromtimestamp(int(row[0]) / 1000.0, timezone.utc).strftime("%Y-%m") for row in rows}
 
@@ -193,14 +184,11 @@ def validate(months: list[str], frequencies: list[str]) -> dict:
     for name, spec in PAIRS.items():
         bull_rows = download_archive(spec["bull"], "klines", months)
         bear_rows = download_archive(spec["bear"], "klines", months)
-        funding_months = sorted(set(months) | {next_month(months[-1])})
-        bull_funding, bull_funding_missing = download_archive_with_coverage(spec["bull"], "fundingRate", funding_months)
-        bear_funding, bear_funding_missing = download_archive_with_coverage(spec["bear"], "fundingRate", funding_months)
+        bull_funding, bull_funding_missing = download_archive_with_coverage(spec["bull"], "fundingRate", months)
+        bear_funding, bear_funding_missing = download_archive_with_coverage(spec["bear"], "fundingRate", months)
         overlap_months = row_months(bull_rows) & row_months(bear_rows)
         overlap_times = sorted(set(int(row[0]) for row in bull_rows) & set(int(row[0]) for row in bear_rows))
         required_months = set(overlap_months)
-        if overlap_times:
-            required_months.add(datetime.fromtimestamp(overlap_times[-1] / 1000.0, timezone.utc).strftime("%Y-%m"))
         bull_relevant_missing = sorted(set(bull_funding_missing) & required_months)
         bear_relevant_missing = sorted(set(bear_funding_missing) & required_months)
         if bull_relevant_missing or bear_relevant_missing:
