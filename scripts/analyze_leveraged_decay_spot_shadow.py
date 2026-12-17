@@ -104,12 +104,71 @@ def funding_coverage_gaps(scan_rows: list[dict], symbols: set[str], start_ms: in
     return gaps
 
 
+def load_funding_event_archive(path: Path, symbols: set[str], start_ms: int, target_ms: int) -> dict[str, list[dict]]:
+    events = {symbol: [] for symbol in symbols}
+    if not path.exists():
+        return events
+    with path.open("r", encoding="utf-8") as handle:
+        for line in handle:
+            try:
+                row = json.loads(line)
+            except json.JSONDecodeError:
+                continue
+            symbol = str(row.get("symbol"))
+            if symbol not in symbols or not (int(start_ms) < int(row.get("boundary_ms")) <= int(target_ms)):
+                continue
+            events[symbol].append({"boundary_ms": int(row["boundary_ms"]), "ms": int(row.get("observed_ms") or row.get("ms") or row["boundary_ms"]), "price": float(row["price"]), "rate": float(row["rate"])})
+    for symbol in events:
+        events[symbol].sort(key=lambda row: row["boundary_ms"])
+    return events
+
+
+def append_funding_event_archive(path: Path, events: dict[str, list[dict]]) -> None:
+    existing = set()
+    if path.exists():
+        with path.open("r", encoding="utf-8") as handle:
+            for line in handle:
+                try:
+                    row = json.loads(line)
+                except json.JSONDecodeError:
+                    continue
+                existing.add((str(row.get("symbol")), int(row.get("boundary_ms") or 0)))
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with path.open("a", encoding="utf-8") as handle:
+        for symbol, rows in sorted(events.items()):
+            for row in rows:
+                key = (symbol, int(row["boundary_ms"]))
+                if key in existing:
+                    continue
+                out = {"event_type": "exact_funding_observation_v0_1", "symbol": symbol, "boundary_ms": int(row["boundary_ms"]), "boundary_utc": iso_ms(row["boundary_ms"]), "observed_ms": int(row["ms"]), "price": float(row["price"]), "rate": float(row["rate"])}
+                handle.write(json.dumps(out, sort_keys=True) + "\n")
+                existing.add(key)
+
+
+def merge_funding_event_maps(older: dict[str, list[dict]], newer: dict[str, list[dict]]) -> dict[str, list[dict]]:
+    merged = {}
+    for symbol in set(older) | set(newer):
+        by_boundary = {int(row["boundary_ms"]): row for row in older.get(symbol) or []}
+        by_boundary.update({int(row["boundary_ms"]): row for row in newer.get(symbol) or []})
+        merged[symbol] = [by_boundary[key] for key in sorted(by_boundary)]
+    return merged
+
+
 def funding_cashflows(freeze: dict, mark_dir: Path, target_ms: int) -> tuple[float, list[dict], list[dict]]:
     freeze_ms = parse_ms(freeze["frozen_utc"])
     openings = [opening for opening in freeze.get("openings") or [] if opening.get("status") == "frozen"]
     symbols = {str(opening["leveraged_symbol"]) for opening in openings}
-    scan_rows = funding_event_scan_rows(mark_dir, symbols, freeze_ms, int(target_ms))
-    exact_events = exact_funding_events(scan_rows, symbols, freeze_ms, int(target_ms))
+    scan_start_ms = max(freeze_ms, int(target_ms) - 2 * 3_600_000)
+    scan_rows = funding_event_scan_rows(mark_dir, symbols, scan_start_ms, int(target_ms))
+    scan_events = exact_funding_events(scan_rows, symbols, scan_start_ms, int(target_ms))
+    archive_path = Path("/home/ubuntu/repos/marketzero/artifacts/leveraged_decay_spot_funding_event_archive.jsonl")
+    append_funding_event_archive(archive_path, scan_events)
+    archived_events = load_funding_event_archive(archive_path, symbols, freeze_ms, int(target_ms))
+    exact_events = {}
+    for symbol in symbols:
+        merged = {(int(row["boundary_ms"])): row for row in archived_events.get(symbol) or []}
+        merged.update({int(row["boundary_ms"]): row for row in scan_events.get(symbol) or []})
+        exact_events[symbol] = [merged[key] for key in sorted(merged)]
     by_boundary = {}
     missing = []
     for opening in openings:
@@ -125,7 +184,7 @@ def funding_cashflows(freeze: dict, mark_dir: Path, target_ms: int) -> tuple[flo
         boundary_total = sum(float(row["cashflow_usd"]) for row in boundary_rows)
         total += boundary_total
         rows.append({"boundary_utc": iso_ms(boundary), "rows": boundary_rows, "total_cashflow_usd": boundary_total})
-    missing.extend(funding_coverage_gaps(scan_rows, symbols, freeze_ms, int(target_ms)))
+    missing.extend(funding_coverage_gaps(scan_rows, symbols, scan_start_ms, int(target_ms)))
     return total, rows, missing
 
 

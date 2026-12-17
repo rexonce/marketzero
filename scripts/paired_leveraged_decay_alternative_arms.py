@@ -9,7 +9,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from scripts.analyze_leveraged_decay_spot_shadow import exact_funding_events, funding_coverage_gaps, funding_event_scan_rows, sweep_quantity
+from scripts.analyze_leveraged_decay_spot_shadow import append_funding_event_archive, exact_funding_events, funding_coverage_gaps, funding_event_scan_rows, load_funding_event_archive, merge_funding_event_maps, sweep_quantity
 from scripts.freeze_leveraged_decay_spot_shadow import latest_perp_depth, perp_levels
 from scripts.leveraged_decay_perp_paper import iso_ms, parse_ms, read_jsonl
 from scripts.paired_leveraged_decay_shadow import PAIRS, PERP_TAKER_FEE_RATE, solve_rebalance_target
@@ -162,12 +162,17 @@ def scan_funding(freeze: dict, depth_dir: Path, mark_dir: Path, target_ms: int) 
         for payload in opening.get("legs", {}).values():
             symbols.add(str(payload["symbol"]))
     freeze_ms = parse_ms(freeze["frozen_utc"])
-    rows = funding_event_scan_rows(mark_dir, symbols, freeze_ms, target_ms)
-    if mark_dir != depth_dir and funding_coverage_gaps(rows, symbols, freeze_ms, target_ms):
-        rows.extend(funding_event_scan_rows(depth_dir, symbols, freeze_ms, target_ms))
+    scan_start_ms = max(freeze_ms, int(target_ms) - 2 * 3_600_000)
+    rows = funding_event_scan_rows(mark_dir, symbols, scan_start_ms, target_ms)
+    if mark_dir != depth_dir and funding_coverage_gaps(rows, symbols, scan_start_ms, target_ms):
+        rows.extend(funding_event_scan_rows(depth_dir, symbols, scan_start_ms, target_ms))
     dedup = {(row["symbol"], row["ms"], row["next_funding_ms"]): row for row in rows}
     rows = sorted(dedup.values(), key=lambda row: (row["symbol"], row["ms"]))
-    return exact_funding_events(rows, symbols, freeze_ms, target_ms), funding_coverage_gaps(rows, symbols, freeze_ms, target_ms)
+    scan_events = exact_funding_events(rows, symbols, scan_start_ms, target_ms)
+    archive_path = Path("/home/ubuntu/repos/marketzero/artifacts/paired_leveraged_decay_funding_event_archive.jsonl")
+    append_funding_event_archive(archive_path, scan_events)
+    archived_events = load_funding_event_archive(archive_path, symbols, freeze_ms, target_ms)
+    return merge_funding_event_maps(archived_events, scan_events), funding_coverage_gaps(rows, symbols, scan_start_ms, target_ms)
 
 
 def liquidation_snapshot(state: dict, depth_dir: Path, target_ms: int) -> tuple[dict, list[dict], float]:
