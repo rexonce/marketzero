@@ -52,3 +52,26 @@ def test_funding_coverage_flags_interior_gap_even_with_prior_rows():
         {"ms": 600_000, "symbol": "X", "next_funding_ms": 1_000_000, "price": 1.0, "rate": 0.0},
     ]
     assert funding_coverage_gaps(rows, {"X"}, 0, 600_000)
+
+
+from scripts.analyze_leveraged_decay_spot_shadow import append_funding_event_archive, load_funding_event_archive
+
+
+def test_funding_archive_keeps_newest_pre_settlement_observation(tmp_path):
+    path = tmp_path / "archive.jsonl"
+    events = {"X": [{"boundary_ms": 100, "ms": 90, "price": 10.0, "rate": 0.001}]}
+    append_funding_event_archive(path, events, 110)
+    events = {"X": [{"boundary_ms": 100, "ms": 99, "price": 11.0, "rate": 0.001}]}
+    append_funding_event_archive(path, events, 120)
+    rows = load_funding_event_archive(path, {"X"}, 0, 130)["X"]
+    assert len(rows) == 1
+    assert rows[0]["ms"] == 99
+    assert rows[0]["price"] == 11.0
+
+
+def test_funding_archive_hides_events_detected_after_replay_target(tmp_path):
+    path = tmp_path / "archive.jsonl"
+    events = {"X": [{"boundary_ms": 100, "ms": 90, "price": 10.0, "rate": 0.001}]}
+    append_funding_event_archive(path, events, 130)
+    assert load_funding_event_archive(path, {"X"}, 0, 120)["X"] == []
+    assert len(load_funding_event_archive(path, {"X"}, 0, 130)["X"]) == 1

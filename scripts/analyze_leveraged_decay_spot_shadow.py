@@ -108,6 +108,7 @@ def load_funding_event_archive(path: Path, symbols: set[str], start_ms: int, tar
     events = {symbol: [] for symbol in symbols}
     if not path.exists():
         return events
+    best = {}
     with path.open("r", encoding="utf-8") as handle:
         for line in handle:
             try:
@@ -115,16 +116,23 @@ def load_funding_event_archive(path: Path, symbols: set[str], start_ms: int, tar
             except json.JSONDecodeError:
                 continue
             symbol = str(row.get("symbol"))
-            if symbol not in symbols or not (int(start_ms) < int(row.get("boundary_ms")) <= int(target_ms)):
+            detected_ms = int(row.get("detected_ms") or row.get("written_ms") or row.get("boundary_ms") or 0)
+            if symbol not in symbols or not (int(start_ms) < int(row.get("boundary_ms")) <= int(target_ms)) or detected_ms > int(target_ms):
                 continue
-            events[symbol].append({"boundary_ms": int(row["boundary_ms"]), "ms": int(row.get("observed_ms") or row.get("ms") or row["boundary_ms"]), "price": float(row["price"]), "rate": float(row["rate"])})
+            observed_ms = int(row.get("observed_ms") or row.get("ms") or row["boundary_ms"])
+            key = (symbol, int(row["boundary_ms"]))
+            if key in best and int(best[key].get("observed_ms") or 0) >= observed_ms:
+                continue
+            best[key] = row
+    for (symbol, boundary), row in best.items():
+        events[symbol].append({"boundary_ms": boundary, "ms": int(row.get("observed_ms") or row.get("ms") or boundary), "price": float(row["price"]), "rate": float(row["rate"])})
     for symbol in events:
         events[symbol].sort(key=lambda row: row["boundary_ms"])
     return events
 
 
-def append_funding_event_archive(path: Path, events: dict[str, list[dict]]) -> None:
-    existing = set()
+def append_funding_event_archive(path: Path, events: dict[str, list[dict]], detected_ms: int) -> None:
+    existing = {}
     if path.exists():
         with path.open("r", encoding="utf-8") as handle:
             for line in handle:
@@ -132,18 +140,19 @@ def append_funding_event_archive(path: Path, events: dict[str, list[dict]]) -> N
                     row = json.loads(line)
                 except json.JSONDecodeError:
                     continue
-                existing.add((str(row.get("symbol")), int(row.get("boundary_ms") or 0)))
+                key = (str(row.get("symbol")), int(row.get("boundary_ms") or 0))
+                existing[key] = max(existing.get(key, 0), int(row.get("observed_ms") or 0))
     path.parent.mkdir(parents=True, exist_ok=True)
     with path.open("a", encoding="utf-8") as handle:
         for symbol, rows in sorted(events.items()):
             for row in rows:
                 key = (symbol, int(row["boundary_ms"]))
-                if key in existing:
+                observed_ms = int(row["ms"])
+                if existing.get(key, 0) >= observed_ms:
                     continue
-                out = {"event_type": "exact_funding_observation_v0_1", "symbol": symbol, "boundary_ms": int(row["boundary_ms"]), "boundary_utc": iso_ms(row["boundary_ms"]), "observed_ms": int(row["ms"]), "price": float(row["price"]), "rate": float(row["rate"])}
+                out = {"event_type": "exact_funding_observation_v0_2", "symbol": symbol, "boundary_ms": int(row["boundary_ms"]), "boundary_utc": iso_ms(row["boundary_ms"]), "observed_ms": observed_ms, "detected_ms": int(detected_ms), "price": float(row["price"]), "rate": float(row["rate"])}
                 handle.write(json.dumps(out, sort_keys=True) + "\n")
-                existing.add(key)
-
+                existing[key] = observed_ms
 
 def merge_funding_event_maps(older: dict[str, list[dict]], newer: dict[str, list[dict]]) -> dict[str, list[dict]]:
     merged = {}
@@ -164,7 +173,7 @@ def funding_cashflows(freeze: dict, mark_dir: Path, target_ms: int) -> tuple[flo
     archive_path = Path("/home/ubuntu/repos/marketzero/artifacts/leveraged_decay_spot_funding_event_archive.jsonl")
     coverage_missing = funding_coverage_gaps(scan_rows, symbols, scan_start_ms, int(target_ms))
     if not coverage_missing:
-        append_funding_event_archive(archive_path, scan_events)
+        append_funding_event_archive(archive_path, scan_events, int(target_ms))
     archived_events = load_funding_event_archive(archive_path, symbols, freeze_ms, int(target_ms))
     exact_events = {}
     for symbol in symbols:

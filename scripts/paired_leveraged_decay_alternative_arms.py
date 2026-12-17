@@ -172,7 +172,7 @@ def scan_funding(freeze: dict, depth_dir: Path, mark_dir: Path, target_ms: int) 
     archive_path = Path("/home/ubuntu/repos/marketzero/artifacts/paired_leveraged_decay_funding_event_archive.jsonl")
     coverage_missing = funding_coverage_gaps(rows, symbols, scan_start_ms, target_ms)
     if not coverage_missing:
-        append_funding_event_archive(archive_path, scan_events)
+        append_funding_event_archive(archive_path, scan_events, int(target_ms))
     archived_events = load_funding_event_archive(archive_path, symbols, freeze_ms, target_ms)
     return merge_funding_event_maps(archived_events, scan_events), coverage_missing
 
