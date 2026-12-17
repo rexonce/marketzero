@@ -172,6 +172,21 @@ def rwa_multiplier(row: dict, symbol: str) -> float | None:
         return None
 
 
+def rwa_trading_state(row: dict, symbol: str) -> dict:
+    data = (row.get("dynamic") or {}).get(symbol) or {}
+    open_state = data.get("open_state")
+    reason_code = data.get("reason_code")
+    tradable = open_state is True and reason_code in (None, "TRADING")
+    return {
+        "open_state": open_state,
+        "reason_code": reason_code,
+        "reason_msg": data.get("reason_msg"),
+        "next_open_ms": data.get("next_open_ms"),
+        "next_close_ms": data.get("next_close_ms"),
+        "spot_tradable": tradable,
+    }
+
+
 def mark_tape_coverage(mark_rows: list[dict], entry_ms: int, exit_ms: int, max_gap_ms: int = 30_000) -> dict:
     times = sorted({ms for ms in (recv_ms(row) for row in mark_rows) if ms is not None and ms <= exit_ms})
     before_start = [value for value in times if value <= entry_ms]
@@ -289,8 +304,12 @@ def evaluate(paper: dict, withdrawal: dict, policy: dict, spot_rows: list[dict],
         spot_book = spot_depth(spot_row)
         perp_book = perp_depth(perp_row)
         multiplier = rwa_multiplier(rwa_row, str(paper.get("symbol") or "MUU"))
+        trading_state = rwa_trading_state(rwa_row, str(paper.get("symbol") or "MUU"))
         if multiplier is None or not spot_book["bids"] or not perp_book["asks"]:
             arms.append({**arm, "status": "invalid_depth_or_multiplier"})
+            continue
+        if not trading_state["spot_tradable"]:
+            arms.append({**arm, "status": "venue_closed_non_executable", "rwa_trading_state": trading_state})
             continue
         control_qty = raw_qty * entry_multiplier
         treatment_qty = raw_qty * multiplier
