@@ -131,7 +131,7 @@ def liquidation_values(quantities: dict, depth_dir: Path, target_ms: int) -> tup
         book = perp_levels(depth)
         sweep = sweep_quantity(book["asks"] if qty < 0 else book["bids"], abs(qty))
         proceeds = -float(sweep["notional_usd"]) if qty < 0 else float(sweep["notional_usd"])
-        values[key] = {"proceeds_usd": proceeds, "fee_usd": float(sweep["filled_notional_usd"]) * PERP_TAKER_FEE_RATE, "complete": bool(sweep["complete"]), "vwap": float(sweep["vwap"])}
+        values[key] = {"proceeds_usd": proceeds, "fee_usd": float(sweep["notional_usd"]) * PERP_TAKER_FEE_RATE, "complete": bool(sweep["complete"]), "vwap": float(sweep["vwap"])}
         if not sweep["complete"]:
             missing.append({"symbol": key[2], "incomplete_close_depth": True})
     return values, missing
@@ -207,7 +207,7 @@ def execute_hedge(freeze: dict, events: list[dict], depth_dir: Path, target_ms: 
     book = perp_levels(depth_rows[spec["underlying"]])
     sweep = {"complete": True, "quantity": 0.0, "vwap": under_mid, "notional_usd": 0.0, "levels": []} if abs(trade_qty) < 1e-12 else sweep_quantity(book["asks"] if trade_qty > 0 else book["bids"], abs(trade_qty))
     status = "frozen" if sweep["complete"] else "failed_closed_incomplete_visible_depth"
-    row = {"event_type": EVENT_TYPE, "research_only": True, "live_trading_authorized": False, "freeze_sha256": freeze.get("freeze_sha256"), "arm": arm, "pair": pair, "reason": reason, "executed_utc": iso_ms(target_ms), "symbol": spec["underlying"], "net_delta_usd_before": delta, "current_quantity": current_qty, "target_quantity": target_qty, "trade_quantity": trade_qty if sweep["complete"] else 0.0, "vwap": float(sweep["vwap"]), "fee_usd": float(sweep["filled_notional_usd"]) * PERP_TAKER_FEE_RATE, "sweep": sweep, "status": status}
+    row = {"event_type": EVENT_TYPE, "research_only": True, "live_trading_authorized": False, "freeze_sha256": freeze.get("freeze_sha256"), "arm": arm, "pair": pair, "reason": reason, "executed_utc": iso_ms(target_ms), "symbol": spec["underlying"], "net_delta_usd_before": delta, "current_quantity": current_qty, "target_quantity": target_qty, "trade_quantity": trade_qty if sweep["complete"] else 0.0, "vwap": float(sweep["vwap"]), "fee_usd": float(sweep["notional_usd"]) * PERP_TAKER_FEE_RATE, "sweep": sweep, "status": status}
     canonical = json.dumps(row, sort_keys=True, separators=(",", ":"))
     row["event_sha256"] = hashlib.sha256(canonical.encode()).hexdigest()
     return row
