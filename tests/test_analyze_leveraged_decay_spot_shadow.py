@@ -53,8 +53,7 @@ def test_funding_coverage_flags_interior_gap_even_with_prior_rows():
     ]
     assert funding_coverage_gaps(rows, {"X"}, 0, 600_000)
 
-
-from scripts.analyze_leveraged_decay_spot_shadow import append_funding_event_archive, load_funding_event_archive
+from scripts.analyze_leveraged_decay_spot_shadow import append_funding_event_archive, funding_event_archive_path, load_funding_event_archive
 
 
 def test_funding_archive_keeps_newest_pre_settlement_observation(tmp_path):
@@ -75,3 +74,10 @@ def test_funding_archive_hides_events_detected_after_replay_target(tmp_path):
     append_funding_event_archive(path, events, 130)
     assert load_funding_event_archive(path, {"X"}, 0, 120)["X"] == []
     assert len(load_funding_event_archive(path, {"X"}, 0, 130)["X"]) == 1
+
+
+def test_custom_mark_tapes_get_separate_funding_archives(tmp_path):
+    production = funding_event_archive_path(tmp_path, "spot_archive")
+    other = funding_event_archive_path(tmp_path / "copy", "spot_archive")
+    assert production != other
+    assert "spot_archive" in production.name

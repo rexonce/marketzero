@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import sys
 from datetime import datetime, timezone
@@ -104,6 +105,15 @@ def funding_coverage_gaps(scan_rows: list[dict], symbols: set[str], start_ms: in
     return gaps
 
 
+def funding_event_archive_path(mark_dir: Path, prefix: str) -> Path:
+    default_dir = Path("/home/ubuntu/repos/marketzero/artifacts/binance_execution_stream").resolve()
+    artifact_dir = Path("/home/ubuntu/repos/marketzero/artifacts")
+    if mark_dir.resolve() == default_dir:
+        return artifact_dir / f"{prefix}.jsonl"
+    digest = hashlib.sha256(str(mark_dir.resolve()).encode()).hexdigest()[:16]
+    return artifact_dir / f"{prefix}_{digest}.jsonl"
+
+
 def load_funding_event_archive(path: Path, symbols: set[str], start_ms: int, target_ms: int) -> dict[str, list[dict]]:
     events = {symbol: [] for symbol in symbols}
     if not path.exists():
@@ -154,6 +164,38 @@ def append_funding_event_archive(path: Path, events: dict[str, list[dict]], dete
                 handle.write(json.dumps(out, sort_keys=True) + "\n")
                 existing[key] = observed_ms
 
+
+def funding_scan_coverage_path(event_archive_path: Path) -> Path:
+    return event_archive_path.with_suffix(".coverage.jsonl")
+
+
+def append_funding_scan_coverage(event_archive_path: Path, symbols: set[str], start_ms: int, target_ms: int) -> None:
+    path = funding_scan_coverage_path(event_archive_path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with path.open("a", encoding="utf-8") as handle:
+        for symbol in sorted(symbols):
+            row = {"event_type": "funding_scan_coverage_v0_1", "symbol": symbol, "start_ms": int(start_ms), "complete_through_ms": int(target_ms)}
+            handle.write(json.dumps(row, sort_keys=True) + "\n")
+
+
+def funding_archive_complete_through(event_archive_path: Path, symbol: str, start_ms: int) -> int:
+    intervals = []
+    path = funding_scan_coverage_path(event_archive_path)
+    if path.exists():
+        with path.open("r", encoding="utf-8") as handle:
+            for line in handle:
+                try:
+                    row = json.loads(line)
+                except json.JSONDecodeError:
+                    continue
+                if row.get("symbol") == symbol:
+                    intervals.append((int(row.get("start_ms") or 0), int(row.get("complete_through_ms") or 0)))
+    covered = int(start_ms)
+    for lo, hi in sorted(intervals):
+        if lo <= covered + 300_000 and hi > covered:
+            covered = hi
+    return covered
+
 def merge_funding_event_maps(older: dict[str, list[dict]], newer: dict[str, list[dict]]) -> dict[str, list[dict]]:
     merged = {}
     for symbol in set(older) | set(newer):
@@ -167,13 +209,17 @@ def funding_cashflows(freeze: dict, mark_dir: Path, target_ms: int) -> tuple[flo
     freeze_ms = parse_ms(freeze["frozen_utc"])
     openings = [opening for opening in freeze.get("openings") or [] if opening.get("status") == "frozen"]
     symbols = {str(opening["leveraged_symbol"]) for opening in openings}
-    scan_start_ms = max(freeze_ms, int(target_ms) - 2 * 3_600_000)
+    archive_path = funding_event_archive_path(mark_dir, "leveraged_decay_spot_funding_event_archive")
+    incremental_start_ms = max(freeze_ms, int(target_ms) - 2 * 3_600_000)
+    scan_start_ms = incremental_start_ms
+    if any(funding_archive_complete_through(archive_path, symbol, freeze_ms) < incremental_start_ms for symbol in symbols):
+        scan_start_ms = freeze_ms
     scan_rows = funding_event_scan_rows(mark_dir, symbols, scan_start_ms, int(target_ms))
     scan_events = exact_funding_events(scan_rows, symbols, scan_start_ms, int(target_ms))
-    archive_path = Path("/home/ubuntu/repos/marketzero/artifacts/leveraged_decay_spot_funding_event_archive.jsonl")
     coverage_missing = funding_coverage_gaps(scan_rows, symbols, scan_start_ms, int(target_ms))
     if not coverage_missing:
         append_funding_event_archive(archive_path, scan_events, int(target_ms))
+        append_funding_scan_coverage(archive_path, symbols, scan_start_ms, int(target_ms))
     archived_events = load_funding_event_archive(archive_path, symbols, freeze_ms, int(target_ms))
     exact_events = {}
     for symbol in symbols:
