@@ -228,18 +228,20 @@ def freeze_entry(
     decision_ms: int,
     forecast_net_increment_bp: float,
     notional_usd: float,
+    quote_cutoff_ms: int | None = None,
 ) -> dict:
     symbol, _ = normalize_bstock_base(symbol)
+    quote_target_ms = decision_ms if quote_cutoff_ms is None else int(quote_cutoff_ms)
     spot = latest_before(
         spot_rows,
         lambda row: row.get("symbol") == symbol and is_spot_depth_row(row),
-        decision_ms,
+        quote_target_ms,
     )
     futures_symbol = f"{symbol}USDT"
     futures = latest_before(
         futures_rows,
         lambda row: row.get("symbol") == futures_symbol and row.get("event") == "depthUpdate",
-        decision_ms,
+        quote_target_ms,
     )
     _, token = normalize_bstock_base(symbol)
     base = {

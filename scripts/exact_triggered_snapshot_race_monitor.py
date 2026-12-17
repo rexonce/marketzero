@@ -126,6 +126,7 @@ def trigger_row(event: dict, spot_dir: Path, futures_dir: Path, notional_usd: fl
         "trigger_detected_utc": datetime.fromtimestamp(now_ms / 1000, tz=timezone.utc).isoformat(),
         "trigger_effective_at_utc": event.get("effective_at_utc"),
         "lead_seconds_remaining_at_detection": (effective_ms - now_ms) / 1000.0,
+        "quote_selection_cutoff_utc": datetime.fromtimestamp((now_ms - 1) / 1000, tz=timezone.utc).isoformat(),
     }
     if now_ms >= effective_ms:
         row = {
@@ -141,7 +142,7 @@ def trigger_row(event: dict, spot_dir: Path, futures_dir: Path, notional_usd: fl
         }
         return rehash_trigger_row(row)
     spot_rows, futures_rows = load_causal_rows(spot_dir, futures_dir, symbol, now_ms)
-    row = freeze_entry(spot_rows, futures_rows, symbol, effective_ms, now_ms, exact_bp, notional_usd)
+    row = freeze_entry(spot_rows, futures_rows, symbol, effective_ms, now_ms, exact_bp, notional_usd, quote_cutoff_ms=now_ms - 1)
     row.update(base)
     if row.get("status") == "frozen_entry":
         metrics = edge_metrics(row, exact_bp)

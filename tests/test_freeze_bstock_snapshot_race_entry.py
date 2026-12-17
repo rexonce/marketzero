@@ -95,3 +95,17 @@ def test_spot_depth20_rest_rows_are_accepted():
     out = freeze_entry([rest], [fut_depth()], "CRM", 10_000_000, 1_000, 19.0, 1000.0)
     assert out["status"] == "frozen_entry"
     assert out["entry"]["spot_buy"]["quantity"] == 10.0
+
+
+def test_quote_cutoff_excludes_same_millisecond_depth_conservatively():
+    out = freeze_entry(
+        [spot_depth(recv_ms=1_000)],
+        [fut_depth(recv_ms=1_000)],
+        "CRM",
+        10_000_000,
+        1_000,
+        19.0,
+        1000.0,
+        quote_cutoff_ms=999,
+    )
+    assert out["status"] == "fail_closed_missing_causal_executable_depth"
