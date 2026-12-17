@@ -180,16 +180,13 @@ def execute_rebalance_pair(opening: dict, depth_dir: Path, target_ms: int, quant
     }
 
 
-def monday_rebalance_due(target_ms: int, events: list[dict]) -> tuple[int, bool]:
+def monday_rebalance_due(target_ms: int) -> tuple[int, bool]:
     dt = datetime.fromtimestamp(target_ms / 1000.0, timezone.utc)
     if dt.weekday() != 0:
         return target_ms, False
     scheduled = datetime(dt.year, dt.month, dt.day, 21, 5, tzinfo=timezone.utc)
     scheduled_ms = int(scheduled.timestamp() * 1000)
-    if not (scheduled_ms <= target_ms <= scheduled_ms + 15 * 60_000):
-        return scheduled_ms, False
-    prior = [row for row in events if int(parse_ms(row.get("scheduled_utc"))) == scheduled_ms and row.get("status") == "frozen"]
-    return scheduled_ms, not prior
+    return scheduled_ms, scheduled_ms <= target_ms <= scheduled_ms + 15 * 60_000
 
 
 def lot_states_after_trades(freeze: dict, rebalances: list[dict], target_ms: int) -> dict[str, dict]:
@@ -338,18 +335,18 @@ def main() -> int:
             append(args.events_out, row)
         elif args.mode in {"rebalance", "monitor"}:
             events = parse_rebalance_events(args.rebalance_file)
-            scheduled_ms, due = monday_rebalance_due(target_ms, events)
-            if args.mode == "monitor" and not due:
+            scheduled_ms, in_window = monday_rebalance_due(target_ms)
+            if args.mode == "rebalance" and args.target_utc is None:
+                scheduled_ms = target_ms
+            successful_pairs = {row.get("pair") for row in events if int(parse_ms(row.get("scheduled_utc"))) == scheduled_ms and row.get("status") == "frozen"}
+            latest = frozen[-1]
+            due_openings = [opening for opening in latest.get("openings") or [] if opening.get("status") == "frozen" and opening.get("pair") not in successful_pairs]
+            if args.mode == "monitor" and (not in_window or not due_openings):
                 row = {"status": "no_rebalance_due", "captured_utc": iso_ms(target_ms)}
             else:
-                if args.mode == "rebalance" and args.target_utc is None:
-                    scheduled_ms = target_ms
-                latest = frozen[-1]
                 quantities = active_quantities(latest, events, target_ms)
                 rows = []
-                for opening in latest.get("openings") or []:
-                    if opening.get("status") != "frozen":
-                        continue
+                for opening in due_openings:
                     rows.append(execute_rebalance_pair(opening, args.depth_dir, target_ms, quantities, "30e113291fe04b848208eaef595e96d875d73863fb6479d62919575fd03ab488", latest.get("freeze_sha256"), scheduled_ms))
                 for rebalance_row in rows:
                     append(args.rebalance_file, rebalance_row)
