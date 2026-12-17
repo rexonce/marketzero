@@ -135,3 +135,14 @@ def test_terminal_rebalance_event_is_inert():
     event = terminal_rebalance_event(parse_ms("2026-12-17T21:05:00Z"))
     assert event["status"] == TERMINAL_REBALANCE_STATUS
     assert event["trades"] == []
+
+
+def test_margin_scenarios_scale_with_ledger_pnl():
+    from scripts.leveraged_decay_perp_paper import margin_scenarios
+    freeze = {"target_leveraged_short_notional_per_pair_usd": 250.0, "pairs": {"A": {}}}
+    out = margin_scenarios(freeze, {"X": 10.0}, {"X": 100.0}, -20.0)
+    row = out["capital_ratios"]["0.25"]
+    assert row["capital_usd"] == 62.5
+    assert row["account_equity_usd"] == 42.5
+    assert round(row["estimated_maintenance_margin_usd"], 8) == 25.0
+    assert row["estimated_liquidation_breach"] is False

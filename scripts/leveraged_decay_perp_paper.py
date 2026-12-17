@@ -28,6 +28,9 @@ REBALANCE_HOUR_UTC = 21
 REBALANCE_MINUTE_UTC = 5
 REBALANCE_RETRY_GRACE_MS = 15 * 60_000
 TERMINAL_REBALANCE_STATUS = "failed_closed_missing_causal_depth_or_mark"
+ESTIMATED_INITIAL_MARGIN_RATE = 0.05
+ESTIMATED_MAINTENANCE_MARGIN_RATE = 0.025
+MARGIN_CAPITAL_RATIOS = [0.25, 0.5, 1.0]
 
 
 def utc_now() -> str:
@@ -515,6 +518,36 @@ def marks_for_positions(mark_dir: Path, positions: dict, now_ms: int) -> tuple[d
     return marks, missing
 
 
+def margin_scenarios(freeze: dict, positions: dict, marks: dict, ledger_equity_usd: float) -> dict:
+    initial_leveraged_notional = float(freeze.get("target_leveraged_short_notional_per_pair_usd") or 0.0) * len(freeze.get("pairs") or [])
+    gross_notional = sum(abs(float(qty) * float(marks.get(sym) or 0.0)) for sym, qty in (positions or {}).items() if sym in marks)
+    scenarios = {}
+    for ratio in MARGIN_CAPITAL_RATIOS:
+        capital = float(ratio) * initial_leveraged_notional
+        account_equity = capital + float(ledger_equity_usd)
+        initial_margin = ESTIMATED_INITIAL_MARGIN_RATE * gross_notional
+        maintenance_margin = ESTIMATED_MAINTENANCE_MARGIN_RATE * gross_notional
+        scenarios[str(ratio)] = {
+            "capital_usd": capital,
+            "account_equity_usd": account_equity,
+            "gross_notional_usd": gross_notional,
+            "estimated_initial_margin_usd": initial_margin,
+            "estimated_maintenance_margin_usd": maintenance_margin,
+            "estimated_initial_margin_utilization": initial_margin / capital if capital > 0 else None,
+            "estimated_maintenance_margin_ratio": maintenance_margin / account_equity if account_equity > 0 else None,
+            "estimated_liquidation_breach": account_equity <= maintenance_margin,
+        }
+    return {
+        "capital_ratios": scenarios,
+        "assumptions": {
+            "margin_mode": "cross_margin_sum_of_absolute_position_notionals",
+            "estimated_initial_margin_rate": ESTIMATED_INITIAL_MARGIN_RATE,
+            "estimated_maintenance_margin_rate": ESTIMATED_MAINTENANCE_MARGIN_RATE,
+            "limitations": "approximate margin stress overlay; excludes exact venue margin tiers, liquidation penalties, auto-deleveraging, oracle discontinuities, margin-transfer latency, and cross-asset collateral haircuts",
+        },
+    }
+
+
 def snapshot_row(state: dict, freeze: dict, mark_dir: Path, now_ms: int, events: list[dict] | None = None) -> dict:
     marks, missing = marks_for_positions(mark_dir, state["positions"], now_ms)
     market_value = sum(float(qty) * float(marks.get(sym) or 0.0) for sym, qty in state["positions"].items() if sym in marks)
@@ -535,6 +568,7 @@ def snapshot_row(state: dict, freeze: dict, mark_dir: Path, now_ms: int, events:
                 "funding_usd": pair_state["funding_usd"],
                 "equity_return_bp": pair_equity / pair_initial * 10_000.0 if pair_initial > 0.0 else None,
             }
+    margin = margin_scenarios(freeze, state["positions"], marks, equity)
     return {
         "event_type": "leveraged_decay_paper_snapshot",
         "research_only": True,
@@ -552,6 +586,7 @@ def snapshot_row(state: dict, freeze: dict, mark_dir: Path, now_ms: int, events:
         "initial_leveraged_short_notional_usd": initial_notional,
         "equity_return_on_initial_leveraged_short_notional_bp": equity / initial_notional * 10_000.0 if initial_notional > 0.0 else None,
         "pairs": pair_rows,
+        "margin": margin,
     }
 
 
