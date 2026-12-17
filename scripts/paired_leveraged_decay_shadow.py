@@ -67,8 +67,155 @@ def freeze(depth_dir: Path, target_ms: int) -> dict:
     return row
 
 
-def evaluate(freeze: dict, depth_dir: Path, target_ms: int, mark_dir: Path | None = None) -> dict:
+def parse_rebalance_events(path: Path) -> list[dict]:
+    if not path.exists():
+        return []
+    rows = []
+    with path.open("r", encoding="utf-8") as handle:
+        for line in handle:
+            try:
+                row = json.loads(line)
+            except json.JSONDecodeError:
+                continue
+            if row.get("event_type") == "paired_leveraged_decay_rebalance_v0_1":
+                rows.append(row)
+    return sorted(rows, key=lambda row: parse_ms(row.get("executed_utc")))
+
+
+def active_quantities(freeze: dict, rebalances: list[dict], target_ms: int) -> dict[str, float]:
+    quantities = {}
+    for opening in freeze.get("openings") or []:
+        if opening.get("status") != "frozen":
+            continue
+        for leg, payload in opening.get("legs", {}).items():
+            quantities[str(payload["symbol"])] = float(payload["short_quantity"])
+    for event in rebalances:
+        if event.get("freeze_sha256") != freeze.get("freeze_sha256") or parse_ms(event.get("executed_utc")) > int(target_ms):
+            continue
+        if event.get("status") != "frozen":
+            continue
+        for trade in event.get("trades") or []:
+            quantities[str(trade["symbol"])] = float(trade["new_quantity"])
+    return quantities
+
+
+def execute_rebalance_pair(opening: dict, depth_dir: Path, target_ms: int, quantities: dict[str, float], policy_sha256: str, freeze_sha256: str, scheduled_ms: int) -> dict:
+    trades = []
+    missing = []
+    for leg, payload in opening.get("legs", {}).items():
+        symbol = str(payload["symbol"])
+        depth = latest_perp_depth(depth_dir, symbol, target_ms)
+        if depth is None:
+            missing.append({"symbol": symbol, "missing_depth": True})
+            continue
+        old_qty = float(quantities.get(symbol, payload["short_quantity"]))
+        book = perp_levels(depth)
+        target_ratio_qty = -TARGET_NOTIONAL_PER_LEG_USD / ((book["bids"][0][0] + book["asks"][0][0]) / 2.0)
+        delta = target_ratio_qty - old_qty
+        if abs(delta) * book["bids"][0][0] < 1.0:
+            trades.append({"leg": leg, "symbol": symbol, "old_quantity": old_qty, "new_quantity": old_qty, "trade_quantity": 0.0, "trade_notional_usd": 0.0, "fee_usd": 0.0, "side": "none"})
+            continue
+        if delta < 0.0:
+            sweep = sweep_quantity(book["bids"], abs(delta))
+            side = "sell"
+        else:
+            sweep = sweep_quantity(book["asks"], abs(delta))
+            side = "buy"
+        if not sweep["complete"]:
+            missing.append({"symbol": symbol, "incomplete_rebalance_depth": True, "side": side})
+            continue
+        signed_trade = -float(sweep["quantity"]) if side == "sell" else float(sweep["quantity"])
+        trades.append({
+            "leg": leg,
+            "symbol": symbol,
+            "side": side,
+            "old_quantity": old_qty,
+            "new_quantity": old_qty + signed_trade,
+            "trade_quantity": signed_trade,
+            "trade_notional_usd": float(sweep["notional_usd"]),
+            "execution_vwap": float(sweep["vwap"]),
+            "fee_usd": float(sweep["notional_usd"]) * PERP_TAKER_FEE_RATE,
+            "sweep": sweep,
+        })
+    status = "frozen" if len(trades) == len(opening.get("legs", {})) and not missing else "failed_closed_incomplete_visible_depth"
+    if status != "frozen":
+        trades = []
+    return {
+        "event_type": "paired_leveraged_decay_rebalance_v0_1",
+        "research_only": True,
+        "live_trading_authorized": False,
+        "policy_sha256": policy_sha256,
+        "freeze_sha256": freeze_sha256,
+        "pair": opening["pair"],
+        "scheduled_utc": iso_ms(scheduled_ms),
+        "executed_utc": iso_ms(target_ms),
+        "target_notional_per_leg_usd": TARGET_NOTIONAL_PER_LEG_USD,
+        "status": status,
+        "trades": trades,
+        "missing": missing,
+    }
+
+
+def monday_rebalance_due(target_ms: int, events: list[dict]) -> tuple[int, bool]:
+    dt = datetime.fromtimestamp(target_ms / 1000.0, timezone.utc)
+    if dt.weekday() != 0:
+        return target_ms, False
+    scheduled = datetime(dt.year, dt.month, dt.day, 21, 5, tzinfo=timezone.utc)
+    scheduled_ms = int(scheduled.timestamp() * 1000)
+    if not (scheduled_ms <= target_ms <= scheduled_ms + 15 * 60_000):
+        return scheduled_ms, False
+    prior = [row for row in events if int(parse_ms(row.get("scheduled_utc"))) == scheduled_ms and row.get("status") == "frozen"]
+    return scheduled_ms, not prior
+
+
+def lot_states_after_trades(freeze: dict, rebalances: list[dict], target_ms: int) -> dict[str, dict]:
+    states = {}
+    for opening in freeze.get("openings") or []:
+        if opening.get("status") != "frozen":
+            continue
+        for leg, payload in opening.get("legs", {}).items():
+            qty = float(payload["short_quantity"])
+            states[str(payload["symbol"])] = {
+                "quantity": qty,
+                "average_entry": float(payload["entry_price"]),
+                "realized_usd": 0.0,
+                "fees_usd": float(payload["entry_fee_usd"]),
+            }
+    for event in rebalances:
+        if event.get("freeze_sha256") != freeze.get("freeze_sha256") or parse_ms(event.get("executed_utc")) > int(target_ms):
+            continue
+        if event.get("status") != "frozen":
+            continue
+        for trade in event.get("trades") or []:
+            state = states.setdefault(str(trade["symbol"]), {"quantity": 0.0, "average_entry": 0.0, "realized_usd": 0.0, "fees_usd": 0.0})
+            qty = float(state["quantity"])
+            avg = float(state["average_entry"])
+            trade_qty = float(trade["trade_quantity"])
+            price = float(trade.get("execution_vwap") or 0.0)
+            state["fees_usd"] += float(trade.get("fee_usd") or 0.0)
+            if trade_qty > 0.0 and qty < 0.0:
+                closing = min(trade_qty, abs(qty))
+                state["realized_usd"] += closing * (avg - price)
+                qty += closing
+                trade_qty -= closing
+                if qty == 0.0:
+                    avg = 0.0
+            if trade_qty < 0.0:
+                added = abs(trade_qty)
+                if qty < 0.0:
+                    avg = (abs(qty) * avg + added * price) / (abs(qty) + added)
+                    qty -= added
+                elif qty == 0.0:
+                    avg = price
+                    qty = -added
+            state["quantity"] = qty
+            state["average_entry"] = avg
+    return states
+
+
+def evaluate(freeze: dict, depth_dir: Path, target_ms: int, mark_dir: Path | None = None, rebalance_file: Path | None = None) -> dict:
     freeze_ms = parse_ms(freeze["frozen_utc"])
+    rebalances = parse_rebalance_events(rebalance_file or Path("/home/ubuntu/repos/marketzero/artifacts/paired_leveraged_decay_rebalance_events.jsonl"))
     positions = []
     for opening in freeze.get("openings") or []:
         if opening.get("status") != "frozen":
@@ -96,25 +243,29 @@ def evaluate(freeze: dict, depth_dir: Path, target_ms: int, mark_dir: Path | Non
         if depth is None:
             missing.append({"symbol": symbol, "missing_depth": True})
             continue
-        qty = float(payload["short_quantity"])
+        lot_state = lot_states_after_trades(freeze, rebalances, target_ms).get(symbol, {"quantity": float(payload["short_quantity"]), "average_entry": float(payload["entry_price"]), "realized_usd": 0.0, "fees_usd": float(payload["entry_fee_usd"])})
+        qty = float(lot_state["quantity"])
         close = sweep_quantity(perp_levels(depth)["asks"], abs(qty))
         if not close["complete"]:
             missing.append({"symbol": symbol, "incomplete_close_depth": True})
             continue
-        entry_fee = float(payload["entry_fee_usd"])
         exit_fee = float(close["notional_usd"]) * PERP_TAKER_FEE_RATE
-        price_pnl = qty * (float(close["vwap"]) - float(payload["entry_price"]))
+        unrealized = abs(qty) * (float(lot_state["average_entry"]) - float(close["vwap"])) if qty < 0.0 else qty * (float(close["vwap"]) - float(lot_state["average_entry"]))
+        price_pnl = float(lot_state["realized_usd"]) + unrealized
         funding_rows = []
         funding = 0.0
         for event in events.get(symbol) or []:
-            cashflow = -qty * float(event["price"]) * float(event["rate"])
+            event_state = lot_states_after_trades(freeze, rebalances, int(event["boundary_ms"]) - 1).get(symbol, lot_state)
+            event_qty = float(event_state["quantity"])
+            cashflow = -event_qty * float(event["price"]) * float(event["rate"])
             funding += cashflow
-            funding_rows.append({"boundary_utc": iso_ms(event["boundary_ms"]), "mark_price": event["price"], "funding_rate": event["rate"], "cashflow_usd": cashflow})
-        total_entry_fees += entry_fee
+            funding_rows.append({"boundary_utc": iso_ms(event["boundary_ms"]), "quantity": event_qty, "mark_price": event["price"], "funding_rate": event["rate"], "cashflow_usd": cashflow})
+        accumulated_fees = float(lot_state["fees_usd"])
+        total_entry_fees += accumulated_fees
         total_funding += funding
-        total_pnl += price_pnl + funding - entry_fee - exit_fee
-        initial_notional += abs(qty) * float(payload["entry_price"])
-        rows.append({"pair": pair, "leg": leg, "symbol": symbol, "close_vwap": close["vwap"], "price_pnl_usd": price_pnl, "entry_fee_usd": entry_fee, "exit_fee_usd": exit_fee, "funding_usd": funding, "funding_rows": funding_rows})
+        total_pnl += price_pnl + funding - accumulated_fees - exit_fee
+        initial_notional += abs(float(payload["short_quantity"])) * float(payload["entry_price"])
+        rows.append({"pair": pair, "leg": leg, "symbol": symbol, "quantity": qty, "average_entry": lot_state["average_entry"], "close_vwap": close["vwap"], "price_pnl_usd": price_pnl, "accumulated_entry_rebalance_fees_usd": accumulated_fees, "exit_fee_usd": exit_fee, "funding_usd": funding, "funding_rows": funding_rows})
     return {
         "event_type": "paired_leveraged_decay_shadow_snapshot",
         "research_only": True,
@@ -126,6 +277,7 @@ def evaluate(freeze: dict, depth_dir: Path, target_ms: int, mark_dir: Path | Non
         "missing": missing,
         "initial_short_notional_usd": initial_notional,
         "funding_usd": total_funding,
+        "applied_rebalances": len([row for row in rebalances if row.get("freeze_sha256") == freeze.get("freeze_sha256") and row.get("status") == "frozen" and parse_ms(row.get("executed_utc")) <= target_ms]),
         "equity_usd": total_pnl,
         "equity_return_on_initial_short_notional_bp": total_pnl / initial_notional * 10_000.0 if initial_notional else None,
     }
@@ -139,11 +291,12 @@ def append(path: Path, row: dict) -> None:
 
 def main() -> int:
     parser = argparse.ArgumentParser()
-    parser.add_argument("mode", choices=["freeze", "snapshot"])
+    parser.add_argument("mode", choices=["freeze", "snapshot", "monitor", "rebalance"])
     parser.add_argument("--depth-dir", type=Path, default=Path("/home/ubuntu/repos/marketzero/artifacts/binance_execution_depth_stream"))
     parser.add_argument("--freeze-file", type=Path, default=Path("/home/ubuntu/repos/marketzero/artifacts/paired_leveraged_decay_shadow_freeze.jsonl"))
     parser.add_argument("--events-out", type=Path, default=Path("/home/ubuntu/repos/marketzero/artifacts/paired_leveraged_decay_shadow_events.jsonl"))
     parser.add_argument("--mark-dir", type=Path, default=Path("/home/ubuntu/repos/marketzero/artifacts/binance_execution_stream"))
+    parser.add_argument("--rebalance-file", type=Path, default=Path("/home/ubuntu/repos/marketzero/artifacts/paired_leveraged_decay_rebalance_events.jsonl"))
     parser.add_argument("--target-utc")
     args = parser.parse_args()
     target_ms = parse_ms(args.target_utc) if args.target_utc else int(datetime.now(timezone.utc).timestamp() * 1000)
@@ -156,8 +309,27 @@ def main() -> int:
         if not frozen:
             print(json.dumps({"status": "no_causally_available_paired_shadow"}))
             return 2
-        row = evaluate(frozen[-1], args.depth_dir, target_ms, mark_dir=args.mark_dir)
-        append(args.events_out, row)
+        if args.mode == "snapshot":
+            row = evaluate(frozen[-1], args.depth_dir, target_ms, mark_dir=args.mark_dir, rebalance_file=args.rebalance_file)
+            append(args.events_out, row)
+        elif args.mode in {"rebalance", "monitor"}:
+            events = parse_rebalance_events(args.rebalance_file)
+            scheduled_ms, due = monday_rebalance_due(target_ms, events)
+            if args.mode == "monitor" and not due:
+                row = {"status": "no_rebalance_due", "captured_utc": iso_ms(target_ms)}
+            else:
+                if args.mode == "rebalance" and args.target_utc is None:
+                    scheduled_ms = target_ms
+                latest = frozen[-1]
+                quantities = active_quantities(latest, events, target_ms)
+                rows = []
+                for opening in latest.get("openings") or []:
+                    if opening.get("status") != "frozen":
+                        continue
+                    rows.append(execute_rebalance_pair(opening, args.depth_dir, target_ms, quantities, "30e113291fe04b848208eaef595e96d875d73863fb6479d62919575fd03ab488", latest.get("freeze_sha256"), scheduled_ms))
+                for rebalance_row in rows:
+                    append(args.rebalance_file, rebalance_row)
+                row = {"status": "rebalanced", "scheduled_utc": iso_ms(scheduled_ms), "executed_utc": iso_ms(target_ms), "pairs": len(rows), "frozen": len([x for x in rows if x.get("status") == "frozen"])}
     print(json.dumps(row, sort_keys=True))
     return 0
 
