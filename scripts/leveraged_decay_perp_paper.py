@@ -187,6 +187,10 @@ def apply_trade(state: dict, symbol: str, signed_quantity: float, price: float) 
     return {"symbol": symbol, "signed_quantity": signed_quantity, "execution_price": price, "notional_usd": notional, "fee_usd": fee}
 
 
+def matches_freeze(event: dict, freeze: dict) -> bool:
+    return str(event.get("freeze_sha256") or "") == str(freeze.get("freeze_sha256") or "")
+
+
 def initial_state() -> dict:
     return {"cash_usd": 0.0, "positions": {}, "fees_usd": 0.0, "funding_usd": 0.0}
 
@@ -204,6 +208,8 @@ def reconstruct_state(freeze: dict, events: list[dict]) -> dict:
     for trade in freeze.get("opening_trades") or []:
         apply_trade_event(state, trade)
     for event in events:
+        if not matches_freeze(event, freeze):
+            continue
         if event.get("event_type") == "leveraged_decay_paper_rebalance" and event.get("status") == "executed_paper_rebalance":
             for trade in event.get("trades") or []:
                 apply_trade_event(state, trade)
@@ -439,6 +445,8 @@ def pair_states(freeze: dict, events: list[dict]) -> dict:
         if pair:
             apply_trade_event(states[pair], trade)
     for event in events:
+        if not matches_freeze(event, freeze):
+            continue
         if event.get("event_type") == "leveraged_decay_paper_rebalance" and event.get("status") == "executed_paper_rebalance":
             for trade in event.get("trades") or []:
                 pair = str(trade.get("pair") or symbol_to_pair.get(str(trade.get("symbol"))) or "")
@@ -528,8 +536,8 @@ def run_monitor(freeze_path: Path, events_path: Path, depth_dir: Path, mark_dir:
         state = reconstruct_state(freeze, events)
         freeze_ms = parse_ms(freeze["frozen_utc"])
         now_ms = int(time.time() * 1000)
-        processed_funding = {parse_ms(e["boundary_utc"]) for e in events if e.get("event_type") == "leveraged_decay_paper_funding" and e.get("status") == "applied"}
-        processed_rebalance = {parse_ms(e["scheduled_utc"]) for e in events if e.get("event_type") == "leveraged_decay_paper_rebalance" and e.get("status") == "executed_paper_rebalance"}
+        processed_funding = {parse_ms(e["boundary_utc"]) for e in events if matches_freeze(e, freeze) and e.get("event_type") == "leveraged_decay_paper_funding" and e.get("status") == "applied"}
+        processed_rebalance = {parse_ms(e["scheduled_utc"]) for e in events if matches_freeze(e, freeze) and e.get("event_type") == "leveraged_decay_paper_rebalance" and e.get("status") == "executed_paper_rebalance"}
         actions = []
         for boundary in due_unprocessed_times(funding_boundaries(freeze_ms, now_ms), processed_funding):
             actions.append((boundary, "funding"))

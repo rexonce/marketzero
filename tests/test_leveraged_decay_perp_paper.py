@@ -89,3 +89,23 @@ def test_rebalance_buys_underlying_to_restore_two_times_notional(tmp_path):
     assert round(trade["target_notional_usd"], 6) == 200.0
     assert trade["signed_quantity"] > 0.0
     assert round(state["positions"]["MUUSDT"], 6) == round(5.0 + trade["signed_quantity"], 6)
+
+
+def test_reconstruct_ignores_events_from_other_freezes():
+    from scripts.leveraged_decay_perp_paper import reconstruct_state
+    freeze = {"freeze_sha256": "new", "opening_trades": []}
+    old_event = {
+        "event_type": "leveraged_decay_paper_funding",
+        "status": "applied",
+        "freeze_sha256": "old",
+        "total_cashflow_usd": 99.0,
+    }
+    own_event = {
+        "event_type": "leveraged_decay_paper_funding",
+        "status": "applied",
+        "freeze_sha256": "new",
+        "total_cashflow_usd": 2.0,
+    }
+    state = reconstruct_state(freeze, [old_event, own_event])
+    assert state["funding_usd"] == 2.0
+    assert state["cash_usd"] == 2.0
