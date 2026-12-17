@@ -46,3 +46,12 @@ def test_lot_accounting_weights_additional_short_entry():
     assert state["quantity"] == -30.0
     assert abs(state["average_entry"] - (250.0 + 60.0) / 30.0) < 1e-12
     assert active_quantities(freeze, rebalance, 1_800_000_000_000)["X"] == -30.0
+
+from scripts.paired_leveraged_decay_shadow import solve_rebalance_target
+
+
+def test_rebalance_solver_targets_aggressive_execution_notional():
+    solution = solve_rebalance_target(-20.0, [[9.0, 100.0]], [[10.0, 100.0]], target_notional=200.0)
+    assert solution["side"] == "sell"
+    assert solution["complete"]
+    assert abs(solution["new_quantity" if "new_quantity" in solution else "target_quantity"] * solution["sweep"]["vwap"] + 200.0) < 1e-6

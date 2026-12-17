@@ -99,6 +99,35 @@ def active_quantities(freeze: dict, rebalances: list[dict], target_ms: int) -> d
     return quantities
 
 
+def solve_rebalance_target(old_qty: float, bids: list[list[float]], asks: list[list[float]], target_notional: float = TARGET_NOTIONAL_PER_LEG_USD) -> dict:
+    if not bids or not asks:
+        return {"complete": False, "reason": "empty_book"}
+    mid = (float(bids[0][0]) + float(asks[0][0])) / 2.0
+    target = -float(target_notional) / mid
+    sweep = None
+    side = "none"
+    for _ in range(8):
+        delta = target - float(old_qty)
+        if abs(delta) * mid < 1.0:
+            return {"complete": True, "target_quantity": float(old_qty), "trade_quantity": 0.0, "side": "none", "sweep": {"complete": True, "quantity": 0.0, "notional_usd": 0.0, "vwap": mid, "levels": []}}
+        side = "sell" if delta < 0.0 else "buy"
+        sweep = sweep_quantity(bids if side == "sell" else asks, abs(delta))
+        if not sweep["complete"] or not sweep.get("vwap"):
+            return {"complete": False, "target_quantity": target, "trade_quantity": delta, "side": side, "sweep": sweep}
+        updated = -float(target_notional) / float(sweep["vwap"])
+        if abs(updated - target) <= max(1e-12, abs(target) * 1e-10):
+            target = updated
+            break
+        target = updated
+    delta = target - float(old_qty)
+    side = "sell" if delta < 0.0 else "buy" if delta > 0.0 else "none"
+    if side == "none":
+        sweep = {"complete": True, "quantity": 0.0, "notional_usd": 0.0, "vwap": mid, "levels": []}
+    else:
+        sweep = sweep_quantity(bids if side == "sell" else asks, abs(delta))
+    return {"complete": bool(sweep.get("complete")), "target_quantity": target, "trade_quantity": delta, "side": side, "sweep": sweep}
+
+
 def execute_rebalance_pair(opening: dict, depth_dir: Path, target_ms: int, quantities: dict[str, float], policy_sha256: str, freeze_sha256: str, scheduled_ms: int) -> dict:
     trades = []
     missing = []
@@ -110,21 +139,16 @@ def execute_rebalance_pair(opening: dict, depth_dir: Path, target_ms: int, quant
             continue
         old_qty = float(quantities.get(symbol, payload["short_quantity"]))
         book = perp_levels(depth)
-        target_ratio_qty = -TARGET_NOTIONAL_PER_LEG_USD / ((book["bids"][0][0] + book["asks"][0][0]) / 2.0)
-        delta = target_ratio_qty - old_qty
-        if abs(delta) * book["bids"][0][0] < 1.0:
+        solution = solve_rebalance_target(old_qty, book["bids"], book["asks"])
+        if not solution["complete"]:
+            missing.append({"symbol": symbol, "incomplete_rebalance_depth": True, "side": solution.get("side"), "reason": solution.get("reason")})
+            continue
+        side = solution["side"]
+        sweep = solution["sweep"]
+        if side == "none":
             trades.append({"leg": leg, "symbol": symbol, "old_quantity": old_qty, "new_quantity": old_qty, "trade_quantity": 0.0, "trade_notional_usd": 0.0, "fee_usd": 0.0, "side": "none"})
             continue
-        if delta < 0.0:
-            sweep = sweep_quantity(book["bids"], abs(delta))
-            side = "sell"
-        else:
-            sweep = sweep_quantity(book["asks"], abs(delta))
-            side = "buy"
-        if not sweep["complete"]:
-            missing.append({"symbol": symbol, "incomplete_rebalance_depth": True, "side": side})
-            continue
-        signed_trade = -float(sweep["quantity"]) if side == "sell" else float(sweep["quantity"])
+        signed_trade = float(solution["trade_quantity"])
         trades.append({
             "leg": leg,
             "symbol": symbol,
