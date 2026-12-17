@@ -141,17 +141,26 @@ def test_select_entry_freeze_ignores_cost_policy_amendment_rows():
     assert selected["cost_policy_amendments"] == [amendment]
 
 
-def test_select_entry_freeze_uses_latest_freeze_attempt_even_when_fail_closed():
+def test_select_entry_freeze_later_cash_attempt_does_not_hide_frozen_entry():
     from scripts.evaluate_bstock_snapshot_race_forward import select_entry_freeze
     frozen = entry()
     failed = {
-        "status": "fail_closed_missing_causal_executable_depth",
+        "status": "exact_trigger_no_entry_nonpositive_edge",
+        "decision": "cash",
         "freeze_type": "bstock_snapshot_race_entry_v1",
         "symbol": "CRM",
         "snapshot_utc": frozen["snapshot_utc"],
     }
-    assert select_entry_freeze([frozen, failed])["status"] == failed["status"]
-    assert select_entry_freeze([failed, frozen])["status"] == "frozen_entry"
+    assert select_entry_freeze([frozen, failed])["status"] == "frozen_entry"
+    assert select_entry_freeze([failed])["status"] == failed["status"]
+
+
+def test_executable_entry_freezes_returns_each_frozen_entry_not_only_latest():
+    from scripts.evaluate_bstock_snapshot_race_forward import executable_entry_freezes
+    first = entry() | {"freeze_sha256": "first"}
+    second = entry() | {"freeze_sha256": "second", "symbol": "SQQQ"}
+    cash = entry() | {"freeze_sha256": "cash", "status": "exact_trigger_no_entry_nonpositive_edge", "decision": "cash"}
+    assert [row["freeze_sha256"] for row in executable_entry_freezes([first, second, cash])] == ["first", "second"]
 
 
 def test_spot_depth20_rest_rows_are_evaluated():
@@ -213,3 +222,16 @@ def test_unknown_symbol_selector_fails_closed_instead_of_raising():
     from scripts.evaluate_bstock_snapshot_race_forward import select_entry_freeze
     selected = select_entry_freeze([entry()], symbol="NOTREAL")
     assert selected["status"] == "missing_requested_entry_freeze"
+
+
+def test_short_opened_after_daylight_special_settlement_but_before_multiplier_has_no_charge():
+    e = entry()
+    e["snapshot_utc"] = "2026-09-23T00:01:00Z"
+    e["decision_utc"] = "2026-09-23T00:00:30Z"
+    snap = parse_ms(e["snapshot_utc"])
+    spot = [depth(snap + 1000, [[101.0, 20.0]], [[102.0, 1.0]])]
+    fut = [depth(snap + 1000, [[99.0, 20.0]], [[100.0, 20.0]], futures=True)]
+    arm = evaluate_race(e, spot, fut, snap + 1500)["arms"][0]
+    assert arm["special_funding_settlement_utc"].startswith("2026-09-23T00:00:00")
+    assert arm["estimated_perp_special_funding_cost_high_usd"] == 0.0
+    assert arm["snapshot_credit_eligible"] is True

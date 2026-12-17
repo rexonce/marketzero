@@ -7,7 +7,8 @@ import argparse
 import hashlib
 import json
 import sys
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
+from zoneinfo import ZoneInfo
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
@@ -52,7 +53,7 @@ def depth_levels(row: dict, bid_key: str, ask_key: str) -> tuple[list, list]:
     return data.get(bid_key) or [], data.get(ask_key) or []
 
 
-def select_entry_freeze(rows: list[dict], symbol: str | None = None, freeze_sha256: str | None = None) -> dict:
+def filter_entry_attempts(rows: list[dict], symbol: str | None = None) -> list[dict]:
     attempts = [row for row in rows if row.get("freeze_type") == "bstock_snapshot_race_entry_v1"]
     if symbol:
         try:
@@ -60,17 +61,54 @@ def select_entry_freeze(rows: list[dict], symbol: str | None = None, freeze_sha2
         except ValueError:
             wanted = str(symbol).upper()
         attempts = [row for row in attempts if str(row.get("symbol") or "").upper() == wanted]
+    return attempts
+
+
+def with_cost_amendments(rows: list[dict], attempt: dict) -> dict:
+    entry = dict(attempt)
+    amendments = [row for row in rows if row.get("amends_freeze_sha256") == attempt.get("freeze_sha256")]
+    if amendments:
+        entry["cost_policy_amendments"] = amendments
+    return entry
+
+
+def select_entry_freeze(rows: list[dict], symbol: str | None = None, freeze_sha256: str | None = None) -> dict:
+    attempts = filter_entry_attempts(rows, symbol)
     if freeze_sha256:
         attempts = [row for row in attempts if freeze_sha256 in {row.get("freeze_sha256"), row.get("entry_freeze_sha256")}]
     if not attempts:
         if symbol or freeze_sha256:
             return {"status": "missing_requested_entry_freeze", "requested_symbol": symbol, "requested_freeze_sha256": freeze_sha256}
         return rows[-1]
-    entry = dict(attempts[-1])
-    amendments = [row for row in rows if row.get("amends_freeze_sha256") == entry.get("freeze_sha256")]
-    if amendments:
-        entry["cost_policy_amendments"] = amendments
+    executable = [row for row in attempts if row.get("status") == "frozen_entry"]
+    entry = with_cost_amendments(rows, executable[-1] if executable else attempts[-1])
     return entry
+
+
+def executable_entry_freezes(rows: list[dict], symbol: str | None = None) -> list[dict]:
+    attempts = filter_entry_attempts(rows, symbol)
+    executable = [row for row in attempts if row.get("status") == "frozen_entry"]
+    if executable:
+        return [with_cost_amendments(rows, row) for row in executable]
+    if attempts:
+        return [with_cost_amendments(rows, attempts[-1])]
+    return []
+
+
+def entry_identity(entry_freeze: dict) -> str | None:
+    return entry_freeze.get("entry_freeze_sha256") or entry_freeze.get("freeze_sha256")
+
+
+def special_funding_settlement_ms(snapshot_ms: int) -> int:
+    snapshot = datetime.fromtimestamp(int(snapshot_ms) / 1000.0, tz=timezone.utc)
+    ex_midnight_et = datetime(
+        snapshot.year,
+        snapshot.month,
+        snapshot.day,
+        tzinfo=ZoneInfo("America/New_York"),
+    )
+    settlement_et = ex_midnight_et - timedelta(days=1) + timedelta(hours=20)
+    return int(settlement_et.astimezone(timezone.utc).timestamp() * 1000.0)
 
 
 def evaluate_race(entry_freeze: dict, spot_rows: list[dict], futures_rows: list[dict], evaluation_ms: int) -> dict:
@@ -80,7 +118,7 @@ def evaluate_race(entry_freeze: dict, spot_rows: list[dict], futures_rows: list[
         "live_trading_authorized": False,
         "symbol": entry_freeze.get("symbol"),
         "snapshot_utc": entry_freeze.get("snapshot_utc"),
-        "entry_freeze_sha256": entry_freeze.get("freeze_sha256"),
+        "entry_freeze_sha256": entry_identity(entry_freeze),
         "evaluation_utc": utc_now(),
         "no_ex_post_best_exit_selection": True,
     }
@@ -123,7 +161,8 @@ def evaluate_race(entry_freeze: dict, spot_rows: list[dict], futures_rows: list[
         credit_full = notional * forecast_bp / 10_000.0 if eligible_for_snapshot_credit else 0.0
         canonical_base = str(entry_freeze.get("symbol") or "").upper()
         leveraged_excluded = canonical_base in LEVERAGED_SPECIAL_FUNDING_EXCLUDED
-        exposed_to_special_funding = not leveraged_excluded and decision_ms <= snapshot_ms
+        special_funding_ms = special_funding_settlement_ms(snapshot_ms)
+        exposed_to_special_funding = not leveraged_excluded and decision_ms <= special_funding_ms
         special_cost_lower = credit_full if exposed_to_special_funding else 0.0
         special_cost_upper = credit_full / 0.7 if exposed_to_special_funding else 0.0
         arms.append({
@@ -140,6 +179,7 @@ def evaluate_race(entry_freeze: dict, spot_rows: list[dict], futures_rows: list[
             "zero_credit_total_pnl_usd": net_pnl,
             "snapshot_credit_eligible": eligible_for_snapshot_credit,
             "full_credit_total_pnl_usd": net_pnl + credit_full,
+            "special_funding_settlement_utc": datetime.fromtimestamp(special_funding_ms / 1000.0, tz=timezone.utc).isoformat(),
             "perp_special_funding_treatment": "leveraged_etf_excluded" if leveraged_excluded else ("estimated_regular_equity_short_pays_gross_dividend" if exposed_to_special_funding else "entry_after_special_funding_no_charge"),
             "estimated_perp_special_funding_cost_low_usd": special_cost_lower,
             "estimated_perp_special_funding_cost_high_usd": special_cost_upper,
@@ -184,19 +224,26 @@ def main() -> int:
             handle.write(json.dumps(row, sort_keys=True) + "\n")
         print(json.dumps(row, indent=2, sort_keys=True))
         return 2
-    snapshot_ms = parse_ms(str(entry["snapshot_utc"]))
+    entries = [entry] if args.symbol or args.freeze_sha256 else executable_entry_freezes(lines)
+    if not entries:
+        entries = [entry]
+    rows_out = []
     evaluation_ms = int(datetime.now(timezone.utc).timestamp() * 1000)
-    canonical_base, _ = normalize_bstock_base(str(entry["symbol"]))
-    spot_paths = sorted({path for prefix in ("binance_spot_race_stream", "binance_spot_execution_stream") for path in event_tape_paths(args.spot_race_dir, prefix, snapshot_ms)})
-    futures_paths = event_tape_paths(args.futures_depth_dir, "binance_execution_stream", snapshot_ms)
-    spot_rows = read_rows(spot_paths, tail_bytes=None, keep=lambda row: row.get("symbol") == canonical_base and is_spot_depth_row(row))
-    futures_rows = read_rows(futures_paths, tail_bytes=None, keep=lambda row: row.get("symbol") == f"{canonical_base}USDT" and row.get("event") == "depthUpdate")
-    row = evaluate_race(entry, spot_rows, futures_rows, evaluation_ms)
+    for item in entries:
+        snapshot_ms = parse_ms(str(item["snapshot_utc"]))
+        canonical_base, _ = normalize_bstock_base(str(item["symbol"]))
+        spot_paths = sorted({path for prefix in ("binance_spot_race_stream", "binance_spot_execution_stream") for path in event_tape_paths(args.spot_race_dir, prefix, snapshot_ms)})
+        futures_paths = event_tape_paths(args.futures_depth_dir, "binance_execution_stream", snapshot_ms)
+        spot_rows = read_rows(spot_paths, tail_bytes=None, keep=lambda row: row.get("symbol") == canonical_base and is_spot_depth_row(row))
+        futures_rows = read_rows(futures_paths, tail_bytes=None, keep=lambda row: row.get("symbol") == f"{canonical_base}USDT" and row.get("event") == "depthUpdate")
+        rows_out.append(evaluate_race(item, spot_rows, futures_rows, evaluation_ms))
     args.out.parent.mkdir(parents=True, exist_ok=True)
     with args.out.open("a", encoding="utf-8") as handle:
-        handle.write(json.dumps(row, sort_keys=True) + "\n")
-    print(json.dumps(row, indent=2, sort_keys=True))
-    return 0 if row.get("status") == "evaluated" else 2
+        for row in rows_out:
+            handle.write(json.dumps(row, sort_keys=True) + "\n")
+    for row in rows_out:
+        print(json.dumps(row, indent=2, sort_keys=True))
+    return 0 if any(row.get("status") == "evaluated" for row in rows_out) else 2
 
 
 if __name__ == "__main__":
