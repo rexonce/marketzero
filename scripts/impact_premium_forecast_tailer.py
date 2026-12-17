@@ -20,6 +20,7 @@ from scripts.leveraged_decay_perp_paper import iso_ms
 FUNDING_INTERVAL_MINUTES = 480
 TARGET_HORIZON_MINUTES = [300, 240, 180, 120, 60, 30, 15]
 MODELS = ["zero_future", "last1", "mean15", "mean60", "interval_mean"]
+HORIZON_MAX_LATENESS_MS = 90_000
 
 
 def minute_rows(path: Path) -> dict[str, dict[int, dict]]:
@@ -169,6 +170,11 @@ def forecast_from_minutes(by_minute: dict[int, dict], interval_start_ms: int, bo
     }
 
 
+def horizon_window_open(now_ms: int, boundary_ms: int, horizon_minutes: int, max_lateness_ms: int = HORIZON_MAX_LATENESS_MS) -> bool:
+    target_ms = int(boundary_ms) - int(horizon_minutes) * 60_000
+    return target_ms <= int(now_ms) <= target_ms + int(max_lateness_ms)
+
+
 def existing_keys(path: Path) -> set[tuple]:
     keys = set()
     if path.exists():
@@ -212,7 +218,7 @@ def tail(symbols: set[str], minute_path: Path, mark_dir: Path, output: Path, pol
                 continue
             fc = forecast_from_minutes(rows.get(symbol, {}), interval_start_ms, boundary_ms, cutoff_ms)
             for horizon in TARGET_HORIZON_MINUTES:
-                if boundary_ms - now_ms > horizon * 60_000:
+                if not horizon_window_open(now_ms, boundary_ms, horizon):
                     continue
                 if fc["coverage_ratio"] < 0.90 or fc["mean_sample_count"] < 30.0:
                     key = (symbol, boundary_ms, horizon, "fail_closed")

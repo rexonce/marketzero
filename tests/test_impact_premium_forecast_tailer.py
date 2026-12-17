@@ -1,4 +1,4 @@
-from scripts.impact_premium_forecast_tailer import forecast_from_minutes, funding_rate_from_average
+from scripts.impact_premium_forecast_tailer import forecast_from_minutes, funding_rate_from_average, horizon_window_open
 
 
 def test_funding_rate_clamp_matches_zero_deadband():
@@ -41,3 +41,12 @@ def test_weekend_minute_premiums_use_half_offhours_coefficient():
     fc = forecast_from_minutes(rows, start, boundary, cutoff)
     assert fc["tradfi_offhours_adjusted"] is True
     assert abs(fc["estimates"]["interval_mean"]["avg_premium"] - 0.0005) < 1e-12
+
+
+
+def test_late_startup_does_not_backfill_missed_horizons():
+    boundary = 10_000_000
+    assert horizon_window_open(boundary - 300 * 60_000, boundary, 300)
+    assert horizon_window_open(boundary - 300 * 60_000 + 89_999, boundary, 300)
+    assert not horizon_window_open(boundary - 15 * 60_000, boundary, 300)
+    assert horizon_window_open(boundary - 15 * 60_000, boundary, 15)
