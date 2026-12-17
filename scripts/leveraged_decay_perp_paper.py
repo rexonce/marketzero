@@ -231,6 +231,12 @@ def append_jsonl(path: Path, row: dict) -> None:
         handle.write(json.dumps(row, sort_keys=True) + "\n")
 
 
+def load_multi_symbol_rows(directory: Path, prefix: str, symbols: set[str], event: str, target_ms: int, hours_back: int = 1) -> list[dict]:
+    paths = hourly_paths(directory, prefix, target_ms, hours_back=hours_back)
+    wanted = set(symbols)
+    return read_rows(paths, keep=lambda row: row.get("symbol") in wanted and row.get("event") == event)
+
+
 def depth_row_at(depth_dir: Path, symbol: str, target_ms: int, hours_back: int = 1) -> dict | None:
     rows = load_symbol_rows(depth_dir, "binance_execution_stream", symbol, "depthUpdate", target_ms, hours_back=hours_back)
     return latest_before(rows, symbol, "depthUpdate", target_ms)
@@ -423,10 +429,11 @@ def rebalance_event(state: dict, depth_dir: Path, mark_dir: Path, target_ms: int
 
 
 def marks_for_positions(mark_dir: Path, positions: dict, now_ms: int) -> tuple[dict, list[str]]:
+    rows = load_multi_symbol_rows(mark_dir, "binance_execution_stream", set(positions), "markPriceUpdate", now_ms, hours_back=1)
     marks = {}
     missing = []
     for sym in sorted(positions):
-        row = mark_row_at(mark_dir, sym, now_ms, hours_back=1)
+        row = latest_before(rows, sym, "markPriceUpdate", now_ms)
         if row is None:
             missing.append(sym)
             continue
