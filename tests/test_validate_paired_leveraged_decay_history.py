@@ -3,7 +3,7 @@ from scripts.validate_paired_leveraged_decay_history import parse_klines_csv, re
 
 def test_parse_klines_csv_archive_schema():
     rows = parse_klines_csv("open_time,open,high,low,close\n1000,1,2,0.5,1.5\n")
-    assert rows == [(1000, 1.5)]
+    assert rows == [(3601000, 1.5)]
 
 
 def test_rebalance_none_never_fires():

@@ -35,7 +35,7 @@ def parse_klines_csv(text: str) -> list[tuple[int, float]]:
         if len(row) < 5:
             continue
         try:
-            rows.append((int(row[0]), float(row[4])))
+            rows.append((int(row[0]) + 3_600_000, float(row[4])))
         except (TypeError, ValueError):
             continue
     return rows
