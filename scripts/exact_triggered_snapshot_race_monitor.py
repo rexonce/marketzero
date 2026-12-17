@@ -12,6 +12,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from scripts.binance_spot_execution_recorder import normalize_bstock_base
+from scripts.evaluate_bstock_snapshot_race_forward import special_funding_settlement_ms
 from scripts.freeze_bstock_snapshot_race_entry import (
     hourly_paths,
     is_spot_depth_row,
@@ -119,30 +120,32 @@ def trigger_row(event: dict, spot_dir: Path, futures_dir: Path, notional_usd: fl
     if exact_bp is None:
         return None
     effective_ms = int(float(event["effective_at_unix"]) * 1000)
+    snapshot_ms = special_funding_settlement_ms(effective_ms)
     base = {
         "trigger_policy_name": "exact_precommitment_snapshot_race_v0_1",
         "trigger_event": event,
         "exact_pending_increment_bp": exact_bp,
         "trigger_detected_utc": datetime.fromtimestamp(now_ms / 1000, tz=timezone.utc).isoformat(),
         "trigger_effective_at_utc": event.get("effective_at_utc"),
+        "snapshot_cutoff_utc": datetime.fromtimestamp(snapshot_ms / 1000, tz=timezone.utc).isoformat(),
         "lead_seconds_remaining_at_detection": (effective_ms - now_ms) / 1000.0,
         "quote_selection_cutoff_utc": datetime.fromtimestamp((now_ms - 1) / 1000, tz=timezone.utc).isoformat(),
     }
-    if now_ms >= effective_ms:
+    if now_ms >= snapshot_ms:
         row = {
             "freeze_type": "bstock_snapshot_race_entry_v1",
             "research_only": True,
             "live_trading_authorized": False,
             "symbol": symbol,
-            "status": "exact_trigger_no_entry_effective_already_passed",
+            "status": "exact_trigger_no_entry_snapshot_already_passed",
             "decision": "cash",
-            "snapshot_utc": event.get("effective_at_utc"),
+            "snapshot_utc": datetime.fromtimestamp(snapshot_ms / 1000, tz=timezone.utc).isoformat(),
             "decision_utc": datetime.fromtimestamp(now_ms / 1000, tz=timezone.utc).isoformat(),
             **base,
         }
         return rehash_trigger_row(row)
     spot_rows, futures_rows = load_causal_rows(spot_dir, futures_dir, symbol, now_ms)
-    row = freeze_entry(spot_rows, futures_rows, symbol, effective_ms, now_ms, exact_bp, notional_usd, quote_cutoff_ms=now_ms - 1)
+    row = freeze_entry(spot_rows, futures_rows, symbol, snapshot_ms, now_ms, exact_bp, notional_usd, quote_cutoff_ms=now_ms - 1)
     row.update(base)
     if row.get("status") == "frozen_entry":
         metrics = edge_metrics(row, exact_bp)
