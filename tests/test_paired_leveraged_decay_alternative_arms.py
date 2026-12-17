@@ -1,3 +1,4 @@
+import json
 from scripts.paired_leveraged_decay_alternative_arms import apply_trade, initial_state, target_notional, timeline_funding
 
 
@@ -50,3 +51,13 @@ def test_apply_event_uses_pair_from_each_trade():
     event = {"status": "frozen", "trades": [{"pair": "X", "symbol": "B", "trade_quantity": -5.0, "execution_vwap": 10.0, "fee_usd": 0.0}]}
     apply_event(state, event)
     assert state["pairs"]["X"]["B"]["quantity"] == -30.0
+
+from scripts.paired_leveraged_decay_alternative_arms import load_freeze
+
+
+def test_load_freeze_excludes_future_openings(tmp_path):
+    path = tmp_path / "freeze.jsonl"
+    early = {"freeze_type": "paired_leveraged_decay_shadow_v0_1", "frozen_utc": "2026-12-17T06:00:00Z", "openings": [{"status": "frozen"}]}
+    late = {"freeze_type": "paired_leveraged_decay_shadow_v0_1", "frozen_utc": "2026-12-17T07:00:00Z", "openings": [{"status": "frozen"}]}
+    path.write_text(json.dumps(early) + "\n" + json.dumps(late) + "\n")
+    assert load_freeze(path, target_ms=1_797_489_000_000)["frozen_utc"] == "2026-12-17T06:00:00Z"

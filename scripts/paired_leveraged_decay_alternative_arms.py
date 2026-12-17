@@ -38,11 +38,13 @@ def append(path: Path, row: dict) -> None:
         handle.write(json.dumps(row, sort_keys=True) + "\n")
 
 
-def load_freeze(path: Path) -> dict:
+def load_freeze(path: Path, target_ms: int | None = None) -> dict:
     rows = [row for row in read_jsonl(path) if row.get("freeze_type") == "paired_leveraged_decay_shadow_v0_1"]
+    if target_ms is not None:
+        rows = [row for row in rows if parse_ms(row.get("frozen_utc")) <= int(target_ms)]
     valid = [row for row in rows if any(opening.get("status") == "frozen" for opening in row.get("openings") or [])]
     if not valid:
-        raise ValueError("no valid paired freeze")
+        raise ValueError("no causally available valid paired freeze")
     return valid[-1]
 
 
@@ -355,7 +357,7 @@ def main() -> int:
     parser.add_argument("--target-utc")
     args = parser.parse_args()
     target_ms = parse_ms(args.target_utc) if args.target_utc else int(datetime.now(timezone.utc).timestamp() * 1000)
-    freeze = load_freeze(args.freeze_file)
+    freeze = load_freeze(args.freeze_file, target_ms=target_ms)
     if args.mode == "monitor":
         row = run_monitor(freeze, args.depth_dir, args.mark_dir, args.events_file, target_ms)
     else:
