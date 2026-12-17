@@ -338,8 +338,8 @@ def main() -> int:
             scheduled_ms, in_window = monday_rebalance_due(target_ms)
             if args.mode == "rebalance" and args.target_utc is None:
                 scheduled_ms = target_ms
-            successful_pairs = {row.get("pair") for row in events if int(parse_ms(row.get("scheduled_utc"))) == scheduled_ms and row.get("status") == "frozen"}
             latest = frozen[-1]
+            successful_pairs = {row.get("pair") for row in events if row.get("freeze_sha256") == latest.get("freeze_sha256") and int(parse_ms(row.get("scheduled_utc"))) == scheduled_ms and row.get("status") == "frozen"}
             due_openings = [opening for opening in latest.get("openings") or [] if opening.get("status") == "frozen" and opening.get("pair") not in successful_pairs]
             if args.mode == "monitor" and (not in_window or not due_openings):
                 row = {"status": "no_rebalance_due", "captured_utc": iso_ms(target_ms)}

@@ -55,3 +55,16 @@ def test_rebalance_solver_targets_aggressive_execution_notional():
     assert solution["side"] == "sell"
     assert solution["complete"]
     assert abs(solution["new_quantity" if "new_quantity" in solution else "target_quantity"] * solution["sweep"]["vwap"] + 200.0) < 1e-6
+
+
+def test_active_quantities_ignore_rebalances_from_other_freezes():
+    freeze = synthetic_positions()
+    other = dict(freeze, freeze_sha256="other")
+    events = [{
+        "event_type": "paired_leveraged_decay_rebalance_v0_1",
+        "freeze_sha256": "other",
+        "status": "frozen",
+        "executed_utc": "2026-12-21T21:05:00Z",
+        "trades": [{"symbol": "X", "new_quantity": -1.0}],
+    }]
+    assert active_quantities(freeze, events, 1_800_000_000_000)["X"] == -25.0
