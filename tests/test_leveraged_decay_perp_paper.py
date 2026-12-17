@@ -109,3 +109,22 @@ def test_reconstruct_ignores_events_from_other_freezes():
     state = reconstruct_state(freeze, [old_event, own_event])
     assert state["funding_usd"] == 2.0
     assert state["cash_usd"] == 2.0
+
+
+def test_positions_at_settlement_ignore_later_rebalance():
+    from scripts.leveraged_decay_perp_paper import positions_at_time
+    boundary = parse_ms("2026-12-17T08:00:00Z")
+    freeze = {
+        "freeze_sha256": "f",
+        "frozen_utc": "2026-12-17T04:00:00Z",
+        "opening_trades": [{"symbol": "MUUSDT", "signed_quantity": 5.0}],
+    }
+    later_rebalance = {
+        "freeze_sha256": "f",
+        "event_type": "leveraged_decay_paper_rebalance",
+        "status": "executed_paper_rebalance",
+        "scheduled_utc": "2026-12-17T21:05:00Z",
+        "trades": [{"symbol": "MUUSDT", "signed_quantity": 7.0}],
+    }
+    assert positions_at_time(freeze, [later_rebalance], boundary)["MUUSDT"] == 5.0
+    assert positions_at_time(freeze, [later_rebalance], boundary + 50_000_000)["MUUSDT"] == 12.0

@@ -191,6 +191,31 @@ def matches_freeze(event: dict, freeze: dict) -> bool:
     return str(event.get("freeze_sha256") or "") == str(freeze.get("freeze_sha256") or "")
 
 
+def positions_at_time(freeze: dict, events: list[dict], target_ms: int) -> dict:
+    positions = {}
+    freeze_ms = parse_ms(freeze["frozen_utc"])
+    if freeze_ms < int(target_ms):
+        for trade in freeze.get("opening_trades") or []:
+            sym = str(trade["symbol"])
+            positions[sym] = positions.get(sym, 0.0) + float(trade["signed_quantity"])
+    timed_events = []
+    for event in events:
+        if not matches_freeze(event, freeze) or event.get("event_type") != "leveraged_decay_paper_rebalance" or event.get("status") != "executed_paper_rebalance":
+            continue
+        try:
+            event_ms = parse_ms(event.get("scheduled_utc"))
+        except (TypeError, ValueError):
+            continue
+        timed_events.append((event_ms, event))
+    for event_ms, event in sorted(timed_events):
+        if event_ms >= int(target_ms):
+            continue
+        for trade in event.get("trades") or []:
+            sym = str(trade["symbol"])
+            positions[sym] = positions.get(sym, 0.0) + float(trade["signed_quantity"])
+    return positions
+
+
 def initial_state() -> dict:
     return {"cash_usd": 0.0, "positions": {}, "fees_usd": 0.0, "funding_usd": 0.0}
 
@@ -354,11 +379,12 @@ def rebalance_times(start_ms: int, end_ms: int) -> list[int]:
     return sorted(out)
 
 
-def funding_event(state: dict, mark_dir: Path, boundary_ms: int) -> dict:
+def funding_event(state: dict, mark_dir: Path, boundary_ms: int, positions: dict | None = None) -> dict:
     rows = []
     total = 0.0
     missing = []
-    for sym, qty in sorted((state.get("positions") or {}).items()):
+    positions = state.get("positions") if positions is None else positions
+    for sym, qty in sorted((positions or {}).items()):
         if abs(qty) < 1e-12:
             continue
         mark = mark_row_at(mark_dir, sym, boundary_ms - 1, hours_back=2, max_age_ms=30_000)
@@ -537,7 +563,7 @@ def run_monitor(freeze_path: Path, events_path: Path, depth_dir: Path, mark_dir:
         freeze_ms = parse_ms(freeze["frozen_utc"])
         now_ms = int(time.time() * 1000)
         processed_funding = {parse_ms(e["boundary_utc"]) for e in events if matches_freeze(e, freeze) and e.get("event_type") == "leveraged_decay_paper_funding" and e.get("status") == "applied"}
-        processed_rebalance = {parse_ms(e["scheduled_utc"]) for e in events if matches_freeze(e, freeze) and e.get("event_type") == "leveraged_decay_paper_rebalance" and e.get("status") == "executed_paper_rebalance"}
+        processed_rebalance = {parse_ms(e["scheduled_utc"]) for e in events if matches_freeze(e, freeze) and e.get("event_type") == "leveraged_decay_paper_rebalance"}
         actions = []
         for boundary in due_unprocessed_times(funding_boundaries(freeze_ms, now_ms), processed_funding):
             actions.append((boundary, "funding"))
@@ -547,12 +573,13 @@ def run_monitor(freeze_path: Path, events_path: Path, depth_dir: Path, mark_dir:
             # Reconstruct causal state only up to this action. Since funding and rebalance
             # times never coincide, applying in timestamp order is sufficient.
             if kind == "funding":
-                event = funding_event(state, mark_dir, target_ms)
+                event = funding_event(state, mark_dir, target_ms, positions=positions_at_time(freeze, events, target_ms))
             else:
                 event = rebalance_event(state, depth_dir, mark_dir, target_ms)
             event["research_only"] = True
             event["freeze_sha256"] = freeze.get("freeze_sha256")
             append_jsonl(events_path, event)
+            events.append(event)
         append_jsonl(events_path, snapshot_row(state, freeze, mark_dir, now_ms, events=read_jsonl(events_path)))
         time.sleep(max(5.0, float(interval_secs)))
 
