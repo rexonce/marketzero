@@ -245,7 +245,7 @@ def summarize_spot_queue_execution(episodes: pd.DataFrame, horizon_seconds: int 
 
 def analyze_spot_queue_execution(paths: list[Path], episode_interval_seconds: float, timeout_seconds: float, horizons: tuple[int, ...]) -> dict:
     quotes, trades, trade_coverage_symbols = load_spot_stream_rows(paths)
-    if trade_coverage_symbols:
+    if trade_coverage_symbols and not quotes.empty:
         quotes = quotes.loc[quotes["symbol"].isin(sorted(trade_coverage_symbols))].reset_index(drop=True)
         trades = trades.loc[trades["symbol"].isin(sorted(trade_coverage_symbols))].reset_index(drop=True) if not trades.empty else trades
     episodes = simulate_spot_queue_execution(quotes, trades, episode_interval_seconds, timeout_seconds, horizons)

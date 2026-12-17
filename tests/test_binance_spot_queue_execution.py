@@ -96,3 +96,14 @@ def test_trade_rows_count_as_coverage_when_depth_snapshot_missing(tmp_path):
     out = analyze_spot_queue_execution([path], 30.0, 60.0, (30,))
     assert out["trade_coverage_symbols"] == ["BBB"]
     assert {row["symbol"] for row in out["summary"]["symbols"]} == {"BBB"}
+
+
+def test_trade_only_tape_returns_zero_episodes_instead_of_crashing(tmp_path):
+    import json
+    from scripts.validate_binance_spot_queue_execution import analyze_spot_queue_execution
+
+    path = tmp_path / "tape.jsonl"
+    path.write_text(json.dumps({"type": "spot_agg_trades", "symbol": "BBB", "recv_ms": 2, "trades": [{"agg_id": 7, "price": 9.0, "quantity": 2.0, "trade_time_ms": 2, "buyer_maker": True}]}) + "\n")
+    out = analyze_spot_queue_execution([path], 30.0, 60.0, (30,))
+    assert out["episode_rows"] == 0
+    assert out["summary"]["episodes"] == 0
