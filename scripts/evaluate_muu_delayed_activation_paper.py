@@ -308,6 +308,14 @@ def evaluate(paper: dict, withdrawal: dict, policy: dict, spot_rows: list[dict],
         if multiplier is None or not spot_book["bids"] or not perp_book["asks"]:
             arms.append({**arm, "status": "invalid_depth_or_multiplier"})
             continue
+        venue_transition_before_exit = False
+        if trading_state["open_state"] is True and trading_state.get("next_close_ms") is not None:
+            venue_transition_before_exit = int(trading_state["next_close_ms"]) <= target_ms
+        elif trading_state["open_state"] is False and trading_state.get("next_open_ms") is not None:
+            venue_transition_before_exit = int(trading_state["next_open_ms"]) <= target_ms
+        if venue_transition_before_exit:
+            arms.append({**arm, "status": "stale_venue_state_at_session_boundary", "rwa_trading_state": trading_state})
+            continue
         if not trading_state["spot_tradable"]:
             arms.append({**arm, "status": "venue_closed_non_executable", "rwa_trading_state": trading_state})
             continue
