@@ -46,7 +46,7 @@ def mid(depth: dict) -> float:
 
 def sell_opening(symbol: str, depth: dict, notional: float) -> dict:
     sweep = sweep_notional(perp_levels(depth)["bids"], notional)
-    return {"symbol": symbol, "quantity": -float(sweep["quantity"]), "vwap": float(sweep["vwap"]), "fee_usd": float(notional) * PERP_TAKER_FEE_RATE, "sweep": sweep, "complete": bool(sweep["complete"])}
+    return {"symbol": symbol, "quantity": -float(sweep["quantity"]), "vwap": float(sweep["vwap"]), "fee_usd": float(sweep["notional_usd"]) * PERP_TAKER_FEE_RATE, "sweep": sweep, "complete": bool(sweep["complete"])}
 
 
 def freeze(depth_dir: Path, target_ms: int) -> dict:
@@ -144,12 +144,29 @@ def liquidation_values(quantities: dict, depth_dir: Path, target_ms: int) -> tup
     return values, missing
 
 
+def expected_eight_hour_boundaries(start_ms: int, target_ms: int) -> list[int]:
+    first = ((int(start_ms) // 28_800_000) + 1) * 28_800_000
+    return [boundary for boundary in range(first, int(target_ms) + 1, 28_800_000)]
+
+
+def missing_expected_funding(quantities: dict, funding_events: dict[str, list[dict]], start_ms: int, target_ms: int) -> list[dict]:
+    missing = []
+    boundaries = expected_eight_hour_boundaries(start_ms, target_ms)
+    for symbol in sorted({key[2] for key, qty in quantities.items() if abs(qty) > 1e-12}):
+        archived = {int(row["boundary_ms"]) for row in funding_events.get(symbol) or []}
+        for boundary in boundaries:
+            if boundary not in archived:
+                missing.append({"symbol": symbol, "missing_exact_funding_boundary_ms": boundary})
+    return missing
+
+
 def evaluate(freeze: dict, events: list[dict], depth_dir: Path, target_ms: int) -> dict:
     quantities = quantities_at(freeze, events, target_ms)
     symbols = {key[2] for key in quantities}
     funding_events = load_funding_event_archive(ARCHIVE, symbols, parse_ms(freeze["frozen_utc"]), target_ms)
     cash = cash_at(freeze, events, funding_events, target_ms)
     liquidation, missing = liquidation_values(quantities, depth_dir, target_ms)
+    missing.extend(missing_expected_funding(quantities, funding_events, parse_ms(freeze["frozen_utc"]), target_ms))
     rows = []
     for arm in ARMS:
         for pair, spec in PAIRS.items():
