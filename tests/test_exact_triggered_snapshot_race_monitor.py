@@ -57,3 +57,13 @@ def test_trigger_after_funding_snapshot_but_before_multiplier_activation_is_no_e
     out = trigger_row(row, tmp_path, tmp_path, 1000.0, 0.0, 1_790_121_630_000)
     assert out["status"] == "exact_trigger_no_entry_snapshot_already_passed"
     assert out["snapshot_cutoff_utc"].startswith("2026-09-23T00:00:00")
+
+
+def test_trigger_after_activation_but_before_inferred_snapshot_is_no_entry(tmp_path):
+    from scripts.exact_triggered_snapshot_race_monitor import trigger_row
+
+    row = event()
+    row["effective_at_unix"] = 1_797_467_400
+    row["effective_at_utc"] = "2026-12-17T00:30:00Z"
+    out = trigger_row(row, tmp_path, tmp_path, 1000.0, 0.0, 1_797_467_401_000)
+    assert out["status"] == "exact_trigger_no_entry_activation_already_passed"
