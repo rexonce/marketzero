@@ -254,11 +254,12 @@ def evaluate(freeze: dict, depth_dir: Path, target_ms: int, mark_dir: Path | Non
     scan_rows = sorted(deduped.values(), key=lambda scan_row: (scan_row["symbol"], scan_row["ms"]))
     scan_events = exact_funding_events(scan_rows, symbols, scan_start_ms, target_ms)
     archive_path = Path("/home/ubuntu/repos/marketzero/artifacts/paired_leveraged_decay_funding_event_archive.jsonl")
-    append_funding_event_archive(archive_path, scan_events)
+    missing = funding_coverage_gaps(scan_rows, symbols, scan_start_ms, target_ms)
+    if not missing:
+        append_funding_event_archive(archive_path, scan_events)
     archived_events = load_funding_event_archive(archive_path, symbols, freeze_ms, target_ms)
     events = merge_funding_event_maps(archived_events, scan_events)
     rows = []
-    missing = funding_coverage_gaps(scan_rows, symbols, scan_start_ms, target_ms)
     total_entry_fees = 0.0
     total_pnl = 0.0
     initial_notional = 0.0

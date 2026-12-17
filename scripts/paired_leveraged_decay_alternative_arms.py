@@ -170,9 +170,11 @@ def scan_funding(freeze: dict, depth_dir: Path, mark_dir: Path, target_ms: int) 
     rows = sorted(dedup.values(), key=lambda row: (row["symbol"], row["ms"]))
     scan_events = exact_funding_events(rows, symbols, scan_start_ms, target_ms)
     archive_path = Path("/home/ubuntu/repos/marketzero/artifacts/paired_leveraged_decay_funding_event_archive.jsonl")
-    append_funding_event_archive(archive_path, scan_events)
+    coverage_missing = funding_coverage_gaps(rows, symbols, scan_start_ms, target_ms)
+    if not coverage_missing:
+        append_funding_event_archive(archive_path, scan_events)
     archived_events = load_funding_event_archive(archive_path, symbols, freeze_ms, target_ms)
-    return merge_funding_event_maps(archived_events, scan_events), funding_coverage_gaps(rows, symbols, scan_start_ms, target_ms)
+    return merge_funding_event_maps(archived_events, scan_events), coverage_missing
 
 
 def liquidation_snapshot(state: dict, depth_dir: Path, target_ms: int) -> tuple[dict, list[dict], float]:

@@ -162,7 +162,9 @@ def funding_cashflows(freeze: dict, mark_dir: Path, target_ms: int) -> tuple[flo
     scan_rows = funding_event_scan_rows(mark_dir, symbols, scan_start_ms, int(target_ms))
     scan_events = exact_funding_events(scan_rows, symbols, scan_start_ms, int(target_ms))
     archive_path = Path("/home/ubuntu/repos/marketzero/artifacts/leveraged_decay_spot_funding_event_archive.jsonl")
-    append_funding_event_archive(archive_path, scan_events)
+    coverage_missing = funding_coverage_gaps(scan_rows, symbols, scan_start_ms, int(target_ms))
+    if not coverage_missing:
+        append_funding_event_archive(archive_path, scan_events)
     archived_events = load_funding_event_archive(archive_path, symbols, freeze_ms, int(target_ms))
     exact_events = {}
     for symbol in symbols:
@@ -184,7 +186,7 @@ def funding_cashflows(freeze: dict, mark_dir: Path, target_ms: int) -> tuple[flo
         boundary_total = sum(float(row["cashflow_usd"]) for row in boundary_rows)
         total += boundary_total
         rows.append({"boundary_utc": iso_ms(boundary), "rows": boundary_rows, "total_cashflow_usd": boundary_total})
-    missing.extend(funding_coverage_gaps(scan_rows, symbols, scan_start_ms, int(target_ms)))
+    missing.extend(coverage_missing)
     return total, rows, missing
 
 
