@@ -133,7 +133,7 @@ def timeline_funding(state: dict, funding_events: dict[str, list[dict]], rebalan
     events = []
     for symbol, rows in funding_events.items():
         for row in rows:
-            events.append({"kind": "funding", "ms": int(row["boundary_ms"]), "symbol": symbol, **row})
+            events.append({"kind": "funding", **row, "ms": int(row["boundary_ms"]), "symbol": symbol})
     for row in rebalances:
         if row.get("arm") == arm and row.get("source_freeze_sha256") == freeze.get("freeze_sha256") and parse_ms(row.get("executed_utc")) <= int(target_ms):
             events.append({"kind": "rebalance", "ms": parse_ms(row["executed_utc"]), "row": row})

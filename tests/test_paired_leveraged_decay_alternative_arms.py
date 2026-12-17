@@ -61,3 +61,12 @@ def test_load_freeze_excludes_future_openings(tmp_path):
     late = {"freeze_type": "paired_leveraged_decay_shadow_v0_1", "frozen_utc": "2026-12-17T07:00:00Z", "openings": [{"status": "frozen"}]}
     path.write_text(json.dumps(early) + "\n" + json.dumps(late) + "\n")
     assert load_freeze(path, target_ms=1_797_489_000_000)["frozen_utc"] == "2026-12-17T06:00:00Z"
+
+
+def test_funding_applies_at_settlement_not_quote_observation():
+    freeze = synthetic_freeze()
+    base = initial_state(freeze, "fixed_equal_weekly")
+    funding = {"B": [{"boundary_ms": 2_000_000, "ms": 1_900_000, "price": 10.0, "rate": 0.001}]}
+    event = [{"event_type": "paired_leveraged_decay_alternative_arm_rebalance_v0_1", "arm": "fixed_equal_weekly", "source_freeze_sha256": "f", "status": "frozen", "executed_utc": "1970-01-01T00:32:30Z", "pair": "X", "trades": [{"pair": "X", "symbol": "B", "trade_quantity": -5.0, "execution_vwap": 10.0, "fee_usd": 0.0}]}]
+    _state, total, _rows, _pair_funding = timeline_funding(base, funding, event, freeze, "fixed_equal_weekly", 2_100_000)
+    assert abs(total - 30.0 * 10.0 * 0.001) < 1e-9
