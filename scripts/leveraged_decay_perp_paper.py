@@ -563,7 +563,7 @@ def run_monitor(freeze_path: Path, events_path: Path, depth_dir: Path, mark_dir:
         freeze_ms = parse_ms(freeze["frozen_utc"])
         now_ms = int(time.time() * 1000)
         processed_funding = {parse_ms(e["boundary_utc"]) for e in events if matches_freeze(e, freeze) and e.get("event_type") == "leveraged_decay_paper_funding" and e.get("status") == "applied"}
-        processed_rebalance = {parse_ms(e["scheduled_utc"]) for e in events if matches_freeze(e, freeze) and e.get("event_type") == "leveraged_decay_paper_rebalance"}
+        processed_rebalance = {parse_ms(e["scheduled_utc"]) for e in events if matches_freeze(e, freeze) and e.get("event_type") == "leveraged_decay_paper_rebalance" and e.get("status") == "executed_paper_rebalance"}
         actions = []
         for boundary in due_unprocessed_times(funding_boundaries(freeze_ms, now_ms), processed_funding):
             actions.append((boundary, "funding"))
@@ -578,8 +578,23 @@ def run_monitor(freeze_path: Path, events_path: Path, depth_dir: Path, mark_dir:
                 event = rebalance_event(state, depth_dir, mark_dir, target_ms)
             event["research_only"] = True
             event["freeze_sha256"] = freeze.get("freeze_sha256")
-            append_jsonl(events_path, event)
-            events.append(event)
+            duplicate_unresolved = (
+                event.get("status") == "unresolved_missing_causal_depth_or_mark"
+                and any(
+                    matches_freeze(existing, freeze)
+                    and existing.get("event_type") == event.get("event_type")
+                    and existing.get("status") == event.get("status")
+                    and existing.get("scheduled_utc" if kind == "rebalance" else "boundary_utc") == event.get("scheduled_utc" if kind == "rebalance" else "boundary_utc")
+                    for existing in events
+                )
+            )
+            if not duplicate_unresolved:
+                append_jsonl(events_path, event)
+                events.append(event)
+            if kind == "rebalance" and event.get("status") != "executed_paper_rebalance":
+                # Later hedge adjustments must not bypass an unexecuted earlier adjustment;
+                # otherwise a later retry could not be inserted without invalidating their sizes.
+                break
         append_jsonl(events_path, snapshot_row(state, freeze, mark_dir, now_ms, events=read_jsonl(events_path)))
         time.sleep(max(5.0, float(interval_secs)))
 
