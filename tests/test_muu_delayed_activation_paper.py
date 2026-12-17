@@ -48,7 +48,7 @@ def test_mechanical_multiplier_credit_isolated_at_fixed_exit():
     # Exact target from policy: 2026-12-17T01:01:00Z.
     target = 1797469260000
     spot, perp = depth_rows(target - 100)
-    rwa = [{"captured_ms": target - 100, "dynamic": {"MUU": {"shares_multiplier": 1.04}}}]
+    rwa = [{"captured_ms": target - 100, "dynamic": {"MUU": {"shares_multiplier": 1.04, "open_state": True, "reason_code": "TRADING"}}}]
     row = evaluate(paper(), withdrawal(), policy(), spot, perp, funding_rows(), rwa, target)
     arm = row["arms"][0]
     assert arm["status"] == "evaluated"
@@ -62,7 +62,7 @@ def test_mechanical_multiplier_credit_isolated_at_fixed_exit():
 def test_future_depth_is_not_used():
     target = 1797469260000
     spot, perp = depth_rows(target + 100)
-    rwa = [{"captured_ms": target + 100, "dynamic": {"MUU": {"shares_multiplier": 1.04}}}]
+    rwa = [{"captured_ms": target + 100, "dynamic": {"MUU": {"shares_multiplier": 1.04, "open_state": True, "reason_code": "TRADING"}}}]
     row = evaluate(paper(), withdrawal(), policy(), spot, perp, [], rwa, target)
     assert row["arms"][0]["status"] == "missing_causal_depth_or_multiplier"
 
@@ -84,7 +84,7 @@ def test_funding_ignores_rows_received_after_fixed_exit():
 def test_missing_funding_evidence_blocks_net_returns():
     target = 1797469260000
     spot, perp = depth_rows(target - 100)
-    rwa = [{"captured_ms": target - 100, "dynamic": {"MUU": {"shares_multiplier": 1.04}}}]
+    rwa = [{"captured_ms": target - 100, "dynamic": {"MUU": {"shares_multiplier": 1.04, "open_state": True, "reason_code": "TRADING"}}}]
     row = evaluate(paper(), withdrawal(), policy(), spot, perp, [], rwa, target)
     arm = row["arms"][0]
     assert arm["status"] == "missing_causal_funding_evidence"
