@@ -10,8 +10,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from scripts.freeze_leveraged_decay_spot_shadow import latest_perp_depth, latest_spot_depth, perp_levels, spot_levels
-from scripts.leveraged_decay_perp_paper import PAIRS, iso_ms, parse_ms, read_jsonl
-from scripts.leveraged_decay_perp_paper import funding_boundaries
+from scripts.leveraged_decay_perp_paper import PAIRS, hourly_paths, iso_ms, open_text, parse_ms, read_jsonl, row_ms
 
 PERP_TAKER_FEE_RATE = 0.0004
 SPOT_TAKER_FEE_RATE = 0.001
@@ -39,36 +38,81 @@ def latest_mark(directory: Path, symbol: str, target_ms: int) -> dict | None:
     return latest_row(directory, "binance_execution_stream", symbol, target_ms, lambda row: row.get("event") == "markPriceUpdate")
 
 
+def funding_event_scan_rows(mark_dir: Path, symbols: set[str], start_ms: int, target_ms: int) -> list[dict]:
+    """Scan causal mark-price tape and return rows, preserving exact next-funding times."""
+    hours_back = max(0, int((int(target_ms) - int(start_ms)) / 3_600_000.0) + 1)
+    rows = []
+    wanted = {symbol.encode() for symbol in symbols}
+    for path in hourly_paths(mark_dir, "binance_execution_stream", target_ms, hours_back=hours_back):
+        try:
+            with open_text(path) as handle:
+                for line in handle:
+                    raw = line.encode() if isinstance(line, str) else line
+                    if b"markPriceUpdate" not in raw or not any(symbol in raw for symbol in wanted):
+                        continue
+                    try:
+                        row = json.loads(line)
+                    except (json.JSONDecodeError, UnicodeDecodeError):
+                        continue
+                    if row.get("event") != "markPriceUpdate" or row.get("symbol") not in symbols:
+                        continue
+                    ms = row_ms(row)
+                    data = row.get("data") or {}
+                    try:
+                        next_funding_ms = int(data.get("T"))
+                        price = float(data.get("p"))
+                        rate = float(data.get("r"))
+                    except (TypeError, ValueError):
+                        continue
+                    if ms is not None and int(start_ms) <= ms <= int(target_ms):
+                        rows.append({"ms": ms, "symbol": row["symbol"], "next_funding_ms": next_funding_ms, "price": price, "rate": rate})
+        except OSError:
+            continue
+    rows.sort(key=lambda row: (row["symbol"], row["ms"]))
+    return rows
+
+
+def exact_funding_events(scan_rows: list[dict], symbols: set[str], start_ms: int, target_ms: int) -> dict[str, list[dict]]:
+    """Infer exact settlement times from causal transitions in each row's next-funding timestamp."""
+    events = {}
+    for symbol in symbols:
+        symbol_rows = [row for row in scan_rows if row["symbol"] == symbol]
+        boundaries = sorted({row["next_funding_ms"] for row in symbol_rows if row["ms"] < row["next_funding_ms"] and int(start_ms) < row["next_funding_ms"] <= int(target_ms)})
+        out = []
+        for boundary in boundaries:
+            causal = [row for row in symbol_rows if row["ms"] < boundary and row["next_funding_ms"] == boundary]
+            if causal:
+                out.append({"boundary_ms": boundary, **causal[-1]})
+        events[symbol] = out
+    return events
+
+
 def funding_cashflows(freeze: dict, mark_dir: Path, target_ms: int) -> tuple[float, list[dict], list[dict]]:
     freeze_ms = parse_ms(freeze["frozen_utc"])
-    rows = []
+    openings = [opening for opening in freeze.get("openings") or [] if opening.get("status") == "frozen"]
+    symbols = {str(opening["leveraged_symbol"]) for opening in openings}
+    scan_rows = funding_event_scan_rows(mark_dir, symbols, freeze_ms, int(target_ms))
+    exact_events = exact_funding_events(scan_rows, symbols, freeze_ms, int(target_ms))
+    by_boundary = {}
     missing = []
+    for opening in openings:
+        symbol = str(opening["leveraged_symbol"])
+        qty = float(opening["leveraged_short_quantity"])
+        for event in exact_events.get(symbol) or []:
+            cashflow = -qty * float(event["price"]) * float(event["rate"])
+            row = {"symbol": symbol, "quantity": qty, "mark_price": event["price"], "funding_rate": event["rate"], "cashflow_usd": cashflow, "mark_observed_ms": event["ms"]}
+            by_boundary.setdefault(int(event["boundary_ms"]), []).append(row)
+    rows = []
     total = 0.0
-    for boundary in funding_boundaries(freeze_ms, int(target_ms)):
-        if boundary == freeze_ms or boundary > int(target_ms):
+    for boundary, boundary_rows in sorted(by_boundary.items()):
+        found_symbols = {row["symbol"] for row in boundary_rows}
+        missing_symbols = sorted(symbol for symbol in symbols if symbol not in found_symbols)
+        if missing_symbols:
+            missing.append({"boundary_utc": iso_ms(boundary), "missing_symbols": missing_symbols})
             continue
-        boundary_rows = []
-        boundary_missing = []
-        boundary_total = 0.0
-        for opening in freeze.get("openings") or []:
-            if opening.get("status") != "frozen":
-                continue
-            symbol = str(opening["leveraged_symbol"])
-            mark = latest_mark(mark_dir, symbol, boundary)
-            if mark is None:
-                boundary_missing.append(symbol)
-                continue
-            price = float((mark.get("data") or {}).get("p") or 0.0)
-            rate = float((mark.get("data") or {}).get("r") or 0.0)
-            qty = float(opening["leveraged_short_quantity"])
-            cashflow = -qty * price * rate
-            boundary_total += cashflow
-            boundary_rows.append({"symbol": symbol, "quantity": qty, "mark_price": price, "funding_rate": rate, "cashflow_usd": cashflow})
-        if boundary_missing:
-            missing.append({"boundary_utc": iso_ms(boundary), "missing_symbols": boundary_missing})
-        else:
-            total += boundary_total
-            rows.append({"boundary_utc": iso_ms(boundary), "rows": boundary_rows, "total_cashflow_usd": boundary_total})
+        boundary_total = sum(float(row["cashflow_usd"]) for row in boundary_rows)
+        total += boundary_total
+        rows.append({"boundary_utc": iso_ms(boundary), "rows": boundary_rows, "total_cashflow_usd": boundary_total})
     return total, rows, missing
 
 
