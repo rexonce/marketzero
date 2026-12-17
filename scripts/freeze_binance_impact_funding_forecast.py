@@ -198,16 +198,27 @@ def summarize_symbol_forecast(frame: pd.DataFrame, symbol: str, cutoff_ms: int, 
         )
         return funding_scalar_after_deadband(combined_premium)
 
+    mechanism_15m = mechanism_forecast(float(premium15.mean()) if len(premium15) else None)
+    mechanism_30m = mechanism_forecast(float(premium30.median()) if len(premium30) else None)
+    offhours_15m = weighted_forecast(stream_rate, float(off15.mean()) if len(off15) else None, elapsed_weight_fraction)
+    offhours_30m = weighted_forecast(stream_rate, float(off30.median()) if len(off30) else None, elapsed_weight_fraction)
+    ensemble_30m_mean = None
+    ensemble_30m_maxabs = None
+    if mechanism_30m is not None and offhours_30m is not None:
+        ensemble_30m_mean = 0.5 * float(mechanism_30m) + 0.5 * float(offhours_30m)
+        ensemble_30m_maxabs = float(mechanism_30m) if abs(float(mechanism_30m)) >= abs(float(offhours_30m)) else float(offhours_30m)
     forecasts_decimal = {
         "stream_persistence": stream_rate,
         "impact_latest": float(latest["instantaneous_funding_after_deadband"]),
         "impact_15m_mean_unweighted": float(full15.mean()) if len(full15) else None,
         "impact_15m_mean_weighted": weighted_forecast(stream_rate, float(full15.mean()) if len(full15) else None, elapsed_weight_fraction),
         "impact_30m_median_weighted": weighted_forecast(stream_rate, float(full30.median()) if len(full30) else None, elapsed_weight_fraction),
-        "mechanism_15m_mean_weighted": mechanism_forecast(float(premium15.mean()) if len(premium15) else None),
-        "mechanism_30m_median_weighted": mechanism_forecast(float(premium30.median()) if len(premium30) else None),
-        "offhours_15m_mean_weighted": weighted_forecast(stream_rate, float(off15.mean()) if len(off15) else None, elapsed_weight_fraction),
-        "offhours_30m_median_weighted": weighted_forecast(stream_rate, float(off30.median()) if len(off30) else None, elapsed_weight_fraction),
+        "mechanism_15m_mean_weighted": mechanism_15m,
+        "mechanism_30m_median_weighted": mechanism_30m,
+        "offhours_15m_mean_weighted": offhours_15m,
+        "offhours_30m_median_weighted": offhours_30m,
+        "ensemble_30m_mean_weighted": ensemble_30m_mean,
+        "ensemble_30m_maxabs_weighted": ensemble_30m_maxabs,
     }
     forecasts = {name: finite_or_none(value * 10_000.0) if value is not None else None for name, value in forecasts_decimal.items()}
     out = {

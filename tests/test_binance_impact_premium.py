@@ -130,6 +130,8 @@ def test_impact_forecast_freeze_is_causal_and_weighted(tmp_path):
     assert out["seconds_to_funding"] == pytest.approx(1000.0)
     assert out["forecasts_bps"]["stream_persistence"] == pytest.approx(1.0)
     assert out["forecasts_bps"]["impact_latest"] is not None
+    assert "ensemble_30m_mean_weighted" in out["forecasts_bps"]
+    assert "ensemble_30m_maxabs_weighted" in out["forecasts_bps"]
     state = tmp_path / "state.jsonl"
     assert append_immutable(state, row) is True
     assert append_immutable(state, row) is False
