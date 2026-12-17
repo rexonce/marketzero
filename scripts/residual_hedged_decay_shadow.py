@@ -153,10 +153,13 @@ def missing_expected_funding(quantities: dict, funding_events: dict[str, list[di
     missing = []
     boundaries = expected_eight_hour_boundaries(start_ms, target_ms)
     for symbol in sorted({key[2] for key, qty in quantities.items() if abs(qty) > 1e-12}):
-        archived = {int(row["boundary_ms"]) for row in funding_events.get(symbol) or []}
+        rows = funding_events.get(symbol) or []
+        archived = {int(row["boundary_ms"]): int(row.get("ms") or 0) for row in rows}
         for boundary in boundaries:
             if boundary not in archived:
                 missing.append({"symbol": symbol, "missing_exact_funding_boundary_ms": boundary})
+            elif boundary - archived[boundary] > 300_000:
+                missing.append({"symbol": symbol, "stale_exact_funding_boundary_ms": boundary, "observed_ms": archived[boundary]})
     return missing
 
 
