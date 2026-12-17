@@ -71,6 +71,12 @@ def tail(symbol_set: set[str], mark_dir: Path, output: Path, poll_seconds: float
                 except (KeyError, TypeError, ValueError):
                     continue
                 old = last.get(symbol)
+                if int(observed["ms"]) >= int(observed["next_funding_ms"]):
+                    continue
+                if old and int(observed["next_funding_ms"]) < int(old["next_funding_ms"]):
+                    continue
+                if old and int(observed["next_funding_ms"]) == int(old["next_funding_ms"]) and int(observed["ms"]) <= int(old["ms"]):
+                    continue
                 if old and int(old["next_funding_ms"]) < int(observed["next_funding_ms"]) and int(old["ms"]) < int(old["next_funding_ms"]):
                     events.setdefault(symbol, []).append({
                         "boundary_ms": int(old["next_funding_ms"]),
