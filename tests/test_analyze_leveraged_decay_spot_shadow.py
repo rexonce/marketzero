@@ -32,7 +32,23 @@ def test_staggered_funding_events_are_not_dropped(monkeypatch, tmp_path):
         {"ms": 150, "symbol": "Y", "next_funding_ms": 200, "price": 20.0, "rate": 0.002},
     ]
     monkeypatch.setattr("scripts.analyze_leveraged_decay_spot_shadow.funding_event_scan_rows", lambda *args: scan)
+    monkeypatch.setattr("scripts.analyze_leveraged_decay_spot_shadow.funding_coverage_gaps", lambda *args: [])
     total, rows, missing = funding_cashflows(freeze, tmp_path, 300)
     assert len(rows) == 2
     assert total > 0.0
     assert missing == []
+
+from scripts.analyze_leveraged_decay_spot_shadow import funding_coverage_gaps
+
+
+def test_funding_coverage_accepts_pending_first_settlement_with_continuous_marks():
+    rows = [{"ms": ms, "symbol": "X", "next_funding_ms": 1_000_000, "price": 1.0, "rate": 0.0} for ms in range(0, 200_001, 60_000)]
+    assert funding_coverage_gaps(rows, {"X"}, 0, 200_000) == []
+
+
+def test_funding_coverage_flags_interior_gap_even_with_prior_rows():
+    rows = [
+        {"ms": 0, "symbol": "X", "next_funding_ms": 1_000_000, "price": 1.0, "rate": 0.0},
+        {"ms": 600_000, "symbol": "X", "next_funding_ms": 1_000_000, "price": 1.0, "rate": 0.0},
+    ]
+    assert funding_coverage_gaps(rows, {"X"}, 0, 600_000)

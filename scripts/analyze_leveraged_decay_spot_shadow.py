@@ -87,6 +87,23 @@ def exact_funding_events(scan_rows: list[dict], symbols: set[str], start_ms: int
     return events
 
 
+def funding_coverage_gaps(scan_rows: list[dict], symbols: set[str], start_ms: int, target_ms: int, max_gap_ms: int = 300_000) -> list[dict]:
+    gaps = []
+    for symbol in sorted(symbols):
+        times = sorted(row["ms"] for row in scan_rows if row["symbol"] == symbol)
+        if not times:
+            gaps.append({"symbol": symbol, "missing_causal_mark_coverage": True, "reason": "no_rows"})
+            continue
+        if times[0] - int(start_ms) > max_gap_ms:
+            gaps.append({"symbol": symbol, "missing_causal_mark_coverage": True, "reason": "start_gap", "gap_ms": times[0] - int(start_ms)})
+        if int(target_ms) - times[-1] > max_gap_ms:
+            gaps.append({"symbol": symbol, "missing_causal_mark_coverage": True, "reason": "end_gap", "gap_ms": int(target_ms) - times[-1]})
+        largest = max((later - earlier for earlier, later in zip(times, times[1:])), default=0)
+        if largest > max_gap_ms:
+            gaps.append({"symbol": symbol, "missing_causal_mark_coverage": True, "reason": "interior_gap", "gap_ms": largest})
+    return gaps
+
+
 def funding_cashflows(freeze: dict, mark_dir: Path, target_ms: int) -> tuple[float, list[dict], list[dict]]:
     freeze_ms = parse_ms(freeze["frozen_utc"])
     openings = [opening for opening in freeze.get("openings") or [] if opening.get("status") == "frozen"]
@@ -108,9 +125,7 @@ def funding_cashflows(freeze: dict, mark_dir: Path, target_ms: int) -> tuple[flo
         boundary_total = sum(float(row["cashflow_usd"]) for row in boundary_rows)
         total += boundary_total
         rows.append({"boundary_utc": iso_ms(boundary), "rows": boundary_rows, "total_cashflow_usd": boundary_total})
-    for symbol in sorted(symbols):
-        if not exact_events.get(symbol) and scan_rows:
-            missing.append({"symbol": symbol, "missing_causal_funding_schedule": True})
+    missing.extend(funding_coverage_gaps(scan_rows, symbols, freeze_ms, int(target_ms)))
     return total, rows, missing
 
 
