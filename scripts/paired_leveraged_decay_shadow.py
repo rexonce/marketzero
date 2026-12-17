@@ -341,8 +341,12 @@ def main() -> int:
             latest = frozen[-1]
             successful_pairs = {row.get("pair") for row in events if row.get("freeze_sha256") == latest.get("freeze_sha256") and int(parse_ms(row.get("scheduled_utc"))) == scheduled_ms and row.get("status") == "frozen"}
             due_openings = [opening for opening in latest.get("openings") or [] if opening.get("status") == "frozen" and opening.get("pair") not in successful_pairs]
+            freeze_events = [event for event in events if event.get("freeze_sha256") == latest.get("freeze_sha256") and event.get("status") == "frozen"]
+            later_events = [event for event in freeze_events if parse_ms(event.get("executed_utc")) >= target_ms]
             if args.mode == "monitor" and (not in_window or not due_openings):
                 row = {"status": "no_rebalance_due", "captured_utc": iso_ms(target_ms)}
+            elif later_events:
+                row = {"status": "rejected_out_of_order_rebalance", "captured_utc": iso_ms(target_ms), "latest_recorded_rebalance_utc": max(event.get("executed_utc") for event in later_events)}
             else:
                 quantities = active_quantities(latest, events, target_ms)
                 rows = []

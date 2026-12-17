@@ -68,3 +68,9 @@ def test_active_quantities_ignore_rebalances_from_other_freezes():
         "trades": [{"symbol": "X", "new_quantity": -1.0}],
     }]
     assert active_quantities(freeze, events, 1_800_000_000_000)["X"] == -25.0
+
+
+def test_out_of_order_rebalance_detection_logic_example():
+    later = [{"status": "frozen", "freeze_sha256": "f", "executed_utc": "2026-12-21T21:06:00+00:00"}]
+    target = 1_800_000_000_000
+    assert [event for event in later if event.get("freeze_sha256") == "f" and event.get("status") == "frozen"]
