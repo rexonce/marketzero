@@ -192,7 +192,7 @@ def simulate_pair(bull_rows: list[tuple[int, float]], bear_rows: list[tuple[int,
 
 
 def row_months(rows: list[tuple]) -> set[str]:
-    return {datetime.fromtimestamp(int(row[0]) / 1000.0, timezone.utc).strftime("%Y-%m") for row in rows}
+    return {datetime.fromtimestamp((int(row[0]) - 1) / 1000.0, timezone.utc).strftime("%Y-%m") for row in rows}
 
 
 def validate(months: list[str], frequencies: list[str]) -> dict:

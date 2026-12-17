@@ -24,8 +24,9 @@ def test_simulate_pair_captures_both_legs_decay_and_funding():
 from scripts.validate_paired_leveraged_decay_history import row_months
 
 
-def test_row_months_uses_causal_close_timestamps():
+def test_row_months_use_candle_open_month_for_coverage():
     assert row_months([(1793577600000, 1.0)]) == {"2026-11"}
+    assert row_months([(1796083200000, 1.0)]) == {"2026-11"}
 
 
 def test_terminal_funding_is_conservatively_excluded():
