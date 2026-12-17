@@ -151,19 +151,33 @@ def append_funding_event_archive(path: Path, events: dict[str, list[dict]], dete
                 except json.JSONDecodeError:
                     continue
                 key = (str(row.get("symbol")), int(row.get("boundary_ms") or 0))
-                existing[key] = max(existing.get(key, 0), int(row.get("observed_ms") or 0))
+                observed = int(row.get("observed_ms") or 0)
+                detected = int(row.get("detected_ms") or row.get("written_ms") or row.get("boundary_ms") or 0)
+                best = existing.setdefault(key, {"max_observed": 0, "earliest_detected_at_max": None})
+                if observed > best["max_observed"]:
+                    best["max_observed"] = observed
+                    best["earliest_detected_at_max"] = detected
+                elif observed == best["max_observed"]:
+                    best["earliest_detected_at_max"] = detected if best["earliest_detected_at_max"] is None else min(best["earliest_detected_at_max"], detected)
     path.parent.mkdir(parents=True, exist_ok=True)
     with path.open("a", encoding="utf-8") as handle:
         for symbol, rows in sorted(events.items()):
             for row in rows:
                 key = (symbol, int(row["boundary_ms"]))
                 observed_ms = int(row["ms"])
-                if existing.get(key, 0) >= observed_ms:
+                best = existing.get(key, {"max_observed": 0, "earliest_detected_at_max": None})
+                is_newer_observation = observed_ms > int(best["max_observed"])
+                is_earlier_detection = observed_ms == int(best["max_observed"]) and (best["earliest_detected_at_max"] is None or int(detected_ms) < int(best["earliest_detected_at_max"]))
+                if not is_newer_observation and not is_earlier_detection:
                     continue
                 out = {"event_type": "exact_funding_observation_v0_2", "symbol": symbol, "boundary_ms": int(row["boundary_ms"]), "boundary_utc": iso_ms(row["boundary_ms"]), "observed_ms": observed_ms, "detected_ms": int(detected_ms), "price": float(row["price"]), "rate": float(row["rate"])}
                 handle.write(json.dumps(out, sort_keys=True) + "\n")
-                existing[key] = observed_ms
-
+                if is_newer_observation:
+                    best["max_observed"] = observed_ms
+                    best["earliest_detected_at_max"] = int(detected_ms)
+                else:
+                    best["earliest_detected_at_max"] = int(detected_ms)
+                existing[key] = best
 
 def funding_scan_coverage_path(event_archive_path: Path) -> Path:
     return event_archive_path.with_suffix(".coverage.jsonl")
@@ -174,11 +188,11 @@ def append_funding_scan_coverage(event_archive_path: Path, symbols: set[str], st
     path.parent.mkdir(parents=True, exist_ok=True)
     with path.open("a", encoding="utf-8") as handle:
         for symbol in sorted(symbols):
-            row = {"event_type": "funding_scan_coverage_v0_1", "symbol": symbol, "start_ms": int(start_ms), "complete_through_ms": int(target_ms)}
+            row = {"event_type": "funding_scan_coverage_v0_1", "symbol": symbol, "start_ms": int(start_ms), "complete_through_ms": int(target_ms), "detected_ms": int(target_ms)}
             handle.write(json.dumps(row, sort_keys=True) + "\n")
 
 
-def funding_archive_complete_through(event_archive_path: Path, symbol: str, start_ms: int) -> int:
+def funding_archive_complete_through(event_archive_path: Path, symbol: str, start_ms: int, target_ms: int) -> int:
     intervals = []
     path = funding_scan_coverage_path(event_archive_path)
     if path.exists():
@@ -188,7 +202,7 @@ def funding_archive_complete_through(event_archive_path: Path, symbol: str, star
                     row = json.loads(line)
                 except json.JSONDecodeError:
                     continue
-                if row.get("symbol") == symbol:
+                if row.get("symbol") == symbol and int(row.get("detected_ms") or row.get("complete_through_ms") or 0) <= int(target_ms):
                     intervals.append((int(row.get("start_ms") or 0), int(row.get("complete_through_ms") or 0)))
     covered = int(start_ms)
     for lo, hi in sorted(intervals):
@@ -212,7 +226,7 @@ def funding_cashflows(freeze: dict, mark_dir: Path, target_ms: int) -> tuple[flo
     archive_path = funding_event_archive_path(mark_dir, "leveraged_decay_spot_funding_event_archive")
     incremental_start_ms = max(freeze_ms, int(target_ms) - 2 * 3_600_000)
     scan_start_ms = incremental_start_ms
-    if any(funding_archive_complete_through(archive_path, symbol, freeze_ms) < incremental_start_ms for symbol in symbols):
+    if any(funding_archive_complete_through(archive_path, symbol, freeze_ms, int(target_ms)) < incremental_start_ms for symbol in symbols):
         scan_start_ms = freeze_ms
     scan_rows = funding_event_scan_rows(mark_dir, symbols, scan_start_ms, int(target_ms))
     scan_events = exact_funding_events(scan_rows, symbols, scan_start_ms, int(target_ms))

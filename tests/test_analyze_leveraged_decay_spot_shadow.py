@@ -81,3 +81,11 @@ def test_custom_mark_tapes_get_separate_funding_archives(tmp_path):
     other = funding_event_archive_path(tmp_path / "copy", "spot_archive")
     assert production != other
     assert "spot_archive" in production.name
+
+
+def test_funding_archive_accepts_earlier_rediscovery_of_same_mark(tmp_path):
+    path = tmp_path / "archive.jsonl"
+    event = {"X": [{"boundary_ms": 100, "ms": 90, "price": 10.0, "rate": 0.001}]}
+    append_funding_event_archive(path, event, 130)
+    append_funding_event_archive(path, event, 110)
+    assert len(load_funding_event_archive(path, {"X"}, 0, 120)["X"]) == 1

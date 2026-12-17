@@ -247,7 +247,7 @@ def evaluate(freeze: dict, depth_dir: Path, target_ms: int, mark_dir: Path | Non
     archive_path = funding_event_archive_path(mark_dir or depth_dir, "paired_leveraged_decay_funding_event_archive")
     incremental_start_ms = max(freeze_ms, int(target_ms) - 2 * 3_600_000)
     scan_start_ms = incremental_start_ms
-    if any(funding_archive_complete_through(archive_path, symbol, freeze_ms) < incremental_start_ms for symbol in symbols):
+    if any(funding_archive_complete_through(archive_path, symbol, freeze_ms, int(target_ms)) < incremental_start_ms for symbol in symbols):
         scan_start_ms = freeze_ms
     scan_rows = funding_event_scan_rows(mark_dir or depth_dir, symbols, scan_start_ms, target_ms)
     if mark_dir is not None and mark_dir != depth_dir and funding_coverage_gaps(scan_rows, symbols, scan_start_ms, target_ms):
