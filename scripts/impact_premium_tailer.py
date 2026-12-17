@@ -111,16 +111,11 @@ def nearest_mark(marks: list[tuple[int, float]], ms: int, max_distance_ms: int =
     if not marks:
         return None
     times = [row[0] for row in marks]
-    pos = bisect.bisect_left(times, ms)
-    candidates = []
-    if pos < len(marks):
-        candidates.append(marks[pos])
-    if pos > 0:
-        candidates.append(marks[pos - 1])
-    if not candidates:
+    pos = bisect.bisect_right(times, ms) - 1
+    if pos < 0:
         return None
-    best_ms, best_index = min(candidates, key=lambda row: abs(row[0] - ms))
-    return float(best_index) if abs(best_ms - ms) <= int(max_distance_ms) else None
+    best_ms, best_index = marks[pos]
+    return float(best_index) if ms - best_ms <= int(max_distance_ms) else None
 
 
 def load_written_minutes(path: Path) -> set[tuple[str, int]]:

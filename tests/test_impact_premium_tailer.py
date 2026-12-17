@@ -13,7 +13,8 @@ def test_impact_price_reports_incomplete_depth():
     assert not complete
 
 
-def test_nearest_mark_uses_closest_causal_window_row():
+def test_nearest_mark_uses_only_causal_prior_rows():
     marks = [(1000, 10.0), (2000, 11.0)]
-    assert nearest_mark(marks, 1600) == 11.0
-    assert nearest_mark(marks, 4000) is None
+    assert nearest_mark(marks, 1600) == 10.0
+    assert nearest_mark(marks, 500) is None
+    assert nearest_mark(marks, 3501) is None
