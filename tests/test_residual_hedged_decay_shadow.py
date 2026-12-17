@@ -1,4 +1,4 @@
-from scripts.residual_hedged_decay_shadow import quantities_at, cash_at, net_delta, missing_expected_funding
+from scripts.residual_hedged_decay_shadow import quantities_at, cash_at, net_delta, missing_expected_funding, sell_opening
 
 
 def freeze_row():
@@ -54,3 +54,11 @@ def test_funding_coverage_uses_exposure_at_each_boundary():
     early_hedge = dict(late_hedge, executed_utc="1970-01-01T07:59:00+00:00")
     missing = missing_expected_funding(freeze, [early_hedge], {"B": [{"boundary_ms": 28_800_000, "ms": 28_799_000}], "S": [{"boundary_ms": 28_800_000, "ms": 28_799_000}]}, 0, 32_400_000)
     assert any(row.get("symbol") == "U" and row.get("missing_exact_funding_boundary_ms") == 28_800_000 for row in missing)
+
+
+def test_opening_sweep_targets_exact_dollar_notional_across_levels():
+    depth = {"data": {"b": [[100.0, 1.0], [90.0, 2.0]], "a": [[101.0, 10.0]]}}
+    opening = sell_opening("X", depth, 150.0)
+    assert opening["complete"]
+    assert abs(sum(level["notional_usd"] for level in opening["sweep"]["levels"]) - 150.0) < 1e-9
+    assert abs(opening["sweep"]["filled_notional_usd"] - 150.0) < 1e-9

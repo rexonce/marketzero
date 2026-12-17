@@ -12,7 +12,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from scripts.analyze_leveraged_decay_spot_shadow import load_funding_event_archive, sweep_quantity
 from scripts.freeze_leveraged_decay_spot_shadow import latest_perp_depth, perp_levels
-from scripts.leveraged_decay_perp_paper import iso_ms, parse_ms, read_jsonl
+from scripts.leveraged_decay_perp_paper import iso_ms, parse_ms, read_jsonl, sweep_notional as sweep_exact_notional
 
 PAIRS = {
     "QQQ": {"bull": "TQQQUSDT", "bear": "SQQQUSDT", "underlying": "QQQUSDT", "leverage": 3.0},
@@ -32,21 +32,14 @@ def append(path: Path, row: dict) -> None:
         handle.write(json.dumps(row, sort_keys=True) + "\n")
 
 
-def sweep_notional(book: list[list[float]], notional: float) -> dict:
-    if not book:
-        return {"complete": False, "quantity": 0.0, "vwap": 0.0, "notional_usd": 0.0, "levels": []}
-    price = float(book[0][0])
-    return sweep_quantity(book, float(notional) / price)
-
-
 def mid(depth: dict) -> float:
     book = perp_levels(depth)
     return (float(book["bids"][0][0]) + float(book["asks"][0][0])) / 2.0
 
 
 def sell_opening(symbol: str, depth: dict, notional: float) -> dict:
-    sweep = sweep_notional(perp_levels(depth)["bids"], notional)
-    return {"symbol": symbol, "quantity": -float(sweep["quantity"]), "vwap": float(sweep["vwap"]), "fee_usd": float(sweep["notional_usd"]) * PERP_TAKER_FEE_RATE, "sweep": sweep, "complete": bool(sweep["complete"])}
+    sweep = sweep_exact_notional(perp_levels(depth)["bids"], notional)
+    return {"symbol": symbol, "quantity": -float(sweep["quantity"]), "vwap": float(sweep["vwap"]), "fee_usd": float(sweep["filled_notional_usd"]) * PERP_TAKER_FEE_RATE, "sweep": sweep, "complete": bool(sweep["complete"])}
 
 
 def freeze(depth_dir: Path, target_ms: int) -> dict:
@@ -138,7 +131,7 @@ def liquidation_values(quantities: dict, depth_dir: Path, target_ms: int) -> tup
         book = perp_levels(depth)
         sweep = sweep_quantity(book["asks"] if qty < 0 else book["bids"], abs(qty))
         proceeds = -float(sweep["notional_usd"]) if qty < 0 else float(sweep["notional_usd"])
-        values[key] = {"proceeds_usd": proceeds, "fee_usd": float(sweep["notional_usd"]) * PERP_TAKER_FEE_RATE, "complete": bool(sweep["complete"]), "vwap": float(sweep["vwap"])}
+        values[key] = {"proceeds_usd": proceeds, "fee_usd": float(sweep["filled_notional_usd"]) * PERP_TAKER_FEE_RATE, "complete": bool(sweep["complete"]), "vwap": float(sweep["vwap"])}
         if not sweep["complete"]:
             missing.append({"symbol": key[2], "incomplete_close_depth": True})
     return values, missing
@@ -214,7 +207,7 @@ def execute_hedge(freeze: dict, events: list[dict], depth_dir: Path, target_ms: 
     book = perp_levels(depth_rows[spec["underlying"]])
     sweep = {"complete": True, "quantity": 0.0, "vwap": under_mid, "notional_usd": 0.0, "levels": []} if abs(trade_qty) < 1e-12 else sweep_quantity(book["asks"] if trade_qty > 0 else book["bids"], abs(trade_qty))
     status = "frozen" if sweep["complete"] else "failed_closed_incomplete_visible_depth"
-    row = {"event_type": EVENT_TYPE, "research_only": True, "live_trading_authorized": False, "freeze_sha256": freeze.get("freeze_sha256"), "arm": arm, "pair": pair, "reason": reason, "executed_utc": iso_ms(target_ms), "symbol": spec["underlying"], "net_delta_usd_before": delta, "current_quantity": current_qty, "target_quantity": target_qty, "trade_quantity": trade_qty if sweep["complete"] else 0.0, "vwap": float(sweep["vwap"]), "fee_usd": float(sweep["notional_usd"]) * PERP_TAKER_FEE_RATE, "sweep": sweep, "status": status}
+    row = {"event_type": EVENT_TYPE, "research_only": True, "live_trading_authorized": False, "freeze_sha256": freeze.get("freeze_sha256"), "arm": arm, "pair": pair, "reason": reason, "executed_utc": iso_ms(target_ms), "symbol": spec["underlying"], "net_delta_usd_before": delta, "current_quantity": current_qty, "target_quantity": target_qty, "trade_quantity": trade_qty if sweep["complete"] else 0.0, "vwap": float(sweep["vwap"]), "fee_usd": float(sweep["filled_notional_usd"]) * PERP_TAKER_FEE_RATE, "sweep": sweep, "status": status}
     canonical = json.dumps(row, sort_keys=True, separators=(",", ":"))
     row["event_sha256"] = hashlib.sha256(canonical.encode()).hexdigest()
     return row
