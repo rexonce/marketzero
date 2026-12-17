@@ -154,3 +154,11 @@ def test_margin_scenarios_fail_closed_when_marks_missing():
     out = margin_scenarios(freeze, {"X": 10.0, "Y": -2.0}, {"X": 100.0}, 0.0, missing_symbols=["Y"])
     assert out["status"] == "incomplete_marks_liquidation_unknown"
     assert out["capital_ratios"]["0.25"]["estimated_liquidation_breach"] is None
+
+
+def test_reverse_lines_handles_chunk_boundaries_and_order(tmp_path):
+    from scripts.leveraged_decay_perp_paper import reverse_lines
+    path = tmp_path / "rows.jsonl"
+    rows = [("x" * 100) + str(i) for i in range(200)]
+    path.write_text("\n".join(rows) + "\n")
+    assert [x.decode() for x in reverse_lines(path, chunk_size=997)] == list(reversed(rows))

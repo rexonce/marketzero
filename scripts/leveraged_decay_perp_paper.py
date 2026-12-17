@@ -129,7 +129,7 @@ def latest_before(rows: list[dict], symbol: str, event: str, target_ms: int, max
 
 def load_symbol_rows(directory: Path, prefix: str, symbol: str, event: str, target_ms: int, hours_back: int = 1) -> list[dict]:
     paths = hourly_paths(directory, prefix, target_ms, hours_back=hours_back)
-    return read_rows(paths, keep=lambda row: row.get("symbol") == symbol and row.get("event") == event)
+    return read_targeted_symbol_rows(paths, symbol, event, target_ms)
 
 
 def levels(raw) -> list[list[float]]:
@@ -268,6 +268,56 @@ def read_jsonl(path: Path) -> list[dict]:
         except json.JSONDecodeError:
             continue
     return rows
+
+
+def reverse_lines(path: Path, chunk_size: int = 4 * 1024 * 1024):
+    with path.open("rb") as handle:
+        handle.seek(0, 2)
+        position = handle.tell()
+        carry = b""
+        while position > 0:
+            read_size = min(int(chunk_size), position)
+            position -= read_size
+            handle.seek(position)
+            data = handle.read(read_size) + carry
+            parts = data.split(b"\n")
+            carry = parts[0]
+            for line in reversed(parts[1:]):
+                if line:
+                    yield line
+        if carry:
+            yield carry
+
+
+def read_targeted_symbol_rows(paths: list[Path], symbol: str, event: str, target_ms: int, max_age_ms: int = QUOTE_MAX_AGE_MS) -> list[dict]:
+    found = []
+    oldest_needed = int(target_ms) - int(max_age_ms)
+    for path in paths:
+        if str(path).endswith(".gz"):
+            rows = read_rows([path], keep=lambda row: row.get("symbol") == symbol and row.get("event") == event, tail_bytes=None)
+            latest = latest_before(rows, symbol, event, target_ms, max_age_ms=max_age_ms)
+            if latest is not None:
+                found.append(latest)
+            continue
+        try:
+            for line in reverse_lines(path):
+                try:
+                    row = json.loads(line)
+                except json.JSONDecodeError:
+                    continue
+                ms = row_ms(row)
+                if ms is None or ms > int(target_ms):
+                    continue
+                if ms < oldest_needed:
+                    break
+                if row.get("symbol") == symbol and row.get("event") == event:
+                    found.append(row)
+                    break
+        except OSError:
+            continue
+        if found:
+            break
+    return found
 
 
 def append_jsonl(path: Path, row: dict) -> None:
