@@ -107,3 +107,19 @@ def test_trade_only_tape_returns_zero_episodes_instead_of_crashing(tmp_path):
     out = analyze_spot_queue_execution([path], 30.0, 60.0, (30,))
     assert out["episode_rows"] == 0
     assert out["summary"]["episodes"] == 0
+
+
+def test_quote_only_tape_has_no_trade_coverage_and_zero_episodes(tmp_path):
+    import json
+    from scripts.validate_binance_spot_queue_execution import analyze_spot_queue_execution
+
+    path = tmp_path / "tape.jsonl"
+    rows = [
+        {"type": "spot_book_ticker", "recv_ms": 0, "symbols": {"AAA": {"bid": 99, "ask": 101, "bid_qty": 1, "ask_qty": 1}}},
+        {"type": "spot_book_ticker", "recv_ms": 70_000, "symbols": {"AAA": {"bid": 99, "ask": 101, "bid_qty": 1, "ask_qty": 1}}},
+    ]
+    path.write_text("\n".join(json.dumps(row) for row in rows) + "\n")
+    out = analyze_spot_queue_execution([path], 30.0, 60.0, (30,))
+    assert out["trade_coverage_symbols"] == []
+    assert out["episode_rows"] == 0
+    assert out["summary"]["episodes"] == 0
