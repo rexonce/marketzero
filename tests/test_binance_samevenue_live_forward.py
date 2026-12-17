@@ -1,4 +1,5 @@
 import json
+from pathlib import Path
 
 from scripts.replay_binance_samevenue_live_forward import replay_pair, settlement_proxy_events
 
@@ -107,7 +108,7 @@ def test_condense_tape_reads_gzip_and_strips_suffix(tmp_path):
     subprocess.run([
         sys.executable, "scripts/condense_binance_samevenue_tape.py", "--symbols", "NVDA",
         "--futures-paths", str(raw), "--spot-paths", str(tmp_path / "none"), "--out-dir", str(out_dir),
-    ], check=True, cwd="/home/ubuntu/repos/marketzero-impact-premium", capture_output=True)
+    ], check=True, cwd=Path(__file__).resolve().parents[1], capture_output=True)
     out = out_dir / "binance_execution_stream_20261216_00.jsonl"
     assert out.exists()
     assert json.loads(out.read_text().splitlines()[0])["event"] == "bookTicker"
