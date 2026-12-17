@@ -207,3 +207,9 @@ def test_cli_missing_requested_entry_writes_fail_closed_row(tmp_path):
     assert proc.returncode == 2
     row = json.loads(out.read_text().strip())
     assert row["status"] == "missing_requested_entry_freeze"
+
+
+def test_unknown_symbol_selector_fails_closed_instead_of_raising():
+    from scripts.evaluate_bstock_snapshot_race_forward import select_entry_freeze
+    selected = select_entry_freeze([entry()], symbol="NOTREAL")
+    assert selected["status"] == "missing_requested_entry_freeze"

@@ -55,7 +55,10 @@ def depth_levels(row: dict, bid_key: str, ask_key: str) -> tuple[list, list]:
 def select_entry_freeze(rows: list[dict], symbol: str | None = None, freeze_sha256: str | None = None) -> dict:
     attempts = [row for row in rows if row.get("freeze_type") == "bstock_snapshot_race_entry_v1"]
     if symbol:
-        wanted, _token = normalize_bstock_base(str(symbol))
+        try:
+            wanted, _token = normalize_bstock_base(str(symbol))
+        except ValueError:
+            wanted = str(symbol).upper()
         attempts = [row for row in attempts if str(row.get("symbol") or "").upper() == wanted]
     if freeze_sha256:
         attempts = [row for row in attempts if freeze_sha256 in {row.get("freeze_sha256"), row.get("entry_freeze_sha256")}]
