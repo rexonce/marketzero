@@ -47,3 +47,9 @@ def test_net70_amount_yield_uses_execution_price_not_midpoint():
     assert abs(net70_amount_yield_bp(0.5, 50.0) - 70.0) < 1e-9
     assert net70_amount_yield_bp(0.5, 50.5) < 70.0
     assert net70_amount_yield_bp(0.0, 50.0) is None
+
+
+def test_later_zero_amount_supersedes_earlier_positive_amount():
+    positive = amount_row(amount=0.5, captured="2026-12-22T21:30:00Z")
+    cancelled = amount_row(amount=0.0, captured="2026-12-22T21:45:00Z")
+    assert exact_amount_rows([positive, cancelled]) == {}

@@ -64,13 +64,13 @@ def exact_amount_rows(rows: list[dict], min_ex_date: str | None = None) -> dict[
             captured_ms = parse_ms(row.get("captured_utc"))
         except (ValueError, TypeError):
             continue
-        if symbol not in LEVERAGED_SYMBOLS or amount <= 0.0:
+        if symbol not in LEVERAGED_SYMBOLS or amount < 0.0:
             continue
         key = (symbol, ex_date)
         item = dict(row, symbol=symbol, dividend_rate_usd=amount, captured_ms=captured_ms)
         if key not in latest or captured_ms >= int(latest[key]["captured_ms"]):
             latest[key] = item
-    return latest
+    return {key: row for key, row in latest.items() if float(row["dividend_rate_usd"]) > 0.0}
 
 
 def seen_event_keys(path: Path) -> set[tuple[str, str]]:
