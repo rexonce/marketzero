@@ -52,7 +52,10 @@ def load_contracts(rwa_path: Path) -> dict[str, str]:
 def scan_current(rpc_url: str, rwa_path: Path, out: Path) -> dict[str, str]:
     contracts = load_contracts(rwa_path)
     if contracts:
-        scan_once(rpc_url, contracts, out, lookback_blocks=499, confirmation_blocks=0)
+        try:
+            scan_once(rpc_url, contracts, out, lookback_blocks=499, confirmation_blocks=0)
+        except Exception as exc:
+            print(json.dumps({"status": "precommitment_scan_error", "error": repr(exc)}), flush=True)
     return contracts
 
 

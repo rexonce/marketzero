@@ -26,3 +26,12 @@ def test_removal_row_preserves_log_key():
     assert row["symbol"] == "AAA"
     assert row["transaction_hash"] == "0xabc"
     assert row["log_index"] == 2
+
+
+def test_scan_current_survives_rpc_failure(monkeypatch, tmp_path):
+    import scripts.watch_bstock_multiplier_websocket as watcher
+    monkeypatch.setattr(watcher, "load_contracts", lambda path: {"AAA": "0x" + "1" * 40})
+    def fail(*args, **kwargs):
+        raise TimeoutError("rpc timeout")
+    monkeypatch.setattr(watcher, "scan_once", fail)
+    assert watcher.scan_current("rpc", tmp_path / "rwa.jsonl", tmp_path / "out.jsonl") == {"AAA": "0x" + "1" * 40}

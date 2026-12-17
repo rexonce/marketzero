@@ -150,11 +150,25 @@ def event_rows(logs: list[tuple[str, dict]], rpc_url: str, scan_meta: dict) -> l
 
 
 def seen_keys(rows: list[dict]) -> set[tuple[str, int]]:
-    out = set()
+    return {
+        (str(row["transaction_hash"]), int(row["log_index"]))
+        for row in rows
+        if row.get("event_type") == "bstock_multiplier_exact_precommitment"
+        and row.get("transaction_hash") and row.get("log_index") is not None
+    }
+
+
+def active_keys(rows: list[dict]) -> set[tuple[str, int]]:
+    active = set()
     for row in rows:
-        if row.get("transaction_hash") and row.get("log_index") is not None:
-            out.add((str(row["transaction_hash"]), int(row["log_index"])))
-    return out
+        if not row.get("transaction_hash") or row.get("log_index") is None:
+            continue
+        key = (str(row["transaction_hash"]), int(row["log_index"]))
+        if row.get("event_type") == "bstock_multiplier_exact_precommitment":
+            active.add(key)
+        elif row.get("event_type") == "bstock_multiplier_exact_precommitment_removed":
+            active.discard(key)
+    return active
 
 
 def append_rows(path: Path, rows: list[dict]) -> None:
@@ -172,7 +186,10 @@ def coverage_checkpoint(rows: list[dict], confirmation_blocks: int = 15) -> int 
         if row.get("event_type") != "bstock_multiplier_precommitment_scan_heartbeat":
             continue
         if row.get("coverage_complete_through_block") is not None:
-            values.append(int(row["coverage_complete_through_block"]))
+            value = int(row["coverage_complete_through_block"])
+            if int(confirmation_blocks) == 0 and int(row.get("reorg_safety_blocks") or 0) != 32:
+                value = max(0, value - 32)
+            values.append(value)
         elif row.get("latest_block") is not None and not row.get("rpc_error_count"):
             # Legacy heartbeats used the unconfirmed chain head as their scan boundary.
             # Treat only the confirmed portion as covered, then rescan the rest contiguously.
@@ -191,9 +208,10 @@ def covered_contract_symbols(rows: list[dict]) -> set[str]:
 
 def scan_once(rpc_url: str, contracts: dict[str, str], out: Path, lookback_blocks: int = 499, confirmation_blocks: int = 15) -> dict:
     existing = read_jsonl(out)
-    seen = seen_keys(existing)
+    seen = active_keys(existing)
     chain_latest = int(single_result(rpc_batch(rpc_url, [{"method": "eth_blockNumber", "params": []}])[0]), 16)
     confirmed_latest = max(0, chain_latest - int(confirmation_blocks))
+    coverage_latest = max(0, confirmed_latest - 32) if int(confirmation_blocks) == 0 else confirmed_latest
     previous_checkpoint = coverage_checkpoint(existing, confirmation_blocks)
     scan_start = max(0, confirmed_latest - int(lookback_blocks)) if previous_checkpoint is None else previous_checkpoint + 1
     complete_through = previous_checkpoint
@@ -215,7 +233,8 @@ def scan_once(rpc_url: str, contracts: dict[str, str], out: Path, lookback_block
             new_rows = [row for row in rows if (str(row.get("transaction_hash")), int(row.get("log_index") or 0)) not in seen]
             all_new_rows.extend(new_rows)
             seen.update((str(row.get("transaction_hash")), int(row.get("log_index") or 0)) for row in rows)
-            complete_through = chunk_end if scan_contracts == contracts else complete_through
+            if scan_contracts == contracts:
+                complete_through = min(chunk_end, coverage_latest)
             chunk_start = chunk_end + 1
         return True
 
@@ -249,6 +268,7 @@ def scan_once(rpc_url: str, contracts: dict[str, str], out: Path, lookback_block
         "chain_head_block": chain_latest,
         "confirmation_blocks": int(confirmation_blocks),
         "coverage_complete_through_block": complete_through,
+        "reorg_safety_blocks": 32 if int(confirmation_blocks) == 0 else 0,
         "scan_complete": scan_complete,
         "raw_event_count": raw_event_count,
         "new_event_count": len(all_new_rows),
