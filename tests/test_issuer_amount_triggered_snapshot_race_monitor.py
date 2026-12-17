@@ -1,0 +1,41 @@
+from scripts.issuer_amount_triggered_snapshot_race_monitor import exact_amount_rows, exdate_snapshot_ms
+from scripts.freeze_bstock_snapshot_race_entry import parse_ms
+
+
+def amount_row(symbol="SQQQ", ex_date="2026-12-23", amount=0.5, source="proshares_official_distribution_api", captured="2026-12-22T21:30:00Z"):
+    return {
+        "symbol": symbol,
+        "ex_date": ex_date,
+        "dividend_rate_usd": amount,
+        "source": source,
+        "captured_utc": captured,
+    }
+
+
+def test_exact_amount_rows_accepts_official_positive_amounts():
+    rows = exact_amount_rows([amount_row()])
+    row = rows[("SQQQ", "2026-12-23")]
+    assert row["dividend_rate_usd"] == 0.5
+    assert row["captured_ms"] == parse_ms("2026-12-22T21:30:00Z")
+
+
+def test_exact_amount_rows_rejects_estimated_secondary_zero_and_old_rows():
+    rows = [
+        amount_row(source="yahoo_public_chart_dividend_event"),
+        amount_row(amount=0.0),
+        amount_row(ex_date="2026-09-23"),
+        amount_row(source="tradr_official_capgains_pdf") | {"amount_status": "estimated"},
+    ]
+    assert exact_amount_rows(rows, min_ex_date="2026-12-01") == {}
+
+
+def test_exact_amount_rows_keeps_latest_causal_capture():
+    older = amount_row(amount=0.4, captured="2026-12-22T21:30:00Z")
+    newer = amount_row(amount=0.5, captured="2026-12-22T21:35:00Z")
+    rows = exact_amount_rows([newer, older])
+    assert rows[("SQQQ", "2026-12-23")]["dividend_rate_usd"] == 0.5
+
+
+def test_exdate_snapshot_is_twenty_et_prior_day():
+    assert exdate_snapshot_ms("2026-12-23") == parse_ms("2026-12-23T01:00:00Z")
+    assert exdate_snapshot_ms("2026-09-23") == parse_ms("2026-09-23T00:00:00Z")
