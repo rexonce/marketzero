@@ -161,3 +161,17 @@ def test_spot_depth20_rest_rows_are_evaluated():
     arm = evaluate_race(entry(), spot, fut, snap + 1500)["arms"][0]
     assert arm["status"] == "evaluated"
     assert arm["spot_exit_vwap"] == 101.0
+
+
+def test_select_entry_freeze_can_target_symbol_and_hash():
+    from scripts.evaluate_bstock_snapshot_race_forward import select_entry_freeze
+    first = entry() | {"freeze_sha256": "first"}
+    later_other = entry() | {"freeze_sha256": "later", "symbol": "SQQQ"}
+    selected = select_entry_freeze([first, later_other], symbol="CRM", freeze_sha256="first")
+    assert selected["freeze_sha256"] == "first"
+
+
+def test_select_entry_freeze_missing_requested_target_fails_closed():
+    from scripts.evaluate_bstock_snapshot_race_forward import select_entry_freeze
+    selected = select_entry_freeze([entry()], symbol="SQQQ")
+    assert selected["status"] == "missing_requested_entry_freeze"

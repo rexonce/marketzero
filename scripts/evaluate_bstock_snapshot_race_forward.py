@@ -52,9 +52,16 @@ def depth_levels(row: dict, bid_key: str, ask_key: str) -> tuple[list, list]:
     return data.get(bid_key) or [], data.get(ask_key) or []
 
 
-def select_entry_freeze(rows: list[dict]) -> dict:
+def select_entry_freeze(rows: list[dict], symbol: str | None = None, freeze_sha256: str | None = None) -> dict:
     attempts = [row for row in rows if row.get("freeze_type") == "bstock_snapshot_race_entry_v1"]
+    if symbol:
+        wanted = str(symbol).upper()
+        attempts = [row for row in attempts if str(row.get("symbol") or "").upper() == wanted]
+    if freeze_sha256:
+        attempts = [row for row in attempts if freeze_sha256 in {row.get("freeze_sha256"), row.get("entry_freeze_sha256")}]
     if not attempts:
+        if symbol or freeze_sha256:
+            return {"status": "missing_requested_entry_freeze", "requested_symbol": symbol, "requested_freeze_sha256": freeze_sha256}
         return rows[-1]
     entry = dict(attempts[-1])
     amendments = [row for row in rows if row.get("amends_freeze_sha256") == entry.get("freeze_sha256")]
@@ -156,9 +163,11 @@ def main() -> int:
     parser.add_argument("--spot-race-dir", type=Path, required=True)
     parser.add_argument("--futures-depth-dir", type=Path, required=True)
     parser.add_argument("--out", type=Path, required=True)
+    parser.add_argument("--symbol")
+    parser.add_argument("--freeze-sha256")
     args = parser.parse_args()
     lines = [json.loads(line) for line in args.entry_freeze.read_text().splitlines() if line.strip()]
-    entry = select_entry_freeze(lines)
+    entry = select_entry_freeze(lines, symbol=args.symbol, freeze_sha256=args.freeze_sha256)
     snapshot_ms = parse_ms(str(entry["snapshot_utc"]))
     evaluation_ms = int(datetime.now(timezone.utc).timestamp() * 1000)
     canonical_base, _ = normalize_bstock_base(str(entry["symbol"]))
