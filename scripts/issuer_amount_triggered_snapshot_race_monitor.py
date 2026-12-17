@@ -18,6 +18,8 @@ from scripts.exact_triggered_snapshot_race_monitor import (
     canonical_symbol,
     edge_metrics,
     load_causal_rows,
+    load_latest_mark_row,
+    regular_funding_evidence,
     rehash_trigger_row,
 )
 from scripts.freeze_bstock_snapshot_race_entry import freeze_entry, parse_ms
@@ -104,7 +106,7 @@ def exdate_snapshot_ms(ex_date: str) -> int:
     return special_funding_settlement_ms(int(noon_utc.timestamp() * 1000.0))
 
 
-def amount_trigger_row(event: dict, spot_dir: Path, futures_dir: Path, notional_usd: float, min_edge_bp: float, now_ms: int) -> dict:
+def amount_trigger_row(event: dict, spot_dir: Path, futures_dir: Path, notional_usd: float, min_edge_bp: float, now_ms: int, mark_dir: Path | None = None) -> dict:
     symbol = str(event["symbol"])
     ex_date = str(event["ex_date"])
     snapshot_ms = exdate_snapshot_ms(ex_date)
@@ -154,8 +156,15 @@ def amount_trigger_row(event: dict, spot_dir: Path, futures_dir: Path, notional_
     row["net70_amount_increment_bp"] = exact_bp
     row["amount_conversion_price"] = conversion_price
     row["amount_conversion_basis"] = conversion_basis
-    if row.get("status") == "frozen_entry" and exact_bp is not None:
-        metrics = edge_metrics(row, exact_bp)
+    final_exit_ms = snapshot_ms + 120_000
+    mark_row = load_latest_mark_row(mark_dir, symbol, now_ms)
+    funding_edge_bp, funding_detail, funding_error = regular_funding_evidence(mark_row, now_ms, final_exit_ms)
+    row.update(funding_detail)
+    if row.get("status") == "frozen_entry" and funding_error:
+        row["status"] = f"issuer_amount_no_entry_{funding_error}"
+        row["decision"] = "cash"
+    elif row.get("status") == "frozen_entry" and exact_bp is not None:
+        metrics = edge_metrics(row, exact_bp, funding_edge_bp)
         row.update(metrics)
         if float(metrics["expected_net_edge_bp"]) < float(min_edge_bp):
             row["status"] = "issuer_amount_no_entry_nonpositive_edge"
@@ -172,6 +181,7 @@ def main() -> int:
     parser.add_argument("--calendar-path", type=Path, required=True)
     parser.add_argument("--spot-race-dir", type=Path, required=True)
     parser.add_argument("--futures-depth-dir", type=Path, required=True)
+    parser.add_argument("--futures-mark-dir", type=Path)
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--notional-usd", type=float, default=1000.0)
     parser.add_argument("--min-edge-bp", type=float, default=0.0)
@@ -186,7 +196,7 @@ def main() -> int:
         for key, event in sorted(events.items()):
             if key in seen or int(event["captured_ms"]) > now_ms:
                 continue
-            out = amount_trigger_row(event, args.spot_race_dir, args.futures_depth_dir, args.notional_usd, args.min_edge_bp, now_ms)
+            out = amount_trigger_row(event, args.spot_race_dir, args.futures_depth_dir, args.notional_usd, args.min_edge_bp, now_ms, args.futures_mark_dir)
             append_row(args.out, out)
             print(json.dumps({"symbol": out.get("symbol"), "ex_date": key[1], "status": out.get("status"), "edge": out.get("expected_net_edge_bp")}), flush=True)
             seen.add(key)

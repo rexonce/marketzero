@@ -165,6 +165,9 @@ def evaluate_race(entry_freeze: dict, spot_rows: list[dict], futures_rows: list[
             continue
         gross_pnl = spot_exit["filled_notional_usd"] - entry_spot_cost + entry_perp_proceeds - perp_exit["filled_notional_usd"]
         net_pnl = gross_pnl - roundtrip_fees
+        funding_edge_bp = float(entry_freeze.get("regular_funding_edge_bp") or 0.0)
+        estimated_regular_funding_cash = notional * funding_edge_bp / 10_000.0
+        net_after_regular_funding = net_pnl + estimated_regular_funding_cash
         forecast_bp = float(entry_freeze.get("forecast_net_increment_bp") or 0.0)
         eligible_for_snapshot_credit = decision_ms <= snapshot_ms
         credit_full = notional * forecast_bp / 10_000.0 if eligible_for_snapshot_credit else 0.0
@@ -185,16 +188,19 @@ def evaluate_race(entry_freeze: dict, spot_rows: list[dict], futures_rows: list[
             "pre_registered_roundtrip_fees_usd": roundtrip_fees,
             "net_race_execution_pnl_usd": net_pnl,
             "net_race_execution_return_bp": net_pnl / notional * 10_000.0,
-            "zero_credit_total_pnl_usd": net_pnl,
+            "estimated_regular_funding_edge_bp": funding_edge_bp,
+            "estimated_regular_funding_cash_usd": estimated_regular_funding_cash,
+            "net_execution_after_regular_funding_pnl_usd": net_after_regular_funding,
+            "zero_credit_total_pnl_usd": net_after_regular_funding,
             "snapshot_credit_eligible": eligible_for_snapshot_credit,
-            "full_credit_total_pnl_usd": net_pnl + credit_full,
+            "full_credit_total_pnl_usd": net_after_regular_funding + credit_full,
             "special_funding_settlement_utc": datetime.fromtimestamp(special_funding_ms / 1000.0, tz=timezone.utc).isoformat(),
             "perp_special_funding_treatment": "leveraged_etf_excluded" if leveraged_excluded else ("estimated_regular_equity_short_pays_gross_dividend" if exposed_to_special_funding else "entry_after_special_funding_no_charge"),
             "estimated_perp_special_funding_cost_low_usd": special_cost_lower,
             "estimated_perp_special_funding_cost_high_usd": special_cost_upper,
-            "full_credit_after_perp_special_funding_pnl_low_usd": net_pnl + credit_full - special_cost_upper,
-            "full_credit_after_perp_special_funding_pnl_high_usd": net_pnl + credit_full - special_cost_lower,
-            "credit_scenario_note": "zero-credit is the conservative execution control; special funding bounds use forecast net credit as gross (lower) and net/0.7 as gross withholding-normalized (upper) until exact dividend composition is known",
+            "full_credit_after_perp_special_funding_pnl_low_usd": net_after_regular_funding + credit_full - special_cost_upper,
+            "full_credit_after_perp_special_funding_pnl_high_usd": net_after_regular_funding + credit_full - special_cost_lower,
+            "credit_scenario_note": "zero-credit is the conservative execution control; regular funding uses the causal entry-rate estimate, while special funding bounds use forecast net credit as gross (lower) and net/0.7 as gross withholding-normalized (upper) until exact dividend composition is known",
         })
     row = {**base, "status": "evaluated", "quantity": quantity, "arms": arms}
     canonical = json.dumps(row, sort_keys=True, separators=(",", ":"))

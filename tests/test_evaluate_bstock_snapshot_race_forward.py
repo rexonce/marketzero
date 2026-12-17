@@ -242,3 +242,14 @@ def test_executable_entry_freezes_deduplicates_repeated_hashes():
     frozen = entry() | {"freeze_sha256": "same"}
     rows = executable_entry_freezes([frozen, dict(frozen)])
     assert len(rows) == 1
+
+
+def test_regular_funding_cashflow_is_added_to_forward_pnl():
+    snap = parse_ms("2026-12-17T01:00:00Z")
+    spot = [depth(snap + 1000, [[101.0, 20.0]], [[102.0, 1.0]])]
+    fut = [depth(snap + 1000, [[99.0, 20.0]], [[100.0, 20.0]], futures=True)]
+    funded = entry() | {"symbol": "SQQQ", "regular_funding_edge_bp": 2.0}
+    arm = evaluate_race(funded, spot, fut, snap + 1500)["arms"][0]
+    assert arm["estimated_regular_funding_cash_usd"] == 0.2
+    assert round(arm["zero_credit_total_pnl_usd"], 6) == 7.4
+    assert round(arm["full_credit_total_pnl_usd"], 6) == 9.3

@@ -6,7 +6,7 @@ import hashlib
 import json
 import sys
 import time
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
@@ -18,6 +18,7 @@ from scripts.freeze_bstock_snapshot_race_entry import (
     is_spot_depth_row,
     parse_ms,
     read_rows,
+    latest_before,
     freeze_entry,
 )
 
@@ -85,22 +86,77 @@ def load_causal_rows(spot_dir: Path, futures_dir: Path, symbol: str, decision_ms
     return spot_rows, futures_rows
 
 
-def edge_metrics(row: dict, exact_bp: float) -> dict:
+def edge_metrics(row: dict, exact_bp: float, regular_funding_edge_bp: float = 0.0) -> dict:
     entry = row.get("entry") or {}
     spot_cost = float(entry.get("spot_entry_cost_bp_vs_mid") or 0.0)
     perp_cost = float(entry.get("perp_entry_cost_bp_vs_mid") or 0.0)
     visible_roundtrip_cost = 2.0 * (spot_cost + perp_cost)
     spot_perp_basis = float(entry.get("spot_perp_mid_basis_bp") or 0.0)
     basis_discount_cost = max(0.0, spot_perp_basis)
-    expected = exact_bp - FIXED_ROUNDTRIP_FEE_BP - SAFETY_MARGIN_BP - visible_roundtrip_cost - basis_discount_cost
+    expected = exact_bp - FIXED_ROUNDTRIP_FEE_BP - SAFETY_MARGIN_BP - visible_roundtrip_cost - basis_discount_cost + float(regular_funding_edge_bp)
     return {
         "visible_entry_cost_bp_one_way": spot_cost + perp_cost,
         "modeled_roundtrip_visible_cost_bp": visible_roundtrip_cost,
         "basis_discount_cost_bp": basis_discount_cost,
         "fixed_roundtrip_fee_bp": FIXED_ROUNDTRIP_FEE_BP,
         "safety_margin_bp": SAFETY_MARGIN_BP,
+        "regular_funding_edge_bp": float(regular_funding_edge_bp),
         "expected_net_edge_bp": expected,
     }
+
+
+def regular_funding_boundaries(start_ms: int, end_ms: int) -> list[int]:
+    start = datetime.fromtimestamp(int(start_ms) / 1000.0, tz=timezone.utc)
+    day = start.replace(hour=0, minute=0, second=0, microsecond=0)
+    out = []
+    for days in range(3):
+        for hour in (0, 8, 16):
+            boundary = day + timedelta(days=days, hours=hour)
+            boundary_ms = int(boundary.timestamp() * 1000.0)
+            if int(start_ms) < boundary_ms <= int(end_ms):
+                out.append(boundary_ms)
+    return sorted(set(out))
+
+
+def load_latest_mark_row(mark_dir: Path | None, symbol: str, decision_ms: int) -> dict | None:
+    if mark_dir is None:
+        return None
+    paths = hourly_paths(mark_dir, "binance_execution_stream", decision_ms)
+    rows = read_rows(
+        paths,
+        tail_bytes=131_072,
+        keep=lambda row: row.get("symbol") == f"{symbol}USDT" and row.get("event") == "markPriceUpdate",
+    )
+    return latest_before(rows, lambda row: True, decision_ms, max_age_ms=10_000)
+
+
+def regular_funding_evidence(mark_row: dict | None, decision_ms: int, final_exit_ms: int) -> tuple[float, dict, str | None]:
+    boundaries = regular_funding_boundaries(decision_ms, final_exit_ms)
+    if not boundaries:
+        return 0.0, {"regular_funding_settlement_ms": None, "regular_funding_treatment": "no_regular_funding_settlement_crossed"}, None
+    if len(boundaries) > 1:
+        return 0.0, {"regular_funding_settlement_ms": boundaries}, "multiple_regular_funding_settlements_require_forecast"
+    boundary_ms = boundaries[0]
+    if mark_row is None:
+        return 0.0, {"regular_funding_settlement_ms": boundary_ms}, "missing_causal_regular_funding_rate"
+    data = mark_row.get("data") or {}
+    try:
+        rate = float(data.get("r"))
+        next_funding_ms = int(data.get("T"))
+    except (TypeError, ValueError):
+        return 0.0, {"regular_funding_settlement_ms": boundary_ms}, "invalid_causal_regular_funding_rate"
+    detail = {
+        "regular_funding_settlement_ms": boundary_ms,
+        "regular_funding_rate": rate,
+        "regular_funding_rate_recv_ms": mark_row.get("recv_ms") or (float(mark_row.get("recv_unix")) * 1000.0 if mark_row.get("recv_unix") is not None else None),
+        "regular_funding_next_ms": next_funding_ms,
+        "regular_funding_treatment": "signed_short_perp_cashflow_positive_rate_is_income",
+    }
+    if next_funding_ms != boundary_ms:
+        return 0.0, detail, "regular_funding_rate_timestamp_mismatch"
+    # Binance positive funding is paid by longs to shorts, so a positive rate
+    # is positive edge for the short-perp leg.
+    return rate * 10_000.0, detail, None
 
 
 def rehash_trigger_row(row: dict) -> dict:
@@ -112,7 +168,7 @@ def rehash_trigger_row(row: dict) -> dict:
     return row
 
 
-def trigger_row(event: dict, spot_dir: Path, futures_dir: Path, notional_usd: float, min_edge_bp: float, now_ms: int) -> dict | None:
+def trigger_row(event: dict, spot_dir: Path, futures_dir: Path, notional_usd: float, min_edge_bp: float, now_ms: int, mark_dir: Path | None = None) -> dict | None:
     symbol = canonical_symbol(str(event.get("symbol") or ""))
     if symbol not in LEVERAGED_SYMBOLS:
         return None
@@ -150,8 +206,15 @@ def trigger_row(event: dict, spot_dir: Path, futures_dir: Path, notional_usd: fl
     spot_rows, futures_rows = load_causal_rows(spot_dir, futures_dir, symbol, now_ms)
     row = freeze_entry(spot_rows, futures_rows, symbol, snapshot_ms, now_ms, exact_bp, notional_usd, quote_cutoff_ms=now_ms - 1)
     row.update(base)
-    if row.get("status") == "frozen_entry":
-        metrics = edge_metrics(row, exact_bp)
+    final_exit_ms = snapshot_ms + 120_000
+    mark_row = load_latest_mark_row(mark_dir, symbol, now_ms)
+    funding_edge_bp, funding_detail, funding_error = regular_funding_evidence(mark_row, now_ms, final_exit_ms)
+    row.update(funding_detail)
+    if row.get("status") == "frozen_entry" and funding_error:
+        row["status"] = f"exact_trigger_no_entry_{funding_error}"
+        row["decision"] = "cash"
+    elif row.get("status") == "frozen_entry":
+        metrics = edge_metrics(row, exact_bp, funding_edge_bp)
         row.update(metrics)
         if float(metrics["expected_net_edge_bp"]) < float(min_edge_bp):
             row["status"] = "exact_trigger_no_entry_nonpositive_edge"
@@ -174,6 +237,7 @@ def main() -> int:
     parser.add_argument("--precommitment-path", type=Path, required=True)
     parser.add_argument("--spot-race-dir", type=Path, required=True)
     parser.add_argument("--futures-depth-dir", type=Path, required=True)
+    parser.add_argument("--futures-mark-dir", type=Path)
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--notional-usd", type=float, default=1000.0)
     parser.add_argument("--min-edge-bp", type=float, default=0.0)
@@ -205,7 +269,7 @@ def main() -> int:
             if captured_ms < since_ms and effective_ms < since_ms:
                 continue
             now_ms = int(time.time() * 1000)
-            out = trigger_row(event, args.spot_race_dir, args.futures_depth_dir, args.notional_usd, args.min_edge_bp, now_ms)
+            out = trigger_row(event, args.spot_race_dir, args.futures_depth_dir, args.notional_usd, args.min_edge_bp, now_ms, args.futures_mark_dir)
             if out is not None:
                 append_row(args.out, out)
                 print(json.dumps({"symbol": out.get("symbol"), "status": out.get("status"), "edge": out.get("expected_net_edge_bp")}), flush=True)
