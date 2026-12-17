@@ -36,3 +36,56 @@ def test_schedule_boundaries_are_causal():
     rebalances = rebalance_times(start, end)
     assert parse_ms("2026-12-17T21:05:00Z") in rebalances
     assert parse_ms("2026-12-18T21:05:00Z") in rebalances
+
+
+def write_rows(tmp_path, prefix, utc_hour, rows):
+    from pathlib import Path
+    path = tmp_path / f"{prefix}_{utc_hour}.jsonl"
+    with path.open("w") as handle:
+        import json
+        for row in rows:
+            handle.write(json.dumps(row) + "\n")
+    return path
+
+
+def test_funding_event_signed_cashflows(tmp_path):
+    from scripts.leveraged_decay_perp_paper import funding_event
+    boundary = parse_ms("2026-12-17T08:00:00Z")
+    rows = []
+    for sym, qty in [("LEVU", -2.0), ("UNDU", 4.0)]:
+        rows.append({
+            "recv_unix": (boundary - 1000) / 1000,
+            "event": "markPriceUpdate",
+            "symbol": sym,
+            "data": {"p": "10", "r": "0.001", "T": boundary},
+        })
+    write_rows(tmp_path, "binance_execution_stream", "20261217_07", rows)
+    state = {"cash_usd": 0.0, "positions": {"LEVU": -2.0, "UNDU": 4.0}, "fees_usd": 0.0, "funding_usd": 0.0}
+    event = funding_event(state, tmp_path, boundary)
+    assert event["status"] == "applied"
+    # Short LEVU receives 0.02; long UNDU pays 0.04.
+    assert round(event["total_cashflow_usd"], 8) == -0.02
+    assert round(state["funding_usd"], 8) == -0.02
+
+
+def test_rebalance_buys_underlying_to_restore_two_times_notional(tmp_path):
+    from scripts.leveraged_decay_perp_paper import rebalance_event
+    target = parse_ms("2026-12-17T21:05:00Z")
+    # Marks are read from mark_dir; depth from depth_dir. Use separate dirs.
+    mark_dir = tmp_path / "mark"
+    depth_dir = tmp_path / "depth"
+    mark_dir.mkdir(); depth_dir.mkdir()
+    marks = []
+    for sym, price in [("MUUUSDT", 10.0), ("MUUSDT", 20.0)]:
+        marks.append({"recv_unix": target / 1000, "event": "markPriceUpdate", "symbol": sym, "data": {"p": str(price), "r": "0", "T": 1}})
+    write_rows(mark_dir, "binance_execution_stream", "20261217_21", marks)
+    depth = [{"recv_unix": target / 1000, "event": "depthUpdate", "symbol": "MUUSDT", "data": {"b": [["19.9", "100"]], "a": [["20.1", "100"]], "u": 1}}]
+    write_rows(depth_dir, "binance_execution_stream", "20261217_21", depth)
+    state = {"cash_usd": 0.0, "positions": {"MUUUSDT": -10.0, "MUUSDT": 5.0}, "fees_usd": 0.0, "funding_usd": 0.0}
+    event = rebalance_event(state, depth_dir, mark_dir, target)
+    assert event["status"] == "executed_paper_rebalance"
+    trade = event["trades"][0]
+    # Leveraged short notional is 100; target underlying is 200, current is 100.
+    assert round(trade["target_notional_usd"], 6) == 200.0
+    assert trade["signed_quantity"] > 0.0
+    assert round(state["positions"]["MUUSDT"], 6) == round(5.0 + trade["signed_quantity"], 6)
