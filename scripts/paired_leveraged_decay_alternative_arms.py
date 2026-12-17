@@ -119,8 +119,8 @@ def clone_state(state: dict) -> dict:
 def apply_event(state: dict, event: dict) -> None:
     if event.get("status") != "frozen":
         return
-    pair = event.get("pair")
     for trade in event.get("trades") or []:
+        pair = str(trade.get("pair"))
         position = state["pairs"].get(pair, {}).get(str(trade.get("symbol")))
         if position is not None:
             apply_trade(position, float(trade.get("trade_quantity") or 0.0), float(trade.get("execution_vwap") or 0.0), float(trade.get("fee_usd") or 0.0))

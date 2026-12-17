@@ -36,7 +36,17 @@ def test_timeline_funding_uses_pre_rebalance_quantity():
     freeze = synthetic_freeze()
     base = initial_state(freeze, "fixed_equal_weekly")
     funding = {"B": [{"boundary_ms": 1_000_000, "price": 10.0, "rate": 0.001}, {"boundary_ms": 2_000_000, "price": 10.0, "rate": 0.001}]}
-    event = [{"event_type": "paired_leveraged_decay_alternative_arm_rebalance_v0_1", "arm": "fixed_equal_weekly", "source_freeze_sha256": "f", "status": "frozen", "executed_utc": "1970-01-01T00:20:00Z", "pair": "X", "trades": [{"symbol": "B", "trade_quantity": -5.0, "execution_vwap": 10.0, "fee_usd": 0.0}]}]
+    event = [{"event_type": "paired_leveraged_decay_alternative_arm_rebalance_v0_1", "arm": "fixed_equal_weekly", "source_freeze_sha256": "f", "status": "frozen", "executed_utc": "1970-01-01T00:20:00Z", "pair": "X", "trades": [{"pair": "X", "symbol": "B", "trade_quantity": -5.0, "execution_vwap": 10.0, "fee_usd": 0.0}]}]
     _state, total, rows, pair_funding = timeline_funding(base, funding, event, freeze, "fixed_equal_weekly", 2_100_000)
     assert abs(total - (25.0 * 10.0 * 0.001 + 30.0 * 10.0 * 0.001)) < 1e-9
     assert abs(pair_funding["X"] - total) < 1e-12
+
+from scripts.paired_leveraged_decay_alternative_arms import apply_event
+
+
+def test_apply_event_uses_pair_from_each_trade():
+    freeze = synthetic_freeze()
+    state = initial_state(freeze, "fixed_equal_weekly")
+    event = {"status": "frozen", "trades": [{"pair": "X", "symbol": "B", "trade_quantity": -5.0, "execution_vwap": 10.0, "fee_usd": 0.0}]}
+    apply_event(state, event)
+    assert state["pairs"]["X"]["B"]["quantity"] == -30.0
