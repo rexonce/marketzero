@@ -165,8 +165,16 @@ def evaluate_race(entry_freeze: dict, spot_rows: list[dict], futures_rows: list[
             continue
         gross_pnl = spot_exit["filled_notional_usd"] - entry_spot_cost + entry_perp_proceeds - perp_exit["filled_notional_usd"]
         net_pnl = gross_pnl - roundtrip_fees
-        funding_edge_bp = float(entry_freeze.get("regular_funding_edge_bp") or 0.0)
-        estimated_regular_funding_cash = notional * funding_edge_bp / 10_000.0
+        try:
+            regular_funding_rate = float(entry_freeze.get("regular_funding_rate"))
+        except (TypeError, ValueError):
+            regular_funding_rate = None
+        if regular_funding_rate is not None:
+            estimated_regular_funding_cash = regular_funding_rate * entry_perp_proceeds
+            funding_edge_bp = estimated_regular_funding_cash / notional * 10_000.0
+        else:
+            funding_edge_bp = float(entry_freeze.get("regular_funding_edge_bp") or 0.0)
+            estimated_regular_funding_cash = notional * funding_edge_bp / 10_000.0
         net_after_regular_funding = net_pnl + estimated_regular_funding_cash
         forecast_bp = float(entry_freeze.get("forecast_net_increment_bp") or 0.0)
         eligible_for_snapshot_credit = decision_ms <= snapshot_ms

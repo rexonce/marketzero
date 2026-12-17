@@ -86,21 +86,28 @@ def load_causal_rows(spot_dir: Path, futures_dir: Path, symbol: str, decision_ms
     return spot_rows, futures_rows
 
 
-def edge_metrics(row: dict, exact_bp: float, regular_funding_edge_bp: float = 0.0) -> dict:
+def edge_metrics(row: dict, exact_bp: float, regular_funding_rate_bp: float = 0.0) -> dict:
     entry = row.get("entry") or {}
     spot_cost = float(entry.get("spot_entry_cost_bp_vs_mid") or 0.0)
     perp_cost = float(entry.get("perp_entry_cost_bp_vs_mid") or 0.0)
     visible_roundtrip_cost = 2.0 * (spot_cost + perp_cost)
     spot_perp_basis = float(entry.get("spot_perp_mid_basis_bp") or 0.0)
     basis_discount_cost = max(0.0, spot_perp_basis)
-    expected = exact_bp - FIXED_ROUNDTRIP_FEE_BP - SAFETY_MARGIN_BP - visible_roundtrip_cost - basis_discount_cost + float(regular_funding_edge_bp)
+    try:
+        funding_notional_ratio = float(entry.get("perp_short", {}).get("filled_notional_usd")) / float(entry.get("spot_buy", {}).get("filled_notional_usd"))
+    except (TypeError, ValueError, ZeroDivisionError):
+        funding_notional_ratio = 1.0
+    regular_funding_edge_bp = float(regular_funding_rate_bp) * funding_notional_ratio
+    expected = exact_bp - FIXED_ROUNDTRIP_FEE_BP - SAFETY_MARGIN_BP - visible_roundtrip_cost - basis_discount_cost + regular_funding_edge_bp
     return {
         "visible_entry_cost_bp_one_way": spot_cost + perp_cost,
         "modeled_roundtrip_visible_cost_bp": visible_roundtrip_cost,
         "basis_discount_cost_bp": basis_discount_cost,
         "fixed_roundtrip_fee_bp": FIXED_ROUNDTRIP_FEE_BP,
         "safety_margin_bp": SAFETY_MARGIN_BP,
-        "regular_funding_edge_bp": float(regular_funding_edge_bp),
+        "regular_funding_rate_bp": float(regular_funding_rate_bp),
+        "regular_funding_notional_ratio": funding_notional_ratio,
+        "regular_funding_edge_bp": regular_funding_edge_bp,
         "expected_net_edge_bp": expected,
     }
 

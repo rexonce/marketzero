@@ -102,3 +102,18 @@ def test_regular_funding_zero_when_no_settlement_crossed():
     edge, detail, error = regular_funding_evidence(None, decision, final_exit)
     assert edge == 0.0 and error is None
     assert detail["regular_funding_settlement_ms"] is None
+
+
+def test_edge_metrics_scales_funding_by_perp_notional_ratio():
+    from scripts.exact_triggered_snapshot_race_monitor import edge_metrics
+
+    row = {"entry": {
+        "spot_entry_cost_bp_vs_mid": 0.0,
+        "perp_entry_cost_bp_vs_mid": 0.0,
+        "spot_perp_mid_basis_bp": 0.0,
+        "spot_buy": {"filled_notional_usd": 1000.0},
+        "perp_short": {"filled_notional_usd": 900.0},
+    }}
+    out = edge_metrics(row, 100.0, 2.0)
+    assert out["regular_funding_notional_ratio"] == 0.9
+    assert abs(out["regular_funding_edge_bp"] - 1.8) < 1e-9
