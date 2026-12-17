@@ -77,6 +77,12 @@ def evaluate(freeze: dict, depth_dir: Path, target_ms: int, mark_dir: Path | Non
             positions.append((opening["pair"], leg, payload))
     symbols = {str(payload["symbol"]) for _pair, _leg, payload in positions}
     scan_rows = funding_event_scan_rows(mark_dir or depth_dir, symbols, freeze_ms, target_ms)
+    if mark_dir is not None and mark_dir != depth_dir:
+        scan_rows.extend(funding_event_scan_rows(depth_dir, symbols, freeze_ms, target_ms))
+    deduped = {}
+    for scan_row in scan_rows:
+        deduped[(scan_row["symbol"], scan_row["ms"], scan_row["next_funding_ms"])] = scan_row
+    scan_rows = sorted(deduped.values(), key=lambda scan_row: (scan_row["symbol"], scan_row["ms"]))
     events = exact_funding_events(scan_rows, symbols, freeze_ms, target_ms)
     rows = []
     missing = []
