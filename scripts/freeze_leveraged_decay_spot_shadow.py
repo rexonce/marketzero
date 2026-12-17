@@ -10,7 +10,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from scripts.leveraged_decay_perp_paper import PAIRS, hourly_paths, iso_ms, parse_ms, reverse_lines, row_ms, sweep_notional
+from scripts.leveraged_decay_perp_paper import PAIRS, hourly_paths, iso_ms, open_text, parse_ms, reverse_lines, row_ms, sweep_notional
 
 SPOT_TAKER_FEE_RATE = 0.001
 PERP_TAKER_FEE_RATE = 0.0004
@@ -27,10 +27,24 @@ def latest_row(directory: Path, prefix: str, symbol: str, target_ms: int, predic
     oldest_needed = int(target_ms) - int(max_age_ms)
     for path in hourly_paths(directory, prefix, target_ms, hours_back=1):
         try:
+            if str(path).endswith(".gz"):
+                rows = []
+                with open_text(path) as handle:
+                    for line in handle:
+                        try:
+                            row = json.loads(line)
+                        except (json.JSONDecodeError, UnicodeDecodeError):
+                            continue
+                        ms = row_ms(row)
+                        if ms is not None and oldest_needed <= ms <= int(target_ms) and row.get("symbol") == symbol and predicate(row):
+                            rows.append((ms, row))
+                if rows:
+                    return max(rows)[1]
+                continue
             for line in reverse_lines(path):
                 try:
                     row = json.loads(line)
-                except json.JSONDecodeError:
+                except (json.JSONDecodeError, UnicodeDecodeError):
                     continue
                 ms = row_ms(row)
                 if ms is None or ms > int(target_ms):
