@@ -20,7 +20,7 @@ from scripts.analyze_binance_impact_premium import (
 )
 from scripts.download_binance_premium_index import us_equity_offhours_mask, us_equity_weekend_transition_times
 
-DEFAULT_SYMBOLS = "NVDA,MU,AMD,TSLA,CRCL,SNDK,GOOGL,INTC,MRVL,EWY"
+DEFAULT_SYMBOLS = "NVDA,MU,AMD,TSLA,CRCL,SNDK,GOOGL,INTC,MRVL,EWY,SKDD,SKUU,SOXL,SOXS,TQQQ,SQQQ,INTW,MVLL,MUU,SNXX,QQQ,SKHY"
 FUNDING_INTERVAL_MS = 8 * 60 * 60 * 1000
 
 
