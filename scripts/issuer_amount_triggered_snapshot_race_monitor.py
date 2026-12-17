@@ -176,6 +176,10 @@ def amount_trigger_row(event: dict, spot_dir: Path, futures_dir: Path, notional_
     return rehash_trigger_row(row)
 
 
+def within_decision_window(ex_date: str, now_ms: int, max_lead_secs: float) -> bool:
+    return int(now_ms) >= exdate_snapshot_ms(ex_date) - int(float(max_lead_secs) * 1000.0)
+
+
 def event_still_current(path: Path, key: tuple[str, str], event: dict, min_ex_date: str | None, asof_ms: int) -> bool:
     latest = exact_amount_rows(read_jsonl(path), min_ex_date, asof_ms).get(key)
     if latest is None:
@@ -196,6 +200,7 @@ def main() -> int:
     parser.add_argument("--notional-usd", type=float, default=1000.0)
     parser.add_argument("--min-edge-bp", type=float, default=0.0)
     parser.add_argument("--interval-secs", type=float, default=5.0)
+    parser.add_argument("--max-lead-secs", type=float, default=6 * 3600.0)
     parser.add_argument("--min-ex-date")
     parser.add_argument("--once", action="store_true")
     args = parser.parse_args()
@@ -205,6 +210,8 @@ def main() -> int:
         events = exact_amount_rows(read_jsonl(args.calendar_path), args.min_ex_date, now_ms)
         for key, event in sorted(events.items()):
             if key in seen or int(event["captured_ms"]) > now_ms:
+                continue
+            if not within_decision_window(key[1], now_ms, args.max_lead_secs):
                 continue
             out = amount_trigger_row(event, args.spot_race_dir, args.futures_depth_dir, args.notional_usd, args.min_edge_bp, now_ms, args.futures_mark_dir)
             recheck_ms = int(time.time() * 1000.0)

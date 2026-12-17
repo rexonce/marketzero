@@ -78,3 +78,11 @@ def test_event_still_current_detects_superseding_zero(tmp_path):
     assert event_still_current(path, key, event, None, asof) is False
     path.write_text(json.dumps(positive) + "\n")
     assert event_still_current(path, key, event, None, asof) is True
+
+
+def test_decision_window_waits_until_six_hours_before_snapshot():
+    from scripts.issuer_amount_triggered_snapshot_race_monitor import within_decision_window
+
+    snapshot = parse_ms("2026-12-23T01:00:00Z")
+    assert within_decision_window("2026-12-23", snapshot - 6 * 3600 * 1000 - 1000, 6 * 3600) is False
+    assert within_decision_window("2026-12-23", snapshot - 6 * 3600 * 1000, 6 * 3600) is True
