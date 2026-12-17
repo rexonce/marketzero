@@ -100,9 +100,9 @@ def rebalance_due(ms: int, frequency: str, last_date) -> bool:
     if frequency == "none":
         return False
     if frequency == "daily":
-        return dt.weekday() < 5 and dt.hour == 21 and dt.date() != last_date
+        return dt.weekday() < 5 and dt.hour == 22 and dt.date() != last_date
     if frequency == "weekly":
-        return dt.weekday() == 0 and dt.hour == 21 and (last_date is None or (dt.date() - last_date).days >= 6)
+        return dt.weekday() == 0 and dt.hour == 22 and (last_date is None or (dt.date() - last_date).days >= 6)
     if frequency == "monthly":
         return dt.day == 1 and dt.hour == 0 and (last_date is None or dt.month != last_date.month)
     raise ValueError(f"unknown frequency: {frequency}")
