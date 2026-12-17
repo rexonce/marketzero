@@ -61,6 +61,31 @@ def download_archive(symbol: str, kind: str, months: list[str], interval: str = 
     return sorted(rows)
 
 
+def download_archive_with_coverage(symbol: str, kind: str, months: list[str], interval: str = "1h") -> tuple[list[tuple], list[str]]:
+    rows = []
+    missing = []
+    for month in months:
+        before = len(rows)
+        if kind == "klines":
+            name = f"{symbol}-{interval}-{month}.zip"
+            url = f"{BASE}/klines/{symbol}/{interval}/{name}"
+            parser = parse_klines_csv
+        else:
+            name = f"{symbol}-fundingRate-{month}.zip"
+            url = f"{BASE}/fundingRate/{symbol}/{name}"
+            parser = parse_funding_csv_full
+        response = requests.get(url, timeout=30)
+        if response.status_code == 404:
+            missing.append(month)
+            continue
+        response.raise_for_status()
+        archive = zipfile.ZipFile(io.BytesIO(response.content))
+        rows.extend(parser(archive.read(archive.namelist()[0]).decode()))
+        if len(rows) == before:
+            missing.append(month)
+    return sorted(rows), missing
+
+
 def nearest_price(rows: list[tuple[int, float]], target_ms: int) -> float | None:
     best = None
     for ms, price in rows:
@@ -152,8 +177,15 @@ def validate(months: list[str], frequencies: list[str]) -> dict:
     for name, spec in PAIRS.items():
         bull_rows = download_archive(spec["bull"], "klines", months)
         bear_rows = download_archive(spec["bear"], "klines", months)
-        bull_funding = download_archive(spec["bull"], "fundingRate", months)
-        bear_funding = download_archive(spec["bear"], "fundingRate", months)
+        bull_funding, bull_funding_missing = download_archive_with_coverage(spec["bull"], "fundingRate", months)
+        bear_funding, bear_funding_missing = download_archive_with_coverage(spec["bear"], "fundingRate", months)
+        if bull_funding_missing or bear_funding_missing:
+            result["pairs"][name] = {
+                "status": "insufficient_funding_archive_coverage",
+                "bull_missing_months": bull_funding_missing,
+                "bear_missing_months": bear_funding_missing,
+            }
+            continue
         result["pairs"][name] = {frequency: simulate_pair(bull_rows, bear_rows, bull_funding, bear_funding, frequency) for frequency in frequencies}
     return result
 
