@@ -245,7 +245,7 @@ def evaluate(freeze: dict, depth_dir: Path, target_ms: int, mark_dir: Path | Non
             positions.append((opening["pair"], leg, payload))
     symbols = {str(payload["symbol"]) for _pair, _leg, payload in positions}
     scan_rows = funding_event_scan_rows(mark_dir or depth_dir, symbols, freeze_ms, target_ms)
-    if mark_dir is not None and mark_dir != depth_dir:
+    if mark_dir is not None and mark_dir != depth_dir and funding_coverage_gaps(scan_rows, symbols, freeze_ms, target_ms):
         scan_rows.extend(funding_event_scan_rows(depth_dir, symbols, freeze_ms, target_ms))
     deduped = {}
     for scan_row in scan_rows:

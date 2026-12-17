@@ -163,7 +163,7 @@ def scan_funding(freeze: dict, depth_dir: Path, mark_dir: Path, target_ms: int) 
             symbols.add(str(payload["symbol"]))
     freeze_ms = parse_ms(freeze["frozen_utc"])
     rows = funding_event_scan_rows(mark_dir, symbols, freeze_ms, target_ms)
-    if mark_dir != depth_dir:
+    if mark_dir != depth_dir and funding_coverage_gaps(rows, symbols, freeze_ms, target_ms):
         rows.extend(funding_event_scan_rows(depth_dir, symbols, freeze_ms, target_ms))
     dedup = {(row["symbol"], row["ms"], row["next_funding_ms"]): row for row in rows}
     rows = sorted(dedup.values(), key=lambda row: (row["symbol"], row["ms"]))
