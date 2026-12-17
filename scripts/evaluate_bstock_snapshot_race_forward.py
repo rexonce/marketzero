@@ -13,7 +13,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from scripts.binance_spot_execution_recorder import normalize_bstock_base
-from scripts.freeze_bstock_snapshot_race_entry import hourly_paths, latest_before, normalize_levels, parse_ms, read_rows, row_recv_ms, sweep_quantity
+from scripts.freeze_bstock_snapshot_race_entry import hourly_paths, is_spot_depth_row, latest_before, normalize_levels, parse_ms, read_rows, row_recv_ms, sweep_quantity
 
 EXIT_OFFSETS_SECS = (1, 2, 5, 10, 20, 30, 60, 120)
 NEAREST_TOLERANCE_MS = 1_800
@@ -46,6 +46,8 @@ def nearest_row(rows: list[dict], target_ms: int, tolerance_ms: int = NEAREST_TO
 
 
 def depth_levels(row: dict, bid_key: str, ask_key: str) -> tuple[list, list]:
+    if row.get("type") == "spot_depth20":
+        return row.get("bids") or [], row.get("asks") or []
     data = row.get("data") or {}
     return data.get(bid_key) or [], data.get(ask_key) or []
 
@@ -92,7 +94,7 @@ def evaluate_race(entry_freeze: dict, spot_rows: list[dict], futures_rows: list[
         if target_ms <= decision_ms:
             arms.append({"offset_secs": offset, "status": "before_entry_decision"})
             continue
-        spot_row = latest_before([row for row in spot_rows if row.get("type") == "spot_ws_partial_depth"], lambda row: True, target_ms, max_age_ms=NEAREST_TOLERANCE_MS)
+        spot_row = latest_before([row for row in spot_rows if is_spot_depth_row(row)], lambda row: True, target_ms, max_age_ms=NEAREST_TOLERANCE_MS)
         futures_row = latest_before([row for row in futures_rows if row.get("event") == "depthUpdate"], lambda row: True, target_ms, max_age_ms=NEAREST_TOLERANCE_MS)
         if spot_row is None or futures_row is None:
             arms.append({"offset_secs": offset, "status": "missing_causal_contemporaneous_depth", "spot_depth_found": spot_row is not None, "futures_depth_found": futures_row is not None})
@@ -160,9 +162,9 @@ def main() -> int:
     snapshot_ms = parse_ms(str(entry["snapshot_utc"]))
     evaluation_ms = int(datetime.now(timezone.utc).timestamp() * 1000)
     canonical_base, _ = normalize_bstock_base(str(entry["symbol"]))
-    spot_paths = event_tape_paths(args.spot_race_dir, "binance_spot_race_stream", snapshot_ms)
+    spot_paths = sorted({path for prefix in ("binance_spot_race_stream", "binance_spot_execution_stream") for path in event_tape_paths(args.spot_race_dir, prefix, snapshot_ms)})
     futures_paths = event_tape_paths(args.futures_depth_dir, "binance_execution_stream", snapshot_ms)
-    spot_rows = read_rows(spot_paths, tail_bytes=None, keep=lambda row: row.get("symbol") == canonical_base and row.get("type") == "spot_ws_partial_depth")
+    spot_rows = read_rows(spot_paths, tail_bytes=None, keep=lambda row: row.get("symbol") == canonical_base and is_spot_depth_row(row))
     futures_rows = read_rows(futures_paths, tail_bytes=None, keep=lambda row: row.get("symbol") == f"{canonical_base}USDT" and row.get("event") == "depthUpdate")
     row = evaluate_race(entry, spot_rows, futures_rows, evaluation_ms)
     args.out.parent.mkdir(parents=True, exist_ok=True)

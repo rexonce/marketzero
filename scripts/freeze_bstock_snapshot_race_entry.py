@@ -120,15 +120,26 @@ def normalize_levels(levels) -> list[list[float]]:
 
 
 def spot_depth_row(row: dict) -> dict | None:
-    if row.get("type") != "spot_ws_partial_depth":
+    recv_ms = row_recv_ms(row)
+    if recv_ms is None:
         return None
-    data = row.get("data") or {}
+    if row.get("type") == "spot_ws_partial_depth":
+        data = row.get("data") or {}
+        bids, asks = data.get("bids"), data.get("asks")
+    elif row.get("type") == "spot_depth20":
+        bids, asks = row.get("bids"), row.get("asks")
+    else:
+        return None
     return {
-        "recv_ms": int(row["recv_ms"]),
-        "bids": normalize_levels(data.get("bids")),
-        "asks": normalize_levels(data.get("asks")),
+        "recv_ms": recv_ms,
+        "bids": normalize_levels(bids),
+        "asks": normalize_levels(asks),
         "source_type": row.get("type"),
     }
+
+
+def is_spot_depth_row(row: dict) -> bool:
+    return row.get("type") in {"spot_ws_partial_depth", "spot_depth20"}
 
 
 def futures_depth_row(row: dict) -> dict | None:
@@ -221,7 +232,7 @@ def freeze_entry(
     symbol, _ = normalize_bstock_base(symbol)
     spot = latest_before(
         spot_rows,
-        lambda row: row.get("symbol") == symbol and row.get("type") == "spot_ws_partial_depth",
+        lambda row: row.get("symbol") == symbol and is_spot_depth_row(row),
         decision_ms,
     )
     futures_symbol = f"{symbol}USDT"
@@ -293,10 +304,10 @@ def main() -> int:
     args = parser.parse_args()
     decision_ms = parse_ms(args.decision_time_utc) if args.decision_time_utc else int(datetime.now(timezone.utc).timestamp() * 1000)
     snapshot_ms = parse_ms(args.snapshot_time_utc)
-    spot_paths = hourly_paths(args.spot_race_dir, "binance_spot_race_stream", decision_ms)
+    spot_paths = sorted({path for prefix in ("binance_spot_race_stream", "binance_spot_execution_stream") for path in hourly_paths(args.spot_race_dir, prefix, decision_ms)})
     futures_paths = hourly_paths(args.futures_depth_dir, "binance_execution_stream", decision_ms)
     canonical_base, _ = normalize_bstock_base(args.symbol)
-    spot_keep = lambda row: row.get("symbol") == canonical_base and row.get("type") == "spot_ws_partial_depth"  # noqa: E731
+    spot_keep = lambda row: row.get("symbol") == canonical_base and is_spot_depth_row(row)  # noqa: E731
     futures_keep = lambda row: row.get("symbol") == f"{canonical_base}USDT" and row.get("event") == "depthUpdate"  # noqa: E731
     spot_rows = read_rows(spot_paths, keep=spot_keep)
     futures_rows = read_rows(futures_paths, keep=futures_keep)

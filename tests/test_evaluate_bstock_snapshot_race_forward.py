@@ -152,3 +152,12 @@ def test_select_entry_freeze_uses_latest_freeze_attempt_even_when_fail_closed():
     }
     assert select_entry_freeze([frozen, failed])["status"] == failed["status"]
     assert select_entry_freeze([failed, frozen])["status"] == "frozen_entry"
+
+
+def test_spot_depth20_rest_rows_are_evaluated():
+    snap = parse_ms("2026-12-17T01:00:00Z")
+    spot = [{"type": "spot_depth20", "recv_ms": snap + 1000, "bids": [[101.0, 20.0]], "asks": [[102.0, 1.0]]}]
+    fut = [depth(snap + 1000, [[99.0, 20.0]], [[100.0, 20.0]], futures=True)]
+    arm = evaluate_race(entry(), spot, fut, snap + 1500)["arms"][0]
+    assert arm["status"] == "evaluated"
+    assert arm["spot_exit_vwap"] == 101.0

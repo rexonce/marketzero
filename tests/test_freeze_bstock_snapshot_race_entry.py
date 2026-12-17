@@ -82,3 +82,16 @@ def test_read_rows_keep_filters_symbols_before_materializing(tmp_path):
     path.write_text('{"symbol":"CRM","type":"spot_ws_partial_depth"}\n{"symbol":"SPY","type":"spot_ws_partial_depth"}\n')
     rows = read_rows([path], tail_bytes=None, keep=lambda row: row.get("symbol") == "CRM")
     assert [row["symbol"] for row in rows] == ["CRM"]
+
+
+def test_spot_depth20_rest_rows_are_accepted():
+    rest = {
+        "type": "spot_depth20",
+        "symbol": "CRM",
+        "recv_ms": 1_000,
+        "bids": [[99.0, 10.0]],
+        "asks": [[100.0, 20.0], [101.0, 20.0]],
+    }
+    out = freeze_entry([rest], [fut_depth()], "CRM", 10_000_000, 1_000, 19.0, 1000.0)
+    assert out["status"] == "frozen_entry"
+    assert out["entry"]["spot_buy"]["quantity"] == 10.0
