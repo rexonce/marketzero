@@ -149,13 +149,15 @@ def expected_eight_hour_boundaries(start_ms: int, target_ms: int) -> list[int]:
     return [boundary for boundary in range(first, int(target_ms) + 1, 28_800_000)]
 
 
-def missing_expected_funding(quantities: dict, funding_events: dict[str, list[dict]], start_ms: int, target_ms: int) -> list[dict]:
+def missing_expected_funding(freeze: dict, events: list[dict], funding_events: dict[str, list[dict]], start_ms: int, target_ms: int) -> list[dict]:
     missing = []
     boundaries = expected_eight_hour_boundaries(start_ms, target_ms)
-    for symbol in sorted({key[2] for key, qty in quantities.items() if abs(qty) > 1e-12}):
-        rows = funding_events.get(symbol) or []
-        archived = {int(row["boundary_ms"]): int(row.get("ms") or 0) for row in rows}
-        for boundary in boundaries:
+    for boundary in boundaries:
+        boundary_quantities = quantities_at(freeze, events, boundary - 1)
+        active_symbols = sorted({key[2] for key, qty in boundary_quantities.items() if abs(qty) > 1e-12})
+        for symbol in active_symbols:
+            rows = funding_events.get(symbol) or []
+            archived = {int(row["boundary_ms"]): int(row.get("ms") or 0) for row in rows}
             if boundary not in archived:
                 missing.append({"symbol": symbol, "missing_exact_funding_boundary_ms": boundary})
             elif boundary - archived[boundary] > 300_000:
@@ -169,7 +171,7 @@ def evaluate(freeze: dict, events: list[dict], depth_dir: Path, target_ms: int) 
     funding_events = load_funding_event_archive(ARCHIVE, symbols, parse_ms(freeze["frozen_utc"]), target_ms)
     cash = cash_at(freeze, events, funding_events, target_ms)
     liquidation, missing = liquidation_values(quantities, depth_dir, target_ms)
-    missing.extend(missing_expected_funding(quantities, funding_events, parse_ms(freeze["frozen_utc"]), target_ms))
+    missing.extend(missing_expected_funding(freeze, events, funding_events, parse_ms(freeze["frozen_utc"]), target_ms))
     rows = []
     for arm in ARMS:
         for pair, spec in PAIRS.items():

@@ -1,4 +1,4 @@
-from scripts.residual_hedged_decay_shadow import quantities_at, cash_at, net_delta
+from scripts.residual_hedged_decay_shadow import quantities_at, cash_at, net_delta, missing_expected_funding
 
 
 def freeze_row():
@@ -43,3 +43,14 @@ def test_net_delta_includes_open_underlying_hedge():
     quantities = {("daily_hedged", "QQQ", "TQQQUSDT"): -1.0, ("daily_hedged", "QQQ", "SQQQUSDT"): -1.0, ("daily_hedged", "QQQ", "QQQUSDT"): 0.2}
     rows = {"TQQQUSDT": depth_row(10.0), "SQQQUSDT": depth_row(10.0), "QQQUSDT": depth_row(50.0)}
     assert net_delta(opening, quantities, "daily_hedged", rows) == 10.0
+
+
+def test_funding_coverage_uses_exposure_at_each_boundary():
+    freeze = freeze_row()
+    freeze["frozen_utc"] = "1970-01-01T00:00:00+00:00"
+    late_hedge = {"event_type": "residual_hedged_decay_hedge_v0_1", "freeze_sha256": "h", "status": "frozen", "arm": "daily_hedged", "pair": "QQQ", "symbol": "U", "trade_quantity": 2.0, "vwap": 50.0, "fee_usd": 0.0, "executed_utc": "1970-01-01T08:01:00+00:00"}
+    missing = missing_expected_funding(freeze, [late_hedge], {"B": [{"boundary_ms": 28_800_000, "ms": 28_799_000}], "S": [{"boundary_ms": 28_800_000, "ms": 28_799_000}]}, 0, 32_400_000)
+    assert not any(row.get("symbol") == "U" for row in missing)
+    early_hedge = dict(late_hedge, executed_utc="1970-01-01T07:59:00+00:00")
+    missing = missing_expected_funding(freeze, [early_hedge], {"B": [{"boundary_ms": 28_800_000, "ms": 28_799_000}], "S": [{"boundary_ms": 28_800_000, "ms": 28_799_000}]}, 0, 32_400_000)
+    assert any(row.get("symbol") == "U" and row.get("missing_exact_funding_boundary_ms") == 28_800_000 for row in missing)
