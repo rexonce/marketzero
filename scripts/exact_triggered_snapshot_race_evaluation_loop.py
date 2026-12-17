@@ -85,6 +85,12 @@ def evaluate_entry(repo_root: Path, entry: dict, entries_path: Path, spot_dir: P
     }
 
 
+def normalize_cli_paths(args: argparse.Namespace) -> argparse.Namespace:
+    for name in ("entries", "evaluations", "spot_race_dir", "futures_depth_dir"):
+        setattr(args, name, getattr(args, name).expanduser().resolve())
+    return args
+
+
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--entries", type=Path, required=True)
@@ -94,7 +100,7 @@ def main() -> int:
     parser.add_argument("--interval-secs", type=float, default=30.0)
     parser.add_argument("--settle-buffer-secs", type=float, default=10.0)
     parser.add_argument("--once", action="store_true")
-    args = parser.parse_args()
+    args = normalize_cli_paths(parser.parse_args())
     repo_root = Path(__file__).resolve().parent.parent
     while True:
         now_ms = int(time.time() * 1000.0)

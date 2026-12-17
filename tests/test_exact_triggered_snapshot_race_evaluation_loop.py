@@ -54,3 +54,15 @@ def test_evaluate_entry_passes_absolute_paths(monkeypatch, tmp_path):
     rel = tmp_path / "relative.jsonl"
     loop.evaluate_entry(tmp_path, row, rel, rel, rel, rel)
     assert all(str(tmp_path) in part for part in commands[0] if part.endswith("relative.jsonl"))
+
+
+def test_normalize_cli_paths_collapses_missing_parent_dotdot(tmp_path):
+    import argparse
+    import scripts.exact_triggered_snapshot_race_evaluation_loop as loop
+
+    weird = tmp_path / "missing" / ".." / "evaluations.jsonl"
+    args = argparse.Namespace(entries=weird, evaluations=weird, spot_race_dir=weird, futures_depth_dir=weird)
+    out = loop.normalize_cli_paths(args)
+    expected = (tmp_path / "evaluations.jsonl").resolve()
+    assert out.evaluations == expected
+    assert out.entries == out.evaluations == out.spot_race_dir == out.futures_depth_dir
