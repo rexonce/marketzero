@@ -1,3 +1,4 @@
+import json
 from scripts.leveraged_decay_perp_paper import (
     apply_trade,
     funding_boundaries,
@@ -162,3 +163,18 @@ def test_reverse_lines_handles_chunk_boundaries_and_order(tmp_path):
     rows = [("x" * 100) + str(i) for i in range(200)]
     path.write_text("\n".join(rows) + "\n")
     assert [x.decode() for x in reverse_lines(path, chunk_size=997)] == list(reversed(rows))
+
+
+def test_mark_row_at_allows_custom_funding_window(tmp_path):
+    from scripts.leveraged_decay_perp_paper import mark_row_at
+    target = parse_ms("2026-12-17T08:00:00Z")
+    path = tmp_path / "binance_execution_stream_20261217_08.jsonl"
+    rows = [
+        {"recv_unix": (target - 20_000) / 1000.0, "event": "markPriceUpdate", "symbol": "MUUUSDT", "data": {"p": "15.7", "r": "0.0001", "T": target}},
+        {"recv_unix": (target - 40_000) / 1000.0, "event": "markPriceUpdate", "symbol": "MUUUSDT", "data": {"p": "15.6", "r": "0.0002", "T": target}},
+    ]
+    rows.sort(key=lambda row: row["recv_unix"])
+    path.write_text("".join(json.dumps(row) + "\n" for row in rows))
+    row = mark_row_at(tmp_path, "MUUUSDT", target, hours_back=0, max_age_ms=30_000)
+    assert row is not None
+    assert row["data"]["p"] == "15.7"

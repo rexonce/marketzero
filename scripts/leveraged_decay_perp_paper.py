@@ -127,9 +127,9 @@ def latest_before(rows: list[dict], symbol: str, event: str, target_ms: int, max
     return best
 
 
-def load_symbol_rows(directory: Path, prefix: str, symbol: str, event: str, target_ms: int, hours_back: int = 1) -> list[dict]:
+def load_symbol_rows(directory: Path, prefix: str, symbol: str, event: str, target_ms: int, hours_back: int = 1, max_age_ms: int = QUOTE_MAX_AGE_MS) -> list[dict]:
     paths = hourly_paths(directory, prefix, target_ms, hours_back=hours_back)
-    return read_targeted_symbol_rows(paths, symbol, event, target_ms)
+    return read_targeted_symbol_rows(paths, symbol, event, target_ms, max_age_ms=max_age_ms)
 
 
 def levels(raw) -> list[list[float]]:
@@ -338,7 +338,7 @@ def depth_row_at(depth_dir: Path, symbol: str, target_ms: int, hours_back: int =
 
 
 def mark_row_at(mark_dir: Path, symbol: str, target_ms: int, hours_back: int = 1, max_age_ms: int = QUOTE_MAX_AGE_MS) -> dict | None:
-    rows = load_symbol_rows(mark_dir, "binance_execution_stream", symbol, "markPriceUpdate", target_ms, hours_back=hours_back)
+    rows = load_symbol_rows(mark_dir, "binance_execution_stream", symbol, "markPriceUpdate", target_ms, hours_back=hours_back, max_age_ms=max_age_ms)
     return latest_before(rows, symbol, "markPriceUpdate", target_ms, max_age_ms=max_age_ms)
 
 
