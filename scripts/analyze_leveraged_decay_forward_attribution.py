@@ -101,6 +101,39 @@ def in_us_regular_hours(ms: int) -> bool:
     return 9 * 3600 + 30 * 60 <= seconds < 16 * 3600
 
 
+def regular_hours_overlap_ms(start_ms: int, end_ms: int) -> int:
+    eastern = ZoneInfo("America/New_York")
+    start = datetime.fromtimestamp(int(start_ms) / 1000.0, timezone.utc)
+    end = datetime.fromtimestamp(int(end_ms) / 1000.0, timezone.utc)
+    if end <= start:
+        return 0
+    start_date = start.astimezone(eastern).date()
+    end_date = end.astimezone(eastern).date()
+    overlap_ms = 0
+    cursor = start_date
+    while cursor <= end_date:
+        probe = datetime(cursor.year, cursor.month, cursor.day, 12, tzinfo=eastern)
+        if probe.weekday() < 5 and cursor not in nyse_full_close_dates(cursor.year):
+            open_dt = datetime(cursor.year, cursor.month, cursor.day, 9, 30, tzinfo=eastern).astimezone(timezone.utc)
+            close_dt = datetime(cursor.year, cursor.month, cursor.day, 16, 0, tzinfo=eastern).astimezone(timezone.utc)
+            overlap_start = max(start, open_dt)
+            overlap_end = min(end, close_dt)
+            if overlap_end > overlap_start:
+                overlap_ms += int((overlap_end - overlap_start).total_seconds() * 1000)
+        cursor += timedelta(days=1)
+    return overlap_ms
+
+
+def session_bucket(row: dict) -> str:
+    elapsed = int(row["end_ms"]) - int(row["start_ms"])
+    overlap = regular_hours_overlap_ms(int(row["start_ms"]), int(row["end_ms"]))
+    if overlap >= elapsed:
+        return "regular"
+    if overlap <= 0:
+        return "offhours"
+    return "mixed"
+
+
 def attribution(lev_rows: list[tuple[int, float]], und_rows: list[tuple[int, float]], leverage: float) -> dict:
     if len(lev_rows) < 2 or len(und_rows) < 2:
         return {"status": "insufficient_mark_series"}
@@ -121,8 +154,10 @@ def attribution(lev_rows: list[tuple[int, float]], und_rows: list[tuple[int, flo
     returns = log_return_series(und, nominal_ms=nominal_interval_ms)
     expected_intervals = max(0, len(und) - 1)
     variance = realized_variance(returns)
-    regular_variance = realized_variance([row for row in returns if in_us_regular_hours(row["start_ms"])])
-    offhours_variance = realized_variance([row for row in returns if not in_us_regular_hours(row["start_ms"])])
+    buckets = [session_bucket(row) for row in returns]
+    regular_variance = realized_variance([row for row, bucket in zip(returns, buckets) if bucket == "regular"])
+    offhours_variance = realized_variance([row for row, bucket in zip(returns, buckets) if bucket == "offhours"])
+    mixed_count = sum(bucket == "mixed" for bucket in buckets)
     variance_term = 0.5 * (float(leverage) - float(leverage) ** 2) * variance
     coverage_ratio = len(returns) / expected_intervals if expected_intervals else 0.0
     variance_complete = len(returns) >= 2 and coverage_ratio >= 0.5
@@ -145,6 +180,7 @@ def attribution(lev_rows: list[tuple[int, float]], und_rows: list[tuple[int, flo
         "implied_financing_expense_tracking_residual_bp": (residual - variance_term) * 10_000.0 if variance_complete else None,
         "underlying_regular_hours_variance": regular_variance,
         "underlying_offhours_variance": offhours_variance,
+        "mixed_session_return_count": mixed_count,
     }
 
 

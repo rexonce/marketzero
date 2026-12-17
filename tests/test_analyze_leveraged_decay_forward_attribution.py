@@ -1,3 +1,5 @@
+from datetime import datetime, timezone
+
 from scripts.analyze_leveraged_decay_forward_attribution import attribution, in_us_regular_hours, realized_variance
 
 
@@ -62,3 +64,12 @@ def test_sparse_irregular_coverage_does_not_assign_missing_variance_to_financing
     assert row["status"] == "ok_degraded_variance_coverage"
     assert row["variance_complete"] is False
     assert row["implied_financing_expense_tracking_residual_bp"] is None
+
+
+def test_close_crossing_return_is_excluded_from_regular_and_offhours_variance():
+    from scripts.analyze_leveraged_decay_forward_attribution import session_bucket
+    # 15:59-16:01 New York on a regular trading Wednesday.
+    start = datetime(2026, 12, 16, 20, 59, tzinfo=timezone.utc)
+    end = datetime(2026, 12, 16, 21, 1, tzinfo=timezone.utc)
+    row = {"start_ms": int(start.timestamp() * 1000), "end_ms": int(end.timestamp() * 1000)}
+    assert session_bucket(row) == "mixed"
