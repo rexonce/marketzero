@@ -28,3 +28,16 @@ def test_gap_positions_are_extrapolated_except_zero_future():
     fc = forecast_from_minutes(rows, start, boundary, cutoff)
     assert fc["coverage_ratio"] == 0.1
     assert fc["estimates"]["zero_future"]["avg_premium"] < fc["estimates"]["last1"]["avg_premium"]
+
+
+
+def test_weekend_minute_premiums_use_half_offhours_coefficient():
+    import pandas as pd
+
+    start = int(pd.Timestamp("2026-12-13 08:00:00").timestamp() * 1000)
+    boundary = start + 480 * 60_000
+    cutoff = start + 59 * 60_000
+    rows = {start + i * 60_000: {"premium": 0.001, "sample_count": 100} for i in range(60)}
+    fc = forecast_from_minutes(rows, start, boundary, cutoff)
+    assert fc["tradfi_offhours_adjusted"] is True
+    assert abs(fc["estimates"]["interval_mean"]["avg_premium"] - 0.0005) < 1e-12

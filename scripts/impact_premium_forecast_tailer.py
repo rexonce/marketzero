@@ -6,11 +6,14 @@ import json
 import sys
 import time
 from collections import defaultdict
+
+import pandas as pd
 from datetime import datetime, timezone
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
+from scripts.download_binance_premium_index import us_equity_offhours_mask
 from scripts.impact_premium_tailer import DEFAULT_SYMBOLS
 from scripts.leveraged_decay_perp_paper import iso_ms
 
@@ -91,6 +94,12 @@ def funding_rate_from_average(avg_premium: float) -> float:
     return avg_premium + max(-0.0005, min(0.0005, -avg_premium))
 
 
+def minute_offhours_coefficient(minute_ms: int) -> float:
+    midpoint = pd.to_datetime(int(minute_ms) + 30_000, unit="ms")
+    index = pd.DatetimeIndex([midpoint])
+    return 0.5 if bool(us_equity_offhours_mask(index).iloc[0]) else 1.0
+
+
 def forecast_from_minutes(by_minute: dict[int, dict], interval_start_ms: int, boundary_ms: int, cutoff_ms: int) -> dict:
     weights = list(range(1, FUNDING_INTERVAL_MINUTES + 1))
     total_weight = sum(weights)
@@ -110,10 +119,16 @@ def forecast_from_minutes(by_minute: dict[int, dict], interval_start_ms: int, bo
             valid[position] = row
     valid_positions = sorted(valid)
     premiums = [float(valid[pos]["premium"]) for pos in valid_positions]
-    known_weighted = sum(pos * float(valid[pos]["premium"]) for pos in valid_positions)
+    position_coefficients = {
+        position: minute_offhours_coefficient(interval_start_ms + (position - 1) * 60_000)
+        for position in range(1, FUNDING_INTERVAL_MINUTES + 1)
+    }
+    known_weighted = sum(pos * float(valid[pos]["premium"]) * position_coefficients[pos] for pos in valid_positions)
     future_positions = set(range(elapsed_positions + 1, FUNDING_INTERVAL_MINUTES + 1))
     gap_positions = set(range(1, elapsed_positions + 1)) - set(valid_positions)
-    unknown_weight = sum(pos for pos in future_positions | gap_positions)
+    unknown_positions = future_positions | gap_positions
+    unknown_weight = sum(pos for pos in unknown_positions)
+    unknown_coefficient_weight = sum(pos * position_coefficients[pos] for pos in unknown_positions)
     known_weight = total_weight - unknown_weight
     coverage_ratio = len(valid_positions) / elapsed_positions if elapsed_positions else 0.0
     sample_counts = [int(valid[pos].get("sample_count") or 0) for pos in valid_positions]
@@ -134,7 +149,7 @@ def forecast_from_minutes(by_minute: dict[int, dict], interval_start_ms: int, bo
             future_value = sum(premiums) / len(premiums) if premiums else 0.0
         else:
             raise ValueError(model)
-        unknown_contribution = future_value * unknown_weight if model != "zero_future" else 0.0
+        unknown_contribution = future_value * unknown_coefficient_weight if model != "zero_future" else 0.0
         avg = (known_weighted + unknown_contribution) / total_weight
         estimates[model] = {
             "future_value": future_value,
@@ -148,6 +163,8 @@ def forecast_from_minutes(by_minute: dict[int, dict], interval_start_ms: int, bo
         "elapsed_positions": elapsed_positions,
         "known_weight_fraction": known_weight / total_weight,
         "unknown_weight_fraction": unknown_weight / total_weight,
+        "unknown_coefficient_weight_fraction": unknown_coefficient_weight / total_weight,
+        "tradfi_offhours_adjusted": True,
         "estimates": estimates,
     }
 
