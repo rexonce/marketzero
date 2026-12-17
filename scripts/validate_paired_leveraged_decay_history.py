@@ -124,23 +124,35 @@ def simulate_pair(bull_rows: list[tuple[int, float]], bear_rows: list[tuple[int,
     qb = -float(per_leg_notional) / bull[times[0]]
     qs = -float(per_leg_notional) / bear[times[0]]
     equity = 0.0
+    bull_equity = 0.0
+    bear_equity = 0.0
     fees = 2.0 * float(per_leg_notional) * float(fee_rate)
     funding = 0.0
+    bull_funding = 0.0
+    bear_funding = 0.0
     turnover = 2.0 * float(per_leg_notional)
     last_rebalance = None
     curve = []
     funding_index = 0
     for previous_ms, ms in zip(times, times[1:]):
-        equity += qb * (bull[ms] - bull[previous_ms]) + qs * (bear[ms] - bear[previous_ms])
+        bull_delta = qb * (bull[ms] - bull[previous_ms])
+        bear_delta = qs * (bear[ms] - bear[previous_ms])
+        bull_equity += bull_delta
+        bear_equity += bear_delta
+        equity += bull_delta + bear_delta
         while funding_index < len(funding_times) and funding_times[funding_index] <= ms:
             boundary = funding_times[funding_index]
             if boundary > previous_ms:
                 bull_price = nearest_price(bull_rows, boundary)
                 bear_price = nearest_price(bear_rows, boundary)
                 if bull_price and boundary in bull_funding_map:
-                    funding += -qb * bull_price * bull_funding_map[boundary]
+                    cashflow = -qb * bull_price * bull_funding_map[boundary]
+                    bull_funding += cashflow
+                    funding += cashflow
                 if bear_price and boundary in bear_funding_map:
-                    funding += -qs * bear_price * bear_funding_map[boundary]
+                    cashflow = -qs * bear_price * bear_funding_map[boundary]
+                    bear_funding += cashflow
+                    funding += cashflow
             funding_index += 1
         if rebalance_due(ms, frequency, last_rebalance):
             target_bull = -float(per_leg_notional) / bull[ms]
@@ -165,7 +177,11 @@ def simulate_pair(bull_rows: list[tuple[int, float]], bear_rows: list[tuple[int,
         "days": days,
         "aligned_hours": len(times),
         "gross_price_pnl_bp": equity / initial_total * 10_000.0,
+        "bull_price_pnl_bp": bull_equity / initial_total * 10_000.0,
+        "bear_price_pnl_bp": bear_equity / initial_total * 10_000.0,
         "funding_income_bp": funding / initial_total * 10_000.0,
+        "bull_funding_income_bp": bull_funding / initial_total * 10_000.0,
+        "bear_funding_income_bp": bear_funding / initial_total * 10_000.0,
         "fees_bp": fees / initial_total * 10_000.0,
         "net_bp": net / initial_total * 10_000.0,
         "net_bp_per_30d": net / initial_total * 10_000.0 / days * 30.0,
