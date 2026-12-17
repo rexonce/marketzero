@@ -1,4 +1,4 @@
-from scripts.evaluate_muu_delayed_activation_paper import evaluate, parse_ms
+from scripts.evaluate_muu_delayed_activation_paper import evaluate, parse_ms, rwa_multiplier, rwa_trading_state
 
 
 def test_closed_rwa_venue_arm_is_not_scored_as_executable():
@@ -61,3 +61,21 @@ def test_stale_closed_state_is_not_used_after_scheduled_reopen():
     }]
     out = evaluate(paper, withdrawal, policy, spot, perp, [], rwa, target)
     assert out["arms"][0]["status"] == "stale_venue_state_at_session_boundary"
+
+
+
+def test_current_rwa_snapshot_schema_exposes_multiplier_and_market_state():
+    row = {
+        "market_status": {"openState": False, "reasonCode": "POSTMARKET_CLOSED", "reasonMsg": "closed", "nextOpenTime": 123},
+        "assets": [{"ticker": "MUU", "symbol": "MUUB", "multiplier": 1.04}],
+    }
+    assert rwa_multiplier(row, "MUU") == 1.04
+    state = rwa_trading_state(row, "MUU")
+    assert state["open_state"] is False
+    assert state["reason_code"] == "POSTMARKET_CLOSED"
+    assert state["next_open_ms"] == 123
+
+
+def test_chain_multiplier_snapshot_schema_exposes_ui_multiplier():
+    row = {"symbols": {"MUU": {"ui_multiplier": 1.0378}}}
+    assert rwa_multiplier(row, "MUU") == 1.0378

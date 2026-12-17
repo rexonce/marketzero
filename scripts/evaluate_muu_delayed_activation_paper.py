@@ -167,22 +167,39 @@ def sweep_quantity(levels: list[list[float]], quantity_target: float, side: str)
 
 def rwa_multiplier(row: dict, symbol: str) -> float | None:
     try:
-        return float((row.get("dynamic") or {}).get(symbol, {}).get("shares_multiplier"))
+        value = (row.get("dynamic") or {}).get(symbol, {}).get("shares_multiplier")
+        if value is not None:
+            return float(value)
+    except (TypeError, ValueError):
+        pass
+    for asset in row.get("assets") or []:
+        if str(asset.get("ticker")) == symbol or str(asset.get("symbol")) == f"{symbol}B":
+            try:
+                return float(asset.get("multiplier"))
+            except (TypeError, ValueError):
+                return None
+    try:
+        value = (row.get("symbols") or {}).get(symbol, {}).get("ui_multiplier")
+        return float(value) if value is not None else None
     except (TypeError, ValueError):
         return None
 
 
 def rwa_trading_state(row: dict, symbol: str) -> dict:
     data = (row.get("dynamic") or {}).get(symbol) or {}
-    open_state = data.get("open_state")
-    reason_code = data.get("reason_code")
+    market = row.get("market_status") or {}
+    open_state = data.get("open_state", market.get("openState", market.get("open_state")))
+    reason_code = data.get("reason_code", market.get("reasonCode", market.get("reason_code")))
+    reason_msg = data.get("reason_msg", market.get("reasonMsg", market.get("reason_msg")))
+    next_open_ms = data.get("next_open_ms", market.get("nextOpenTime", market.get("next_open_ms")))
+    next_close_ms = data.get("next_close_ms", market.get("nextCloseTime", market.get("next_close_ms")))
     tradable = open_state is True and reason_code in (None, "TRADING")
     return {
         "open_state": open_state,
         "reason_code": reason_code,
-        "reason_msg": data.get("reason_msg"),
-        "next_open_ms": data.get("next_open_ms"),
-        "next_close_ms": data.get("next_close_ms"),
+        "reason_msg": reason_msg,
+        "next_open_ms": next_open_ms,
+        "next_close_ms": next_close_ms,
         "spot_tradable": tradable,
     }
 
@@ -390,6 +407,7 @@ def main() -> int:
     parser.add_argument("--perp-mark-dir", type=Path, required=True)
     parser.add_argument("--rwa-path", type=Path, required=True)
     parser.add_argument("--out", type=Path, required=True)
+    parser.add_argument("--spot-prefix", default="binance_spot_leveraged_stream")
     parser.add_argument("--asof-utc", default=None)
     args = parser.parse_args()
     paper = latest_freeze(read_jsonl(args.paper_freeze), "muu_delayed_activation_hypothetical_paper_trade_v1")
@@ -400,7 +418,7 @@ def main() -> int:
     end_ms = min(now_ms, activation_ms + max(policy["evaluation_offsets_after_activation_secs"]) * 1000)
     start_ms = activation_ms - 3_600_000
     symbol = str(paper.get("symbol") or "MUU")
-    spot_paths = hourly_paths(args.spot_dir, "binance_spot_leveraged_stream", start_ms, end_ms)
+    spot_paths = hourly_paths(args.spot_dir, args.spot_prefix, start_ms, end_ms)
     depth_paths = hourly_paths(args.perp_depth_dir, "binance_execution_stream", start_ms, end_ms)
     mark_paths = hourly_paths(args.perp_mark_dir, "binance_execution_stream", parse_ms(paper["freeze_utc"]) - 3_600_000, end_ms)
     spot_rows = read_rows(spot_paths, lambda row: row.get("symbol") == symbol and row.get("type") == "spot_depth20")
