@@ -1,11 +1,10 @@
-"""Low-latency websocket watcher for exact bStock multiplier precommitments."""
+"""Low-latency websocket trigger for exact bStock multiplier precommitment scans."""
 from __future__ import annotations
 
 import argparse
 import asyncio
 import json
 import sys
-import time
 from pathlib import Path
 
 import websockets
@@ -17,10 +16,9 @@ from scripts.scan_bstock_multiplier_precommitments import (
     MULTIPLIER_TOPIC,
     append_rows,
     contracts_from_assets,
-    event_rows,
     latest_assets,
     read_jsonl,
-    seen_keys,
+    scan_once,
 )
 
 
@@ -33,9 +31,37 @@ def log_symbol(log: dict, contracts: dict[str, str]) -> str | None:
     return by_address.get(str(log.get("address") or "").lower())
 
 
-async def watch(ws_url: str, rpc_url: str, contracts: dict[str, str], out: Path) -> None:
-    seen = seen_keys(read_jsonl(out))
+def removal_row(log: dict, contracts: dict[str, str]) -> dict:
+    return {
+        "event_type": "bstock_multiplier_exact_precommitment_removed",
+        "research_only": True,
+        "live_trading_authorized": False,
+        "symbol": log_symbol(log, contracts),
+        "contract": str(log.get("address") or "").lower(),
+        "transaction_hash": log.get("transactionHash"),
+        "log_index": int(log.get("logIndex", "0x0"), 16),
+        "block_number": int(log.get("blockNumber", "0x0"), 16),
+        "removed": True,
+    }
+
+
+def load_contracts(rwa_path: Path) -> dict[str, str]:
+    return contracts_from_assets(latest_assets(read_jsonl(rwa_path)))
+
+
+def scan_current(rpc_url: str, rwa_path: Path, out: Path) -> dict[str, str]:
+    contracts = load_contracts(rwa_path)
+    if contracts:
+        scan_once(rpc_url, contracts, out, lookback_blocks=499, confirmation_blocks=0)
+    return contracts
+
+
+async def watch(ws_url: str, rpc_url: str, rwa_path: Path, out: Path) -> None:
     while True:
+        contracts = scan_current(rpc_url, rwa_path, out)
+        if not contracts:
+            await asyncio.sleep(5.0)
+            continue
         try:
             async with websockets.connect(ws_url, ping_interval=20, ping_timeout=20, max_queue=1000) as ws:
                 await ws.send(json.dumps({
@@ -48,22 +74,27 @@ async def watch(ws_url: str, rpc_url: str, contracts: dict[str, str], out: Path)
                 if response.get("error"):
                     raise RuntimeError(response["error"])
                 print(json.dumps({"status": "subscribed", "contracts": len(contracts), "subscription": response.get("result")}), flush=True)
-                async for message in ws:
+                while True:
+                    try:
+                        message = await asyncio.wait_for(ws.recv(), timeout=5.0)
+                    except asyncio.TimeoutError:
+                        refreshed = scan_current(rpc_url, rwa_path, out)
+                        if refreshed != contracts:
+                            break
+                        contracts = refreshed
+                        continue
                     body = json.loads(message)
                     result = ((body.get("params") or {}).get("result") or {})
                     if not result.get("transactionHash"):
                         continue
-                    symbol = log_symbol(result, contracts)
-                    key = (str(result.get("transactionHash")), int(result.get("logIndex", "0x0"), 16))
-                    if not symbol or key in seen:
+                    if result.get("removed"):
+                        append_rows(out, [removal_row(result, contracts)])
+                        print(json.dumps({"status": "reorg_removal_recorded", "tx": result.get("transactionHash")}), flush=True)
                         continue
-                    rows = event_rows([(symbol, result)], rpc_url, {"latest_block": int(result.get("blockNumber", "0x0"), 16)})
-                    for row in rows:
-                        row["scan_mode"] = "all_bstock_websocket_log_subscription"
-                    append_rows(out, rows)
-                    seen.update((str(row.get("transaction_hash")), int(row.get("log_index") or 0)) for row in rows)
-                    for row in rows:
-                        print(json.dumps({"symbol": row.get("symbol"), "tx": row.get("transaction_hash"), "effective_at_utc": row.get("effective_at_utc")}), flush=True)
+                    refreshed = scan_current(rpc_url, rwa_path, out)
+                    if refreshed != contracts:
+                        break
+                    contracts = refreshed
         except Exception as exc:
             print(json.dumps({"status": "websocket_reconnecting", "error": repr(exc)}), flush=True)
             await asyncio.sleep(2.0)
@@ -76,10 +107,7 @@ def main() -> int:
     parser.add_argument("--rwa-path", type=Path, default=DEFAULT_RWA_PATH)
     parser.add_argument("--out", type=Path, required=True)
     args = parser.parse_args()
-    contracts = contracts_from_assets(latest_assets(read_jsonl(args.rwa_path)))
-    if not contracts:
-        raise SystemExit("no bStock contracts available")
-    asyncio.run(watch(args.ws_url, args.rpc_url, contracts, args.out))
+    asyncio.run(watch(args.ws_url, args.rpc_url, args.rwa_path, args.out))
     return 0
 
 

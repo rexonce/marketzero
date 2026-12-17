@@ -1,5 +1,5 @@
 from scripts.scan_bstock_multiplier_precommitments import MULTIPLIER_TOPIC
-from scripts.watch_bstock_multiplier_websocket import log_symbol, subscription_params
+from scripts.watch_bstock_multiplier_websocket import log_symbol, removal_row, subscription_params
 
 
 def test_subscription_params_covers_all_contracts_and_multiplier_topic():
@@ -12,3 +12,17 @@ def test_log_symbol_uses_case_insensitive_contract_lookup():
     contracts = {"AAA": "0x" + "a" * 40}
     assert log_symbol({"address": ("0x" + "A" * 40)}, contracts) == "AAA"
     assert log_symbol({"address": ("0x" + "b" * 40)}, contracts) is None
+
+
+def test_removal_row_preserves_log_key():
+    contracts = {"AAA": "0x" + "a" * 40}
+    row = removal_row({
+        "address": "0x" + "a" * 40,
+        "transactionHash": "0xabc",
+        "logIndex": "0x2",
+        "blockNumber": "0x10",
+    }, contracts)
+    assert row["event_type"] == "bstock_multiplier_exact_precommitment_removed"
+    assert row["symbol"] == "AAA"
+    assert row["transaction_hash"] == "0xabc"
+    assert row["log_index"] == 2
