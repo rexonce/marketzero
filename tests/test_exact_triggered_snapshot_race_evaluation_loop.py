@@ -34,3 +34,23 @@ def test_pending_entries_deduplicates_and_skips_completed():
 def test_incomplete_evaluation_does_not_mark_entry_complete():
     row = {"status": "evaluated", "arms": [{"status": "evaluated"}, {"status": "not_yet_reached"}]}
     assert evaluation_complete(row) is False
+
+
+def test_evaluate_entry_passes_absolute_paths(monkeypatch, tmp_path):
+    import scripts.exact_triggered_snapshot_race_evaluation_loop as loop
+
+    commands = []
+
+    class Result:
+        returncode = 0
+        stderr = ""
+
+    def fake_run(cmd, **kwargs):
+        commands.append(cmd)
+        return Result()
+
+    monkeypatch.setattr(loop.subprocess, "run", fake_run)
+    row = {"symbol": "SQQQ", "entry_freeze_sha256": "abc"}
+    rel = tmp_path / "relative.jsonl"
+    loop.evaluate_entry(tmp_path, row, rel, rel, rel, rel)
+    assert all(str(tmp_path) in part for part in commands[0] if part.endswith("relative.jsonl"))

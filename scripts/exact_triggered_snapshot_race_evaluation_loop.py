@@ -69,10 +69,10 @@ def evaluate_entry(repo_root: Path, entry: dict, entries_path: Path, spot_dir: P
     cmd = [
         sys.executable,
         str(repo_root / "scripts" / "evaluate_bstock_snapshot_race_forward.py"),
-        "--entry-freeze", str(entries_path),
-        "--spot-race-dir", str(spot_dir),
-        "--futures-depth-dir", str(futures_dir),
-        "--out", str(out),
+        "--entry-freeze", str(entries_path.resolve()),
+        "--spot-race-dir", str(spot_dir.resolve()),
+        "--futures-depth-dir", str(futures_dir.resolve()),
+        "--out", str(out.resolve()),
         "--symbol", str(entry.get("symbol") or ""),
         "--freeze-sha256", str(entry_key(entry)),
     ]
