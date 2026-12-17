@@ -1,0 +1,104 @@
+"""Append exact funding settlement marks by following live mark-price tapes."""
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+import time
+from datetime import datetime, timezone
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+
+from scripts.analyze_leveraged_decay_spot_shadow import append_funding_event_archive
+
+DEFAULT_SYMBOLS = {
+    "SKDDUSDT", "SKUUUSDT", "SOXLUSDT", "SOXSUSDT", "TQQQUSDT", "SQQQUSDT",
+    "INTCUSDT", "INTWUSDT", "MRVLUSDT", "MVLLUSDT", "MUUUSDT", "MUUSDT",
+    "SNDKUSDT", "SNXXUSDT", "QQQUSDT", "SKHYUSDT",
+}
+
+
+def iso(ms: int) -> str:
+    return datetime.fromtimestamp(ms / 1000.0, timezone.utc).isoformat()
+
+
+def current_file(directory: Path) -> Path:
+    now = datetime.now(timezone.utc)
+    return directory / f"binance_execution_stream_{now:%Y%m%d_%H}.jsonl"
+
+
+def tail(symbol_set: set[str], mark_dir: Path, output: Path, poll_seconds: float) -> None:
+    last = {}
+    offsets = {}
+    while True:
+        try:
+            path = current_file(mark_dir)
+            if not path.exists():
+                time.sleep(poll_seconds)
+                continue
+            key = str(path)
+            if key not in offsets:
+                try:
+                    offsets[key] = path.stat().st_size
+                except OSError:
+                    offsets[key] = 0
+            with path.open("r", encoding="utf-8", errors="replace") as handle:
+                handle.seek(offsets[key])
+                lines = handle.readlines()
+                offsets[key] = handle.tell()
+            detected = int(time.time() * 1000)
+            events = {}
+            for line in lines:
+                if "markPriceUpdate" not in line:
+                    continue
+                try:
+                    row = json.loads(line)
+                except json.JSONDecodeError:
+                    continue
+                if row.get("event") != "markPriceUpdate" or row.get("symbol") not in symbol_set:
+                    continue
+                symbol = row["symbol"]
+                data = row.get("data") or {}
+                try:
+                    observed = {
+                        "ms": int(float(row.get("recv_unix")) * 1000),
+                        "symbol": symbol,
+                        "next_funding_ms": int(data["T"]),
+                        "price": float(data["p"]),
+                        "rate": float(data["r"]),
+                    }
+                except (KeyError, TypeError, ValueError):
+                    continue
+                old = last.get(symbol)
+                if old and int(old["next_funding_ms"]) < int(observed["next_funding_ms"]) and int(old["ms"]) < int(old["next_funding_ms"]):
+                    events.setdefault(symbol, []).append({
+                        "boundary_ms": int(old["next_funding_ms"]),
+                        "ms": int(old["ms"]),
+                        "price": float(old["price"]),
+                        "rate": float(old["rate"]),
+                    })
+                last[symbol] = observed
+            if events:
+                append_funding_event_archive(output, events, detected)
+                for symbol, rows in events.items():
+                    for row in rows:
+                        print(iso(detected), "settlement", symbol, row["boundary_ms"], row["rate"], row["price"], flush=True)
+        except Exception as exc:  # noqa: BLE001 - recorder must survive malformed transient rows
+            print(iso(int(time.time() * 1000)), "tailer_error", type(exc).__name__, str(exc), flush=True)
+        time.sleep(poll_seconds)
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--mark-dir", type=Path, default=Path("/home/ubuntu/repos/marketzero/artifacts/binance_execution_stream"))
+    parser.add_argument("--output", type=Path, default=Path("/home/ubuntu/repos/marketzero/artifacts/generic_funding_event_archive.jsonl"))
+    parser.add_argument("--poll-seconds", type=float, default=0.5)
+    parser.add_argument("--symbols", nargs="*", default=sorted(DEFAULT_SYMBOLS))
+    args = parser.parse_args()
+    tail(set(args.symbols), args.mark_dir, args.output, args.poll_seconds)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
