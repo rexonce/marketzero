@@ -100,21 +100,28 @@ def net70_amount_yield_bp(amount_usd: float, execution_price: float) -> float | 
     return 0.7 * amount / price * 10_000.0
 
 
+def component_float(value) -> float:
+    try:
+        return float(value or 0.0)
+    except (TypeError, ValueError):
+        return 0.0
+
+
 def tax_adjusted_amount_usd(event: dict) -> tuple[float, dict]:
     total = float(event.get("dividend_rate_usd") or 0.0)
     components = event.get("distribution_components_usd") if isinstance(event.get("distribution_components_usd"), dict) else event
-    ordinary_income = float(components.get("cash_dividend") or 0.0)
+    ordinary_income = component_float(components.get("cash_dividend"))
     exempt_components = {
-        "short_term_capital_gain": float(components.get("short_term_capital_gain") or 0.0),
-        "long_term_capital_gain": float(components.get("long_term_capital_gain") or 0.0),
-        "return_of_capital": float(components.get("return_of_capital") or 0.0),
+        "short_term_capital_gain": component_float(components.get("short_term_capital_gain")),
+        "long_term_capital_gain": component_float(components.get("long_term_capital_gain")),
+        "return_of_capital": component_float(components.get("return_of_capital")),
     }
     exempt_amount = sum(max(0.0, value) for value in exempt_components.values())
     ordinary_amount = max(0.0, ordinary_income)
     component_sum = exempt_amount + ordinary_amount
     if component_sum <= 0.0 or component_sum + 1e-9 < total:
         ordinary_amount += max(0.0, total - component_sum)
-    adjusted = exempt_amount + 0.7 * ordinary_amount
+    adjusted = min(total, exempt_amount + 0.7 * ordinary_amount)
     detail = {
         **exempt_components,
         "ordinary_income_amount_usd": ordinary_amount,

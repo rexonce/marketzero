@@ -106,3 +106,21 @@ def test_tax_adjusted_amount_falls_back_to_net70_without_components():
     from scripts.issuer_amount_triggered_snapshot_race_monitor import tax_adjusted_amount_usd
     amount, _detail = tax_adjusted_amount_usd({"dividend_rate_usd": 1.0})
     assert round(amount, 8) == 0.7
+
+
+def test_tax_adjusted_amount_ignores_unavailable_components():
+    from scripts.issuer_amount_triggered_snapshot_race_monitor import tax_adjusted_amount_usd
+    amount, _detail = tax_adjusted_amount_usd({
+        "dividend_rate_usd": 1.0,
+        "distribution_components_usd": {"cash_dividend": "N/A", "short_term_capital_gain": "N/A"},
+    })
+    assert round(amount, 8) == 0.7
+
+
+def test_tax_adjusted_amount_never_exceeds_gross_payout():
+    from scripts.issuer_amount_triggered_snapshot_race_monitor import tax_adjusted_amount_usd
+    amount, _detail = tax_adjusted_amount_usd({
+        "dividend_rate_usd": 1.0,
+        "distribution_components_usd": {"short_term_capital_gain": 1.4},
+    })
+    assert amount == 1.0
