@@ -125,3 +125,11 @@ def test_filter_reorged_events_removes_matching_precommitment():
     removal = {"event_type": "bstock_multiplier_exact_precommitment_removed", "transaction_hash": "0xabc", "log_index": 2}
     survivor = {"event_type": "bstock_multiplier_exact_precommitment", "transaction_hash": "0xdef", "log_index": 2}
     assert filter_reorged_events([original, removal, survivor]) == [survivor]
+
+
+def test_filter_reorged_events_restores_reincluded_precommitment():
+    from scripts.exact_triggered_snapshot_race_monitor import filter_reorged_events
+    original = {"event_type": "bstock_multiplier_exact_precommitment", "transaction_hash": "0xabc", "log_index": 2}
+    removal = {"event_type": "bstock_multiplier_exact_precommitment_removed", "transaction_hash": "0xabc", "log_index": 2}
+    reincluded = dict(original, block_number=20)
+    assert filter_reorged_events([original, removal, reincluded]) == [reincluded]

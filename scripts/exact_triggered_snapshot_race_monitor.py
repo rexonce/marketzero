@@ -234,15 +234,16 @@ def trigger_row(event: dict, spot_dir: Path, futures_dir: Path, notional_usd: fl
 
 
 def filter_reorged_events(rows: list[dict]) -> list[dict]:
-    removed = set()
+    active = {}
     for row in rows:
-        if row.get("event_type") == "bstock_multiplier_exact_precommitment_removed" and row.get("transaction_hash"):
-            removed.add((str(row.get("transaction_hash")), int(row.get("log_index") or 0)))
-    return [
-        row for row in rows
-        if row.get("event_type") == "bstock_multiplier_exact_precommitment"
-        and (str(row.get("transaction_hash")), int(row.get("log_index") or 0)) not in removed
-    ]
+        if not row.get("transaction_hash"):
+            continue
+        key = (str(row.get("transaction_hash")), int(row.get("log_index") or 0))
+        if row.get("event_type") == "bstock_multiplier_exact_precommitment":
+            active[key] = row
+        elif row.get("event_type") == "bstock_multiplier_exact_precommitment_removed":
+            active.pop(key, None)
+    return list(active.values())
 
 
 def append_row(path: Path, row: dict) -> None:
