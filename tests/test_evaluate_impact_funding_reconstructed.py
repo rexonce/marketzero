@@ -24,3 +24,28 @@ def test_reconstructed_actual_loading_and_metrics(tmp_path):
     metric = result["metrics"][0]
     assert metric["mae_bps"] == 1.0
     assert metric["coverage_class"] == "interval_files_complete"
+
+
+
+def test_cli_rejects_reconstructed_input_as_output(tmp_path):
+    import subprocess
+    import sys
+
+    archive = tmp_path / "nvdausdt_funding_reconstructed.csv"
+    archive.write_text("calc_time,last_funding_rate\n")
+    freeze = tmp_path / "freeze.jsonl"
+    freeze.write_text("")
+    result = subprocess.run(
+        [
+            sys.executable,
+            "scripts/evaluate_impact_funding_reconstructed.py",
+            "--freeze-state", str(freeze),
+            "--reconstructed-dir", str(tmp_path),
+            "--out", str(archive),
+        ],
+        cwd="/home/ubuntu/repos/marketzero-impact-premium",
+        capture_output=True,
+        text=True,
+    )
+    assert result.returncode != 0
+    assert archive.read_text() == "calc_time,last_funding_rate\n"

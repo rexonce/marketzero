@@ -136,8 +136,9 @@ def main() -> int:
     text = json.dumps(result, indent=2, allow_nan=False)
     if args.out:
         input_paths = {args.freeze_state.resolve()}
+        input_paths.update(path.resolve() for path in args.reconstructed_dir.glob("*_funding_reconstructed.csv"))
         if args.out.resolve() in input_paths:
-            raise ValueError("--out must not overwrite immutable freeze state")
+            raise ValueError("--out must not overwrite freeze state or reconstructed funding inputs")
         args.out.parent.mkdir(parents=True, exist_ok=True)
         args.out.write_text(text + "\n")
     print(text)
