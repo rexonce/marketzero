@@ -87,7 +87,16 @@ def select_entry_freeze(rows: list[dict], symbol: str | None = None, freeze_sha2
 
 def executable_entry_freezes(rows: list[dict], symbol: str | None = None) -> list[dict]:
     attempts = filter_entry_attempts(rows, symbol)
-    executable = [row for row in attempts if row.get("status") == "frozen_entry"]
+    executable = []
+    seen_identities = set()
+    for row in attempts:
+        if row.get("status") != "frozen_entry":
+            continue
+        identity = entry_identity(row) or f"unhashed-row-{len(seen_identities)}"
+        if identity in seen_identities:
+            continue
+        seen_identities.add(identity)
+        executable.append(row)
     if executable:
         return [with_cost_amendments(rows, row) for row in executable]
     if attempts:

@@ -235,3 +235,10 @@ def test_short_opened_after_daylight_special_settlement_but_before_multiplier_ha
     assert arm["special_funding_settlement_utc"].startswith("2026-09-23T00:00:00")
     assert arm["estimated_perp_special_funding_cost_high_usd"] == 0.0
     assert arm["snapshot_credit_eligible"] is True
+
+
+def test_executable_entry_freezes_deduplicates_repeated_hashes():
+    from scripts.evaluate_bstock_snapshot_race_forward import executable_entry_freezes
+    frozen = entry() | {"freeze_sha256": "same"}
+    rows = executable_entry_freezes([frozen, dict(frozen)])
+    assert len(rows) == 1
