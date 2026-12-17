@@ -96,7 +96,7 @@ def tail(symbol_set: set[str], mark_dir: Path, output: Path, poll_seconds: float
                     for symbol, rows in archived_events.items():
                         for row in rows:
                             print(iso(archived_detected), "settlement", symbol, row["boundary_ms"], row["rate"], row["price"], flush=True)
-                except OSError as exc:
+                except Exception as exc:  # noqa: BLE001 - retain settlement events for the next poll
                     pending.append((archived_events, archived_detected))
                     print(iso(detected), "archive_retry_pending", type(exc).__name__, str(exc), flush=True)
         except Exception as exc:  # noqa: BLE001 - recorder must survive malformed transient rows
