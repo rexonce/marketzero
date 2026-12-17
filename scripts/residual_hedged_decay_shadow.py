@@ -230,6 +230,24 @@ def execute_hedge(freeze: dict, events: list[dict], depth_dir: Path, target_ms: 
     return row
 
 
+def has_later_frozen_event(events: list[dict], freeze_hash: str, arm: str, pair: str, target_ms: int) -> bool:
+    return any(
+        event.get("freeze_sha256") == freeze_hash
+        and event.get("arm") == arm
+        and event.get("pair") == pair
+        and event.get("status") == "frozen"
+        and parse_ms(event.get("executed_utc")) > int(target_ms)
+        for event in events
+    )
+
+
+def blocked_backfill_event(freeze: dict, arm: str, pair: str, reason: str, target_ms: int) -> dict:
+    row = {"event_type": EVENT_TYPE, "research_only": True, "live_trading_authorized": False, "freeze_sha256": freeze.get("freeze_sha256"), "arm": arm, "pair": pair, "reason": reason, "executed_utc": iso_ms(target_ms), "status": "failed_closed_nonmonotonic_backfill", "trade_quantity": 0.0}
+    canonical = json.dumps(row, sort_keys=True, separators=(",", ":"))
+    row["event_sha256"] = hashlib.sha256(canonical.encode()).hexdigest()
+    return row
+
+
 def monitor(freeze: dict, events: list[dict], depth_dir: Path, target_ms: int) -> list[dict]:
     out = []
     now = datetime.fromtimestamp(target_ms / 1000.0, timezone.utc)
@@ -254,7 +272,10 @@ def monitor(freeze: dict, events: list[dict], depth_dir: Path, target_ms: int) -
                     due = abs(delta) / (2 * TARGET_NOTIONAL_PER_LEG_USD) > float(config["threshold"])
                     reason = "threshold10"
             if due:
-                out.append(execute_hedge(freeze, events + out, depth_dir, target_ms, arm, opening, reason))
+                if has_later_frozen_event(events + out, freeze.get("freeze_sha256"), arm, pair, target_ms):
+                    out.append(blocked_backfill_event(freeze, arm, pair, str(reason), target_ms))
+                else:
+                    out.append(execute_hedge(freeze, events + out, depth_dir, target_ms, arm, opening, reason))
     return out
 
 

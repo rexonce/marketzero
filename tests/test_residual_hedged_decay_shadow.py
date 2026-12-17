@@ -1,4 +1,4 @@
-from scripts.residual_hedged_decay_shadow import quantities_at, cash_at, net_delta, missing_expected_funding, sell_opening, opening_coverage_missing
+from scripts.residual_hedged_decay_shadow import quantities_at, cash_at, net_delta, missing_expected_funding, sell_opening, opening_coverage_missing, has_later_frozen_event
 
 
 def freeze_row():
@@ -85,3 +85,9 @@ def test_empty_bid_opening_fails_closed_without_raising():
     assert not opening["complete"]
     assert opening["quantity"] == 0.0
     assert opening["vwap"] == 0.0
+
+
+def test_later_frozen_event_blocks_nonmonotonic_backfill():
+    event = {"freeze_sha256": "h", "arm": "daily_hedged", "pair": "QQQ", "status": "frozen", "executed_utc": "1970-01-01T22:30:00+00:00"}
+    assert has_later_frozen_event([event], "h", "daily_hedged", "QQQ", 1)
+    assert not has_later_frozen_event([event], "h", "threshold10_hedged", "QQQ", 1)
