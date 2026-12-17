@@ -26,3 +26,9 @@ from scripts.validate_paired_leveraged_decay_history import row_months
 
 def test_row_months_uses_causal_close_timestamps():
     assert row_months([(1793577600000, 1.0)]) == {"2026-11"}
+
+from scripts.validate_paired_leveraged_decay_history import next_month
+
+
+def test_next_month_crosses_year_boundary():
+    assert next_month("2026-12") == "2027-01"
