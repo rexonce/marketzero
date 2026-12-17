@@ -116,3 +116,20 @@ def test_load_last_agg_ids_recovers_restart_cursor(tmp_path):
     ]
     path.write_text("\n".join(json.dumps(row) for row in rows) + "\n")
     assert load_last_agg_ids(tmp_path) == {"MU": 12, "AVGO": 4}
+
+
+def test_alias_restart_uses_canonical_trade_cursor(tmp_path, monkeypatch):
+    prior = tmp_path / "binance_spot_execution_stream_20261215_21.jsonl"
+    prior.write_text(json.dumps({"type": "spot_agg_trades", "symbol": "NVDA", "trades": [{"agg_id": 12}]}) + "\n")
+    fake = FakeSession()
+    calls = []
+
+    def fake_trades(session, base, after_agg_id=None, limit=100):
+        calls.append((base, after_agg_id))
+        return {"type": "spot_agg_trades", "symbol": "NVDA", "trades": []}
+
+    monkeypatch.setattr("scripts.binance_spot_execution_recorder.requests.Session", lambda: fake)
+    monkeypatch.setattr("scripts.binance_spot_execution_recorder.fetch_agg_trades_row", fake_trades)
+    monkeypatch.setattr("scripts.binance_spot_execution_recorder.time.sleep", lambda _: None)
+    record_spot_execution_data(tmp_path, ["NVDABUSDT"], max_iterations=1)
+    assert calls == [("NVDA", 12)]

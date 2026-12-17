@@ -357,6 +357,12 @@ def record_spot_execution_data(
     max_workers: int = 8,
     max_iterations: int | None = None,
 ) -> None:
+    canonical_depth_symbols = []
+    for symbol in depth_symbols:
+        canonical_base, _token = normalize_bstock_base(symbol)
+        if canonical_base not in canonical_depth_symbols:
+            canonical_depth_symbols.append(canonical_base)
+    depth_symbols = canonical_depth_symbols
     writer = HourlyJsonlWriter(out_dir, prefix="binance_spot_execution_stream")
     leveraged_writer = HourlyJsonlWriter(out_dir, prefix="binance_spot_leveraged_stream")
     session = requests.Session()
