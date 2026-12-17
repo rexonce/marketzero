@@ -49,3 +49,9 @@ def test_cli_rejects_reconstructed_input_as_output(tmp_path):
     )
     assert result.returncode != 0
     assert archive.read_text() == "calc_time,last_funding_rate\n"
+
+
+
+def test_empty_reconstructed_archive_is_skipped(tmp_path):
+    (tmp_path / "nvdausdt_funding_reconstructed.csv").write_text("")
+    assert load_reconstructed_actuals(tmp_path, {"NVDA"}, {1000}) == {}

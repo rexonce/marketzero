@@ -8,6 +8,7 @@ from pathlib import Path
 
 import numpy as np
 import pandas as pd
+from pandas.errors import EmptyDataError
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
@@ -28,7 +29,10 @@ def load_reconstructed_actuals(directory: Path, symbols: set[str], settlements: 
         path = directory / f"{symbol.lower()}usdt_funding_reconstructed.csv"
         if not path.exists():
             continue
-        frame = pd.read_csv(path, usecols=["calc_time", "last_funding_rate"])
+        try:
+            frame = pd.read_csv(path, usecols=["calc_time", "last_funding_rate"])
+        except EmptyDataError:
+            continue
         frame["calc_time"] = pd.to_numeric(frame["calc_time"], errors="coerce")
         frame["last_funding_rate"] = pd.to_numeric(frame["last_funding_rate"], errors="coerce")
         for settlement in settlements:
