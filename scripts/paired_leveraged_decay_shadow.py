@@ -67,7 +67,7 @@ def freeze(depth_dir: Path, target_ms: int) -> dict:
     return row
 
 
-def evaluate(freeze: dict, depth_dir: Path, target_ms: int) -> dict:
+def evaluate(freeze: dict, depth_dir: Path, target_ms: int, mark_dir: Path | None = None) -> dict:
     freeze_ms = parse_ms(freeze["frozen_utc"])
     positions = []
     for opening in freeze.get("openings") or []:
@@ -76,7 +76,7 @@ def evaluate(freeze: dict, depth_dir: Path, target_ms: int) -> dict:
         for leg, payload in opening.get("legs", {}).items():
             positions.append((opening["pair"], leg, payload))
     symbols = {str(payload["symbol"]) for _pair, _leg, payload in positions}
-    scan_rows = funding_event_scan_rows(depth_dir, symbols, freeze_ms, target_ms)
+    scan_rows = funding_event_scan_rows(mark_dir or depth_dir, symbols, freeze_ms, target_ms)
     events = exact_funding_events(scan_rows, symbols, freeze_ms, target_ms)
     rows = []
     missing = []
@@ -137,6 +137,7 @@ def main() -> int:
     parser.add_argument("--depth-dir", type=Path, default=Path("/home/ubuntu/repos/marketzero/artifacts/binance_execution_depth_stream"))
     parser.add_argument("--freeze-file", type=Path, default=Path("/home/ubuntu/repos/marketzero/artifacts/paired_leveraged_decay_shadow_freeze.jsonl"))
     parser.add_argument("--events-out", type=Path, default=Path("/home/ubuntu/repos/marketzero/artifacts/paired_leveraged_decay_shadow_events.jsonl"))
+    parser.add_argument("--mark-dir", type=Path, default=Path("/home/ubuntu/repos/marketzero/artifacts/binance_execution_stream"))
     parser.add_argument("--target-utc")
     args = parser.parse_args()
     target_ms = parse_ms(args.target_utc) if args.target_utc else int(datetime.now(timezone.utc).timestamp() * 1000)
@@ -149,7 +150,7 @@ def main() -> int:
         if not frozen:
             print(json.dumps({"status": "no_causally_available_paired_shadow"}))
             return 2
-        row = evaluate(frozen[-1], args.depth_dir, target_ms)
+        row = evaluate(frozen[-1], args.depth_dir, target_ms, mark_dir=args.mark_dir)
         append(args.events_out, row)
     print(json.dumps(row, sort_keys=True))
     return 0
