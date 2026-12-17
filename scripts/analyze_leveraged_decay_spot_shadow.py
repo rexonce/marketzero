@@ -186,11 +186,15 @@ def main() -> int:
     parser.add_argument("--target-utc")
     args = parser.parse_args()
     freezes = [row for row in read_jsonl(args.freeze_file) if row.get("freeze_type") == "leveraged_decay_spot_hedged_shadow_v0_1"]
-    frozen = [row for row in freezes if any(opening.get("status") == "frozen" for opening in row.get("openings") or [])]
-    if not frozen:
-        print(json.dumps({"status": "no_frozen_spot_shadow"}))
-        return 2
     target_ms = parse_ms(args.target_utc) if args.target_utc else int(datetime.now(timezone.utc).timestamp() * 1000)
+    frozen = [
+        row
+        for row in freezes
+        if parse_ms(row.get("frozen_utc")) <= target_ms and any(opening.get("status") == "frozen" for opening in row.get("openings") or [])
+    ]
+    if not frozen:
+        print(json.dumps({"status": "no_causally_available_frozen_spot_shadow"}))
+        return 2
     row = evaluate(frozen[-1], args.spot_dir, args.perp_depth_dir, args.mark_dir, target_ms)
     args.out.parent.mkdir(parents=True, exist_ok=True)
     with args.out.open("a", encoding="utf-8") as handle:
