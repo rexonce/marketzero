@@ -1,0 +1,48 @@
+from scripts.exact_triggered_snapshot_race_monitor import canonical_symbol, edge_metrics, exact_increment_bp, rehash_trigger_row
+
+
+def event(symbol="SQQQB"):
+    return {
+        "symbol": symbol,
+        "old_multiplier": 1.0,
+        "new_multiplier": 1.01,
+        "effective_at_unix": 1_800_000_000,
+        "effective_at_utc": "2027-01-15T00:00:00Z",
+        "transaction_hash": "0xabc",
+        "log_index": 0,
+    }
+
+
+def test_exact_increment_bp_uses_relative_increment():
+    assert round(exact_increment_bp(event()), 9) == 100.0
+
+
+def test_nonpositive_increment_is_rejected():
+    row = event()
+    row["new_multiplier"] = 0.9
+    assert exact_increment_bp(row) is None
+
+
+def test_symbol_normalization_strips_bstock_suffix():
+    assert canonical_symbol("SQQQB") == "SQQQ"
+
+
+def test_edge_metrics_charge_roundtrip_cost_and_basis_discount():
+    row = {
+        "entry": {
+            "spot_entry_cost_bp_vs_mid": 5.0,
+            "perp_entry_cost_bp_vs_mid": 2.0,
+            "spot_perp_mid_basis_bp": 3.0,
+        }
+    }
+    out = edge_metrics(row, 100.0)
+    assert out["modeled_roundtrip_visible_cost_bp"] == 14.0
+    assert out["basis_discount_cost_bp"] == 3.0
+    assert out["expected_net_edge_bp"] == 45.0
+
+
+def test_rehash_preserves_inner_freeze_hash():
+    row = {"freeze_sha256": "inner", "symbol": "SQQQ"}
+    out = rehash_trigger_row(row)
+    assert out["entry_freeze_sha256"] == "inner"
+    assert out["freeze_sha256"] != "inner"
