@@ -51,10 +51,10 @@ def depth_levels(row: dict, bid_key: str, ask_key: str) -> tuple[list, list]:
 
 
 def select_entry_freeze(rows: list[dict]) -> dict:
-    frozen = [row for row in rows if row.get("status") == "frozen_entry" and row.get("snapshot_utc")]
-    if not frozen:
+    attempts = [row for row in rows if row.get("freeze_type") == "bstock_snapshot_race_entry_v1"]
+    if not attempts:
         return rows[-1]
-    entry = dict(frozen[-1])
+    entry = dict(attempts[-1])
     amendments = [row for row in rows if row.get("amends_freeze_sha256") == entry.get("freeze_sha256")]
     if amendments:
         entry["cost_policy_amendments"] = amendments

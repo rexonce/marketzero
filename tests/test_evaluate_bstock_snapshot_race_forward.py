@@ -11,6 +11,7 @@ def depth(ts, bids, asks, futures=False):
 def entry():
     return {
         "status": "frozen_entry",
+        "freeze_type": "bstock_snapshot_race_entry_v1",
         "symbol": "CRM",
         "snapshot_utc": "2026-12-17T01:00:00Z",
         "decision_utc": "2026-12-16T22:55:00Z",
@@ -138,3 +139,16 @@ def test_select_entry_freeze_ignores_cost_policy_amendment_rows():
     assert selected["status"] == "frozen_entry"
     assert selected["snapshot_utc"] == "2026-12-17T01:00:00Z"
     assert selected["cost_policy_amendments"] == [amendment]
+
+
+def test_select_entry_freeze_uses_latest_freeze_attempt_even_when_fail_closed():
+    from scripts.evaluate_bstock_snapshot_race_forward import select_entry_freeze
+    frozen = entry()
+    failed = {
+        "status": "fail_closed_missing_causal_executable_depth",
+        "freeze_type": "bstock_snapshot_race_entry_v1",
+        "symbol": "CRM",
+        "snapshot_utc": frozen["snapshot_utc"],
+    }
+    assert select_entry_freeze([frozen, failed])["status"] == failed["status"]
+    assert select_entry_freeze([failed, frozen])["status"] == "frozen_entry"
