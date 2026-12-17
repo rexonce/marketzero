@@ -230,7 +230,7 @@ def monitor(freeze: dict, events: list[dict], depth_dir: Path, target_ms: int) -
         pair = opening["pair"]
         spec = PAIRS[pair]
         for arm, config in ARMS.items():
-            already = [event for event in events if event.get("freeze_sha256") == freeze.get("freeze_sha256") and event.get("arm") == arm and event.get("pair") == pair and event.get("status") == "frozen"]
+            already = [event for event in events if event.get("freeze_sha256") == freeze.get("freeze_sha256") and event.get("arm") == arm and event.get("pair") == pair and event.get("status") == "frozen" and parse_ms(event.get("executed_utc")) <= int(target_ms)]
             due = False
             reason = None
             if config["schedule"] == "daily" and now.weekday() < 5 and now.hour == 22:
