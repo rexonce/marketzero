@@ -1,0 +1,30 @@
+from scripts.impact_premium_forecast_tailer import forecast_from_minutes, funding_rate_from_average
+
+
+def test_funding_rate_clamp_matches_zero_deadband():
+    assert funding_rate_from_average(0.0001) == 0.0
+    assert funding_rate_from_average(-0.0001) == 0.0
+    assert abs(funding_rate_from_average(0.001) - 0.0005) < 1e-12
+    assert abs(funding_rate_from_average(-0.001) + 0.0005) < 1e-12
+
+
+def test_forecast_uses_position_weights_and_future_extrapolation():
+    start = 1_000_000_000
+    boundary = start + 480 * 60_000
+    cutoff = start + 59 * 60_000
+    rows = {start + i * 60_000: {"premium": 0.001, "sample_count": 100} for i in range(60)}
+    fc = forecast_from_minutes(rows, start, boundary, cutoff)
+    assert fc["coverage_ratio"] == 1.0
+    assert fc["valid_positions"] == 60
+    assert fc["estimates"]["zero_future"]["avg_premium"] < 0.0001
+    assert abs(fc["estimates"]["interval_mean"]["avg_premium"] - 0.001) < 1e-12
+
+
+def test_gap_positions_are_extrapolated_except_zero_future():
+    start = 1_000_000_000
+    boundary = start + 480 * 60_000
+    cutoff = start + 9 * 60_000
+    rows = {start: {"premium": 0.001, "sample_count": 100}}
+    fc = forecast_from_minutes(rows, start, boundary, cutoff)
+    assert fc["coverage_ratio"] == 0.1
+    assert fc["estimates"]["zero_future"]["avg_premium"] < fc["estimates"]["last1"]["avg_premium"]

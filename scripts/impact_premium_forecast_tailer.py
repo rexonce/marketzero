@@ -1,0 +1,273 @@
+"""Freeze causal funding forecasts reconstructed from impact-premium minute bars."""
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+import time
+from collections import defaultdict
+from datetime import datetime, timezone
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+
+from scripts.impact_premium_tailer import DEFAULT_SYMBOLS
+from scripts.leveraged_decay_perp_paper import iso_ms
+
+FUNDING_INTERVAL_MINUTES = 480
+TARGET_HORIZON_MINUTES = [300, 240, 180, 120, 60, 30, 15]
+MODELS = ["zero_future", "last1", "mean15", "mean60", "interval_mean"]
+
+
+def minute_rows(path: Path) -> dict[str, dict[int, dict]]:
+    rows = defaultdict(dict)
+    if not path.exists():
+        return rows
+    with path.open("r", encoding="utf-8") as handle:
+        for line in handle:
+            try:
+                row = json.loads(line)
+            except json.JSONDecodeError:
+                continue
+            if row.get("event_type") != "impact_premium_minute_v0_1":
+                continue
+            symbol = str(row.get("symbol"))
+            minute_ms = int(row.get("minute_ms") or 0)
+            old = rows[symbol].get(minute_ms)
+            score = (int(row.get("sample_count") or 0), bool(row.get("backfill_complete_minute")), int(row.get("written_ms") or 0))
+            old_score = (-1, False, -1) if old is None else (int(old.get("sample_count") or 0), bool(old.get("backfill_complete_minute")), int(old.get("written_ms") or 0))
+            if old is None or score > old_score:
+                rows[symbol][minute_ms] = row
+    return rows
+
+
+def tail_lines(path: Path, tail_bytes: int = 3_000_000) -> list[str]:
+    if not path.exists():
+        return []
+    with path.open("rb") as handle:
+        handle.seek(0, 2)
+        size = handle.tell()
+        start = max(0, size - tail_bytes)
+        handle.seek(start)
+        text = handle.read().decode("utf-8", errors="replace")
+    if start:
+        text = text.split("\n", 1)[-1]
+    return text.splitlines()
+
+
+def latest_mark_state(mark_dir: Path, symbols: set[str], now_ms: int, max_age_ms: int = 10_000) -> dict[str, dict]:
+    moment = datetime.fromtimestamp(now_ms / 1000, timezone.utc)
+    paths = [mark_dir / f"binance_execution_stream_{moment:%Y%m%d_%H}.jsonl"]
+    state = {}
+    for path in paths:
+        for line in reversed(tail_lines(path)):
+            if "markPriceUpdate" not in line:
+                continue
+            try:
+                row = json.loads(line)
+            except json.JSONDecodeError:
+                continue
+            symbol = row.get("symbol")
+            if symbol not in symbols or symbol in state or row.get("event") != "markPriceUpdate":
+                continue
+            try:
+                data = row.get("data") or {}
+                recv_ms = int(float(row.get("recv_unix")) * 1000)
+                state[symbol] = {
+                    "recv_ms": recv_ms,
+                    "next_funding_ms": int(data["T"]),
+                    "displayed_rate": float(data.get("r") or 0.0),
+                    "index_price": float(data.get("i") or 0.0),
+                    "stale": bool(now_ms - recv_ms > max_age_ms),
+                }
+            except (KeyError, TypeError, ValueError):
+                continue
+            if len(state) == len(symbols):
+                break
+    return state
+
+
+def funding_rate_from_average(avg_premium: float) -> float:
+    return avg_premium + max(-0.0005, min(0.0005, -avg_premium))
+
+
+def forecast_from_minutes(by_minute: dict[int, dict], interval_start_ms: int, boundary_ms: int, cutoff_ms: int) -> dict:
+    weights = list(range(1, FUNDING_INTERVAL_MINUTES + 1))
+    total_weight = sum(weights)
+    minute_start = interval_start_ms
+    elapsed_positions = max(0, int((cutoff_ms - minute_start) // 60_000) + 1)
+    elapsed_positions = min(elapsed_positions, FUNDING_INTERVAL_MINUTES)
+    valid = {}
+    for minute_ms, row in by_minute.items():
+        position = int((minute_ms - minute_start) // 60_000) + 1
+        if minute_ms < minute_start or minute_ms > cutoff_ms or position < 1 or position > FUNDING_INTERVAL_MINUTES:
+            continue
+        try:
+            premium = float(row["premium"])
+        except (KeyError, TypeError, ValueError):
+            continue
+        if premium == premium:
+            valid[position] = row
+    valid_positions = sorted(valid)
+    premiums = [float(valid[pos]["premium"]) for pos in valid_positions]
+    known_weighted = sum(pos * float(valid[pos]["premium"]) for pos in valid_positions)
+    future_positions = set(range(elapsed_positions + 1, FUNDING_INTERVAL_MINUTES + 1))
+    gap_positions = set(range(1, elapsed_positions + 1)) - set(valid_positions)
+    unknown_weight = sum(pos for pos in future_positions | gap_positions)
+    known_weight = total_weight - unknown_weight
+    coverage_ratio = len(valid_positions) / elapsed_positions if elapsed_positions else 0.0
+    sample_counts = [int(valid[pos].get("sample_count") or 0) for pos in valid_positions]
+    mean_samples = sum(sample_counts) / len(sample_counts) if sample_counts else 0.0
+    estimates = {}
+    for model in MODELS:
+        if model == "zero_future":
+            future_value = 0.0
+        elif model == "last1":
+            future_value = premiums[-1] if premiums else 0.0
+        elif model == "mean15":
+            vals = premiums[-15:]
+            future_value = sum(vals) / len(vals) if vals else 0.0
+        elif model == "mean60":
+            vals = premiums[-60:]
+            future_value = sum(vals) / len(vals) if vals else 0.0
+        elif model == "interval_mean":
+            future_value = sum(premiums) / len(premiums) if premiums else 0.0
+        else:
+            raise ValueError(model)
+        unknown_contribution = future_value * unknown_weight if model != "zero_future" else 0.0
+        avg = (known_weighted + unknown_contribution) / total_weight
+        estimates[model] = {
+            "future_value": future_value,
+            "avg_premium": avg,
+            "funding_rate": funding_rate_from_average(avg),
+        }
+    return {
+        "coverage_ratio": coverage_ratio,
+        "mean_sample_count": mean_samples,
+        "valid_positions": len(valid_positions),
+        "elapsed_positions": elapsed_positions,
+        "known_weight_fraction": known_weight / total_weight,
+        "unknown_weight_fraction": unknown_weight / total_weight,
+        "estimates": estimates,
+    }
+
+
+def existing_keys(path: Path) -> set[tuple]:
+    keys = set()
+    if path.exists():
+        with path.open("r", encoding="utf-8") as handle:
+            for line in handle:
+                try:
+                    row = json.loads(line)
+                except json.JSONDecodeError:
+                    continue
+                if row.get("event_type") == "impact_premium_funding_forecast_v0_1":
+                    keys.add((str(row.get("symbol")), int(row.get("boundary_ms") or 0), int(row.get("target_horizon_minutes") or 0), str(row.get("model"))))
+    return keys
+
+
+def append_rows(path: Path, rows: list[dict]) -> None:
+    if not rows:
+        return
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with path.open("a", encoding="utf-8") as handle:
+        for row in rows:
+            handle.write(json.dumps(row, sort_keys=True) + "\n")
+
+
+def tail(symbols: set[str], minute_path: Path, mark_dir: Path, output: Path, poll_seconds: float, once: bool = False) -> None:
+    written = existing_keys(output)
+    while True:
+        now_ms = int(time.time() * 1000)
+        rows = minute_rows(minute_path)
+        marks = latest_mark_state(mark_dir, symbols, now_ms)
+        out = []
+        for symbol in sorted(symbols):
+            mark = marks.get(symbol)
+            if not mark or mark.get("stale"):
+                continue
+            boundary_ms = int(mark["next_funding_ms"])
+            if now_ms >= boundary_ms:
+                continue
+            interval_start_ms = boundary_ms - FUNDING_INTERVAL_MINUTES * 60_000
+            cutoff_ms = ((now_ms - 10_000) // 60_000) * 60_000 - 60_000
+            if cutoff_ms < interval_start_ms:
+                continue
+            fc = forecast_from_minutes(rows.get(symbol, {}), interval_start_ms, boundary_ms, cutoff_ms)
+            for horizon in TARGET_HORIZON_MINUTES:
+                if boundary_ms - now_ms > horizon * 60_000:
+                    continue
+                if fc["coverage_ratio"] < 0.90 or fc["mean_sample_count"] < 30.0:
+                    key = (symbol, boundary_ms, horizon, "fail_closed")
+                    if key not in written:
+                        out.append({
+                            "event_type": "impact_premium_funding_forecast_v0_1",
+                            "research_only": True,
+                            "status": "fail_closed_insufficient_coverage",
+                            "symbol": symbol,
+                            "boundary_ms": boundary_ms,
+                            "boundary_utc": iso_ms(boundary_ms),
+                            "target_horizon_minutes": horizon,
+                            "actual_horizon_minutes": (boundary_ms - now_ms) / 60_000,
+                            "model": "fail_closed",
+                            "coverage_ratio": fc["coverage_ratio"],
+                            "mean_sample_count": fc["mean_sample_count"],
+                            "frozen_ms": now_ms,
+                            "frozen_utc": iso_ms(now_ms),
+                        })
+                        written.add(key)
+                    continue
+                for model in MODELS:
+                    key = (symbol, boundary_ms, horizon, model)
+                    if key in written:
+                        continue
+                    est = fc["estimates"][model]
+                    out.append({
+                        "event_type": "impact_premium_funding_forecast_v0_1",
+                        "research_only": True,
+                        "status": "frozen",
+                        "symbol": symbol,
+                        "boundary_ms": boundary_ms,
+                        "boundary_utc": iso_ms(boundary_ms),
+                        "target_horizon_minutes": horizon,
+                        "actual_horizon_minutes": (boundary_ms - now_ms) / 60_000,
+                        "model": model,
+                        "prediction": est["funding_rate"],
+                        "prediction_bp": est["funding_rate"] * 10_000,
+                        "predicted_avg_premium": est["avg_premium"],
+                        "future_value": est["future_value"],
+                        "coverage_ratio": fc["coverage_ratio"],
+                        "mean_sample_count": fc["mean_sample_count"],
+                        "valid_positions": fc["valid_positions"],
+                        "elapsed_positions": fc["elapsed_positions"],
+                        "known_weight_fraction": fc["known_weight_fraction"],
+                        "unknown_weight_fraction": fc["unknown_weight_fraction"],
+                        "data_cutoff_ms": cutoff_ms,
+                        "data_cutoff_utc": iso_ms(cutoff_ms),
+                        "displayed_rate_at_freeze": mark["displayed_rate"],
+                        "index_price_at_freeze": mark["index_price"],
+                        "frozen_ms": now_ms,
+                        "frozen_utc": iso_ms(now_ms),
+                    })
+                    written.add(key)
+        append_rows(output, out)
+        if once:
+            return
+        time.sleep(poll_seconds)
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--minute-path", type=Path, default=Path("/home/ubuntu/repos/marketzero/artifacts/impact_premium_minute.jsonl"))
+    parser.add_argument("--mark-dir", type=Path, default=Path("/home/ubuntu/repos/marketzero/artifacts/binance_execution_stream"))
+    parser.add_argument("--output", type=Path, default=Path("/home/ubuntu/repos/marketzero/artifacts/impact_premium_funding_forecast_freeze.jsonl"))
+    parser.add_argument("--poll-seconds", type=float, default=15.0)
+    parser.add_argument("--symbols", nargs="*", default=sorted(DEFAULT_SYMBOLS))
+    parser.add_argument("--once", action="store_true")
+    args = parser.parse_args()
+    tail(set(args.symbols), args.minute_path, args.mark_dir, args.output, args.poll_seconds, args.once)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
