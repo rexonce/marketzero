@@ -5,7 +5,7 @@ import argparse
 import json
 import sys
 import time
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
@@ -23,31 +23,49 @@ def iso(ms: int) -> str:
     return datetime.fromtimestamp(ms / 1000.0, timezone.utc).isoformat()
 
 
+def hourly_file(directory: Path, moment: datetime) -> Path:
+    return directory / f"binance_execution_stream_{moment:%Y%m%d_%H}.jsonl"
+
+
 def current_file(directory: Path) -> Path:
+    return hourly_file(directory, datetime.now(timezone.utc))
+
+
+def candidate_files(directory: Path) -> list[Path]:
     now = datetime.now(timezone.utc)
-    return directory / f"binance_execution_stream_{now:%Y%m%d_%H}.jsonl"
+    paths = []
+    for moment in (now - timedelta(hours=1), now):
+        path = hourly_file(directory, moment)
+        if path.exists() and path not in paths:
+            paths.append(path)
+    return paths
 
 
 def tail(symbol_set: set[str], mark_dir: Path, output: Path, poll_seconds: float) -> None:
     last = {}
     offsets = {}
     pending = []
+    bootstrapped = False
     while True:
         try:
-            path = current_file(mark_dir)
-            if not path.exists():
+            paths = candidate_files(mark_dir)
+            if not paths:
                 time.sleep(poll_seconds)
                 continue
-            key = str(path)
-            if key not in offsets:
-                try:
-                    offsets[key] = path.stat().st_size
-                except OSError:
-                    offsets[key] = 0
-            with path.open("r", encoding="utf-8", errors="replace") as handle:
-                handle.seek(offsets[key])
-                lines = handle.readlines()
-                offsets[key] = handle.tell()
+            lines = []
+            next_offsets = {}
+            for path in paths:
+                key = str(path)
+                if key not in offsets:
+                    try:
+                        offsets[key] = path.stat().st_size if not bootstrapped else 0
+                    except OSError:
+                        offsets[key] = 0
+                with path.open("r", encoding="utf-8", errors="replace") as handle:
+                    handle.seek(offsets[key])
+                    lines.extend(handle.readlines())
+                    next_offsets[key] = handle.tell()
+            bootstrapped = True
             detected = int(time.time() * 1000)
             events = {}
             for line in lines:
@@ -99,6 +117,7 @@ def tail(symbol_set: set[str], mark_dir: Path, output: Path, poll_seconds: float
                 except Exception as exc:  # noqa: BLE001 - retain settlement events for the next poll
                     pending.append((archived_events, archived_detected))
                     print(iso(detected), "archive_retry_pending", type(exc).__name__, str(exc), flush=True)
+            offsets.update(next_offsets)
         except Exception as exc:  # noqa: BLE001 - recorder must survive malformed transient rows
             print(iso(int(time.time() * 1000)), "tailer_error", type(exc).__name__, str(exc), flush=True)
         time.sleep(poll_seconds)
