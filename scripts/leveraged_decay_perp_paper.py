@@ -26,6 +26,8 @@ PERP_TAKER_FEE_RATE = 0.0004
 QUOTE_MAX_AGE_MS = 10_000
 REBALANCE_HOUR_UTC = 21
 REBALANCE_MINUTE_UTC = 5
+REBALANCE_RETRY_GRACE_MS = 15 * 60_000
+TERMINAL_REBALANCE_STATUS = "failed_closed_missing_causal_depth_or_mark"
 
 
 def utc_now() -> str:
@@ -189,6 +191,15 @@ def apply_trade(state: dict, symbol: str, signed_quantity: float, price: float) 
 
 def matches_freeze(event: dict, freeze: dict) -> bool:
     return str(event.get("freeze_sha256") or "") == str(freeze.get("freeze_sha256") or "")
+
+
+def terminal_rebalance_event(target_ms: int) -> dict:
+    return {
+        "event_type": "leveraged_decay_paper_rebalance",
+        "status": TERMINAL_REBALANCE_STATUS,
+        "scheduled_utc": iso_ms(target_ms),
+        "trades": [],
+    }
 
 
 def positions_at_time(freeze: dict, events: list[dict], target_ms: int) -> dict:
@@ -563,7 +574,7 @@ def run_monitor(freeze_path: Path, events_path: Path, depth_dir: Path, mark_dir:
         freeze_ms = parse_ms(freeze["frozen_utc"])
         now_ms = int(time.time() * 1000)
         processed_funding = {parse_ms(e["boundary_utc"]) for e in events if matches_freeze(e, freeze) and e.get("event_type") == "leveraged_decay_paper_funding" and e.get("status") == "applied"}
-        processed_rebalance = {parse_ms(e["scheduled_utc"]) for e in events if matches_freeze(e, freeze) and e.get("event_type") == "leveraged_decay_paper_rebalance" and e.get("status") == "executed_paper_rebalance"}
+        processed_rebalance = {parse_ms(e["scheduled_utc"]) for e in events if matches_freeze(e, freeze) and e.get("event_type") == "leveraged_decay_paper_rebalance" and e.get("status") in {"executed_paper_rebalance", TERMINAL_REBALANCE_STATUS}}
         actions = []
         for boundary in due_unprocessed_times(funding_boundaries(freeze_ms, now_ms), processed_funding):
             actions.append((boundary, "funding"))
@@ -575,7 +586,10 @@ def run_monitor(freeze_path: Path, events_path: Path, depth_dir: Path, mark_dir:
             if kind == "funding":
                 event = funding_event(state, mark_dir, target_ms, positions=positions_at_time(freeze, events, target_ms))
             else:
-                event = rebalance_event(state, depth_dir, mark_dir, target_ms)
+                if now_ms > target_ms + REBALANCE_RETRY_GRACE_MS:
+                    event = terminal_rebalance_event(target_ms)
+                else:
+                    event = rebalance_event(state, depth_dir, mark_dir, target_ms)
             event["research_only"] = True
             event["freeze_sha256"] = freeze.get("freeze_sha256")
             duplicate_unresolved = (
@@ -591,7 +605,7 @@ def run_monitor(freeze_path: Path, events_path: Path, depth_dir: Path, mark_dir:
             if not duplicate_unresolved:
                 append_jsonl(events_path, event)
                 events.append(event)
-            if kind == "rebalance" and event.get("status") != "executed_paper_rebalance":
+            if kind == "rebalance" and event.get("status") not in {"executed_paper_rebalance", TERMINAL_REBALANCE_STATUS}:
                 # Later hedge adjustments must not bypass an unexecuted earlier adjustment;
                 # otherwise a later retry could not be inserted without invalidating their sizes.
                 break

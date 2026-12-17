@@ -128,3 +128,10 @@ def test_positions_at_settlement_ignore_later_rebalance():
     }
     assert positions_at_time(freeze, [later_rebalance], boundary)["MUUSDT"] == 5.0
     assert positions_at_time(freeze, [later_rebalance], boundary + 50_000_000)["MUUSDT"] == 12.0
+
+
+def test_terminal_rebalance_event_is_inert():
+    from scripts.leveraged_decay_perp_paper import TERMINAL_REBALANCE_STATUS, terminal_rebalance_event
+    event = terminal_rebalance_event(parse_ms("2026-12-17T21:05:00Z"))
+    assert event["status"] == TERMINAL_REBALANCE_STATUS
+    assert event["trades"] == []
