@@ -309,15 +309,12 @@ def main() -> int:
     canonical_base, _ = normalize_bstock_base(args.symbol)
     spot_keep = lambda row: row.get("symbol") == canonical_base and is_spot_depth_row(row)  # noqa: E731
     futures_keep = lambda row: row.get("symbol") == f"{canonical_base}USDT" and row.get("event") == "depthUpdate"  # noqa: E731
-    spot_rows = read_rows(spot_paths, keep=spot_keep)
-    futures_rows = read_rows(futures_paths, keep=futures_keep)
+    # Mixed websocket/REST tapes have different sizes, so independent tail reads can
+    # load an older REST book while truncating a fresher websocket book.  Freezes are
+    # infrequent and correctness-critical; stream full tapes with symbol filtering.
+    spot_rows = read_rows(spot_paths, tail_bytes=None, keep=spot_keep)
+    futures_rows = read_rows(futures_paths, tail_bytes=None, keep=futures_keep)
     row = freeze_entry(spot_rows, futures_rows, args.symbol, snapshot_ms, decision_ms, args.forecast_net_increment_bp, args.notional_usd)
-    if row.get("status") == "fail_closed_missing_causal_executable_depth":
-        full_spot_rows = read_rows(spot_paths, tail_bytes=None, keep=spot_keep)
-        full_futures_rows = read_rows(futures_paths, tail_bytes=None, keep=futures_keep)
-        if len(full_spot_rows) != len(spot_rows) or len(full_futures_rows) != len(futures_rows):
-            row = freeze_entry(full_spot_rows, full_futures_rows, args.symbol, snapshot_ms, decision_ms, args.forecast_net_increment_bp, args.notional_usd)
-            row["full_tape_fallback_used"] = True
     row["frozen_at_utc"] = utc_now()
     args.out.parent.mkdir(parents=True, exist_ok=True)
     with args.out.open("a", encoding="utf-8") as handle:
