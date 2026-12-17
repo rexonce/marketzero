@@ -46,6 +46,8 @@ def load_spot_stream_rows(paths: list[Path]) -> tuple[pd.DataFrame, pd.DataFrame
                 elif row.get("type") == "spot_agg_trades":
                     recv_ms = int(row.get("recv_ms") or 0)
                     symbol = str(row.get("symbol") or "")
+                    if symbol:
+                        trade_coverage_symbols.add(symbol)
                     for trade in row.get("trades") or []:
                         try:
                             trade_rows.append({

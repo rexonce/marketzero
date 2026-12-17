@@ -80,3 +80,19 @@ def test_loader_deduplicates_mirrored_trades_and_tracks_depth_coverage(tmp_path)
     assert len(loaded_trades) == 1
     assert coverage == {"AAA"}
     assert set(loaded_quotes["symbol"]) == {"AAA", "BBB"}
+
+
+def test_trade_rows_count_as_coverage_when_depth_snapshot_missing(tmp_path):
+    import json
+    from scripts.validate_binance_spot_queue_execution import analyze_spot_queue_execution
+
+    path = tmp_path / "tape.jsonl"
+    rows = [
+        {"type": "spot_book_ticker", "recv_ms": 0, "symbols": {"AAA": {"bid": 99, "ask": 101, "bid_qty": 1, "ask_qty": 1}, "BBB": {"bid": 9, "ask": 11, "bid_qty": 1, "ask_qty": 1}}},
+        {"type": "spot_book_ticker", "recv_ms": 70_000, "symbols": {"AAA": {"bid": 99, "ask": 101, "bid_qty": 1, "ask_qty": 1}, "BBB": {"bid": 9, "ask": 11, "bid_qty": 1, "ask_qty": 1}}},
+        {"type": "spot_agg_trades", "symbol": "BBB", "recv_ms": 2, "trades": [{"agg_id": 7, "price": 9.0, "quantity": 2.0, "trade_time_ms": 2, "buyer_maker": True}]},
+    ]
+    path.write_text("\n".join(json.dumps(row) for row in rows) + "\n")
+    out = analyze_spot_queue_execution([path], 30.0, 60.0, (30,))
+    assert out["trade_coverage_symbols"] == ["BBB"]
+    assert {row["symbol"] for row in out["summary"]["symbols"]} == {"BBB"}
