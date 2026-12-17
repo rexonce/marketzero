@@ -251,11 +251,11 @@ def scan_once(rpc_url: str, contracts: dict[str, str], out: Path, lookback_block
         complete_through = saved_checkpoint
 
     normal_complete = collect_rows(contracts, scan_start, confirmed_latest)
-    if not has_prior_heartbeat and normal_complete and complete_through == confirmed_latest:
+    if not has_prior_heartbeat and normal_complete:
         covered_now = set(contracts)
     else:
         covered_now = previously_covered | newly_covered
-    scan_complete = not errors and normal_complete and complete_through == confirmed_latest
+    scan_complete = not errors and normal_complete
     heartbeat = {
         "event_type": "bstock_multiplier_precommitment_scan_heartbeat",
         "research_only": True,
