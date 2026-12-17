@@ -43,7 +43,7 @@ def read_jsonl(path: Path) -> list[dict]:
     return rows
 
 
-def exact_amount_rows(rows: list[dict], min_ex_date: str | None = None) -> dict[tuple[str, str], dict]:
+def exact_amount_rows(rows: list[dict], min_ex_date: str | None = None, asof_ms: int | None = None) -> dict[tuple[str, str], dict]:
     latest = {}
     for row in rows:
         symbol_raw = row.get("symbol")
@@ -63,6 +63,8 @@ def exact_amount_rows(rows: list[dict], min_ex_date: str | None = None) -> dict[
             amount = float(amount)
             captured_ms = parse_ms(row.get("captured_utc"))
         except (ValueError, TypeError):
+            continue
+        if asof_ms is not None and captured_ms > int(asof_ms):
             continue
         if symbol not in LEVERAGED_SYMBOLS or amount < 0.0:
             continue
@@ -179,8 +181,8 @@ def main() -> int:
     args = parser.parse_args()
     seen = seen_event_keys(args.out)
     while True:
-        events = exact_amount_rows(read_jsonl(args.calendar_path), args.min_ex_date)
         now_ms = int(time.time() * 1000.0)
+        events = exact_amount_rows(read_jsonl(args.calendar_path), args.min_ex_date, now_ms)
         for key, event in sorted(events.items()):
             if key in seen or int(event["captured_ms"]) > now_ms:
                 continue

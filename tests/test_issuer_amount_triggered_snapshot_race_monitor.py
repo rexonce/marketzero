@@ -53,3 +53,12 @@ def test_later_zero_amount_supersedes_earlier_positive_amount():
     positive = amount_row(amount=0.5, captured="2026-12-22T21:30:00Z")
     cancelled = amount_row(amount=0.0, captured="2026-12-22T21:45:00Z")
     assert exact_amount_rows([positive, cancelled]) == {}
+
+
+def test_future_correction_does_not_suppress_currently_valid_amount():
+    positive = amount_row(amount=0.5, captured="2026-12-22T21:30:00Z")
+    future_cancel = amount_row(amount=0.0, captured="2026-12-22T21:45:00Z")
+    asof = parse_ms("2026-12-22T21:40:00Z")
+    rows = exact_amount_rows([positive, future_cancel], asof_ms=asof)
+    assert rows[("SQQQ", "2026-12-23")]["dividend_rate_usd"] == 0.5
+    assert exact_amount_rows([positive, future_cancel], asof_ms=parse_ms("2026-12-22T21:46:00Z")) == {}
