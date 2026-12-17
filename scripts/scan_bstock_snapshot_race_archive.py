@@ -266,7 +266,8 @@ def archive_dates_covered(paths: list[Path]) -> set[str]:
 
 def required_archive_dates(snapshot: datetime, equilibrium_offset_secs: int) -> set[str]:
     start = snapshot - timedelta(seconds=1800)
-    end = snapshot + timedelta(seconds=int(equilibrium_offset_secs), milliseconds=-1)
+    coverage_seconds = max(int(equilibrium_offset_secs), max(OFFSET_SECONDS))
+    end = snapshot + timedelta(seconds=coverage_seconds, milliseconds=-1)
     dates = set()
     current = start.date()
     while current <= end.date():

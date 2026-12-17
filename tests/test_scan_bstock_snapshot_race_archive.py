@@ -155,3 +155,10 @@ def test_missing_archive_day_overlapping_window_marks_scan_insufficient():
     assert required == {"2026-09-18", "2026-09-19"}
     covered = archive_dates_covered([Path("X-spot-aggTrades-2026-09-18.csv")])
     assert required - covered == {"2026-09-19"}
+
+
+def test_required_archive_dates_include_longest_race_offset_across_midnight():
+    from scripts.scan_bstock_snapshot_race_archive import parse_utc, required_archive_dates
+
+    snapshot = parse_utc("2026-09-18T23:59:00Z")
+    assert required_archive_dates(snapshot, 30) == {"2026-09-18", "2026-09-19"}
