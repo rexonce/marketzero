@@ -114,6 +114,9 @@ def simulate_pair(bull_rows: list[tuple[int, float]], bear_rows: list[tuple[int,
     times = sorted(set(bull) & set(bear))
     if len(times) < 3:
         return {"status": "insufficient_aligned_klines"}
+    gaps = [later - earlier for earlier, later in zip(times, times[1:]) if later - earlier > 6 * 3_600_000]
+    if gaps:
+        return {"status": "insufficient_discontinuous_price_archive", "max_gap_hours": max(gaps) / 3_600_000.0}
     start_ms = times[0]
     funding_times = sorted({int(row[0]) for row in bull_funding + bear_funding if times[0] < int(row[0]) <= times[-1]})
     bull_funding_map = {int(row[0]): float(row[1]) for row in bull_funding}
