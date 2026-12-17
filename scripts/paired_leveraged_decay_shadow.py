@@ -10,7 +10,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from scripts.analyze_leveraged_decay_spot_shadow import exact_funding_events, funding_event_scan_rows, sweep_quantity
+from scripts.analyze_leveraged_decay_spot_shadow import exact_funding_events, funding_coverage_gaps, funding_event_scan_rows, sweep_quantity
 from scripts.freeze_leveraged_decay_spot_shadow import latest_perp_depth, perp_levels
 from scripts.leveraged_decay_perp_paper import iso_ms, parse_ms, read_jsonl, sweep_notional
 
@@ -85,7 +85,7 @@ def evaluate(freeze: dict, depth_dir: Path, target_ms: int, mark_dir: Path | Non
     scan_rows = sorted(deduped.values(), key=lambda scan_row: (scan_row["symbol"], scan_row["ms"]))
     events = exact_funding_events(scan_rows, symbols, freeze_ms, target_ms)
     rows = []
-    missing = []
+    missing = funding_coverage_gaps(scan_rows, symbols, freeze_ms, target_ms)
     total_entry_fees = 0.0
     total_pnl = 0.0
     initial_notional = 0.0
