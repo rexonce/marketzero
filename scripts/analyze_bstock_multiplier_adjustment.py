@@ -117,16 +117,30 @@ def classify_ratio(ratio_bp: float, forecast: dict | None) -> dict:
             return float(lo) <= ratio_bp <= float(hi)
         except (KeyError, TypeError, ValueError):
             return False
+
+    def near_point(key):
+        try:
+            point = float(inc[key])
+            return abs(ratio_bp / point - 1.0) <= 0.02
+        except (KeyError, TypeError, ValueError, ZeroDivisionError):
+            return False
+
     if inside("no_withholding_range"):
         classification = "consistent_with_near_zero_withholding"
     elif inside("withholding_30pct_range"):
         classification = "consistent_with_30pct_withholding"
+    elif near_point("gross_global_dilution_point"):
+        classification = "consistent_with_gross_global_dilution"
+    elif near_point("withheld30_global_dilution_point"):
+        classification = "consistent_with_withheld30_global_dilution"
     else:
         classification = "outside_pre_registered_withholding_ranges"
     return {
         "classification": classification,
         "no_withholding_range_bp": inc.get("no_withholding_range"),
         "withholding_30pct_range_bp": inc.get("withholding_30pct_range"),
+        "gross_global_dilution_point_bp": inc.get("gross_global_dilution_point"),
+        "withheld30_global_dilution_point_bp": inc.get("withheld30_global_dilution_point"),
     }
 
 

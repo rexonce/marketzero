@@ -8,6 +8,17 @@ def test_classify_ratio_uses_pre_registered_ranges_with_tolerance():
     assert classify_ratio(90.0, forecast)["classification"] == "outside_pre_registered_withholding_ranges"
 
 
+def test_classify_ratio_uses_pre_registered_dilution_points():
+    forecast = {"forecast_increment_bp": {
+        "no_withholding_range": [100.0, 110.0],
+        "withholding_30pct_range": [70.0, 77.0],
+        "gross_global_dilution_point": 92.0,
+        "withheld30_global_dilution_point": 64.0,
+    }}
+    assert classify_ratio(93.0, forecast)["classification"] == "consistent_with_gross_global_dilution"
+    assert classify_ratio(65.0, forecast)["classification"] == "consistent_with_withheld30_global_dilution"
+
+
 def test_analyze_adjustment_computes_exact_increment_and_pending_lead(tmp_path):
     start_ms = 0
     end_ms = 10_000_000
