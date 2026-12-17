@@ -1,0 +1,34 @@
+from scripts.residual_hedged_decay_shadow import quantities_at, cash_at
+
+
+def freeze_row():
+    return {
+        "freeze_type": "residual_hedged_decay_shadow_v0_1",
+        "freeze_sha256": "h",
+        "frozen_utc": "1970-01-01T00:00:00+00:00",
+        "openings": [
+            {"pair": "QQQ", "status": "frozen", "legs": {"bull": {"symbol": "B", "quantity": -10.0, "vwap": 10.0, "fee_usd": 0.1}, "bear": {"symbol": "S", "quantity": -20.0, "vwap": 5.0, "fee_usd": 0.1}}}
+        ],
+    }
+
+
+def test_initial_quantities_are_independent_per_arm():
+    quantities = quantities_at(freeze_row(), [], 1)
+    assert quantities[("daily_hedged", "QQQ", "B")] == -10.0
+    assert quantities[("threshold10_hedged", "QQQ", "S")] == -20.0
+
+
+def test_cash_accounting_includes_entry_and_signed_hedge_trade():
+    event = {"event_type": "residual_hedged_decay_hedge_v0_1", "freeze_sha256": "h", "status": "frozen", "arm": "daily_hedged", "pair": "QQQ", "symbol": "U", "trade_quantity": 2.0, "vwap": 50.0, "fee_usd": 0.04, "executed_utc": "1970-01-01T00:01:00+00:00"}
+    cash = cash_at(freeze_row(), [event], {}, 120_000)
+    assert abs(cash[("daily_hedged", "QQQ")] - (200.0 - 0.2 - 100.0 - 0.04)) < 1e-9
+    assert abs(cash[("threshold10_hedged", "QQQ")] - (200.0 - 0.2)) < 1e-9
+
+
+def test_funding_uses_quantity_before_boundary():
+    event = {"event_type": "residual_hedged_decay_hedge_v0_1", "freeze_sha256": "h", "status": "frozen", "arm": "daily_hedged", "pair": "QQQ", "symbol": "U", "trade_quantity": 2.0, "vwap": 50.0, "fee_usd": 0.0, "executed_utc": "1970-01-01T00:01:00+00:00"}
+    funding = {"U": [{"boundary_ms": 30_000, "ms": 29_000, "price": 50.0, "rate": 0.001}]}
+    cash_before = cash_at(freeze_row(), [event], funding, 29_999)
+    assert cash_before[("daily_hedged", "QQQ")] == cash_at(freeze_row(), [event], {}, 29_999)[("daily_hedged", "QQQ")]
+    cash_after = cash_at(freeze_row(), [event], funding, 30_001)
+    assert abs(cash_after[("daily_hedged", "QQQ")] - cash_before[("daily_hedged", "QQQ")]) < 1e-9
