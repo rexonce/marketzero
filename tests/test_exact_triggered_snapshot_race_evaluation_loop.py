@@ -1,0 +1,36 @@
+from scripts.exact_triggered_snapshot_race_evaluation_loop import evaluation_complete, pending_entries
+
+
+def entry(key="a", status="frozen_entry", snapshot="2026-12-17T01:00:00Z"):
+    return {
+        "freeze_type": "bstock_snapshot_race_entry_v1",
+        "status": status,
+        "symbol": "SQQQ",
+        "snapshot_utc": snapshot,
+        "entry_freeze_sha256": key,
+    }
+
+
+def test_pending_entries_waits_for_final_exit_plus_buffer():
+    rows = [entry()]
+    from scripts.freeze_bstock_snapshot_race_entry import parse_ms
+    snapshot_ms = parse_ms("2026-12-17T01:00:00Z")
+    assert pending_entries(rows, [], snapshot_ms + 119_000) == []
+    assert len(pending_entries(rows, [], snapshot_ms + 130_000)) == 1
+
+
+def test_pending_entries_deduplicates_and_skips_completed():
+    rows = [entry("a"), entry("a"), entry("b")]
+    evals = [{
+        "status": "evaluated",
+        "entry_freeze_sha256": "a",
+        "arms": [{"status": "evaluated"}],
+    }]
+    from scripts.freeze_bstock_snapshot_race_entry import parse_ms
+    pending = pending_entries(rows, evals, parse_ms("2026-12-17T01:00:00Z") + 130_000)
+    assert [row["entry_freeze_sha256"] for row in pending] == ["b"]
+
+
+def test_incomplete_evaluation_does_not_mark_entry_complete():
+    row = {"status": "evaluated", "arms": [{"status": "evaluated"}, {"status": "not_yet_reached"}]}
+    assert evaluation_complete(row) is False
