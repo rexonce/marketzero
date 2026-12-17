@@ -5,6 +5,7 @@ import argparse
 import json
 import math
 import sys
+from collections import Counter
 from datetime import datetime, timezone, timedelta
 from zoneinfo import ZoneInfo
 from pathlib import Path
@@ -21,6 +22,14 @@ def log_return_series(rows: list[tuple[int, float]], nominal_ms: int = 60_000, t
         if previous_price > 0 and price > 0 and abs(elapsed_ms - nominal_ms) <= tolerance_ms:
             out.append({"start_ms": previous_ms, "end_ms": ms, "elapsed_ms": elapsed_ms, "log_return": math.log(price / previous_price)})
     return out
+
+
+def median_positive_interval_ms(rows: list[tuple[int, float]]) -> int:
+    intervals = [ms - previous_ms for (previous_ms, _price), (ms, _next_price) in zip(rows, rows[1:]) if ms > previous_ms]
+    if not intervals:
+        return 60_000
+    rounded = [max(15_000, int(round(interval / 15_000.0)) * 15_000) for interval in intervals]
+    return Counter(rounded).most_common(1)[0][0]
 
 
 def realized_variance(returns: list[dict]) -> float:
@@ -108,14 +117,17 @@ def attribution(lev_rows: list[tuple[int, float]], und_rows: list[tuple[int, flo
     lev_log = math.log(lev[-1][1] / lev[0][1])
     und_log = math.log(und[-1][1] / und[0][1])
     residual = lev_log - float(leverage) * und_log
-    returns = log_return_series(und)
+    nominal_interval_ms = median_positive_interval_ms(und)
+    returns = log_return_series(und, nominal_ms=nominal_interval_ms)
     expected_intervals = max(0, len(und) - 1)
     variance = realized_variance(returns)
     regular_variance = realized_variance([row for row in returns if in_us_regular_hours(row["start_ms"])])
     offhours_variance = realized_variance([row for row in returns if not in_us_regular_hours(row["start_ms"])])
     variance_term = 0.5 * (float(leverage) - float(leverage) ** 2) * variance
+    coverage_ratio = len(returns) / expected_intervals if expected_intervals else 0.0
+    variance_complete = len(returns) >= 2 and coverage_ratio >= 0.5
     return {
-        "status": "ok",
+        "status": "ok" if variance_complete else "ok_degraded_variance_coverage",
         "start_ms": lev[0][0],
         "end_ms": lev[-1][0],
         "observations": min(len(lev), len(und)),
@@ -123,12 +135,14 @@ def attribution(lev_rows: list[tuple[int, float]], und_rows: list[tuple[int, flo
         "underlying_log_return_bp": und_log * 10_000.0,
         "beta_adjusted_leveraged_residual_bp": residual * 10_000.0,
         "short_residual_capture_bp": -residual * 10_000.0,
-        "underlying_minute_realized_variance": variance,
-        "minute_return_count": len(returns),
-        "minute_return_coverage_ratio": len(returns) / expected_intervals if expected_intervals else None,
-        "theoretical_variance_term_bp": variance_term * 10_000.0,
-        "short_theoretical_variance_capture_bp": -variance_term * 10_000.0,
-        "implied_financing_expense_tracking_residual_bp": (residual - variance_term) * 10_000.0,
+        "underlying_sampled_realized_variance": variance,
+        "sample_return_count": len(returns),
+        "sample_return_coverage_ratio": coverage_ratio if expected_intervals else None,
+        "sample_interval_ms": nominal_interval_ms,
+        "variance_complete": variance_complete,
+        "theoretical_variance_term_bp": variance_term * 10_000.0 if variance_complete else None,
+        "short_theoretical_variance_capture_bp": -variance_term * 10_000.0 if variance_complete else None,
+        "implied_financing_expense_tracking_residual_bp": (residual - variance_term) * 10_000.0 if variance_complete else None,
         "underlying_regular_hours_variance": regular_variance,
         "underlying_offhours_variance": offhours_variance,
     }
