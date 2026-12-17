@@ -20,3 +20,9 @@ def test_simulate_pair_captures_both_legs_decay_and_funding():
     assert row["status"] == "ok"
     assert row["gross_price_pnl_bp"] > 0.0
     assert row["funding_income_bp"] > 0.0
+
+from scripts.validate_paired_leveraged_decay_history import row_months
+
+
+def test_row_months_uses_causal_close_timestamps():
+    assert row_months([(1793577600000, 1.0)]) == {"2026-11"}

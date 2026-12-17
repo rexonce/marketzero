@@ -175,6 +175,10 @@ def simulate_pair(bull_rows: list[tuple[int, float]], bear_rows: list[tuple[int,
     }
 
 
+def row_months(rows: list[tuple]) -> set[str]:
+    return {datetime.fromtimestamp(int(row[0]) / 1000.0, timezone.utc).strftime("%Y-%m") for row in rows}
+
+
 def validate(months: list[str], frequencies: list[str]) -> dict:
     result = {"event_type": "paired_leveraged_decay_history_validation", "months": months, "pairs": {}, "limitations": "raw perpetual klines do not explicitly model corporate-action quantity/contract adjustments; forward validation is required"}
     for name, spec in PAIRS.items():
@@ -182,11 +186,15 @@ def validate(months: list[str], frequencies: list[str]) -> dict:
         bear_rows = download_archive(spec["bear"], "klines", months)
         bull_funding, bull_funding_missing = download_archive_with_coverage(spec["bull"], "fundingRate", months)
         bear_funding, bear_funding_missing = download_archive_with_coverage(spec["bear"], "fundingRate", months)
-        if bull_funding_missing or bear_funding_missing:
+        price_months = row_months(bull_rows) | row_months(bear_rows)
+        bull_relevant_missing = sorted(set(bull_funding_missing) & price_months)
+        bear_relevant_missing = sorted(set(bear_funding_missing) & price_months)
+        if bull_relevant_missing or bear_relevant_missing:
             result["pairs"][name] = {
                 "status": "insufficient_funding_archive_coverage",
-                "bull_missing_months": bull_funding_missing,
-                "bear_missing_months": bear_funding_missing,
+                "bull_missing_months": bull_relevant_missing,
+                "bear_missing_months": bear_relevant_missing,
+                "ignored_prelaunch_missing_months": sorted((set(bull_funding_missing) | set(bear_funding_missing)) - price_months),
             }
             continue
         result["pairs"][name] = {frequency: simulate_pair(bull_rows, bear_rows, bull_funding, bear_funding, frequency) for frequency in frequencies}
