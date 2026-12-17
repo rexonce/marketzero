@@ -143,3 +143,15 @@ def test_basis_corrected_race_excludes_same_millisecond_future_reference():
     spot.append({"time_ms": snap + 100, "price": 95.0, "quantity": 1.0, "buyer_maker": True})
     out = analyze_basis_corrected_seller_race(spot, fut, snap)
     assert out["offsets"]["1"]["basis_corrected_excess_usd"] == 0.0
+
+
+def test_missing_archive_day_overlapping_window_marks_scan_insufficient():
+    from datetime import timezone
+    from scripts.scan_bstock_snapshot_race_archive import archive_dates_covered, required_archive_dates, parse_utc
+    from pathlib import Path
+
+    snapshot = parse_utc("2026-09-18T23:30:00Z")
+    required = required_archive_dates(snapshot, 3600)
+    assert required == {"2026-09-18", "2026-09-19"}
+    covered = archive_dates_covered([Path("X-spot-aggTrades-2026-09-18.csv")])
+    assert required - covered == {"2026-09-19"}

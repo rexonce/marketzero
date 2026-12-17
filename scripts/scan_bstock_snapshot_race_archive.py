@@ -10,6 +10,7 @@ import bisect
 import csv
 import io
 import json
+import re
 import sys
 import zipfile
 from datetime import datetime, timedelta, timezone
@@ -254,6 +255,26 @@ def analyze_basis_corrected_seller_race(spot_trades: list[dict], futures_trades:
     return out
 
 
+def archive_dates_covered(paths: list[Path]) -> set[str]:
+    dates = set()
+    for path in paths:
+        match = re.search(r"(\d{4}-\d{2}-\d{2})", path.name)
+        if match:
+            dates.add(match.group(1))
+    return dates
+
+
+def required_archive_dates(snapshot: datetime, equilibrium_offset_secs: int) -> set[str]:
+    start = snapshot - timedelta(seconds=1800)
+    end = snapshot + timedelta(seconds=int(equilibrium_offset_secs), milliseconds=-1)
+    dates = set()
+    current = start.date()
+    while current <= end.date():
+        dates.add(current.isoformat())
+        current += timedelta(days=1)
+    return dates
+
+
 def scan_event(symbol: str, snapshot_utc: str, cache_dir: Path, equilibrium_offset_secs: int, include_futures_reference: bool = False) -> dict:
     snapshot = parse_utc(snapshot_utc)
     canonical_base, token = normalize_bstock_base(symbol)
@@ -263,6 +284,14 @@ def scan_event(symbol: str, snapshot_utc: str, cache_dir: Path, equilibrium_offs
         raise FileNotFoundError(f"no aggTrades archives available for {spot_symbol}")
     trades = load_archive_trades(paths)
     result = analyze_snapshot_race_trades(trades, int(snapshot.timestamp() * 1000), equilibrium_offset_secs=int(equilibrium_offset_secs))
+    required_dates = required_archive_dates(snapshot, equilibrium_offset_secs)
+    covered_dates = archive_dates_covered(paths)
+    missing_required_dates = sorted(required_dates - covered_dates)
+    if missing_required_dates and result.get("status") == "ok":
+        result["status"] = "insufficient_trade_coverage"
+    result["required_archive_dates"] = sorted(required_dates)
+    result["covered_archive_dates"] = sorted(covered_dates)
+    result["missing_required_archive_dates"] = missing_required_dates
     result.update({
         "event_type": "bstock_snapshot_race_archive_scan",
         "research_only": True,
