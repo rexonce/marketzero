@@ -359,7 +359,11 @@ def record_spot_execution_data(
 ) -> None:
     canonical_depth_symbols = []
     for symbol in depth_symbols:
-        canonical_base, _token = normalize_bstock_base(symbol)
+        try:
+            canonical_base, _token = normalize_bstock_base(symbol)
+        except ValueError as exc:
+            print(f"depth symbol skipped: {exc}", file=sys.stderr, flush=True)
+            continue
         if canonical_base not in canonical_depth_symbols:
             canonical_depth_symbols.append(canonical_base)
     depth_symbols = canonical_depth_symbols

@@ -133,3 +133,15 @@ def test_alias_restart_uses_canonical_trade_cursor(tmp_path, monkeypatch):
     monkeypatch.setattr("scripts.binance_spot_execution_recorder.time.sleep", lambda _: None)
     record_spot_execution_data(tmp_path, ["NVDABUSDT"], max_iterations=1)
     assert calls == [("NVDA", 12)]
+
+
+def test_unknown_depth_symbol_does_not_stop_valid_recording(tmp_path, monkeypatch):
+    fake = FakeSession()
+    monkeypatch.setattr("scripts.binance_spot_execution_recorder.requests.Session", lambda: fake)
+    monkeypatch.setattr("scripts.binance_spot_execution_recorder.requests.get", fake.get)
+    monkeypatch.setattr("scripts.binance_spot_execution_recorder.time.sleep", lambda _: None)
+    record_spot_execution_data(tmp_path, ["NOTREAL", "NVDA"], max_iterations=1)
+    path = next(tmp_path.glob("binance_spot_execution_stream_*.jsonl"))
+    rows = [json.loads(line) for line in path.read_text().splitlines()]
+    assert "spot_book_ticker" in [row["type"] for row in rows]
+    assert any(row.get("type") == "spot_depth20" and row.get("symbol") == "NVDA" for row in rows)
