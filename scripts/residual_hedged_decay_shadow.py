@@ -191,7 +191,9 @@ def net_delta(freeze_opening: dict, quantities: dict, arm: str, depth_rows: dict
     spec = PAIRS[pair]
     bull_qty = quantities.get((arm, pair, spec["bull"]), 0.0)
     bear_qty = quantities.get((arm, pair, spec["bear"]), 0.0)
-    return float(spec["leverage"]) * (bull_qty * mid(depth_rows[spec["bull"]]) - bear_qty * mid(depth_rows[spec["bear"]]))
+    hedge_qty = quantities.get((arm, pair, spec["underlying"]), 0.0)
+    leveraged_delta = float(spec["leverage"]) * (bull_qty * mid(depth_rows[spec["bull"]]) - bear_qty * mid(depth_rows[spec["bear"]]))
+    return leveraged_delta + hedge_qty * mid(depth_rows[spec["underlying"]])
 
 
 def execute_hedge(freeze: dict, events: list[dict], depth_dir: Path, target_ms: int, arm: str, opening: dict, reason: str) -> dict:

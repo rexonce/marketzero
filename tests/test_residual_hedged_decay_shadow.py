@@ -1,4 +1,4 @@
-from scripts.residual_hedged_decay_shadow import quantities_at, cash_at
+from scripts.residual_hedged_decay_shadow import quantities_at, cash_at, net_delta
 
 
 def freeze_row():
@@ -32,3 +32,14 @@ def test_funding_uses_quantity_before_boundary():
     assert cash_before[("daily_hedged", "QQQ")] == cash_at(freeze_row(), [event], {}, 29_999)[("daily_hedged", "QQQ")]
     cash_after = cash_at(freeze_row(), [event], funding, 30_001)
     assert abs(cash_after[("daily_hedged", "QQQ")] - cash_before[("daily_hedged", "QQQ")]) < 1e-9
+
+
+def depth_row(price):
+    return {"data": {"b": [[price, 1.0]], "a": [[price, 1.0]]}}
+
+
+def test_net_delta_includes_open_underlying_hedge():
+    opening = {"pair": "QQQ"}
+    quantities = {("daily_hedged", "QQQ", "TQQQUSDT"): -1.0, ("daily_hedged", "QQQ", "SQQQUSDT"): -1.0, ("daily_hedged", "QQQ", "QQQUSDT"): 0.2}
+    rows = {"TQQQUSDT": depth_row(10.0), "SQQQUSDT": depth_row(10.0), "QQQUSDT": depth_row(50.0)}
+    assert net_delta(opening, quantities, "daily_hedged", rows) == 10.0
