@@ -175,3 +175,35 @@ def test_select_entry_freeze_missing_requested_target_fails_closed():
     from scripts.evaluate_bstock_snapshot_race_forward import select_entry_freeze
     selected = select_entry_freeze([entry()], symbol="SQQQ")
     assert selected["status"] == "missing_requested_entry_freeze"
+
+
+def test_symbol_selector_normalizes_pair_aliases():
+    from scripts.evaluate_bstock_snapshot_race_forward import select_entry_freeze
+    frozen = entry() | {"freeze_sha256": "first"}
+    assert select_entry_freeze([frozen], symbol="CRMBUSDT")["symbol"] == "CRM"
+
+
+def test_cli_missing_requested_entry_writes_fail_closed_row(tmp_path):
+    import json
+    import subprocess
+    import sys
+    freeze = tmp_path / "entries.jsonl"
+    freeze.write_text(json.dumps(entry()) + "\n")
+    out = tmp_path / "evals.jsonl"
+    proc = subprocess.run(
+        [
+            sys.executable,
+            "scripts/evaluate_bstock_snapshot_race_forward.py",
+            "--entry-freeze", str(freeze),
+            "--spot-race-dir", str(tmp_path),
+            "--futures-depth-dir", str(tmp_path),
+            "--out", str(out),
+            "--symbol", "SQQQ",
+        ],
+        cwd=__file__.rsplit("/tests/", 1)[0],
+        capture_output=True,
+        text=True,
+    )
+    assert proc.returncode == 2
+    row = json.loads(out.read_text().strip())
+    assert row["status"] == "missing_requested_entry_freeze"

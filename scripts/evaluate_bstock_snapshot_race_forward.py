@@ -55,7 +55,7 @@ def depth_levels(row: dict, bid_key: str, ask_key: str) -> tuple[list, list]:
 def select_entry_freeze(rows: list[dict], symbol: str | None = None, freeze_sha256: str | None = None) -> dict:
     attempts = [row for row in rows if row.get("freeze_type") == "bstock_snapshot_race_entry_v1"]
     if symbol:
-        wanted = str(symbol).upper()
+        wanted, _token = normalize_bstock_base(str(symbol))
         attempts = [row for row in attempts if str(row.get("symbol") or "").upper() == wanted]
     if freeze_sha256:
         attempts = [row for row in attempts if freeze_sha256 in {row.get("freeze_sha256"), row.get("entry_freeze_sha256")}]
@@ -168,6 +168,19 @@ def main() -> int:
     args = parser.parse_args()
     lines = [json.loads(line) for line in args.entry_freeze.read_text().splitlines() if line.strip()]
     entry = select_entry_freeze(lines, symbol=args.symbol, freeze_sha256=args.freeze_sha256)
+    if entry.get("status") == "missing_requested_entry_freeze":
+        row = {
+            "event_type": "bstock_snapshot_race_forward_evaluation",
+            "research_only": True,
+            "live_trading_authorized": False,
+            "evaluation_utc": utc_now(),
+            **entry,
+        }
+        args.out.parent.mkdir(parents=True, exist_ok=True)
+        with args.out.open("a", encoding="utf-8") as handle:
+            handle.write(json.dumps(row, sort_keys=True) + "\n")
+        print(json.dumps(row, indent=2, sort_keys=True))
+        return 2
     snapshot_ms = parse_ms(str(entry["snapshot_utc"]))
     evaluation_ms = int(datetime.now(timezone.utc).timestamp() * 1000)
     canonical_base, _ = normalize_bstock_base(str(entry["symbol"]))
