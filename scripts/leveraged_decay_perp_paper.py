@@ -428,6 +428,32 @@ def rebalance_event(state: dict, depth_dir: Path, mark_dir: Path, target_ms: int
     return {"event_type": "leveraged_decay_paper_rebalance", "status": "executed_paper_rebalance", "scheduled_utc": iso_ms(target_ms), "trades": trades, "pair_details": details, "missing_pairs": missing, "cash_after_usd": state["cash_usd"], "positions_after": dict(state["positions"])}
 
 
+def pair_states(freeze: dict, events: list[dict]) -> dict:
+    states = {lev: initial_state() for lev in PAIRS}
+    symbol_to_pair = {}
+    for lev, spec in PAIRS.items():
+        symbol_to_pair[f"{lev}USDT"] = lev
+        symbol_to_pair[f"{spec['underlying']}USDT"] = lev
+    for trade in freeze.get("opening_trades") or []:
+        pair = symbol_to_pair.get(str(trade.get("symbol")))
+        if pair:
+            apply_trade_event(states[pair], trade)
+    for event in events:
+        if event.get("event_type") == "leveraged_decay_paper_rebalance" and event.get("status") == "executed_paper_rebalance":
+            for trade in event.get("trades") or []:
+                pair = str(trade.get("pair") or symbol_to_pair.get(str(trade.get("symbol"))) or "")
+                if pair in states:
+                    apply_trade_event(states[pair], trade)
+        elif event.get("event_type") == "leveraged_decay_paper_funding" and event.get("status") == "applied":
+            for row in event.get("rows") or []:
+                pair = symbol_to_pair.get(str(row.get("symbol")))
+                if pair in states:
+                    cashflow = float(row.get("cashflow_usd") or 0.0)
+                    states[pair]["cash_usd"] += cashflow
+                    states[pair]["funding_usd"] += cashflow
+    return states
+
+
 def marks_for_positions(mark_dir: Path, positions: dict, now_ms: int) -> tuple[dict, list[str]]:
     rows = load_multi_symbol_rows(mark_dir, "binance_execution_stream", set(positions), "markPriceUpdate", now_ms, hours_back=1)
     marks = {}
@@ -444,11 +470,26 @@ def marks_for_positions(mark_dir: Path, positions: dict, now_ms: int) -> tuple[d
     return marks, missing
 
 
-def snapshot_row(state: dict, freeze: dict, mark_dir: Path, now_ms: int) -> dict:
+def snapshot_row(state: dict, freeze: dict, mark_dir: Path, now_ms: int, events: list[dict] | None = None) -> dict:
     marks, missing = marks_for_positions(mark_dir, state["positions"], now_ms)
     market_value = sum(float(qty) * float(marks.get(sym) or 0.0) for sym, qty in state["positions"].items() if sym in marks)
     equity = float(state["cash_usd"]) + market_value
     initial_notional = sum(float(x.get("leveraged_short_notional_usd") or 0.0) for x in (freeze.get("pair_details") or {}).values())
+    pair_rows = {}
+    if events is not None:
+        for pair, pair_state in pair_states(freeze, events).items():
+            pair_market_value = sum(float(qty) * float(marks.get(sym) or 0.0) for sym, qty in pair_state["positions"].items() if sym in marks)
+            pair_equity = float(pair_state["cash_usd"]) + pair_market_value
+            pair_initial = float((freeze.get("pair_details") or {}).get(pair, {}).get("leveraged_short_notional_usd") or 0.0)
+            pair_rows[pair] = {
+                "cash_usd": pair_state["cash_usd"],
+                "positions": dict(pair_state["positions"]),
+                "market_value_usd": pair_market_value,
+                "equity_usd": pair_equity,
+                "fees_usd": pair_state["fees_usd"],
+                "funding_usd": pair_state["funding_usd"],
+                "equity_return_bp": pair_equity / pair_initial * 10_000.0 if pair_initial > 0.0 else None,
+            }
     return {
         "event_type": "leveraged_decay_paper_snapshot",
         "research_only": True,
@@ -465,6 +506,7 @@ def snapshot_row(state: dict, freeze: dict, mark_dir: Path, now_ms: int) -> dict
         "funding_usd": state["funding_usd"],
         "initial_leveraged_short_notional_usd": initial_notional,
         "equity_return_on_initial_leveraged_short_notional_bp": equity / initial_notional * 10_000.0 if initial_notional > 0.0 else None,
+        "pairs": pair_rows,
     }
 
 
@@ -503,7 +545,7 @@ def run_monitor(freeze_path: Path, events_path: Path, depth_dir: Path, mark_dir:
             event["research_only"] = True
             event["freeze_sha256"] = freeze.get("freeze_sha256")
             append_jsonl(events_path, event)
-        append_jsonl(events_path, snapshot_row(state, freeze, mark_dir, now_ms))
+        append_jsonl(events_path, snapshot_row(state, freeze, mark_dir, now_ms, events=read_jsonl(events_path)))
         time.sleep(max(5.0, float(interval_secs)))
 
 
