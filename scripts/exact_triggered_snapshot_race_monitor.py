@@ -73,12 +73,12 @@ def load_causal_rows(spot_dir: Path, futures_dir: Path, symbol: str, decision_ms
     futures_paths = hourly_paths(futures_dir, "binance_execution_stream", decision_ms)
     spot_rows = read_rows(
         spot_paths,
-        tail_bytes=4_000_000,
+        tail_bytes=None,
         keep=lambda row: row.get("symbol") == symbol and is_spot_depth_row(row),
     )
     futures_rows = read_rows(
         futures_paths,
-        tail_bytes=4_000_000,
+        tail_bytes=None,
         keep=lambda row: row.get("symbol") == f"{symbol}USDT" and row.get("event") == "depthUpdate",
     )
     return spot_rows, futures_rows
