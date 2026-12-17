@@ -176,6 +176,16 @@ def amount_trigger_row(event: dict, spot_dir: Path, futures_dir: Path, notional_
     return rehash_trigger_row(row)
 
 
+def event_still_current(path: Path, key: tuple[str, str], event: dict, min_ex_date: str | None, asof_ms: int) -> bool:
+    latest = exact_amount_rows(read_jsonl(path), min_ex_date, asof_ms).get(key)
+    if latest is None:
+        return False
+    return (
+        float(latest.get("dividend_rate_usd") or 0.0) == float(event.get("dividend_rate_usd") or 0.0)
+        and int(latest.get("captured_ms") or 0) == int(event.get("captured_ms") or 0)
+    )
+
+
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--calendar-path", type=Path, required=True)
@@ -197,6 +207,10 @@ def main() -> int:
             if key in seen or int(event["captured_ms"]) > now_ms:
                 continue
             out = amount_trigger_row(event, args.spot_race_dir, args.futures_depth_dir, args.notional_usd, args.min_edge_bp, now_ms, args.futures_mark_dir)
+            recheck_ms = int(time.time() * 1000.0)
+            if not event_still_current(args.calendar_path, key, event, args.min_ex_date, recheck_ms):
+                print(json.dumps({"symbol": event.get("symbol"), "ex_date": key[1], "status": "issuer_amount_superseded_before_freeze"}), flush=True)
+                continue
             append_row(args.out, out)
             print(json.dumps({"symbol": out.get("symbol"), "ex_date": key[1], "status": out.get("status"), "edge": out.get("expected_net_edge_bp")}), flush=True)
             seen.add(key)

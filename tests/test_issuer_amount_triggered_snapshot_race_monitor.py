@@ -62,3 +62,19 @@ def test_future_correction_does_not_suppress_currently_valid_amount():
     rows = exact_amount_rows([positive, future_cancel], asof_ms=asof)
     assert rows[("SQQQ", "2026-12-23")]["dividend_rate_usd"] == 0.5
     assert exact_amount_rows([positive, future_cancel], asof_ms=parse_ms("2026-12-22T21:46:00Z")) == {}
+
+
+def test_event_still_current_detects_superseding_zero(tmp_path):
+    import json
+    from scripts.issuer_amount_triggered_snapshot_race_monitor import event_still_current
+
+    positive = amount_row(amount=0.5, captured="2026-12-22T21:30:00Z")
+    cancelled = amount_row(amount=0.0, captured="2026-12-22T21:45:00Z")
+    path = tmp_path / "calendar.jsonl"
+    key = ("SQQQ", "2026-12-23")
+    event = exact_amount_rows([positive])[key]
+    asof = parse_ms("2026-12-22T21:46:00Z")
+    path.write_text(json.dumps(positive) + "\n" + json.dumps(cancelled) + "\n")
+    assert event_still_current(path, key, event, None, asof) is False
+    path.write_text(json.dumps(positive) + "\n")
+    assert event_still_current(path, key, event, None, asof) is True
