@@ -217,9 +217,9 @@ def execute_hedge(freeze: dict, events: list[dict], depth_dir: Path, target_ms: 
     quantities = quantities_at(freeze, events, target_ms)
     delta = net_delta(opening, quantities, arm, depth_rows)
     under_mid = mid(depth_rows[spec["underlying"]])
-    target_qty = -delta / under_mid
     current_qty = quantities.get((arm, pair, spec["underlying"]), 0.0)
-    trade_qty = target_qty - current_qty
+    trade_qty = -delta / under_mid
+    target_qty = current_qty + trade_qty
     book = perp_levels(depth_rows[spec["underlying"]])
     sweep = {"complete": True, "quantity": 0.0, "vwap": under_mid, "notional_usd": 0.0, "levels": []} if abs(trade_qty) < 1e-12 else sweep_quantity(book["asks"] if trade_qty > 0 else book["bids"], abs(trade_qty))
     status = "frozen" if sweep["complete"] else "failed_closed_incomplete_visible_depth"

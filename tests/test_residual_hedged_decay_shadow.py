@@ -69,3 +69,12 @@ def test_opening_coverage_flags_empty_freeze():
     missing = opening_coverage_missing(row)
     assert any(item.get("no_frozen_openings") for item in missing)
     assert any(item.get("opening_missing") for item in missing)
+
+
+def test_total_exposure_implies_trade_needed_to_neutralize():
+    opening = {"pair": "QQQ"}
+    quantities = {("daily_hedged", "QQQ", "TQQQUSDT"): -1.0, ("daily_hedged", "QQQ", "SQQQUSDT"): -1.0, ("daily_hedged", "QQQ", "QQQUSDT"): 0.2}
+    rows = {"TQQQUSDT": depth_row(10.0), "SQQQUSDT": depth_row(10.0), "QQQUSDT": depth_row(50.0)}
+    delta = net_delta(opening, quantities, "daily_hedged", rows)
+    trade_qty = -delta / 50.0
+    assert abs((quantities[("daily_hedged", "QQQ", "QQQUSDT")] + trade_qty) * 50.0) < 1e-9
