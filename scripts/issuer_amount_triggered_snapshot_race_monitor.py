@@ -100,6 +100,42 @@ def net70_amount_yield_bp(amount_usd: float, execution_price: float) -> float | 
     return 0.7 * amount / price * 10_000.0
 
 
+def tax_adjusted_amount_usd(event: dict) -> tuple[float, dict]:
+    total = float(event.get("dividend_rate_usd") or 0.0)
+    components = event.get("distribution_components_usd") if isinstance(event.get("distribution_components_usd"), dict) else event
+    ordinary_income = float(components.get("cash_dividend") or 0.0)
+    exempt_components = {
+        "short_term_capital_gain": float(components.get("short_term_capital_gain") or 0.0),
+        "long_term_capital_gain": float(components.get("long_term_capital_gain") or 0.0),
+        "return_of_capital": float(components.get("return_of_capital") or 0.0),
+    }
+    exempt_amount = sum(max(0.0, value) for value in exempt_components.values())
+    ordinary_amount = max(0.0, ordinary_income)
+    component_sum = exempt_amount + ordinary_amount
+    if component_sum <= 0.0 or component_sum + 1e-9 < total:
+        ordinary_amount += max(0.0, total - component_sum)
+    adjusted = exempt_amount + 0.7 * ordinary_amount
+    detail = {
+        **exempt_components,
+        "ordinary_income_amount_usd": ordinary_amount,
+        "exempt_amount_usd": exempt_amount,
+        "tax_adjusted_amount_usd": adjusted,
+        "tax_model": "capital_gain_and_return_of_capital_gross_ordinary_income_net70_conservative",
+    }
+    return adjusted, detail
+
+
+def amount_yield_bp(amount_usd: float, execution_price: float) -> float | None:
+    try:
+        amount = float(amount_usd)
+        price = float(execution_price)
+    except (TypeError, ValueError):
+        return None
+    if amount <= 0.0 or price <= 0.0:
+        return None
+    return amount / price * 10_000.0
+
+
 def exdate_snapshot_ms(ex_date: str) -> int:
     day = date.fromisoformat(ex_date)
     noon_utc = datetime.combine(day, dt_time(12, 0), tzinfo=timezone.utc)
@@ -144,7 +180,8 @@ def amount_trigger_row(event: dict, spot_dir: Path, futures_dir: Path, notional_
     if conversion_price is None:
         conversion_price = entry_probe.get("spot_mid")
         conversion_basis = "causal_spot_mid_fallback_no_complete_entry"
-    exact_bp = net70_amount_yield_bp(amount, conversion_price) if conversion_price is not None else None
+    tax_adjusted_amount, tax_detail = tax_adjusted_amount_usd(event)
+    exact_bp = amount_yield_bp(tax_adjusted_amount, conversion_price) if conversion_price is not None else None
     if exact_bp is None or exact_bp <= 0.0:
         row = dict(probe)
         row["status"] = "issuer_amount_no_entry_invalid_exact_yield"
@@ -153,7 +190,9 @@ def amount_trigger_row(event: dict, spot_dir: Path, futures_dir: Path, notional_
         row = freeze_entry(spot_rows, futures_rows, symbol, snapshot_ms, now_ms, exact_bp, notional_usd, quote_cutoff_ms=now_ms - 1)
     row.update(base)
     row["issuer_exact_amount_usd"] = amount
-    row["net70_amount_increment_bp"] = exact_bp
+    row["net70_amount_increment_bp"] = net70_amount_yield_bp(amount, conversion_price) if conversion_price is not None else None
+    row["tax_adjusted_amount_increment_bp"] = exact_bp
+    row.update({f"tax_component_{k}": v for k, v in tax_detail.items()})
     row["amount_conversion_price"] = conversion_price
     row["amount_conversion_basis"] = conversion_basis
     final_exit_ms = snapshot_ms + 120_000

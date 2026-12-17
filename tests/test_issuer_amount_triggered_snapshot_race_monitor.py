@@ -86,3 +86,23 @@ def test_decision_window_waits_until_six_hours_before_snapshot():
     snapshot = parse_ms("2026-12-23T01:00:00Z")
     assert within_decision_window("2026-12-23", snapshot - 6 * 3600 * 1000 - 1000, 6 * 3600) is False
     assert within_decision_window("2026-12-23", snapshot - 6 * 3600 * 1000, 6 * 3600) is True
+
+
+def test_tax_adjusted_amount_treats_capital_gain_as_gross():
+    from scripts.issuer_amount_triggered_snapshot_race_monitor import tax_adjusted_amount_usd
+    amount, detail = tax_adjusted_amount_usd({
+        "dividend_rate_usd": 1.0,
+        "distribution_components_usd": {
+            "cash_dividend": 0.2,
+            "short_term_capital_gain": 0.7,
+            "long_term_capital_gain": 0.1,
+        },
+    })
+    assert round(amount, 8) == 0.94
+    assert detail["tax_model"].startswith("capital_gain")
+
+
+def test_tax_adjusted_amount_falls_back_to_net70_without_components():
+    from scripts.issuer_amount_triggered_snapshot_race_monitor import tax_adjusted_amount_usd
+    amount, _detail = tax_adjusted_amount_usd({"dividend_rate_usd": 1.0})
+    assert round(amount, 8) == 0.7
