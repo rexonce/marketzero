@@ -117,3 +117,11 @@ def test_edge_metrics_scales_funding_by_perp_notional_ratio():
     out = edge_metrics(row, 100.0, 2.0)
     assert out["regular_funding_notional_ratio"] == 0.9
     assert abs(out["regular_funding_edge_bp"] - 1.8) < 1e-9
+
+
+def test_filter_reorged_events_removes_matching_precommitment():
+    from scripts.exact_triggered_snapshot_race_monitor import filter_reorged_events
+    original = {"event_type": "bstock_multiplier_exact_precommitment", "transaction_hash": "0xabc", "log_index": 2}
+    removal = {"event_type": "bstock_multiplier_exact_precommitment_removed", "transaction_hash": "0xabc", "log_index": 2}
+    survivor = {"event_type": "bstock_multiplier_exact_precommitment", "transaction_hash": "0xdef", "log_index": 2}
+    assert filter_reorged_events([original, removal, survivor]) == [survivor]

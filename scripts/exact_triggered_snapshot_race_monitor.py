@@ -233,6 +233,18 @@ def trigger_row(event: dict, spot_dir: Path, futures_dir: Path, notional_usd: fl
     return rehash_trigger_row(row)
 
 
+def filter_reorged_events(rows: list[dict]) -> list[dict]:
+    removed = set()
+    for row in rows:
+        if row.get("event_type") == "bstock_multiplier_exact_precommitment_removed" and row.get("transaction_hash"):
+            removed.add((str(row.get("transaction_hash")), int(row.get("log_index") or 0)))
+    return [
+        row for row in rows
+        if row.get("event_type") == "bstock_multiplier_exact_precommitment"
+        and (str(row.get("transaction_hash")), int(row.get("log_index") or 0)) not in removed
+    ]
+
+
 def append_row(path: Path, row: dict) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     with path.open("a", encoding="utf-8") as handle:
@@ -262,9 +274,8 @@ def main() -> int:
                     row = json.loads(line)
                 except json.JSONDecodeError:
                     continue
-                if row.get("event_type") == "bstock_multiplier_exact_precommitment":
-                    rows.append(row)
-        for event in rows:
+                rows.append(row)
+        for event in filter_reorged_events(rows):
             key = (str(event.get("transaction_hash")), int(event.get("log_index") or 0))
             if key in seen:
                 continue
