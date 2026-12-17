@@ -1,0 +1,159 @@
+"""Depth-aware forward valuation of the frozen spot-hedged decay shadow."""
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+from datetime import datetime, timezone
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+
+from scripts.freeze_leveraged_decay_spot_shadow import latest_perp_depth, latest_spot_depth, perp_levels, spot_levels
+from scripts.leveraged_decay_perp_paper import PAIRS, iso_ms, parse_ms, read_jsonl
+from scripts.leveraged_decay_perp_paper import funding_boundaries
+
+PERP_TAKER_FEE_RATE = 0.0004
+SPOT_TAKER_FEE_RATE = 0.001
+
+
+def sweep_quantity(book: list[list[float]], quantity: float) -> dict:
+    remaining = float(quantity)
+    cost = 0.0
+    filled = 0.0
+    levels = []
+    for price, available in book:
+        if remaining <= 1e-12:
+            break
+        take = min(remaining, float(available))
+        cost += take * float(price)
+        filled += take
+        remaining -= take
+        levels.append({"price": float(price), "quantity": take, "notional_usd": take * float(price)})
+    complete = remaining <= max(1e-9, float(quantity) * 1e-9)
+    return {"complete": complete, "quantity": filled, "unfilled_quantity": max(0.0, remaining), "vwap": cost / filled if filled else None, "notional_usd": cost, "levels": levels}
+
+
+def latest_mark(directory: Path, symbol: str, target_ms: int) -> dict | None:
+    from scripts.freeze_leveraged_decay_spot_shadow import latest_row
+    return latest_row(directory, "binance_execution_stream", symbol, target_ms, lambda row: row.get("event") == "markPriceUpdate")
+
+
+def funding_cashflows(freeze: dict, mark_dir: Path, target_ms: int) -> tuple[float, list[dict], list[dict]]:
+    freeze_ms = parse_ms(freeze["frozen_utc"])
+    rows = []
+    missing = []
+    total = 0.0
+    for boundary in funding_boundaries(freeze_ms, int(target_ms)):
+        if boundary == freeze_ms or boundary > int(target_ms):
+            continue
+        boundary_rows = []
+        boundary_missing = []
+        boundary_total = 0.0
+        for opening in freeze.get("openings") or []:
+            if opening.get("status") != "frozen":
+                continue
+            symbol = str(opening["leveraged_symbol"])
+            mark = latest_mark(mark_dir, symbol, boundary)
+            if mark is None:
+                boundary_missing.append(symbol)
+                continue
+            price = float((mark.get("data") or {}).get("p") or 0.0)
+            rate = float((mark.get("data") or {}).get("r") or 0.0)
+            qty = float(opening["leveraged_short_quantity"])
+            cashflow = -qty * price * rate
+            boundary_total += cashflow
+            boundary_rows.append({"symbol": symbol, "quantity": qty, "mark_price": price, "funding_rate": rate, "cashflow_usd": cashflow})
+        if boundary_missing:
+            missing.append({"boundary_utc": iso_ms(boundary), "missing_symbols": boundary_missing})
+        else:
+            total += boundary_total
+            rows.append({"boundary_utc": iso_ms(boundary), "rows": boundary_rows, "total_cashflow_usd": boundary_total})
+    return total, rows, missing
+
+
+def evaluate(freeze: dict, spot_dir: Path, perp_depth_dir: Path, mark_dir: Path, target_ms: int) -> dict:
+    pairs = []
+    missing = []
+    total_pnl = -sum(float(row.get("leveraged_entry_fee_usd") or 0.0) + float(row.get("underlying_entry_fee_usd") or 0.0) for row in freeze.get("openings") or [])
+    initial_notional = 0.0
+    for opening in freeze.get("openings") or []:
+        if opening.get("status") != "frozen":
+            continue
+        pair = str(opening["pair"])
+        lev_symbol = str(opening["leveraged_symbol"])
+        und_base = str(PAIRS[pair]["underlying"])
+        perp_row = latest_perp_depth(perp_depth_dir, lev_symbol, target_ms)
+        spot_row = latest_spot_depth(spot_dir, und_base, target_ms)
+        if perp_row is None or spot_row is None:
+            missing.append({"pair": pair, "missing_perp": perp_row is None, "missing_spot": spot_row is None})
+            continue
+        lev_qty = float(opening["leveraged_short_quantity"])
+        spot_qty = float(opening["underlying_spot_quantity"])
+        perp_book = perp_levels(perp_row)
+        spot_book = spot_levels(spot_row)
+        lev_close = sweep_quantity(perp_book["asks"], abs(lev_qty))
+        spot_close = sweep_quantity(spot_book["bids"], spot_qty)
+        if not lev_close["complete"] or not spot_close["complete"]:
+            missing.append({"pair": pair, "incomplete_close_depth": True})
+            continue
+        lev_pnl = lev_qty * (float(lev_close["vwap"]) - float(opening["leveraged_entry_price"]))
+        spot_pnl = spot_qty * (float(spot_close["vwap"]) - float(opening["underlying_entry_price"]))
+        exit_fees = float(lev_close["notional_usd"]) * PERP_TAKER_FEE_RATE + float(spot_close["notional_usd"]) * SPOT_TAKER_FEE_RATE
+        pair_pnl = lev_pnl + spot_pnl - exit_fees
+        total_pnl += pair_pnl
+        initial_notional += abs(lev_qty) * float(opening["leveraged_entry_price"])
+        pairs.append({
+            "pair": pair,
+            "leveraged_close_vwap": lev_close["vwap"],
+            "underlying_close_vwap": spot_close["vwap"],
+            "leveraged_pnl_usd": lev_pnl,
+            "underlying_spot_pnl_usd": spot_pnl,
+            "exit_fees_usd": exit_fees,
+            "pair_pnl_before_entry_fees_usd": pair_pnl,
+        })
+    funding_total, funding_rows, funding_missing = funding_cashflows(freeze, mark_dir, target_ms)
+    total_pnl += funding_total
+    return {
+        "event_type": "leveraged_decay_spot_shadow_snapshot",
+        "research_only": True,
+        "live_trading_authorized": False,
+        "freeze_sha256": freeze.get("freeze_sha256"),
+        "captured_utc": iso_ms(target_ms),
+        "status": "ok" if pairs and not missing and not funding_missing else "incomplete_fail_closed",
+        "pairs": pairs,
+        "missing": missing,
+        "funding_rows": funding_rows,
+        "funding_missing": funding_missing,
+        "funding_usd": funding_total,
+        "initial_leveraged_short_notional_usd": initial_notional,
+        "equity_usd": total_pnl,
+        "equity_return_on_initial_leveraged_short_notional_bp": total_pnl / initial_notional * 10_000.0 if initial_notional else None,
+    }
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--freeze-file", type=Path, default=Path("/home/ubuntu/repos/marketzero/artifacts/leveraged_decay_spot_shadow_freeze.jsonl"))
+    parser.add_argument("--spot-dir", type=Path, default=Path("/home/ubuntu/repos/marketzero/artifacts/binance_spot_execution_stream"))
+    parser.add_argument("--perp-depth-dir", type=Path, default=Path("/home/ubuntu/repos/marketzero/artifacts/binance_execution_depth_stream"))
+    parser.add_argument("--mark-dir", type=Path, default=Path("/home/ubuntu/repos/marketzero/artifacts/binance_execution_stream"))
+    parser.add_argument("--out", type=Path, default=Path("/home/ubuntu/repos/marketzero/artifacts/leveraged_decay_spot_shadow_events.jsonl"))
+    parser.add_argument("--target-utc")
+    args = parser.parse_args()
+    freezes = [row for row in read_jsonl(args.freeze_file) if row.get("freeze_type") == "leveraged_decay_spot_hedged_shadow_v0_1"]
+    frozen = [row for row in freezes if any(opening.get("status") == "frozen" for opening in row.get("openings") or [])]
+    if not frozen:
+        print(json.dumps({"status": "no_frozen_spot_shadow"}))
+        return 2
+    target_ms = parse_ms(args.target_utc) if args.target_utc else int(datetime.now(timezone.utc).timestamp() * 1000)
+    row = evaluate(frozen[-1], args.spot_dir, args.perp_depth_dir, args.mark_dir, target_ms)
+    args.out.parent.mkdir(parents=True, exist_ok=True)
+    with args.out.open("a", encoding="utf-8") as handle:
+        handle.write(json.dumps(row, sort_keys=True) + "\n")
+    print(json.dumps(row, sort_keys=True))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
