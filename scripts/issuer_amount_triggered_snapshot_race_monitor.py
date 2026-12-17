@@ -85,6 +85,17 @@ def seen_event_keys(path: Path) -> set[tuple[str, str]]:
     return out
 
 
+def net70_amount_yield_bp(amount_usd: float, execution_price: float) -> float | None:
+    try:
+        amount = float(amount_usd)
+        price = float(execution_price)
+    except (TypeError, ValueError):
+        return None
+    if amount <= 0.0 or price <= 0.0:
+        return None
+    return 0.7 * amount / price * 10_000.0
+
+
 def exdate_snapshot_ms(ex_date: str) -> int:
     day = date.fromisoformat(ex_date)
     noon_utc = datetime.combine(day, dt_time(12, 0), tzinfo=timezone.utc)
@@ -119,17 +130,17 @@ def amount_trigger_row(event: dict, spot_dir: Path, futures_dir: Path, notional_
         })
     spot_rows, futures_rows = load_causal_rows(spot_dir, futures_dir, symbol, now_ms)
     # Convert the exact cash amount into a conservative net70 yield using the
-    # causal spot mid embedded in the entry freeze. The initial exact_bp is
-    # refined after freeze_entry because freeze_entry itself performs the
-    # visible-depth sweep at the same causal cutoff.
+    # causal visible execution price, not midpoint. The paper position buys at
+    # ask, so crediting the midpoint yield would overstate dollars of credit.
     probe = freeze_entry(spot_rows, futures_rows, symbol, snapshot_ms, now_ms, 0.0, notional_usd, quote_cutoff_ms=now_ms - 1)
-    spot_mid = ((probe.get("entry") or {}).get("spot_mid"))
-    if spot_mid is None:
-        spot_mid = ((probe.get("entry") or {}).get("spot_buy") or {}).get("vwap")
-    try:
-        exact_bp = 0.7 * amount / float(spot_mid) * 10_000.0 if spot_mid else None
-    except (TypeError, ValueError, ZeroDivisionError):
-        exact_bp = None
+    entry_probe = probe.get("entry") or {}
+    spot_buy = entry_probe.get("spot_buy") or {}
+    conversion_price = spot_buy.get("vwap") if spot_buy.get("complete") else None
+    conversion_basis = "causal_visible_spot_execution_vwap"
+    if conversion_price is None:
+        conversion_price = entry_probe.get("spot_mid")
+        conversion_basis = "causal_spot_mid_fallback_no_complete_entry"
+    exact_bp = net70_amount_yield_bp(amount, conversion_price) if conversion_price is not None else None
     if exact_bp is None or exact_bp <= 0.0:
         row = dict(probe)
         row["status"] = "issuer_amount_no_entry_invalid_exact_yield"
@@ -139,6 +150,8 @@ def amount_trigger_row(event: dict, spot_dir: Path, futures_dir: Path, notional_
     row.update(base)
     row["issuer_exact_amount_usd"] = amount
     row["net70_amount_increment_bp"] = exact_bp
+    row["amount_conversion_price"] = conversion_price
+    row["amount_conversion_basis"] = conversion_basis
     if row.get("status") == "frozen_entry" and exact_bp is not None:
         metrics = edge_metrics(row, exact_bp)
         row.update(metrics)

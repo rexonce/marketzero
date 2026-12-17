@@ -39,3 +39,11 @@ def test_exact_amount_rows_keeps_latest_causal_capture():
 def test_exdate_snapshot_is_twenty_et_prior_day():
     assert exdate_snapshot_ms("2026-12-23") == parse_ms("2026-12-23T01:00:00Z")
     assert exdate_snapshot_ms("2026-09-23") == parse_ms("2026-09-23T00:00:00Z")
+
+
+def test_net70_amount_yield_uses_execution_price_not_midpoint():
+    from scripts.issuer_amount_triggered_snapshot_race_monitor import net70_amount_yield_bp
+
+    assert abs(net70_amount_yield_bp(0.5, 50.0) - 70.0) < 1e-9
+    assert net70_amount_yield_bp(0.5, 50.5) < 70.0
+    assert net70_amount_yield_bp(0.0, 50.0) is None
