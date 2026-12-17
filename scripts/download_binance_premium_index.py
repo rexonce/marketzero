@@ -10,6 +10,7 @@ import argparse
 import io
 import json
 import zipfile
+from datetime import timedelta
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 
@@ -93,6 +94,32 @@ def fetch_binance_rwa_symbols(timeout: float = 20.0) -> set[str]:
         for x in response.json().get("tickers", [])
         if x.get("rwa_id") and x.get("symbol")
     }
+
+
+
+
+def us_equity_weekend_transition_times(start: pd.Timestamp, end: pd.Timestamp) -> list[pd.Timestamp]:
+    """UTC Friday-20:00-ET/Sunday-20:00-ET session transitions near an interval.
+
+    This is the exact transition schedule represented by ``us_equity_offhours_mask``;
+    it intentionally does not add holidays or intraweek closures because the mask
+    does not model them either.
+    """
+    ny = ZoneInfo("America/New_York")
+    start_ts = pd.Timestamp(start)
+    end_ts = pd.Timestamp(end)
+    start_ny = start_ts.tz_convert(ny) if start_ts.tzinfo is not None else start_ts.tz_localize("UTC").tz_convert(ny)
+    end_ny = end_ts.tz_convert(ny) if end_ts.tzinfo is not None else end_ts.tz_localize("UTC").tz_convert(ny)
+    first_date = (start_ny - pd.Timedelta(days=3)).date()
+    last_date = (end_ny + pd.Timedelta(days=3)).date()
+    transitions = []
+    day = first_date
+    while day <= last_date:
+        if day.weekday() in (4, 6):  # Friday open of off-hours, Sunday close
+            local = pd.Timestamp(day.year, day.month, day.day, 20, tz=ny)
+            transitions.append(local.tz_convert("UTC"))
+        day += timedelta(days=1)
+    return sorted(transitions)
 
 
 def us_equity_offhours_mask(index: pd.DatetimeIndex, effective_start: pd.Timestamp | None = None) -> pd.Series:
