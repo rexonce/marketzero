@@ -1,4 +1,4 @@
-from scripts.residual_hedged_decay_shadow import quantities_at, cash_at, net_delta, missing_expected_funding, sell_opening
+from scripts.residual_hedged_decay_shadow import quantities_at, cash_at, net_delta, missing_expected_funding, sell_opening, opening_coverage_missing
 
 
 def freeze_row():
@@ -62,3 +62,10 @@ def test_opening_sweep_targets_exact_dollar_notional_across_levels():
     assert opening["complete"]
     assert abs(sum(level["notional_usd"] for level in opening["sweep"]["levels"]) - 150.0) < 1e-9
     assert abs(opening["sweep"]["filled_notional_usd"] - 150.0) < 1e-9
+
+
+def test_opening_coverage_flags_empty_freeze():
+    row = dict(freeze_row(), openings=[], missing=[{"pair": "QQQ"}])
+    missing = opening_coverage_missing(row)
+    assert any(item.get("no_frozen_openings") for item in missing)
+    assert any(item.get("opening_missing") for item in missing)

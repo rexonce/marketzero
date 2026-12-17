@@ -158,12 +158,28 @@ def missing_expected_funding(freeze: dict, events: list[dict], funding_events: d
     return missing
 
 
+def opening_coverage_missing(freeze: dict) -> list[dict]:
+    missing = []
+    frozen_openings = 0
+    for opening in freeze.get("openings") or []:
+        if opening.get("status") == "frozen":
+            frozen_openings += 1
+        else:
+            missing.append({"pair": opening.get("pair"), "opening_status": opening.get("status") or "missing"})
+    for item in freeze.get("missing") or []:
+        missing.append({"opening_missing": item})
+    if frozen_openings == 0:
+        missing.append({"no_frozen_openings": True})
+    return missing
+
+
 def evaluate(freeze: dict, events: list[dict], depth_dir: Path, target_ms: int) -> dict:
     quantities = quantities_at(freeze, events, target_ms)
     symbols = {key[2] for key in quantities}
     funding_events = load_funding_event_archive(ARCHIVE, symbols, parse_ms(freeze["frozen_utc"]), target_ms)
     cash = cash_at(freeze, events, funding_events, target_ms)
     liquidation, missing = liquidation_values(quantities, depth_dir, target_ms)
+    missing.extend(opening_coverage_missing(freeze))
     missing.extend(missing_expected_funding(freeze, events, funding_events, parse_ms(freeze["frozen_utc"]), target_ms))
     rows = []
     for arm in ARMS:
