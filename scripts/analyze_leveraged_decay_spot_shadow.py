@@ -105,14 +105,12 @@ def funding_cashflows(freeze: dict, mark_dir: Path, target_ms: int) -> tuple[flo
     rows = []
     total = 0.0
     for boundary, boundary_rows in sorted(by_boundary.items()):
-        found_symbols = {row["symbol"] for row in boundary_rows}
-        missing_symbols = sorted(symbol for symbol in symbols if symbol not in found_symbols)
-        if missing_symbols:
-            missing.append({"boundary_utc": iso_ms(boundary), "missing_symbols": missing_symbols})
-            continue
         boundary_total = sum(float(row["cashflow_usd"]) for row in boundary_rows)
         total += boundary_total
         rows.append({"boundary_utc": iso_ms(boundary), "rows": boundary_rows, "total_cashflow_usd": boundary_total})
+    for symbol in sorted(symbols):
+        if not exact_events.get(symbol) and scan_rows:
+            missing.append({"symbol": symbol, "missing_causal_funding_schedule": True})
     return total, rows, missing
 
 
