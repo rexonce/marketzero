@@ -146,3 +146,11 @@ def test_margin_scenarios_scale_with_ledger_pnl():
     assert row["account_equity_usd"] == 42.5
     assert round(row["estimated_maintenance_margin_usd"], 8) == 25.0
     assert row["estimated_liquidation_breach"] is False
+
+
+def test_margin_scenarios_fail_closed_when_marks_missing():
+    from scripts.leveraged_decay_perp_paper import margin_scenarios
+    freeze = {"target_leveraged_short_notional_per_pair_usd": 250.0, "pairs": {"A": {}}}
+    out = margin_scenarios(freeze, {"X": 10.0, "Y": -2.0}, {"X": 100.0}, 0.0, missing_symbols=["Y"])
+    assert out["status"] == "incomplete_marks_liquidation_unknown"
+    assert out["capital_ratios"]["0.25"]["estimated_liquidation_breach"] is None

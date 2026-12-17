@@ -518,7 +518,7 @@ def marks_for_positions(mark_dir: Path, positions: dict, now_ms: int) -> tuple[d
     return marks, missing
 
 
-def margin_scenarios(freeze: dict, positions: dict, marks: dict, ledger_equity_usd: float) -> dict:
+def margin_scenarios(freeze: dict, positions: dict, marks: dict, ledger_equity_usd: float, missing_symbols: list[str] | None = None) -> dict:
     initial_leveraged_notional = float(freeze.get("target_leveraged_short_notional_per_pair_usd") or 0.0) * len(freeze.get("pairs") or [])
     gross_notional = sum(abs(float(qty) * float(marks.get(sym) or 0.0)) for sym, qty in (positions or {}).items() if sym in marks)
     scenarios = {}
@@ -537,7 +537,14 @@ def margin_scenarios(freeze: dict, positions: dict, marks: dict, ledger_equity_u
             "estimated_maintenance_margin_ratio": maintenance_margin / account_equity if account_equity > 0 else None,
             "estimated_liquidation_breach": account_equity <= maintenance_margin,
         }
+    incomplete = bool(missing_symbols)
+    if incomplete:
+        for scenario in scenarios.values():
+            scenario["estimated_maintenance_margin_ratio"] = None
+            scenario["estimated_liquidation_breach"] = None
     return {
+        "status": "incomplete_marks_liquidation_unknown" if incomplete else "ok",
+        "missing_symbols": list(missing_symbols or []),
         "capital_ratios": scenarios,
         "assumptions": {
             "margin_mode": "cross_margin_sum_of_absolute_position_notionals",
@@ -568,7 +575,7 @@ def snapshot_row(state: dict, freeze: dict, mark_dir: Path, now_ms: int, events:
                 "funding_usd": pair_state["funding_usd"],
                 "equity_return_bp": pair_equity / pair_initial * 10_000.0 if pair_initial > 0.0 else None,
             }
-    margin = margin_scenarios(freeze, state["positions"], marks, equity)
+    margin = margin_scenarios(freeze, state["positions"], marks, equity, missing_symbols=missing)
     return {
         "event_type": "leveraged_decay_paper_snapshot",
         "research_only": True,
