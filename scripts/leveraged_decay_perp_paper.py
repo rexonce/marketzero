@@ -621,10 +621,9 @@ def run_monitor(freeze_path: Path, events_path: Path, depth_dir: Path, mark_dir:
             if kind == "funding":
                 event = funding_event(state, mark_dir, target_ms, positions=positions_at_time(freeze, events, target_ms))
             else:
-                if now_ms > target_ms + REBALANCE_RETRY_GRACE_MS:
+                event = rebalance_event(state, depth_dir, mark_dir, target_ms)
+                if event.get("status") != "executed_paper_rebalance" and now_ms > target_ms + REBALANCE_RETRY_GRACE_MS:
                     event = terminal_rebalance_event(target_ms)
-                else:
-                    event = rebalance_event(state, depth_dir, mark_dir, target_ms)
             event["research_only"] = True
             event["freeze_sha256"] = freeze.get("freeze_sha256")
             duplicate_unresolved = (
