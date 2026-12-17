@@ -78,3 +78,10 @@ def test_total_exposure_implies_trade_needed_to_neutralize():
     delta = net_delta(opening, quantities, "daily_hedged", rows)
     trade_qty = -delta / 50.0
     assert abs((quantities[("daily_hedged", "QQQ", "QQQUSDT")] + trade_qty) * 50.0) < 1e-9
+
+
+def test_empty_bid_opening_fails_closed_without_raising():
+    opening = sell_opening("X", {"data": {"b": [], "a": [[101.0, 1.0]]}}, 150.0)
+    assert not opening["complete"]
+    assert opening["quantity"] == 0.0
+    assert opening["vwap"] == 0.0

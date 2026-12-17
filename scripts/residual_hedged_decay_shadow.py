@@ -39,7 +39,8 @@ def mid(depth: dict) -> float:
 
 def sell_opening(symbol: str, depth: dict, notional: float) -> dict:
     sweep = sweep_exact_notional(perp_levels(depth)["bids"], notional)
-    return {"symbol": symbol, "quantity": -float(sweep["quantity"]), "vwap": float(sweep["vwap"]), "fee_usd": float(sweep["filled_notional_usd"]) * PERP_TAKER_FEE_RATE, "sweep": sweep, "complete": bool(sweep["complete"])}
+    vwap = float(sweep["vwap"]) if sweep.get("vwap") is not None else 0.0
+    return {"symbol": symbol, "quantity": -float(sweep["quantity"]), "vwap": vwap, "fee_usd": float(sweep["filled_notional_usd"]) * PERP_TAKER_FEE_RATE, "sweep": sweep, "complete": bool(sweep["complete"])}
 
 
 def freeze(depth_dir: Path, target_ms: int) -> dict:
