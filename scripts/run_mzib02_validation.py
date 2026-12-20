@@ -83,10 +83,10 @@ def main() -> int:
         development_report.get("blocks") == 12,
         development_report.get("budget") == 48,
         development_report.get("validation_count") == 512,
-        (development_report.get("environment") or {}).get("git_revision") == current_environment.get("git_revision"),
+        (development_report.get("environment") or {}).get("source_file_sha256") == current_environment.get("source_file_sha256"),
     ]
     if not all(integrity_requirements):
-        raise PermissionError("official validation requires a passing complete development integrity report at the same source revision")
+        raise PermissionError("official validation requires a passing complete development integrity report at the same source-file digests")
 
     started = time.perf_counter()
     created = utc_now()

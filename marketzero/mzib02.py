@@ -635,6 +635,23 @@ def episode_rows(results: Iterable[CellResult]) -> list[dict[str, Any]]:
 
 
 
+def source_file_digests() -> dict[str, str]:
+    repo_root = Path(__file__).resolve().parent.parent
+    relative_paths = [
+        "marketzero/mzib.py",
+        "marketzero/mzib02.py",
+        "scripts/check_mzib02_development.py",
+        "scripts/run_mzib02_validation.py",
+        "tests/test_mzib02.py",
+        "docs/mzib0_2_preregistration.md",
+    ]
+    digests = {}
+    for relative in relative_paths:
+        path = repo_root / relative
+        digests[relative] = bytes_digest(path.read_bytes()) if path.exists() else "MISSING"
+    return digests
+
+
 def environment_metadata() -> dict[str, Any]:
     try:
         revision = subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip()
@@ -654,6 +671,7 @@ def environment_metadata() -> dict[str, Any]:
         "machine": platform.node(),
         "cpu_count": os.cpu_count(),
         "git_revision": revision,
+        "source_file_sha256": source_file_digests(),
         "thread_environment": {
             key: os.environ.get(key)
             for key in ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS", "NUMEXPR_NUM_THREADS", "VECLIB_MAXIMUM_THREADS")
