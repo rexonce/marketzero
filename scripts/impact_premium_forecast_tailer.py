@@ -23,6 +23,8 @@ TARGET_HORIZON_MINUTES = [300, 240, 180, 120, 60, 30, 15]
 MODELS = ["zero_future", "last1", "mean15", "mean60", "interval_mean", "ewma_orderbook", "ewma_orderbook_piecewise", "ewma_momentum_piecewise", "displayed_persistence"]
 CURRENT_MINUTE_EVENT_TYPE = "impact_premium_minute_v0_5"
 HORIZON_MAX_LATENESS_MS = 90_000
+EWMA_ALPHA_PER_SECOND = 0.001
+DEFAULT_EWMA_ALPHA_PER_MINUTE = 1.0 - (1.0 - EWMA_ALPHA_PER_SECOND) ** 60
 
 
 def minute_rows(path: Path) -> dict[str, dict[int, dict]]:
@@ -197,7 +199,7 @@ def forecast_from_minutes(by_minute: dict[int, dict], interval_start_ms: int, bo
             impact_ask = float(latest["mean_impact_ask"])
             index_price = float(latest["mean_index"])
             equilibrium = -(impact_ask - impact_bid) / (2.0 * index_price)
-            alpha = min(0.40, max(0.02, float(ewma_alpha if ewma_alpha is not None else 0.13)))
+            alpha = min(0.40, max(0.02, float(ewma_alpha if ewma_alpha is not None else DEFAULT_EWMA_ALPHA_PER_MINUTE)))
             deviation = float(latest["premium"]) - equilibrium
             weighted_projection = 0.0
             boundary_projection = equilibrium
@@ -353,10 +355,10 @@ def estimate_ewma_alpha(rows_by_symbol: dict[str, dict[int, dict]], cutoff_ms: i
                 gaps.append(gap)
                 moves.append(index_next - index_now)
     if len(gaps) < 20:
-        return 0.13
+        return DEFAULT_EWMA_ALPHA_PER_MINUTE
     xx = sum(x * x for x in gaps)
     if xx <= 0:
-        return 0.13
+        return DEFAULT_EWMA_ALPHA_PER_MINUTE
     alpha = sum(x * y for x, y in zip(gaps, moves)) / xx
     return min(0.40, max(0.02, alpha))
 
