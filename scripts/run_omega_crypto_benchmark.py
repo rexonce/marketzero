@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import io
 import json
 import sys
 import time
@@ -28,6 +29,10 @@ def sha256_file(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
+def sha256_bytes(payload: bytes) -> str:
+    return hashlib.sha256(payload).hexdigest()
+
+
 def canonical_sha(payload: dict) -> str:
     return hashlib.sha256(json.dumps(payload, sort_keys=True, separators=(",", ":"), allow_nan=False).encode()).hexdigest()
 
@@ -47,8 +52,9 @@ def existing_hashes(path: Path) -> set[str]:
     return hashes
 
 
-def run_symbol(csv_path: Path, base: str, as_of: str, horizons: list[int], folds: int, levels: tuple[str, ...] | None) -> dict:
-    bars = pd.read_csv(csv_path, index_col="date", parse_dates=["date"])
+def run_symbol(csv_path: Path, base: str, as_of: str, horizons: list[int], folds: int, levels: tuple[str, ...] | None, csv_bytes: bytes) -> dict:
+    input_sha256 = sha256_bytes(csv_bytes)
+    bars = pd.read_csv(io.BytesIO(csv_bytes), index_col="date", parse_dates=["date"])
     features, close = build_hierarchy(bars, "crypto", base, as_of, levels=levels)
     experiments = []
     prediction_rows = 0
@@ -58,7 +64,7 @@ def run_symbol(csv_path: Path, base: str, as_of: str, horizons: list[int], folds
         experiments.append(result)
     return {
         "status": "completed",
-        "input_sha256": sha256_file(csv_path),
+        "input_sha256": input_sha256,
         "grid_rows": int(len(close)),
         "missing_slots": int(close.isna().sum()),
         "first_close": close.index[0].isoformat(),
@@ -72,12 +78,15 @@ def run_symbol(csv_path: Path, base: str, as_of: str, horizons: list[int], folds
 def build_run(paths: list[Path], base: str, as_of: str, horizons: list[int], folds: int, levels: tuple[str, ...] | None) -> dict:
     started = time.time()
     results = {}
+    input_payloads = {}
     for path in paths:
         symbol = path.name.split("_", 1)[0].upper()
         try:
-            results[symbol] = run_symbol(path, base, as_of, horizons, folds, levels)
+            csv_bytes = path.read_bytes()
+            input_payloads[symbol] = sha256_bytes(csv_bytes)
+            results[symbol] = run_symbol(path, base, as_of, horizons, folds, levels, csv_bytes)
         except Exception as exc:
-            results[symbol] = {"status": "error", "error_type": type(exc).__name__, "error": str(exc), "input_sha256": sha256_file(path)}
+            results[symbol] = {"status": "error", "error_type": type(exc).__name__, "error": str(exc), "input_sha256": input_payloads.get(symbol)}
     package_root = Path(__file__).resolve().parent.parent / "marketzero"
     fingerprint = {
         "event_type": "omega_crypto_benchmark_v0_1",
@@ -89,7 +98,7 @@ def build_run(paths: list[Path], base: str, as_of: str, horizons: list[int], fol
         "horizons": list(horizons),
         "folds": int(folds),
         "levels": list(levels) if levels is not None else None,
-        "inputs": {path.name.split("_", 1)[0].upper(): sha256_file(path) for path in paths},
+        "inputs": input_payloads,
         "source_sha256": {
             "run_omega_crypto_benchmark.py": sha256_file(Path(__file__).resolve()),
             "omega.py": sha256_file(package_root / "omega.py"),
