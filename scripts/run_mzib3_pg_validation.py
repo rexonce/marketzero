@@ -53,6 +53,23 @@ def atomic_write_no_overwrite(path: Path, raw: bytes):
         Path(tmp).unlink(missing_ok=True)
 
 
+
+
+def publish_file_no_overwrite(source: Path, destination: Path):
+    """Atomically publish bytes without overwrite, even across filesystems."""
+    if os.path.lexists(destination):
+        raise FileExistsError(f"refusing to overwrite validation artifact: {destination}")
+    fd, tmp = tempfile.mkstemp(prefix=destination.name + ".", dir=str(destination.parent))
+    try:
+        with os.fdopen(fd, "wb") as out, open(source, "rb") as inp:
+            while chunk := inp.read(1024 * 1024):
+                out.write(chunk)
+            out.flush()
+            os.fsync(out.fileno())
+        os.link(tmp, destination)
+    finally:
+        Path(tmp).unlink(missing_ok=True)
+
 def check_caps(started):
     elapsed = time.perf_counter() - started
     memory = int(resource.getrusage(resource.RUSAGE_SELF).ru_maxrss) * 1024
@@ -149,7 +166,7 @@ def main():
         evidence_raw = workspace_evidence.read_bytes()
         if hashlib.sha256(evidence_raw).hexdigest() != generation["compressed_sha256"]:
             raise RuntimeError("serialized validation evidence digest changed before publication")
-        os.link(workspace_evidence, evidence_path)
+        publish_file_no_overwrite(workspace_evidence, evidence_path)
 
     replay_payload = dict(replay)
     replay_payload["research_only"] = True
