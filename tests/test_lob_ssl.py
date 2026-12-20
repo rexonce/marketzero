@@ -63,7 +63,7 @@ def test_masked_forward_loss_is_finite():
     loss = masked_loss(model, x, 0.5)
     assert torch.isfinite(loss)
     encoded = model.encode(x)
-    assert encoded.shape == (2, 16)
+    assert encoded.shape == (2, 32)
 
 
 def test_chronological_split_purges_boundary():

@@ -15,6 +15,15 @@ import torch
 from torch import nn
 
 
+def preprocessing_source_text() -> str:
+    """Exact source of the window-building preprocessing implemented here."""
+    import inspect
+    return "\n".join(
+        inspect.getsource(fn)
+        for fn in (depth_snapshot_tensor, normalize_window, build_window_dataset)
+    )
+
+
 def set_seed(seed: int) -> None:
     random.seed(seed)
     np.random.seed(seed)
@@ -216,7 +225,9 @@ class TubeMaskEncoder(nn.Module):
         visible_all = torch.zeros(x.shape[0], self.levels, dtype=torch.bool, device=x.device)
         patches = patchify(normalize_visible(x, visible_all), self.tube)
         hidden = self.norm(self.encoder(self.patch(patches) + self.pos))
-        return hidden.mean(dim=1)
+        # VOMA-style frozen readout: mean pooling alone can hide token-scale
+        # dispersion even when the representation encodes it.
+        return torch.cat([hidden.mean(dim=1), hidden.std(dim=1, unbiased=False)], dim=1)
 
 
 def masked_loss(model: TubeMaskEncoder, x: torch.Tensor, mask_ratio: float) -> torch.Tensor:

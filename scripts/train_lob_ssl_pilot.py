@@ -167,7 +167,7 @@ def main() -> int:
     input_hashes = {str(path): sha256_file(path) for path in paths}
     repo_root = Path(__file__).resolve().parent.parent
     preprocessing_hashes = {
-        "lob_ssl.py": sha256_file(repo_root / "marketzero" / "lob_ssl.py"),
+        "lob_ssl_preprocessing.py": hashlib.sha256(lob_ssl.preprocessing_source_text().encode()).hexdigest(),
         "analyze_binance_deep_order_flow.py": sha256_file(repo_root / "scripts" / "analyze_binance_deep_order_flow.py"),
     }
     config = {
