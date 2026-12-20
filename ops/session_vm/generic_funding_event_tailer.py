@@ -36,6 +36,8 @@ while True:
    try:
     obs={'ms':int(float(row.get('recv_unix'))*1000),'symbol':symbol,'next_funding_ms':int(data['T']),'price':float(data['p']),'rate':float(data['r'])}
    except (KeyError,TypeError,ValueError):continue
+   if int(obs['ms'])>=int(obs['next_funding_ms']):
+    continue
    old=last.get(symbol)
    if old and int(old['next_funding_ms'])<int(obs['next_funding_ms']) and int(old['ms'])<int(old['next_funding_ms']):
     events.setdefault(symbol,[]).append({'boundary_ms':int(old['next_funding_ms']),'ms':int(old['ms']),'price':float(old['price']),'rate':float(old['rate'])})
