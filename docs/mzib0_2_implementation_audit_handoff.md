@@ -2,7 +2,7 @@
 
 **Status:** scientific freeze and controlled implementation complete; development-only integrity testing complete. **Official validation has not been run.** No validation root was generated, no validation seed material was accessed, no validation outcomes were inspected, and MZIB-1 implementation has not begun.
 
-This handoff supersedes the first archived v1.1 development bundle. The v1.1 artifact remains immutable in git history and in `results/mzib02_development/`; it is not the final candidate for validation.
+This handoff supersedes the first archived v1.1 development bundle and the intermediate v1.2 `0a0f26b` bundle. Those artifacts remain immutable in git history and in `results/mzib02_development/`; they are not final candidates for validation.
 
 ## 1. Exact scope
 
@@ -27,9 +27,10 @@ Explicitly outside scope:
 Worktree used for implementation: `/home/ubuntu/repos/marketzero-mzib02`  
 Original branch: `devin/1797782000-mzib02-feedback-ablation`  
 Review-hardening branch: `devin/1797791000-mzib02-review-hardening`  
+Validation-safety branch: `devin/1797792200-mzib02-validation-safety`
 Runtime-relevant implementation commit used for the final sealed development run:
 
-`0a0f26bb91f4833986db93998ae9dbac83ab15ef`
+`bf1eb4d8acc224c37da4e657e7640019269d4fdc`
 
 Later archive commits add only this handoff and sealed development artifacts; they do not change runtime source files. Scientific source identity is therefore defined primarily by the source-file digests below, not only by the final git commit ordinal.
 
@@ -43,6 +44,8 @@ Relevant implementation commits after the original archive commit:
 6. `baf6eba` — Enforce validation caps through serialization
 7. `3be2d89` — Clarify development fixture query accounting
 8. `0a0f26b` — Pin validation integrity by source-file digests
+9. `c868d13` — Require frozen numerical environment for validation
+10. `bf1eb4d` — Publish validation artifacts atomically and clean rejected runs
 
 ## 3. Frozen protocol revision
 
@@ -111,7 +114,7 @@ These are the digests recorded in the final sealed development report and requir
 | `marketzero/mzib.py` | `1e2bd249440fcb151f6221052c94f6ef9f891f18b199179b035b8d8a2689ca1c` |
 | `marketzero/mzib02.py` | `c0be20a6ac30110006bd4686535a39c31df00ae812705b7652007dd64ce788a8` |
 | `scripts/check_mzib02_development.py` | `fcfc0866a10a0e4d13a56612c89764631b7e30e8fbda00212d41bbb16dd8922a` |
-| `scripts/run_mzib02_validation.py` | `901e21057b8c59776fdef64688461cc0f1444b77e3a50ceef84102c60fbd27ff` |
+| `scripts/run_mzib02_validation.py` | `2a82f4192f52f48d8970ad8cdf232ad723f23e8e0b5017c81beea4f0c14958e6` |
 | `tests/test_mzib02.py` | `399081fd6618f771f784deeab04468c75ab1ccf48b235f395dae0870998d1764` |
 
 This source-file digest mechanism is deliberate: committing immutable evidence necessarily changes the git revision even when runtime source is unchanged.
@@ -136,19 +139,19 @@ pytest -q tests --disable-warnings
 
 Final sealed development evidence:
 
-`results/mzib02_development/mzib02_sealed_dev_v12_0a0f26b_evidence.jsonl.gz`
+`results/mzib02_development/mzib02_sealed_dev_v12_bf1eb4d_evidence.jsonl.gz`
 
 Final integrity report:
 
-`results/mzib02_development/mzib02_sealed_dev_v12_0a0f26b_integrity_report.json`
+`results/mzib02_development/mzib02_sealed_dev_v12_bf1eb4d_integrity_report.json`
 
 Evidence integrity:
 
-- gzip SHA256: `cba96950db0117893b925dcf55c438c88511f1e819d5fafd5aa33d62668ca48a`
-- compressed bytes: `2,704,634`
-- raw bytes before compression: `9,437,688`
-- raw SHA256: `9c2d351575f5cc3f520f289eeda17f74a4be8718265fff38f3e65e3040fad337`
-- integrity-report SHA256: `1749dfdd55baff2dca98613f35b17ce515d8f7d3e102d40fa5354dcaeeeff70d`
+- gzip SHA256: `3bc9e493e807790b6edd6457f480f860405ca50effe60122743382efcc0b6a43`
+- compressed bytes: `2,703,798`
+- raw bytes before compression: `9,437,727`
+- raw SHA256: `60ce0434c2b0cd538dad92200f74a829f8c1c13ae7e1151c62497a662bdff5bb`
+- integrity-report SHA256: `8db4beb32c30e14bf0229238bf86b29e54ae9b6a04cacab301f0739e414f4f27`
 
 The evidence metadata contains the protocol version, source revision, environment, preregistration hash, stream-manifest hash, root commitment, research-only flags, timestamps, integrity checks, and source-file digests. A run-level `integrity` record is included in the evidence records.
 
@@ -195,8 +198,8 @@ Deterministic replay strips only runtime timing fields (`selector_time_seconds`,
 
 Measured final development run:
 
-- wall time after evidence serialization closes: `37.47673833199951` seconds;
-- maximum RSS, current process: approximately `135.24 MiB`;
+- wall time after evidence serialization closes: `40.304707749000954` seconds;
+- maximum RSS, current process: approximately `136.31 MiB`;
 - CPU count: 8;
 - platform: Linux x86_64;
 - Python `3.10.12`;
@@ -205,9 +208,9 @@ Measured final development run:
 
 Linear projection from 12 development blocks to 144 validation blocks:
 
-- projected validation wall time: approximately `449.72` seconds;
+- projected validation wall time: approximately `483.66` seconds;
 - hard validation wall cap: `10,800` seconds;
-- projected compressed evidence: approximately `32,455,608` bytes before analysis-sidecar overhead;
+- projected compressed evidence: approximately `32,445,576` bytes before analysis-sidecar overhead;
 - hard compressed evidence-plus-sidecar cap: `104,857,600` bytes;
 - hard memory cap: `8,589,934,592` bytes.
 
@@ -222,12 +225,12 @@ Memory is measured for the current process. The present implementation is single
 - `--validation-authorization-token OFFICIAL_VALIDATION_AUTHORIZED`;
 - `--development-integrity-report` pointing to a passing complete 12-block development report;
 - `--development-integrity-report-sha256` matching that report exactly;
-- report protocol version, deterministic replay, complete integrity result, budget, validation count, and source-file digests matching the current runtime source;
+- report protocol version, deterministic replay, complete integrity result, budget, validation count, source-file digests, and exact Python/NumPy/SciPy versions matching the current frozen runtime;
 - wall-time cap enforcement through serialization close;
 - memory cap enforcement through serialization close;
 - combined compressed evidence-plus-analysis-sidecar cap enforcement before immutable publication.
 
-Validation artifacts are first serialized and closed as temporary files. Final wall/memory caps are checked, and only then are the files renamed into immutable final paths. If caps fail, no final scientific decision artifact is published by the runner.
+Validation artifacts are first serialized and closed as unique temporary files. Final wall/memory caps are checked, and only then are the files hard-linked without overwrite into immutable final paths, evidence before analysis. In a same-label concurrent race, only one run can win the evidence link and the loser aborts before publishing a mismatched analysis. If caps or publication fail, temporary pre-publication files are deleted; they are not scientific evidence and do not block a later corrected run with the same label.
 
 No validation root file was generated. No validation commitment was produced. No official validation authorization token was supplied or used.
 

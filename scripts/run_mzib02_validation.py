@@ -13,6 +13,7 @@ import json
 import os
 import resource
 import sys
+import tempfile
 import time
 from datetime import datetime, timezone
 from pathlib import Path
@@ -38,6 +39,19 @@ from marketzero.mzib02 import (
 
 def utc_now() -> str:
     return datetime.now(timezone.utc).isoformat()
+
+
+def unique_temporary_path(final_path: Path) -> Path:
+    fd, name = tempfile.mkstemp(prefix=f".{final_path.name}.", suffix=".tmp", dir=final_path.parent)
+    os.close(fd)
+    return Path(name)
+
+
+def link_without_overwrite(temp_path: Path, final_path: Path) -> None:
+    try:
+        os.link(temp_path, final_path)
+    except FileExistsError as exc:
+        raise FileExistsError(f"refusing to overwrite validation artifact: {final_path}") from exc
 
 
 def main() -> int:
@@ -84,9 +98,12 @@ def main() -> int:
         development_report.get("budget") == 48,
         development_report.get("validation_count") == 512,
         (development_report.get("environment") or {}).get("source_file_sha256") == current_environment.get("source_file_sha256"),
+        (development_report.get("environment") or {}).get("python_version") == current_environment.get("python_version"),
+        (development_report.get("environment") or {}).get("numpy_version") == current_environment.get("numpy_version"),
+        (development_report.get("environment") or {}).get("scipy_version") == current_environment.get("scipy_version"),
     ]
     if not all(integrity_requirements):
-        raise PermissionError("official validation requires a passing complete development integrity report at the same source-file digests")
+        raise PermissionError("official validation requires a passing complete development integrity report at the same source-file digests and frozen numerical environment")
 
     started = time.perf_counter()
     created = utc_now()
@@ -127,9 +144,9 @@ def main() -> int:
     args.out_dir.mkdir(parents=True, exist_ok=True)
     evidence_path = args.out_dir / f"mzib02_validation_{args.label}_evidence.jsonl.gz"
     analysis_path = args.out_dir / f"mzib02_validation_{args.label}_analysis.json"
-    evidence_tmp = evidence_path.with_name(evidence_path.name + ".tmp")
-    analysis_tmp = analysis_path.with_name(analysis_path.name + ".tmp")
-    for path in (evidence_path, analysis_path, evidence_tmp, analysis_tmp):
+    evidence_tmp = None
+    analysis_tmp = None
+    for path in (evidence_path, analysis_path):
         if path.exists():
             raise FileExistsError(f"refusing to overwrite validation artifact: {path}")
 
@@ -143,7 +160,7 @@ def main() -> int:
         "created_utc": created,
         "protocol_version": PROTOCOL_VERSION,
         "wall_time_seconds_at_payload_serialization": serialization_wall,
-        "resource_cap_enforcement": "temporary artifacts are serialized and closed, final wall/memory caps are checked, and only then artifacts are renamed into immutable final paths",
+        "resource_cap_enforcement": "unique temporary artifacts are serialized and closed, final wall/memory caps are checked, and only then artifacts are atomically hard-linked without overwrite into immutable final paths",
         "evidence": evidence,
         "rows": len(rows),
         "analysis": analysis,
@@ -154,16 +171,30 @@ def main() -> int:
     if bundle_and_sidecars_compressed > EVIDENCE_CAP_BYTES:
         raise InvalidResourceError(f"compressed evidence plus analysis sidecar exceeds cap: {bundle_and_sidecars_compressed} > {EVIDENCE_CAP_BYTES}")
 
-    evidence_tmp.write_bytes(evidence_compressed)
-    analysis_tmp.write_bytes(analysis_raw)
-    final_wall = time.perf_counter() - started
-    final_memory = int(resource.getrusage(resource.RUSAGE_SELF).ru_maxrss) * 1024
-    if final_wall > 3 * 60 * 60:
-        raise InvalidResourceError("validation wall-clock cap exceeded after evidence serialization")
-    if final_memory > 8 * 1024**3:
-        raise InvalidResourceError("validation memory cap exceeded after evidence serialization")
-    os.replace(evidence_tmp, evidence_path)
-    os.replace(analysis_tmp, analysis_path)
+    try:
+        evidence_tmp = unique_temporary_path(evidence_path)
+        analysis_tmp = unique_temporary_path(analysis_path)
+        evidence_tmp.write_bytes(evidence_compressed)
+        analysis_tmp.write_bytes(analysis_raw)
+        final_wall = time.perf_counter() - started
+        final_memory = int(resource.getrusage(resource.RUSAGE_SELF).ru_maxrss) * 1024
+        if final_wall > 3 * 60 * 60:
+            raise InvalidResourceError("validation wall-clock cap exceeded after evidence serialization")
+        if final_memory > 8 * 1024**3:
+            raise InvalidResourceError("validation memory cap exceeded after evidence serialization")
+        # Evidence is published first with a no-overwrite hard link. In a same-label
+        # race only one run can win this link, and the losing run aborts before it
+        # can publish a mismatched analysis sidecar.
+        link_without_overwrite(evidence_tmp, evidence_path)
+        link_without_overwrite(analysis_tmp, analysis_path)
+    except Exception:
+        for temp_path in (evidence_tmp, analysis_tmp):
+            if temp_path is not None:
+                temp_path.unlink(missing_ok=True)
+        raise
+    for temp_path in (evidence_tmp, analysis_tmp):
+        if temp_path is not None:
+            temp_path.unlink(missing_ok=True)
     print(json.dumps({"analysis": str(analysis_path), "evidence": evidence["path"], "decision": analysis["decisions"]["A_committee_efficacy"], "bundle_and_sidecars_compressed_bytes": bundle_and_sidecars_compressed, "wall_time_seconds": final_wall}, sort_keys=True))
     return 0
 
