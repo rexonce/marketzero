@@ -22,14 +22,24 @@ def parse(sym,text):
         if rr.get('Fund Ticker'):rows.append(rr)
     def expo(r):return num(r.get('Exposure Value (Notional + G/L)'))
     def mv(r):return num(r.get('Market Value'))
-    signed=sum(expo(r) for r in rows);gross=sum(abs(expo(r)) for r in rows);assets=sum(mv(r) for r in rows)
+    def cashlike_row(r):
+        desc=(r.get('Security Description') or '').upper()
+        return any(x in desc for x in ('MNY MKT','MONEY MARKET','TREASURY','REPURCHASE','CASH'))
+    def direct_equity_row(r):
+        return bool((r.get('Security Ticker') or '').strip()) and not cashlike_row(r)
+    def economic_exposure(r):
+        derivative=expo(r)
+        if derivative:
+            return derivative
+        return mv(r) if direct_equity_row(r) else 0.0
+    signed=sum(economic_exposure(r) for r in rows);gross=sum(abs(economic_exposure(r)) for r in rows);assets=sum(mv(r) for r in rows)
     target=TARGETS.get(sym);net=signed/target if target else None
     swaps=[r for r in rows if 'SWAP' in (r.get('Security Description') or '').upper()]
     futures=[r for r in rows if 'FUTURE' in (r.get('Security Description') or '').upper() or 'E-MINI' in (r.get('Security Description') or '').upper()]
-    direct=[r for r in rows if (r.get('Security Ticker') or '').strip()]
+    direct=[r for r in rows if direct_equity_row(r)]
     cashlike=[r for r in rows if mv(r) and r not in direct]
-    def brief(r):return {'description':r.get('Security Description'),'ticker':r.get('Security Ticker'),'exposure_usd':expo(r),'market_value_usd':mv(r)}
-    return {'symbol':sym,'as_of':asof,'target_leverage':target,'net_assets_inferred_usd':net,'signed_exposure_usd':signed,'gross_exposure_usd':gross,'signed_exposure_ratio':signed/net if net else None,'gross_exposure_ratio':gross/net if net else None,'market_value_assets_sum_usd':assets,'assets_to_inferred_nav_ratio':assets/net if net else None,'signed_swap_exposure_usd':sum(expo(r) for r in swaps),'gross_swap_exposure_usd':sum(abs(expo(r)) for r in swaps),'signed_futures_exposure_usd':sum(expo(r) for r in futures),'direct_equity_market_value_usd':sum(mv(r) for r in direct),'cashlike_market_value_usd':sum(mv(r) for r in cashlike),'top_rows':[brief(r) for r in sorted(rows,key=lambda x:abs(expo(x)) or mv(x),reverse=True)[:10]],'row_count':len(rows)}
+    def brief(r):return {'description':r.get('Security Description'),'ticker':r.get('Security Ticker'),'exposure_usd':expo(r),'economic_exposure_usd':economic_exposure(r),'market_value_usd':mv(r)}
+    return {'symbol':sym,'as_of':asof,'target_leverage':target,'net_assets_inferred_usd':net,'signed_exposure_usd':signed,'gross_exposure_usd':gross,'signed_exposure_ratio':signed/net if net else None,'gross_exposure_ratio':gross/net if net else None,'market_value_assets_sum_usd':assets,'assets_to_inferred_nav_ratio':assets/net if net else None,'signed_swap_exposure_usd':sum(expo(r) for r in swaps),'gross_swap_exposure_usd':sum(abs(expo(r)) for r in swaps),'signed_futures_exposure_usd':sum(expo(r) for r in futures),'direct_equity_market_value_usd':sum(mv(r) for r in direct),'cashlike_market_value_usd':sum(mv(r) for r in cashlike),'top_rows':[brief(r) for r in sorted(rows,key=lambda x:abs(economic_exposure(x)) or mv(x),reverse=True)[:10]],'row_count':len(rows)}
 def main():
     now=dt.datetime.now(dt.timezone.utc);out={'event_type':'proshares_daily_holdings_snapshot','research_only':True,'live_trading_authorized':False,'captured_utc':now.isoformat().replace('+00:00','Z'),'source':'https://accounts.profunds.com/etfdata/ByFund/{symbol}-psdlyhld.csv','symbols':{}}
     for sym in SYMS:
