@@ -470,6 +470,7 @@ def analyze_crpl(
 
     d_values = final_errors["uniform_random"] - final_errors["meta_epsilon"]
     sweep_values = final_errors["sweep_then_greedy"] - final_errors["meta_epsilon"]
+    sweep_cumulative_values = cumulative_mean_errors["sweep_then_greedy"] - cumulative_mean_errors["meta_epsilon"]
     gap_values = final_errors["meta_epsilon"] - final_errors["oracle_best_fixed"]
     oracle_cumulative = cumulative_mean_errors["oracle_best_fixed"]
     cumulative_regret = {c: cumulative_mean_errors[c] - oracle_cumulative for c in CONTROLLERS}
@@ -484,6 +485,7 @@ def analyze_crpl(
 
     d = interval(d_values)
     sweep_comparison = interval(sweep_values)
+    sweep_cumulative_comparison = interval(sweep_cumulative_values)
     gap = interval(gap_values)
     if d["lower"] > PRACTICAL_MARGIN:
         primary = "PASS"
@@ -557,6 +559,7 @@ def analyze_crpl(
         "contrasts": {
             "uniform_minus_meta_final_quarter": d,
             "sweep_greedy_minus_meta_final_quarter_descriptive": sweep_comparison,
+            "sweep_greedy_minus_meta_cumulative_descriptive": sweep_cumulative_comparison,
             "meta_minus_oracle_final_quarter": gap,
         },
         "oracle_policy": oracle_policy,
