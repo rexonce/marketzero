@@ -131,3 +131,68 @@ def test_orderbook_momentum_piecewise_differs_in_direction_of_mid_movement():
     assert momentum["current_momentum"] > 0.0
     assert momentum["momentum_return_count"] > 20
     assert momentum["avg_premium"] != static["avg_premium"]
+
+
+def test_minute_archive_filters_rows_written_after_freeze(tmp_path):
+    import json
+    from scripts.impact_premium_forecast_tailer import CURRENT_MINUTE_EVENT_TYPE, MinuteArchive
+
+    path = tmp_path / "minutes.jsonl"
+    first = {
+        "event_type": CURRENT_MINUTE_EVENT_TYPE,
+        "symbol": "SOXLUSDT",
+        "minute_ms": 60_000,
+        "premium": 0.001,
+        "sample_count": 100,
+        "written_ms": 1_000,
+    }
+    later = dict(first, sample_count=120, written_ms=2_000)
+    path.write_text(json.dumps(first) + "\n")
+    archive = MinuteArchive(path)
+    archive.refresh()
+    assert archive.snapshot(1_500)[ "SOXLUSDT" ][60_000]["sample_count"] == 100
+    with path.open("a") as handle:
+        handle.write(json.dumps(later) + "\n")
+    archive.refresh()
+    assert archive.snapshot(1_500)["SOXLUSDT"][60_000]["sample_count"] == 100
+    assert archive.snapshot(2_500)["SOXLUSDT"][60_000]["sample_count"] == 120
+
+
+def test_latest_mark_state_rejects_marks_received_after_freeze(tmp_path):
+    import json
+    from datetime import datetime, timezone
+    from scripts.impact_premium_forecast_tailer import latest_mark_state
+
+    now_ms = int(datetime(2026, 12, 20, 12, 0, 15, tzinfo=timezone.utc).timestamp() * 1000)
+    path = tmp_path / "binance_execution_stream_20261220_12.jsonl"
+
+    def row(recv_ms, rate):
+        return json.dumps({
+            "event": "markPriceUpdate",
+            "symbol": "SOXLUSDT",
+            "recv_unix": recv_ms / 1000,
+            "data": {"E": recv_ms, "T": now_ms + 3_600_000, "r": rate, "i": 100.0},
+        })
+
+    path.write_text(row(now_ms - 5_000, 0.0001) + "\n" + row(now_ms + 5_000, 0.0009) + "\n")
+    state = latest_mark_state(tmp_path, {"SOXLUSDT"}, now_ms)
+    assert state["SOXLUSDT"]["displayed_rate"] == 0.0001
+    assert state["SOXLUSDT"]["recv_ms"] == now_ms - 5_000
+
+
+def test_existing_forecast_keys_distinguish_diagnostic_and_eligible_status(tmp_path):
+    import json
+    from scripts.impact_premium_forecast_tailer import existing_keys
+
+    path = tmp_path / "freeze.jsonl"
+    base = {
+        "event_type": "impact_premium_funding_forecast_v0_1",
+        "symbol": "SOXLUSDT",
+        "boundary_ms": 1,
+        "target_horizon_minutes": 15,
+        "model": "last1",
+    }
+    path.write_text(json.dumps(dict(base, status="diagnostic_incomplete_interval")) + "\n" + json.dumps(dict(base, status="frozen")) + "\n")
+    keys = existing_keys(path)
+    assert ("SOXLUSDT", 1, 15, "last1", "diagnostic_incomplete_interval") in keys
+    assert ("SOXLUSDT", 1, 15, "last1", "frozen") in keys
