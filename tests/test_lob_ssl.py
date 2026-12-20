@@ -9,6 +9,7 @@ from marketzero.lob_ssl import (
     chronological_masks,
     depth_snapshot_tensor,
     masked_loss,
+    normalize_visible,
     normalize_window,
     patchify,
 )
@@ -97,3 +98,16 @@ def test_interpolation_baseline_reports_channel_errors():
     assert np.isfinite(out["masked_mse"])
     assert out["masked_level_predictions"] > 0
     assert "quantity_mse" in out
+
+
+def test_visible_normalization_hides_masked_level_statistics():
+    base = torch.randn(2, 8, 4, 2)
+    changed = base.clone()
+    mask = torch.tensor([[False, True, False, False], [False, False, True, False]])
+    changed[0, :, 1, :] = 1_000.0
+    changed[1, :, 2, :] = -1_000.0
+    a = normalize_visible(base, mask)
+    b = normalize_visible(changed, mask)
+    visible = ~mask
+    for row in range(2):
+        assert torch.allclose(a[row, :, visible[row], :], b[row, :, visible[row], :], atol=1e-5)

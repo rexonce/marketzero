@@ -132,6 +132,26 @@ def patchify(x: torch.Tensor, tube: int) -> torch.Tensor:
     return x.reshape(batch, tubes, tube, levels, channels).permute(0, 1, 3, 2, 4).reshape(batch, tubes * levels, tube * channels)
 
 
+def normalize_visible(x: torch.Tensor, level_mask: torch.Tensor) -> torch.Tensor:
+    """Normalize each window using only levels visible under the mask.
+
+    Dataset-level normalization is affine. Recomputing mask-visible statistics
+    here cancels that affine transform and prevents hidden target levels from
+    leaking into visible tokens through the mean or standard deviation.
+    """
+    if x.ndim != 4 or level_mask.ndim != 2:
+        raise ValueError("x must be (B,T,L,C) and level_mask (B,L)")
+    visible = (~level_mask).to(dtype=x.dtype, device=x.device).unsqueeze(1).unsqueeze(-1)
+    steps = x.shape[1]
+    level_count = visible.sum(dim=(1, 2), keepdim=True) * float(steps)
+    if bool((level_count <= 0).any()):
+        raise ValueError("at least one level must remain visible")
+    mean = (x * visible).sum(dim=(1, 2), keepdim=True) / level_count
+    variance = (((x - mean) * visible) ** 2).sum(dim=(1, 2), keepdim=True) / level_count
+    std = torch.sqrt(variance).clamp_min(1e-6)
+    return (x - mean) / std
+
+
 class TubeMaskEncoder(nn.Module):
     """Small bidirectional masked-prediction encoder for depth tubelets."""
 
@@ -153,18 +173,25 @@ class TubeMaskEncoder(nn.Module):
         self.head = nn.Linear(width, self.patch_dim)
         self.norm = nn.LayerNorm(width)
 
-    def level_mask(self, batch: int, ratio: float, device: torch.device) -> torch.Tensor:
-        tubes = self.window // self.tube
+    def level_mask_matrix(self, batch: int, ratio: float, device: torch.device) -> torch.Tensor:
         count = max(1, min(self.levels - 1, int(round(self.levels * ratio))))
         noise = torch.rand(batch, self.levels, device=device)
         order = noise.argsort(dim=1)
         levels = torch.zeros(batch, self.levels, dtype=torch.bool, device=device)
         levels.scatter_(1, order[:, :count], True)
+        return levels
+
+    def level_mask(self, batch: int, ratio: float, device: torch.device) -> torch.Tensor:
+        tubes = self.window // self.tube
+        levels = self.level_mask_matrix(batch, ratio, device)
         return levels.unsqueeze(1).expand(batch, tubes, self.levels).reshape(batch, self.token_count)
 
     def forward(self, x: torch.Tensor, mask_ratio: float = 0.4):
-        patches = patchify(x, self.tube)
-        mask = self.level_mask(patches.shape[0], mask_ratio, patches.device)
+        levels = self.level_mask_matrix(x.shape[0], mask_ratio, x.device)
+        normalized = normalize_visible(x, levels)
+        patches = patchify(normalized, self.tube)
+        tubes = self.window // self.tube
+        mask = levels.unsqueeze(1).expand(x.shape[0], tubes, self.levels).reshape(x.shape[0], self.token_count)
         embedded = self.patch(patches)
         embedded = torch.where(mask.unsqueeze(-1), self.mask_token.expand_as(embedded), embedded)
         hidden = self.norm(self.encoder(embedded + self.pos))
@@ -172,7 +199,8 @@ class TubeMaskEncoder(nn.Module):
         return prediction, patches, mask, hidden
 
     def encode(self, x: torch.Tensor) -> torch.Tensor:
-        patches = patchify(x, self.tube)
+        visible_all = torch.zeros(x.shape[0], self.levels, dtype=torch.bool, device=x.device)
+        patches = patchify(normalize_visible(x, visible_all), self.tube)
         hidden = self.norm(self.encoder(self.patch(patches) + self.pos))
         return hidden.mean(dim=1)
 
