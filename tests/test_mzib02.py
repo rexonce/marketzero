@@ -173,7 +173,7 @@ def test_malformed_and_duplicate_evidence_rejected():
 def test_scientific_provenance_contains_frozen_digests():
     provenance = provenance_metadata({"development_root_public_sha256": root_text_commitment(DEVELOPMENT_ROOT)})
     assert provenance["preregistration_sha256"] == PREREGISTRATION_SHA256
-    assert provenance["stream_manifest_sha256"] == "3a6f09a68747834ca5b8b7734b00783ddef38cf239251a7eb3e2e92dad3ba220"
+    assert provenance["stream_manifest_sha256"] == "0df41ff2348c06e3a2515db59f37ce823d1a13cd01f9a6c5298b1e0f496267d9"
     assert provenance["root_commitments"]["development_root_public_sha256"] == "de3842dc120b88d025e26f7bb451de1dd460ad62783f4474ae02762dacf532cf"
 
 
@@ -217,7 +217,7 @@ def test_analysis_decisions_and_arithmetic_identity_on_constant_fixture():
 def test_evidence_bundle_is_append_only_gzip_and_reports_size(tmp_path):
     cell = small_cell()
     path = tmp_path / "evidence.jsonl.gz"
-    metadata = {"protocol_version": "MZIB02-SCIENCE-v1.1", "research_only": True}
+    metadata = {"protocol_version": "MZIB02-SCIENCE-v1.2", "research_only": True}
     info = write_evidence_bundle(cell.records, path, metadata)
     assert info["compressed_bytes"] > 0
     assert info["within_validation_cap"]

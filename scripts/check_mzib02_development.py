@@ -189,8 +189,18 @@ def main() -> int:
     memory = process_tree_memory_bytes()
     projected_wall = wall * (144.0 / float(args.blocks))
     projected_evidence = int(evidence["compressed_bytes"] * (144.0 / float(args.blocks)))
+    grid_queries = int(args.blocks) * len(WORLD_FAMILIES) * (len(TARGET_ARMS) + 1) * int(args.budget)
+    fixture_queries = 7 * (len(TARGET_ARMS) + 1) * 16
+    query_accounting = {
+        "development_grid_queries": grid_queries,
+        "integrity_fixture_logical_queries": fixture_queries,
+        "total_logical_evaluations": grid_queries + fixture_queries,
+        "integrity_fixture_preregistered_cap": 560,
+        "interpretation": "integrity probes are non-inferential correctness fixtures outside the experimental grid interaction count but inside wall/memory resource measurement",
+    }
     resource_checks = {
         "development_wall_within_30_minutes": bool(wall <= 30 * 60),
+        "integrity_fixture_queries_within_preregistered_cap": bool(fixture_queries <= 560),
         "development_memory_within_8_gib_current_process": bool(memory <= 8 * 1024**3),
         "projected_validation_wall_within_3_hours": bool(projected_wall <= 3 * 60 * 60),
         "projected_validation_evidence_within_100_mib": bool(projected_evidence <= 104_857_600),
@@ -214,6 +224,7 @@ def main() -> int:
         "max_rss_bytes_current_process": memory,
         "environment": environment_metadata(),
         "evidence": evidence,
+        "query_accounting": query_accounting,
         "projected_validation": {
             "block_ratio_vs_12_block_development": 144.0 / float(args.blocks),
             "linear_wall_time_projection_seconds_at_measured_rate": projected_wall,
