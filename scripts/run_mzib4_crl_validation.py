@@ -140,7 +140,7 @@ def main():
     if dev_replay.get("episodes_exact") is not True or dev_replay.get("controllers_exact") is not True:
         raise PermissionError("independent pre-validation development replay failed")
 
-    started = time.perf_counter()
+    total_started = time.perf_counter()
     created = utc_now()
     evidence_rel = out_dir / f"mzib4_crl_validation_{args.label}_evidence.jsonl.gz"
     evidence_path = REPO / evidence_rel
@@ -158,13 +158,19 @@ def main():
         old_cwd = Path.cwd()
         try:
             os.chdir(workspace)
+            generation_started = time.perf_counter()
             generation = generate_evidence(root_text, "validation", str(evidence_rel), workers=8)
-            check_caps(started)
+            generation_wall, generation_memory = check_caps(generation_started)
+            replay_started = time.perf_counter()
             replay = replay_evidence(root_text, "validation", str(evidence_rel), workers=8)
             if replay.get("episodes_exact") is not True or replay.get("controllers_exact") is not True:
                 raise RuntimeError("official validation evidence did not replay exactly")
             analysis = analyze_evidence(str(evidence_rel), phase="validation")
-            final_wall, final_memory = check_caps(started)
+            replay_wall, replay_memory = check_caps(replay_started)
+            final_wall = time.perf_counter() - total_started
+            final_memory = max(generation_memory, replay_memory)
+            if final_memory > MEMORY_CAP_BYTES:
+                raise RuntimeError("validation memory cap exceeded")
         finally:
             os.chdir(old_cwd)
         workspace_evidence = workspace / evidence_rel
@@ -209,6 +215,8 @@ def main():
         "replay_exact": replay["episodes_exact"] and replay["controllers_exact"],
         "decision": analysis["decision"],
         "wall_time_seconds": final_wall,
+        "generation_wall_time_seconds": generation_wall,
+        "replay_wall_time_seconds": replay_wall,
         "max_rss_bytes": final_memory,
     }
     manifest_raw_out = (canonical_json(final_manifest) + "\n").encode()
