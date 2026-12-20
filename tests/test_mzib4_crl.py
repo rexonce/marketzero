@@ -1,4 +1,5 @@
 import copy
+import gzip
 
 import numpy as np
 import pytest
@@ -133,6 +134,23 @@ def test_small_evidence_generation_validation_and_exact_replay(monkeypatch, tmp_
     assert replay["controllers_exact"]
     assert replay["episode_mismatches"] == 0
     assert replay["controller_mismatches"] == 0
+    analysis = mz.analyze_evidence(str(out), "development")
+    assert "sweep_then_greedy_minus_meta" in analysis["secondary"]
+    assert "selection_counts" in analysis["secondary"]
+    assert "reward_error_alignment" in analysis["secondary"]
+    assert analysis["secondary"]["episode_integrity"]["episode_rows_available"] is True
+
+    corrupted = copy.deepcopy(rows)
+    controller_row = next(r for r in corrupted if r.get("record_type") == "controller_step")
+    controller_row["reward"] += 1.0
+    bad = tmp_path / "small_corrupted_evidence.jsonl.gz"
+    with gzip.open(bad, "wt", encoding="utf-8") as fh:
+        for row in corrupted:
+            fh.write(mz.canonical_json(row) + "\n")
+    bad_replay = mz.replay_evidence(mz.DEVELOPMENT_ROOT, "development", str(bad), workers=2)
+    assert not bad_replay["controllers_exact"]
+    assert bad_replay["controller_mismatches"] > 0
+    assert bad_replay["decision"] == "INVALID"
 
 
 def test_label_permutation_maps_labels_to_semantic_powers(monkeypatch):
