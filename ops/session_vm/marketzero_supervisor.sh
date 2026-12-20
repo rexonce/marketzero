@@ -48,8 +48,8 @@ ensure '^python scripts/binance_hl_liquidity_recorder.py --symbols AVGO' "$XVENU
 ensure '^python scripts/binance_execution_stream_recorder.py AMDUSDT' "$MARKPRICE" /tmp/marketzero_execution_stream.log scripts/binance_execution_stream_recorder.py AMDUSDT AVGOUSDT CRCLUSDT CRMUSDT EWYUSDT GOOGLUSDT INTCUSDT LITEUSDT MRVLUSDT MSTRUSDT MUUSDT NVDAUSDT QQQUSDT SKHYUSDT SNDKUSDT SOXLUSDT SOXSUSDT SPCXUSDT SPYUSDT TSLAUSDT MUUUSDT MVLLUSDT INTWUSDT SKUUUSDT SKDDUSDT AGPUUSDT DRAMUSDT SNXXUSDT KORUUSDT TQQQUSDT SQQQUSDT TMFUSDT UVXYUSDT --out-dir /home/ubuntu/repos/marketzero/artifacts/binance_execution_stream --quote-interval-secs 1 --mark-price
 ensure '^python scripts/binance_execution_stream_recorder.py NVDAUSDT MUUSDT' "$DEEP" /tmp/marketzero_depth_stream.log scripts/binance_execution_stream_recorder.py NVDAUSDT MUUSDT AMDUSDT TSLAUSDT SNDKUSDT CRCLUSDT CRMUSDT SPYUSDT EWYUSDT GOOGLUSDT INTCUSDT MRVLUSDT KORUUSDT MUUUSDT QQQUSDT SKHYUSDT SOXLUSDT SOXSUSDT SQQQUSDT TMFUSDT TQQQUSDT UVXYUSDT INTWUSDT MVLLUSDT SKUUUSDT SKDDUSDT SNXXUSDT --out-dir /home/ubuntu/repos/marketzero/artifacts/binance_execution_depth_stream --quote-interval-secs 1 --depth-levels 20 --depth-update-ms 500
 
-ensure '^python scripts/binance_spot_execution_recorder.py' "$SPOT" /tmp/marketzero_spot_execution.log scripts/binance_spot_execution_recorder.py --depth-symbols AMD,AVGO,CRCL,EWY,GOOGL,INTC,MRVL,MU,MSTR,NBIS,NVDA,QQQ,SNDK,SOXL,SPCX,TSLA,MUU,MVLL,INTW,SKUU,SKDD,AGPU,DRAM,SNXX,KORU,TQQQ,SQQQ,TMF,UVXY,SOXS --out-dir /home/ubuntu/repos/marketzero/artifacts/binance_spot_execution_stream --quote-interval-secs 1 --depth-interval-secs 30 --trade-interval-secs 10
-ensure '^python scripts/binance_spot_race_stream_recorder.py' "$SPOT" /tmp/marketzero_spot_race_stream.log scripts/binance_spot_race_stream_recorder.py MUU CRM SPY TQQQ SQQQ SOXL SOXS TMF KORU UVXY INTW MVLL SKUU SKDD SNXX AGPU DRAM AVGO EWY --out-dir /home/ubuntu/repos/marketzero/artifacts/binance_spot_race_stream --depth-levels 5 --depth-update-ms 100
+ensure '^python scripts/binance_spot_execution_recorder.py .*--out-dir /home/ubuntu/repos/marketzero/artifacts/binance_spot_execution_stream' "$SPOT" /tmp/marketzero_spot_execution.log scripts/binance_spot_execution_recorder.py --depth-symbols AMD,AVGO,CRCL,EWY,GOOGL,INTC,MRVL,MU,MSTR,NBIS,NVDA,QQQ,SMH,VST,STX,SNDK,SOXL,SPCX,TSLA,MUU,MVLL,INTW,SKUU,SKDD,AGPU,DRAM,SNXX,KORU,TQQQ,SQQQ,TMF,UVXY,SOXS --out-dir /home/ubuntu/repos/marketzero/artifacts/binance_spot_execution_stream --quote-interval-secs 1 --depth-interval-secs 30 --trade-interval-secs 10
+ensure '^python scripts/binance_spot_race_stream_recorder.py' "$SPOT" /tmp/marketzero_spot_race_stream.log scripts/binance_spot_race_stream_recorder.py MUU CRM SPY TQQQ SQQQ SOXL SOXS TMF KORU UVXY INTW MVLL SKUU SKDD SNXX AGPU DRAM AVGO EWY QQQ SMH VST STX --out-dir /home/ubuntu/repos/marketzero/artifacts/binance_spot_race_stream --depth-levels 5 --depth-update-ms 100
 
 # Point-in-time Nasdaq dividend-calendar capture for forward corporate-action shadows.
 if ! pgrep -f nasdaq_dividend_calendar_loop.sh >/dev/null 2>&1; then
@@ -207,19 +207,25 @@ if ! pgrep -f "muu_holder_snapshot_loop.sh" >/dev/null; then
 fi
 
 # High-frequency leveraged-bStock spot depth for post-snapshot race validation.
-if ! pgrep -f 'binance_spot_leveraged_depth1s' >/dev/null; then
+if ! pgrep -f '^python scripts/binance_spot_execution_recorder.py .*binance_spot_leveraged_depth1s' >/dev/null; then
   nohup /home/ubuntu/bstock_leveraged_depth1s_loop.sh >>/tmp/marketzero_spot_leveraged_depth1s.log 2>&1 &
 fi
 
 # Low-latency exact precommitment scanner and exact-trigger paper freezer.
-if ! pgrep -f '^python scripts/scan_bstock_multiplier_precommitments.py .*bstock_multiplier_precommitment_watch_unconfirmed.jsonl' >/dev/null; then
-  (cd "$XVENUE" && setsid --fork python scripts/scan_bstock_multiplier_precommitments.py --interval-secs 10 --confirmation-blocks 0 --out /home/ubuntu/repos/marketzero/artifacts/bstock_multiplier_precommitment_watch_unconfirmed.jsonl >>/tmp/bstock_precommit_unconfirmed.out 2>>/tmp/bstock_precommit_unconfirmed.err </dev/null & disown)
+# Retire only legacy v1 feed consumers before starting the v2 feed; otherwise a VM
+# migration can run duplicate monitors that both write the same paper-entry log.
+legacy_precommitment_path='bstock_multiplier_precommitment_watch_unconfirmed\.jsonl'
+pkill -f "scan_bstock_multiplier_precommitments.py .*${legacy_precommitment_path}" 2>/dev/null || true
+pkill -f "watch_bstock_multiplier_websocket.py .*${legacy_precommitment_path}" 2>/dev/null || true
+pkill -f "exact_triggered_snapshot_race_monitor.py .*${legacy_precommitment_path}" 2>/dev/null || true
+if ! pgrep -f '^python scripts/scan_bstock_multiplier_precommitments.py .*bstock_multiplier_precommitment_watch_unconfirmed_v2.jsonl' >/dev/null; then
+  (cd "$XVENUE" && setsid --fork python scripts/scan_bstock_multiplier_precommitments.py --interval-secs 10 --confirmation-blocks 0 --out /home/ubuntu/repos/marketzero/artifacts/bstock_multiplier_precommitment_watch_unconfirmed_v2.jsonl >>/tmp/bstock_precommit_unconfirmed.out 2>>/tmp/bstock_precommit_unconfirmed.err </dev/null & disown)
 fi
-if ! pgrep -f '^python scripts/watch_bstock_multiplier_websocket.py' >/dev/null; then
-  (cd "$XVENUE" && setsid --fork python scripts/watch_bstock_multiplier_websocket.py --out /home/ubuntu/repos/marketzero/artifacts/bstock_multiplier_precommitment_watch_unconfirmed.jsonl >>/tmp/bstock_precommit_websocket.out 2>>/tmp/bstock_precommit_websocket.err </dev/null & disown)
+if ! pgrep -f '^python scripts/watch_bstock_multiplier_websocket.py .*bstock_multiplier_precommitment_watch_unconfirmed_v2.jsonl' >/dev/null; then
+  (cd "$XVENUE" && setsid --fork python scripts/watch_bstock_multiplier_websocket.py --out /home/ubuntu/repos/marketzero/artifacts/bstock_multiplier_precommitment_watch_unconfirmed_v2.jsonl >>/tmp/bstock_precommit_websocket.out 2>>/tmp/bstock_precommit_websocket.err </dev/null & disown)
 fi
-if ! pgrep -f '^python scripts/exact_triggered_snapshot_race_monitor.py' >/dev/null; then
-  (cd "$SPOT" && setsid --fork python scripts/exact_triggered_snapshot_race_monitor.py --precommitment-path /home/ubuntu/repos/marketzero/artifacts/bstock_multiplier_precommitment_watch_unconfirmed.jsonl --spot-race-dir /home/ubuntu/repos/marketzero/artifacts/binance_spot_leveraged_depth1s --futures-depth-dir /home/ubuntu/repos/marketzero/artifacts/binance_execution_depth_stream --futures-mark-dir /home/ubuntu/repos/marketzero/artifacts/binance_execution_stream --out /home/ubuntu/repos/marketzero/artifacts/bstock_exact_triggered_snapshot_race_entries.jsonl --interval-secs 0.5 >>/tmp/exact_trigger_monitor.out 2>>/tmp/exact_trigger_monitor.err </dev/null & disown)
+if ! pgrep -f '^python scripts/exact_triggered_snapshot_race_monitor.py .*bstock_multiplier_precommitment_watch_unconfirmed_v2.jsonl' >/dev/null; then
+  (cd "$SPOT" && setsid --fork python scripts/exact_triggered_snapshot_race_monitor.py --precommitment-path /home/ubuntu/repos/marketzero/artifacts/bstock_multiplier_precommitment_watch_unconfirmed_v2.jsonl --spot-race-dir /home/ubuntu/repos/marketzero/artifacts/binance_spot_leveraged_depth1s --futures-depth-dir /home/ubuntu/repos/marketzero/artifacts/binance_execution_depth_stream --futures-mark-dir /home/ubuntu/repos/marketzero/artifacts/binance_execution_stream --out /home/ubuntu/repos/marketzero/artifacts/bstock_exact_triggered_snapshot_race_entries.jsonl --interval-secs 0.5 >>/tmp/exact_trigger_monitor.out 2>>/tmp/exact_trigger_monitor.err </dev/null & disown)
 fi
 
 # Exact-trigger paper-entry evaluator for matured forward events.
