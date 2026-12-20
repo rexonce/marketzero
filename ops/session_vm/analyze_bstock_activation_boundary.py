@@ -33,24 +33,24 @@ def nearest(rows,t,before=False,tol=10000):
     return best
 def scan():
     spot={s:[] for s in SYMS};trades={s:[] for s in SYMS};fut={s:[] for s in SYMS}
-    needles={s:('"symbol":"'+s+'"').encode() for s in SYMS}
+    needles={s:[('"symbol":"'+s+'"').encode(),('"symbol": "'+s+'"').encode()] for s in SYMS}
     for p in SPOT:
       if not p.exists():continue
       for b in open(p,'rb'):
-        for s,n in needles.items():
-          if n in b:
+        for s,ns in needles.items():
+          if any(n in b for n in ns):
             try:r=json.loads(b)
             except:break
             if r.get('symbol')!=s:break
             if r.get('type')=='spot_ws_partial_depth':spot[s].append(r)
             elif r.get('type')=='spot_ws_agg_trade':trades[s].append(r)
             break
-    fneedles={s:('"symbol":"'+s+'USDT"').encode() for s in SYMS}
+    fneedles={s:[('"symbol":"'+s+'USDT"').encode(),('"symbol": "'+s+'USDT"').encode()] for s in SYMS}
     for p in FUT:
       if not p.exists():continue
       for b in open(p,'rb'):
-        for s,n in fneedles.items():
-          if n in b:
+        for s,ns in fneedles.items():
+          if any(n in b for n in ns):
             try:r=json.loads(b)
             except:break
             if r.get('symbol')==s+'USDT' and r.get('event')=='depthUpdate':fut[s].append(r)

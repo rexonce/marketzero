@@ -78,10 +78,10 @@ def main():
     fut_paths=hour_paths(FUTDIR,'binance_execution_stream',day,[0,1])
     symbols=[x['symbol'] for x in freeze['symbols']]
     spot=[]
-    needles=[f'"symbol":"{s}"' for s in symbols]
+    needles=[needle for s in symbols for needle in (f'"symbol":"{s}"', f'"symbol": "{s}"')]
     for p in spot_paths:spot.extend(scan_file(p,needles))
     fut=[]
-    futneedles=[f'"symbol":"{s}USDT"' for s in symbols]
+    futneedles=[needle for s in symbols for needle in (f'"symbol":"{s}USDT"', f'"symbol": "{s}USDT"')]
     for p in fut_paths:fut.extend(scan_file(p,futneedles))
     results=[]
     for spec in freeze['symbols']:
