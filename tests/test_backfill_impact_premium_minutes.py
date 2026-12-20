@@ -1,6 +1,6 @@
 import json
 
-from scripts.backfill_impact_premium_minutes import build_minute_rows, leverage_imn_evidence, needs_append
+from scripts.backfill_impact_premium_minutes import build_minute_rows, invalidation_rows, leverage_imn_evidence, needs_append
 
 
 def snapshot(captured, update, imn=5000.0):
@@ -115,3 +115,15 @@ def test_needs_append_accepts_corrected_signature_once():
     assert needs_append(corrected, existing) is True
     existing = {("SOXLUSDT", 0): corrected}
     assert needs_append(corrected, existing) is False
+
+
+def test_invalidation_rows_mark_previously_supported_minutes_without_depth_gaps():
+    old = {"symbol": "SOXLUSDT", "minute_ms": 60_000, "written_ms": 10_000, "backfill_complete_minute": True}
+    existing = {("SOXLUSDT", 60_000): old, ("SOXLUSDT", 120_000): dict(old, minute_ms=120_000)}
+    rows = [{"symbol": "SOXLUSDT", "minute_ms": 120_000}]
+    out = invalidation_rows(existing, rows, [["SOXLUSDT", 60_000], ["SOXLUSDT", 120_000]], 20_000)
+    assert len(out) == 1
+    assert out[0]["minute_ms"] == 60_000
+    assert out[0]["reconstruction_invalidated"] is True
+    assert out[0]["invalidates_written_ms"] == 10_000
+    assert out[0]["backfill_complete_minute"] is False

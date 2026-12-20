@@ -47,8 +47,17 @@ def choose_minute_rows(candidates: dict[str, dict[int, list[dict]]], asof_ms: in
     for symbol, by_minute in candidates.items():
         for minute_ms, versions in by_minute.items():
             available = [row for row in versions if row_available_at(row, asof_ms)]
-            if available:
-                rows[symbol][minute_ms] = max(available, key=minute_row_score)
+            if not available:
+                continue
+            valid = [row for row in available if not row.get("reconstruction_invalidated")]
+            invalidations = [row for row in available if row.get("reconstruction_invalidated")]
+            if invalidations:
+                latest_invalid = max(int(row.get("written_ms") or 0) for row in invalidations)
+                latest_valid = max((int(row.get("written_ms") or 0) for row in valid), default=-1)
+                if latest_invalid >= latest_valid:
+                    continue
+            if valid:
+                rows[symbol][minute_ms] = max(valid, key=minute_row_score)
     return rows
 
 

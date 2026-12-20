@@ -202,7 +202,12 @@ def build_minute_rows(depth_paths: list[Path], marks: dict[str, list[tuple[int, 
                 item["imn"].add(imn_usd)
                 item["imn_meta"].add((imn_usd, int(leverage["snapshot_captured_ms"]), int(leverage["bracket_update_ms"]), str(leverage.get("snapshot_sha256")), str(leverage.get("evidence_class")), bool(leverage.get("strict_point_in_time_causal"))))
     rows = []
-    summary = {"scanned_depth_rows": scanned, "candidate_minutes": 0, "symbols": len(symbols)}
+    observed_minutes = []
+    for symbol, by_minute in sorted(stats.items()):
+        for minute_ms, item in sorted(by_minute.items()):
+            if int(item["count"]) + int(item["incomplete"]):
+                observed_minutes.append([symbol, int(minute_ms)])
+    summary = {"scanned_depth_rows": scanned, "candidate_minutes": 0, "symbols": len(symbols), "observed_minutes": observed_minutes}
     for symbol, by_minute in sorted(stats.items()):
         for minute_ms, item in sorted(by_minute.items()):
             if not item["count"] or now_ms < minute_ms + 62_000:
@@ -242,6 +247,33 @@ def build_minute_rows(depth_paths: list[Path], marks: dict[str, list[tuple[int, 
             })
             summary["candidate_minutes"] += 1
     return rows, summary
+
+
+def invalidation_rows(existing: dict[tuple[str, int], dict], rows: list[dict], observed_minutes: list[list], now_ms: int) -> list[dict]:
+    corrected_keys = {(str(row.get("symbol")), int(row.get("minute_ms") or 0)) for row in rows}
+    out = []
+    for symbol, minute_ms in observed_minutes:
+        key = (str(symbol), int(minute_ms))
+        old = existing.get(key)
+        if old is None or key in corrected_keys:
+            continue
+        out.append({
+            "event_type": "impact_premium_minute_v0_5",
+            "research_only": True,
+            "symbol": str(symbol),
+            "minute_ms": int(minute_ms),
+            "minute_utc": iso_ms(int(minute_ms)),
+            "sample_count": 0,
+            "reconstruction_invalidated": True,
+            "invalidation_reason": "current_sample_time_evidence_rules_do_not_support_prior_backfill",
+            "invalidates_written_ms": int(old.get("written_ms") or 0),
+            "epistemic_mode": "missing_past_reconstruction",
+            "backfill_algorithm_version": BACKFILL_ALGORITHM_VERSION,
+            "backfill_complete_minute": False,
+            "backfill_source": "immutable_depth20_mark_receipt_tapes",
+            "written_ms": int(now_ms),
+        })
+    return out
 
 
 def compare_existing(rows: list[dict], output: Path) -> dict:
@@ -288,7 +320,8 @@ def main() -> int:
     rows, summary = build_minute_rows(depth_paths, marks, symbols, now_ms, leverage_snapshots)
     comparison = compare_existing(rows, args.output)
     existing = existing_minutes(args.output)
-    append = [row for row in rows if needs_append(row, existing)]
+    invalidations = invalidation_rows(existing, rows, summary.get("observed_minutes") or [], now_ms)
+    append = [row for row in rows + invalidations if needs_append(row, existing)]
     result = {
         **summary,
         **comparison,
