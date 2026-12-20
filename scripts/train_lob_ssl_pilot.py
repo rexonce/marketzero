@@ -60,24 +60,30 @@ def probe_scores(train_x: np.ndarray, train_y: np.ndarray, test_x: np.ndarray, t
     }
 
 
-def regression_scores(train_x: np.ndarray, train_y: np.ndarray, test_x: np.ndarray, test_y: np.ndarray) -> dict:
-    probe = make_pipeline(StandardScaler(), Ridge(alpha=10.0))
-    probe.fit(train_x, train_y)
-    pred = probe.predict(test_x)
+def regression_prediction_scores(train_y: np.ndarray, pred: np.ndarray, test_y: np.ndarray) -> dict:
     train_mean = float(np.mean(train_y))
     baseline = np.full_like(test_y, train_mean, dtype=float)
     def corr(a: np.ndarray, b: np.ndarray) -> float:
         if np.std(a) < 1e-15 or np.std(b) < 1e-15:
             return 0.0
         return float(np.corrcoef(a, b)[0, 1])
+    mse = float(np.mean((pred - test_y) ** 2))
+    train_mean_mse = float(np.mean((baseline - test_y) ** 2))
     return {
-        "mse": float(np.mean((pred - test_y) ** 2)),
-        "train_mean_mse": float(np.mean((baseline - test_y) ** 2)),
+        "mse": mse,
+        "train_mean_mse": train_mean_mse,
         "pearson_ic": corr(pred, test_y),
         "rank_ic": corr(rankdata(pred), rankdata(test_y)),
         "prediction_std": float(np.std(pred)),
-        "r2_vs_train_mean": float(1.0 - np.mean((pred - test_y) ** 2) / max(1e-30, np.mean((baseline - test_y) ** 2))),
+        "r2_vs_train_mean": float(1.0 - mse / max(1e-30, train_mean_mse)),
     }
+
+
+def regression_scores(train_x: np.ndarray, train_y: np.ndarray, test_x: np.ndarray, test_y: np.ndarray) -> dict:
+    probe = make_pipeline(StandardScaler(), Ridge(alpha=10.0))
+    probe.fit(train_x, train_y)
+    pred = probe.predict(test_x)
+    return regression_prediction_scores(train_y, pred, test_y)
 
 
 def temporal_block_bootstrap_delta(y: np.ndarray, pred_a: np.ndarray, pred_b: np.ndarray, end_ms: np.ndarray, seed: int, rounds: int = 500) -> dict:
@@ -227,6 +233,12 @@ def main() -> int:
     continuous = data["future_log_return"].astype(float)
     window_volatility = data["window_realized_volatility"].astype(float)
     future_volatility = data["future_realized_volatility"].astype(float)
+    trailing_vol_probe = make_pipeline(StandardScaler(), Ridge(alpha=10.0))
+    trailing_vol_probe.fit(window_volatility[train_mask, None], future_volatility[train_mask])
+    trailing_vol_pred = trailing_vol_probe.predict(window_volatility[test_mask, None])
+    simple_baselines = {
+        "trailing_window_volatility_ridge": regression_prediction_scores(future_volatility[train_mask], trailing_vol_pred, future_volatility[test_mask]),
+    }
     for name, model in (("random_encoder_control", random_encoder), ("pretrained_encoder", pretrained)):
         z = lob_ssl.encode_batches(model, data["x"], device, batch_size=256)
         encoded_predictions[name] = z
@@ -246,6 +258,8 @@ def main() -> int:
     for probe_name in ("window_volatility_probe", "future_volatility_probe"):
         for key in ("mse", "pearson_ic", "rank_ic", "r2_vs_train_mean"):
             delta[f"{probe_name}_{key}"] = results["pretrained_encoder"][probe_name][key] - results["random_encoder_control"][probe_name][key]
+    for key in ("mse", "pearson_ic", "rank_ic", "r2_vs_train_mean"):
+        delta[f"future_volatility_minus_trailing_baseline_{key}"] = results["pretrained_encoder"]["future_volatility_probe"][key] - simple_baselines["trailing_window_volatility_ridge"][key]
     train_idx = np.flatnonzero(train_mask)
     test_idx = np.flatnonzero(test_mask)
     # Refit probes explicitly so bootstrap compares the exact frozen-test predictions.
@@ -280,12 +294,14 @@ def main() -> int:
         "pretrain_history": history,
         "reconstruction_control": reconstruction_control,
         "probe_results": results,
+        "simple_baselines": simple_baselines,
         "pretrained_minus_random": delta,
         "caveats": [
             "weekend Binance equity-perp depth snapshots, not event-level consolidated equity books",
             "direction-probe validation only; no execution cost, queue position, adverse selection, funding, or trading claim",
             "pretraining gain over the identical random encoder is representation evidence, not alpha evidence",
             "volatility probes measure decodability/short-horizon volatility prediction, not directional profitability",
+            "the trailing-volatility ridge is a mandatory simple baseline; beating only a random encoder is insufficient",
         ],
     }
     row = dict(fingerprint)
