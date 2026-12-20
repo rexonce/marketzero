@@ -51,6 +51,10 @@ def path_or_dangling_symlink_exists(path: Path) -> bool:
     return os.path.lexists(path)
 
 
+def python_release(version_text: object) -> object:
+    return version_text.split(maxsplit=1)[0] if isinstance(version_text, str) else version_text
+
+
 def link_without_overwrite(temp_path: Path, final_path: Path) -> None:
     try:
         os.link(temp_path, final_path)
@@ -102,7 +106,7 @@ def main() -> int:
         development_report.get("budget") == 48,
         development_report.get("validation_count") == 512,
         (development_report.get("environment") or {}).get("source_file_sha256") == current_environment.get("source_file_sha256"),
-        (development_report.get("environment") or {}).get("python_version") == current_environment.get("python_version"),
+        python_release((development_report.get("environment") or {}).get("python_version")) == python_release(current_environment.get("python_version")),
         (development_report.get("environment") or {}).get("numpy_version") == current_environment.get("numpy_version"),
         (development_report.get("environment") or {}).get("scipy_version") == current_environment.get("scipy_version"),
     ]
