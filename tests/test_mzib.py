@@ -76,7 +76,8 @@ def test_summary_contains_acceptance_and_pairwise_controls():
     ]
     summary = summarize_rows(rows)
     assert "active_vs_random_uniform" in summary["paired"]
-    assert "all_pass" in summary["acceptance"]
+    assert summary["acceptance"]["at_least_24_unique_seeds"] is False
+    assert summary["acceptance"]["all_pass"] is False
     assert TARGET_NORMALIZED_RMSE == 0.55
 
 
@@ -87,3 +88,30 @@ def test_validation_is_seed_deterministic_and_noisy():
     assert np.array_equal(x1, x2)
     assert np.array_equal(y1, y2)
     assert not np.allclose(y1, world.signal(x1))
+
+
+def test_normalized_rmse_rejects_undersized_validation():
+    import numpy as np
+    import pytest
+
+    from marketzero.mzib import normalized_rmse, fit_ridge
+
+    rng = np.random.default_rng(1)
+    x = rng.uniform(-1, 1, (8, 4))
+    model = fit_ridge(x, rng.normal(size=8))
+    with pytest.raises(ValueError, match="at least two"):
+        normalized_rmse(model, x[:1], np.array([1.0]))
+    with pytest.raises(ValueError, match="constant"):
+        normalized_rmse(model, x[:2], np.array([1.0, 1.0]))
+
+
+def test_benchmark_writer_refuses_to_overwrite_frozen_artifacts(tmp_path):
+    import pytest
+
+    from scripts.run_mzib_hidden_law import write_outputs
+
+    rows = []
+    summary = {"agents": {}, "paired": {}, "acceptance": {}, "families": {}}
+    write_outputs(rows, summary, tmp_path, "frozen")
+    with pytest.raises(FileExistsError, match="refusing to overwrite"):
+        write_outputs(rows, summary, tmp_path, "frozen")

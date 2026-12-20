@@ -35,6 +35,9 @@ def write_outputs(rows: list[dict], summary: dict, out_dir: Path, label: str) ->
         "preregistration_sha256": prereg_hash,
         "rows": len(rows),
     }
+    for path in (raw_path, summary_path, report_path):
+        if path.exists():
+            raise FileExistsError(f"refusing to overwrite frozen benchmark artifact: {path}")
     with raw_path.open("w", encoding="utf-8") as handle:
         handle.write(json.dumps({"metadata": metadata}, sort_keys=True) + "\n")
         for row in rows:
@@ -51,12 +54,13 @@ def write_outputs(rows: list[dict], summary: dict, out_dir: Path, label: str) ->
         "",
         "## Agent summary",
         "",
-        "| agent | non-null mean NRMSE | median queries to target | null false-claim rate | mean confidence null | mean confidence non-null |",
-        "|---|---:|---:|---:|---:|---:|",
+        "| agent | non-null mean NRMSE | non-null mean prediction score | median queries to target | null false-claim rate | mean confidence null | mean confidence non-null |",
+        "|---|---:|---:|---:|---:|---:|---:|",
     ]
     for agent, stats in sorted(summary["agents"].items()):
         lines.append(
             f"| `{agent}` | {stats['non_null_mean_post_lock_normalized_rmse']:.4f} | "
+            f"{stats['non_null_mean_post_lock_prediction_score']:.4f} | "
             f"{stats['non_null_median_queries_to_target']:.1f} | {stats['null_false_claim_rate']:.3f} | "
             f"{stats['mean_confidence_null']:.3f} | {stats['mean_confidence_non_null']:.3f} |"
         )

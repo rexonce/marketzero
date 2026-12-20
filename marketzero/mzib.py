@@ -140,9 +140,11 @@ def rmse(values: np.ndarray) -> float:
 
 def normalized_rmse(model: RidgeModel, x: np.ndarray, y: np.ndarray) -> float:
     target = np.asarray(y, dtype=float).reshape(-1)
+    if len(target) < 2:
+        raise ValueError("normalized RMSE requires at least two validation rows")
     mean_baseline = rmse(target - np.mean(target))
     if mean_baseline <= 0.0:
-        return 0.0
+        raise ValueError("normalized RMSE is undefined when validation outcomes are constant")
     return rmse(model.predict(x) - target) / mean_baseline
 
 
@@ -301,7 +303,7 @@ def run_episode(family: str, agent_name: str, seed: int, budget: int = DEFAULT_B
     for count in range(minimum_fit_rows, int(budget) + 1):
         prefix_model = fit_ridge(x_train[:count], y_train[:count])
         score = normalized_rmse(prefix_model, x_validation, y_validation)
-        audit.append({"query_count": count, "normalized_rmse": score})
+        audit.append({"query_count": count, "normalized_rmse": score, "prediction_score": float(1.0 - score)})
         if first_target == int(budget) + 1 and score <= TARGET_NORMALIZED_RMSE:
             first_target = count
 
@@ -311,6 +313,7 @@ def run_episode(family: str, agent_name: str, seed: int, budget: int = DEFAULT_B
         "seed": int(seed),
         "budget": int(budget),
         "post_lock_normalized_rmse": post_lock_nrmse,
+        "post_lock_prediction_score": float(1.0 - post_lock_nrmse),
         "queries_to_target": first_target,
         "confidence": float(hypothesis.confidence),
         "claimed_law": bool(hypothesis.claimed_law),
@@ -337,6 +340,7 @@ def summarize_rows(rows: list[dict]) -> dict:
         summary["agents"][agent] = {
             "runs": len(agent_rows),
             "non_null_mean_post_lock_normalized_rmse": float(np.mean([row["post_lock_normalized_rmse"] for row in non_null])),
+            "non_null_mean_post_lock_prediction_score": float(np.mean([row.get("post_lock_prediction_score", 1.0 - row["post_lock_normalized_rmse"]) for row in non_null])),
             "non_null_median_queries_to_target": float(np.median([row["queries_to_target"] for row in non_null])),
             "null_false_claim_rate": float(np.mean([row["claimed_law"] for row in null])),
             "mean_confidence_null": float(np.mean([row["confidence"] for row in null])),
@@ -352,10 +356,13 @@ def summarize_rows(rows: list[dict]) -> dict:
             "active_win_rate": float(np.mean(wins)) if wins else None,
             "mean_active_minus_baseline_nrmse": float(np.mean([active_rows[key]["post_lock_normalized_rmse"] - baseline_rows[key]["post_lock_normalized_rmse"] for key in shared])) if shared else None,
         }
+    unique_seed_count = len({int(row["seed"]) for row in rows})
+    summary["unique_seed_count"] = unique_seed_count
     active = summary["agents"].get(ActiveEvidenceAgent.name, {})
     random_stats = summary["agents"].get(RandomUniformAgent.name, {})
     diversity = summary["agents"].get(FixedDiversityAgent.name, {})
     summary["acceptance"] = {
+        "at_least_24_unique_seeds": bool(unique_seed_count >= 24),
         "active_beats_random_mean_nrmse": bool(active.get("non_null_mean_post_lock_normalized_rmse", 1e9) < random_stats.get("non_null_mean_post_lock_normalized_rmse", -1e9)),
         "active_beats_diversity_mean_nrmse": bool(active.get("non_null_mean_post_lock_normalized_rmse", 1e9) < diversity.get("non_null_mean_post_lock_normalized_rmse", -1e9)),
         "active_median_queries_not_worse_than_random_by_one": bool(active.get("non_null_median_queries_to_target", 1e9) <= random_stats.get("non_null_median_queries_to_target", -1e9) + 1.0),
