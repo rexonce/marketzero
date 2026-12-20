@@ -109,3 +109,25 @@ def test_orderbook_piecewise_projection_is_zero_when_index_inside_band():
     fc = forecast_from_minutes(rows, start, boundary, cutoff, ewma_alpha=0.5)
     assert fc["estimates"]["ewma_orderbook_piecewise"]["future_value"] == 0.0
     assert fc["estimates"]["ewma_orderbook_piecewise"]["avg_premium"] == 0.0
+
+
+def test_orderbook_momentum_piecewise_differs_in_direction_of_mid_movement():
+    start = 1_000_000_000
+    boundary = start + 480 * 60_000
+    cutoff = start + 59 * 60_000
+    rows = {}
+    for i in range(60):
+        mid = 100.0 + i * 0.01
+        rows[start + i * 60_000] = {
+            "premium": -0.002,
+            "sample_count": 100,
+            "mean_impact_bid": mid - 0.1,
+            "mean_impact_ask": mid + 0.1,
+            "mean_index": 100.75,
+        }
+    fc = forecast_from_minutes(rows, start, boundary, cutoff, ewma_alpha=0.05)
+    momentum = fc["estimates"]["ewma_momentum_piecewise"]
+    static = fc["estimates"]["ewma_orderbook_piecewise"]
+    assert momentum["current_momentum"] > 0.0
+    assert momentum["momentum_return_count"] > 20
+    assert momentum["avg_premium"] != static["avg_premium"]

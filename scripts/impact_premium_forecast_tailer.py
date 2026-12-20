@@ -20,7 +20,7 @@ from scripts.leveraged_decay_perp_paper import iso_ms
 
 FUNDING_INTERVAL_MINUTES = 480
 TARGET_HORIZON_MINUTES = [300, 240, 180, 120, 60, 30, 15]
-MODELS = ["zero_future", "last1", "mean15", "mean60", "interval_mean", "ewma_orderbook", "ewma_orderbook_piecewise", "displayed_persistence"]
+MODELS = ["zero_future", "last1", "mean15", "mean60", "interval_mean", "ewma_orderbook", "ewma_orderbook_piecewise", "ewma_momentum_piecewise", "displayed_persistence"]
 CURRENT_MINUTE_EVENT_TYPE = "impact_premium_minute_v0_5"
 HORIZON_MAX_LATENESS_MS = 90_000
 
@@ -157,7 +157,7 @@ def forecast_from_minutes(by_minute: dict[int, dict], interval_start_ms: int, bo
     mean_samples = sum(sample_counts) / len(sample_counts) if sample_counts else 0.0
     estimates = {}
     for model in MODELS:
-        if model in {"ewma_orderbook", "ewma_orderbook_piecewise", "displayed_persistence"}:
+        if model in {"ewma_orderbook", "ewma_orderbook_piecewise", "ewma_momentum_piecewise", "displayed_persistence"}:
             continue
         if model == "zero_future":
             future_value = 0.0
@@ -259,12 +259,66 @@ def forecast_from_minutes(by_minute: dict[int, dict], interval_start_ms: int, bo
                 "projected_zero_crossing_minutes": None if math.isinf(hit_minutes) else hit_minutes,
                 "static_book_assumption": True,
             }
+
+            # Forward-test hypothesis: weekend impact-mid minute returns have
+            # weak positive autocorrelation, so a static book under-persistent
+            # after directional order-flow bursts. The momentum coefficient is
+            # fixed ex ante rather than fitted per symbol at freeze time.
+            momentum_decay = 0.12
+            mid_returns = []
+            previous = None
+            for pos in valid_positions:
+                row = valid[pos]
+                try:
+                    mid = (float(row["mean_impact_bid"]) + float(row["mean_impact_ask"])) / 2.0
+                except (KeyError, TypeError, ValueError):
+                    continue
+                if previous is not None and pos == previous[0] + 1 and previous[1] > 0.0:
+                    mid_returns.append(mid / previous[1] - 1.0)
+                previous = (pos, mid)
+            current_momentum = sum(mid_returns[-3:]) / len(mid_returns[-3:]) if mid_returns else 0.0
+            max_ahead = max((max(0, pos - latest_position) for pos in future_positions), default=0)
+            projected_mid = impact_mid
+            projected_index = index_price
+            projected_momentum = current_momentum
+            spread_width = max(0.0, impact_ask - impact_bid)
+            momentum_projections = {0: float(latest["premium"])}
+            for step in range(1, max_ahead + 1):
+                projected_mid *= max(0.5, 1.0 + projected_momentum)
+                projected_index += alpha * (projected_mid - projected_index)
+                step_bid = projected_mid - spread_width / 2.0
+                step_ask = projected_mid + spread_width / 2.0
+                momentum_projections[step] = (
+                    max(0.0, step_bid - projected_index) - max(0.0, projected_index - step_ask)
+                ) / projected_index
+                projected_momentum *= momentum_decay
+            weighted_momentum = 0.0
+            boundary_momentum = momentum_projections.get(0, 0.0)
+            for pos in sorted(future_positions):
+                minutes_ahead = max(0, pos - latest_position)
+                projected_momentum_premium = momentum_projections.get(minutes_ahead, boundary_momentum)
+                weighted_momentum += pos * projected_momentum_premium * position_coefficients[pos]
+                boundary_momentum = projected_momentum_premium
+            momentum_avg = (known_weighted + weighted_momentum) / total_weight
+            estimates["ewma_momentum_piecewise"] = {
+                "future_value": boundary_momentum,
+                "avg_premium": momentum_avg,
+                "funding_rate": funding_rate_from_average(momentum_avg),
+                "ewma_alpha": alpha,
+                "impact_mid_price": impact_mid,
+                "momentum_decay": momentum_decay,
+                "current_momentum": current_momentum,
+                "momentum_return_count": len(mid_returns),
+                "moving_static_spread_assumption": True,
+            }
         except (KeyError, TypeError, ValueError, ZeroDivisionError):
             estimates["ewma_orderbook"] = dict(estimates["last1"])
             estimates["ewma_orderbook_piecewise"] = dict(estimates["last1"])
+            estimates["ewma_momentum_piecewise"] = dict(estimates["last1"])
     else:
         estimates["ewma_orderbook"] = dict(estimates["last1"])
         estimates["ewma_orderbook_piecewise"] = dict(estimates["last1"])
+        estimates["ewma_momentum_piecewise"] = dict(estimates["last1"])
     return {
         "coverage_ratio": coverage_ratio,
         "mean_sample_count": mean_samples,
