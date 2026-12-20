@@ -62,7 +62,7 @@ def simulate_dynamic_episode(depth_group,trade_group,start_index,side_name,timeo
         # Aggressive trades are processed before a pending cancel: cancellation is not a zero-latency race win.
         while pos<len(trade_group) and int(trade_recv[pos])<=now:
             tr=trade_group.iloc[pos];tt=int(trade_times[pos])
-            if tt>start_ms and bool(tr['is_buyer_maker'])==maker:
+            if start_ms<tt<=end_ms and bool(tr['is_buyer_maker'])==maker:
                 price=float(tr['price']);through=price<order_price if side_name=='buy' else price>order_price
                 if through or price==order_price:
                     if through:
