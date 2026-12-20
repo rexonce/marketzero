@@ -47,6 +47,8 @@ def test_direct_event_row_decodes_multiplier_without_archive_scan():
     assert row["new_multiplier"] == 1.001
     assert row["effective_at_unix"] == effective_unix
     assert row["block_unix"] is None
+    assert row["lead_seconds"] is None
+    assert row["receipt_lead_seconds"] is not None
     assert row["block_timestamp_missing"] is True
     assert direct_event_row({"data": "0x", "transactionHash": "0xabc"}, contracts) is None
 
