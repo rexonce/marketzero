@@ -442,3 +442,29 @@ def test_freeze_partial_snapshot_uses_configured_fallback_for_missing_symbols(tm
     row = freeze_forecasts([empty], [empty], ["NVDA", "SOXL"], 1_000, imn_usd=7_500.0, leverage_snapshot_path=snapshot)
     assert row["imn_usd_by_symbol"] == {"NVDA": 10_000.0, "SOXL": 7_500.0}
     assert row["imn_snapshot_usd_by_symbol"] == {"NVDA": 10_000.0}
+
+
+def test_cli_can_use_fixed_imn_without_snapshot(tmp_path, monkeypatch, capsys):
+    import sys
+    from scripts.freeze_binance_impact_funding_forecast import main
+
+    depth = tmp_path / "depth.jsonl"
+    marks = tmp_path / "marks.jsonl"
+    state = tmp_path / "state.jsonl"
+    depth.write_text("")
+    marks.write_text("")
+    monkeypatch.setattr(sys, "argv", [
+        "freeze_binance_impact_funding_forecast.py",
+        "--depth-paths", str(depth),
+        "--mark-paths", str(marks),
+        "--symbols", "NVDA",
+        "--cutoff-ms", "1000",
+        "--imn-usd", "7500",
+        "--no-leverage-snapshot",
+        "--state-out", str(state),
+    ])
+    assert main() == 0
+    row = json.loads(capsys.readouterr().out)
+    assert row["imn_usd"] == 7500.0
+    assert row["imn_usd_by_symbol"] == {}
+    assert row["imn_fallback_usd"] == 7500.0

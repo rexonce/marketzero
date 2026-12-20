@@ -337,11 +337,13 @@ def main() -> int:
     parser.add_argument("--imn-usd", type=float, default=DEFAULT_IMN_USD)
     parser.add_argument("--tolerance-ms", type=int, default=1_500)
     parser.add_argument("--leverage-snapshot", type=Path, default=Path("/home/ubuntu/repos/marketzero/artifacts/binance_leverage_bracket_snapshots.jsonl"))
+    parser.add_argument("--no-leverage-snapshot", action="store_true", help="use --imn-usd as a fixed notional instead of reading leverage snapshots")
     parser.add_argument("--state-out", type=Path, required=True)
     args = parser.parse_args()
     cutoff_ms = int(args.cutoff_ms if args.cutoff_ms is not None else time.time() * 1000.0)
     symbols = [part.strip().upper() for part in args.symbols.split(",") if part.strip()]
-    row = freeze_forecasts(args.depth_paths, args.mark_paths, symbols, cutoff_ms, imn_usd=args.imn_usd, tolerance_ms=args.tolerance_ms, leverage_snapshot_path=args.leverage_snapshot)
+    leverage_snapshot = None if args.no_leverage_snapshot else args.leverage_snapshot
+    row = freeze_forecasts(args.depth_paths, args.mark_paths, symbols, cutoff_ms, imn_usd=args.imn_usd, tolerance_ms=args.tolerance_ms, leverage_snapshot_path=leverage_snapshot)
     appended = append_immutable(args.state_out, row)
     row["appended_to_state"] = appended
     print(json.dumps(json_safe(row), indent=2, allow_nan=False))
