@@ -544,7 +544,9 @@ def reward_error_alignment_diagnostics(controller_rows: list[dict[str, Any]]) ->
                 rewards = np.asarray([float(r["reward"]) for r in rows], dtype=float)
                 if float(np.std(errors)) > 0.0 and float(np.std(rewards)) > 0.0:
                     correlations.append(float(np.corrcoef(errors, -rewards)[0, 1]))
-                agreements.append(bool(int(np.argmin(errors)) == int(np.argmax(rewards))))
+                best_error = float(np.min(errors))
+                reward_maxima = np.flatnonzero(rewards == float(np.max(rewards)))
+                agreements.append(bool(any(float(errors[int(i)]) == best_error for i in reward_maxima)))
             out[window_name][regime] = {
                 "episodes": len(agreements),
                 "correlation_mean": float(np.mean(correlations)) if correlations else None,
