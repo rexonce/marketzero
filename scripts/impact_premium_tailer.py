@@ -20,6 +20,18 @@ DEFAULT_SYMBOLS = {
     "SNDKUSDT", "SNXXUSDT", "QQQUSDT", "SKHYUSDT",
 }
 IMN_USD = 4000.0
+# Official IMN is 200 USDT divided by the initial-margin rate at maximum leverage.
+# Values below are point-in-time public-contract parameters; rows record the exact IMN used.
+IMN_USD_BY_SYMBOL = {
+    "MRVLUSDT": 2000.0,   # 10x
+    "MUUUSDT": 5000.0,    # 25x
+    "SOXSUSDT": 5000.0,   # 25x
+    "INTWUSDT": 5000.0,   # 25x
+    "SNXXUSDT": 5000.0,   # 25x
+    "QQQUSDT": 5000.0,    # currently advertised at 25x despite a 10x launch notice
+    "SKHYUSDT": 10000.0,  # 50x
+}
+
 
 
 def hourly_file(directory: Path, moment: datetime) -> Path:
@@ -127,8 +139,8 @@ def load_written_minutes(path: Path) -> set[tuple[str, int]]:
                     row = json.loads(line)
                 except json.JSONDecodeError:
                     continue
-                if row.get("event_type") == "impact_premium_minute_v0_1":
-                    written.add((str(row.get("symbol")), int(row.get("minute_ms") or 0)))
+                if row.get("event_type") in {"impact_premium_minute_v0_1", "impact_premium_minute_v0_2"}:
+                    written.add((str(row.get("event_type")), str(row.get("symbol")), int(row.get("minute_ms") or 0)))
     return written
 
 
@@ -174,8 +186,9 @@ def tail(symbols: set[str], depth_dir: Path, mark_dir: Path, output: Path, poll_
                 if index is None:
                     incomplete[symbol][minute_ms] += 1
                     continue
-                bid, bid_complete = impact_price(row["bids"])
-                ask, ask_complete = impact_price(row["asks"])
+                imn_usd = float(IMN_USD_BY_SYMBOL.get(symbol, IMN_USD))
+                bid, bid_complete = impact_price(row["bids"], imn_usd)
+                ask, ask_complete = impact_price(row["asks"], imn_usd)
                 if not bid_complete or not ask_complete or bid is None or ask is None:
                     incomplete[symbol][minute_ms] += 1
                     continue
@@ -189,14 +202,14 @@ def tail(symbols: set[str], depth_dir: Path, mark_dir: Path, output: Path, poll_
                     minute_end_ms = minute_ms + 60_000
                     if minute_ms >= current_minute_ms or now_ms < minute_end_ms + 2_000:
                         continue
-                    key = (symbol, minute_ms)
+                    key = ("impact_premium_minute_v0_2", symbol, minute_ms)
                     if key in written or minute_ms < started_ms:
                         samples[symbol].pop(minute_ms, None)
                         incomplete[symbol].pop(minute_ms, None)
                         continue
                     premiums = [row["premium"] for row in rows]
                     output_rows.append({
-                        "event_type": "impact_premium_minute_v0_1",
+                        "event_type": "impact_premium_minute_v0_2",
                         "research_only": True,
                         "symbol": symbol,
                         "minute_ms": int(minute_ms),
@@ -207,7 +220,7 @@ def tail(symbols: set[str], depth_dir: Path, mark_dir: Path, output: Path, poll_
                         "mean_impact_bid": float(sum(row["bid"] for row in rows) / len(rows)),
                         "mean_impact_ask": float(sum(row["ask"] for row in rows) / len(rows)),
                         "mean_index": float(sum(row["index"] for row in rows) / len(rows)),
-                        "imn_usd": IMN_USD,
+                        "imn_usd": imn_usd,
                         "written_ms": now_ms,
                     })
                     written.add(key)
