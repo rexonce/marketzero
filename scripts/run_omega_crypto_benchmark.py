@@ -140,8 +140,13 @@ def main() -> int:
         row = {"appended": False, "run_sha256": row["run_sha256"], "reason": "identical run already archived", "completed_symbols": row["completed_symbols"], "error_symbols": row["error_symbols"]}
     else:
         args.output.parent.mkdir(parents=True, exist_ok=True)
-        with args.output.open("a", encoding="utf-8") as handle:
-            handle.write(json.dumps(row, sort_keys=True, allow_nan=False) + "\n")
+        with args.output.open("a+b") as handle:
+            handle.seek(0, 2)
+            if handle.tell() > 0:
+                handle.seek(-1, 2)
+                if handle.read(1) != b"\n":
+                    handle.write(b"\n")
+            handle.write((json.dumps(row, sort_keys=True, allow_nan=False) + "\n").encode())
         row = {"appended": True, "run_sha256": row["run_sha256"], "completed_symbols": row["completed_symbols"], "error_symbols": row["error_symbols"], "runtime_seconds": row["runtime_seconds"]}
     print(json.dumps(row, sort_keys=True, allow_nan=False))
     return 0
