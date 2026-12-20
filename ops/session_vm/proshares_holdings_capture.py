@@ -24,23 +24,25 @@ def parse(sym,text):
     def mv(r):return num(r.get('Market Value'))
     def cashlike_row(r):
         desc=(r.get('Security Description') or '').upper()
-        return any(x in desc for x in ('MNY MKT','MONEY MARKET','TREASURY','REPURCHASE','CASH'))
+        if any(x in desc for x in ('SWAP','FUTURE','FUTR','E-MINI')):
+            return False
+        return any(x in desc for x in ('MNY MKT','MONEY MARKET','TREASURY','REPURCHASE','CASH','NET OTHER ASSETS'))
     def direct_equity_row(r):
         return bool((r.get('Security Ticker') or '').strip()) and not cashlike_row(r)
     def derivative_row(r):
         desc=(r.get('Security Description') or '').upper()
-        return any(x in desc for x in ('SWAP','FUTURE','E-MINI'))
+        return any(x in desc for x in ('SWAP','FUTURE','FUTR','E-MINI'))
     def economic_exposure(r):
         if cashlike_row(r):
             return 0.0
         derivative=expo(r)
-        if derivative and derivative_row(r):
+        if derivative:
             return derivative
         return mv(r) if direct_equity_row(r) else 0.0
     signed=sum(economic_exposure(r) for r in rows);gross=sum(abs(economic_exposure(r)) for r in rows);assets=sum(mv(r) for r in rows)
     target=TARGETS.get(sym);net=signed/target if target else None
     swaps=[r for r in rows if 'SWAP' in (r.get('Security Description') or '').upper()]
-    futures=[r for r in rows if 'FUTURE' in (r.get('Security Description') or '').upper() or 'E-MINI' in (r.get('Security Description') or '').upper()]
+    futures=[r for r in rows if any(x in (r.get('Security Description') or '').upper() for x in ('FUTURE','FUTR','E-MINI'))]
     direct=[r for r in rows if direct_equity_row(r)]
     cashlike=[r for r in rows if mv(r) and r not in direct]
     def brief(r):return {'description':r.get('Security Description'),'ticker':r.get('Security Ticker'),'exposure_usd':expo(r),'economic_exposure_usd':economic_exposure(r),'market_value_usd':mv(r)}
