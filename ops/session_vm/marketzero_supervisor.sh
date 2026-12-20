@@ -215,10 +215,10 @@ fi
 if ! pgrep -f '^python scripts/scan_bstock_multiplier_precommitments.py .*bstock_multiplier_precommitment_watch_unconfirmed_v2.jsonl' >/dev/null; then
   (cd "$XVENUE" && setsid --fork python scripts/scan_bstock_multiplier_precommitments.py --interval-secs 10 --confirmation-blocks 0 --out /home/ubuntu/repos/marketzero/artifacts/bstock_multiplier_precommitment_watch_unconfirmed_v2.jsonl >>/tmp/bstock_precommit_unconfirmed.out 2>>/tmp/bstock_precommit_unconfirmed.err </dev/null & disown)
 fi
-if ! pgrep -f '^python scripts/watch_bstock_multiplier_websocket.py' >/dev/null; then
+if ! pgrep -f '^python scripts/watch_bstock_multiplier_websocket.py .*bstock_multiplier_precommitment_watch_unconfirmed_v2.jsonl' >/dev/null; then
   (cd "$XVENUE" && setsid --fork python scripts/watch_bstock_multiplier_websocket.py --out /home/ubuntu/repos/marketzero/artifacts/bstock_multiplier_precommitment_watch_unconfirmed_v2.jsonl >>/tmp/bstock_precommit_websocket.out 2>>/tmp/bstock_precommit_websocket.err </dev/null & disown)
 fi
-if ! pgrep -f '^python scripts/exact_triggered_snapshot_race_monitor.py' >/dev/null; then
+if ! pgrep -f '^python scripts/exact_triggered_snapshot_race_monitor.py .*bstock_multiplier_precommitment_watch_unconfirmed_v2.jsonl' >/dev/null; then
   (cd "$SPOT" && setsid --fork python scripts/exact_triggered_snapshot_race_monitor.py --precommitment-path /home/ubuntu/repos/marketzero/artifacts/bstock_multiplier_precommitment_watch_unconfirmed_v2.jsonl --spot-race-dir /home/ubuntu/repos/marketzero/artifacts/binance_spot_leveraged_depth1s --futures-depth-dir /home/ubuntu/repos/marketzero/artifacts/binance_execution_depth_stream --futures-mark-dir /home/ubuntu/repos/marketzero/artifacts/binance_execution_stream --out /home/ubuntu/repos/marketzero/artifacts/bstock_exact_triggered_snapshot_race_entries.jsonl --interval-secs 0.5 >>/tmp/exact_trigger_monitor.out 2>>/tmp/exact_trigger_monitor.err </dev/null & disown)
 fi
 
