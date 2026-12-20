@@ -98,6 +98,26 @@ def latest_mark_state(mark_dir: Path, symbols: set[str], now_ms: int, max_age_ms
 def funding_rate_from_average(avg_premium: float) -> float:
     return avg_premium + max(-0.0005, min(0.0005, -avg_premium))
 
+_POSITION_COEFFICIENT_CACHE = {}
+
+
+def position_coefficients_for_interval(interval_start_ms: int) -> dict[int, float]:
+    cached = _POSITION_COEFFICIENT_CACHE.get(int(interval_start_ms))
+    if cached is not None:
+        return cached
+    minute_starts = [int(interval_start_ms) + pos * 60_000 for pos in range(FUNDING_INTERVAL_MINUTES)]
+    midpoints = pd.to_datetime(pd.Series(minute_starts) + 30_000, unit="ms")
+    index = pd.DatetimeIndex(midpoints)
+    offhours = us_equity_offhours_mask(index)
+    coefficients = {
+        pos + 1: 0.5 if bool(offhours.iloc[pos]) else 1.0
+        for pos in range(FUNDING_INTERVAL_MINUTES)
+    }
+    if len(_POSITION_COEFFICIENT_CACHE) > 32:
+        _POSITION_COEFFICIENT_CACHE.clear()
+    _POSITION_COEFFICIENT_CACHE[int(interval_start_ms)] = coefficients
+    return coefficients
+
 
 def minute_offhours_coefficient(minute_ms: int) -> float:
     midpoint = pd.to_datetime(int(minute_ms) + 30_000, unit="ms")
@@ -124,10 +144,7 @@ def forecast_from_minutes(by_minute: dict[int, dict], interval_start_ms: int, bo
             valid[position] = row
     valid_positions = sorted(valid)
     premiums = [float(valid[pos]["premium"]) for pos in valid_positions]
-    position_coefficients = {
-        position: minute_offhours_coefficient(interval_start_ms + (position - 1) * 60_000)
-        for position in range(1, FUNDING_INTERVAL_MINUTES + 1)
-    }
+    position_coefficients = position_coefficients_for_interval(interval_start_ms)
     known_weighted = sum(pos * float(valid[pos]["premium"]) * position_coefficients[pos] for pos in valid_positions)
     future_positions = set(range(elapsed_positions + 1, FUNDING_INTERVAL_MINUTES + 1))
     gap_positions = set(range(1, elapsed_positions + 1)) - set(valid_positions)
