@@ -179,9 +179,13 @@ def reconstruct_funding_from_premium(
         if len(win) < 2 or coverage < float(min_coverage):
             continue
         x = win.to_numpy(dtype=float)
-        # Equal-count one-minute bins approximate the equally weighted underlying
-        # sample sequence; gaps are reported through coverage rather than hidden.
-        weights = np.arange(1, len(x) + 1, dtype=float)
+        # Preserve each minute's true position in the funding interval.  Renumbering
+        # only the surviving minutes would compress gaps and overweight later holes.
+        # Equal-count one-minute bins still approximate the underlying five-second
+        # sample sequence, so this correction is necessary but not sufficient for
+        # exact archival reproduction.
+        minute_positions = ((win.index - (end - step)).total_seconds() // 60).astype(float) + 1.0
+        weights = minute_positions.to_numpy(dtype=float)
         avg_premium = float(np.dot(x, weights) / weights.sum())
         raw_rate = avg_premium + float(np.clip(interest_rate - avg_premium, -clamp_width, clamp_width))
         rows.append({
@@ -191,6 +195,8 @@ def reconstruct_funding_from_premium(
             "average_premium_index": avg_premium,
             "coverage": float(coverage),
             "mean_samples_per_minute": float(counts.loc[win.index].mean()),
+            "epistemic_mode": "mechanism_reconstruction",
+            "weighting_scheme": "true_minute_positions_gap_preserving_v0_2",
             "reconstruction_note": "zero-interest TradFi scenario with weekend off-hours premium halved after 2026-12-03 03:30 UTC; excludes holidays, maintenance-margin funding cap/floor and any special dividend funding",
         })
     return pd.DataFrame(rows)

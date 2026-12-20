@@ -81,28 +81,46 @@ def load_leverage_snapshots(path: Path) -> list[dict]:
     return sorted(rows, key=lambda row: int(row.get("captured_ms") or 0))
 
 
-def causal_leverage_imn(symbol: str, minute_end_ms: int, snapshots: list[dict]) -> dict | None:
-    """Return IMN evidence that was either already captured or proven unchanged later."""
-    best = None
+def leverage_imn_evidence(symbol: str, minute_end_ms: int, snapshots: list[dict]) -> dict | None:
+    """Return explicitly namespaced IMN evidence for a historical minute.
+
+    Point-in-time capture and retrospective unchanged proof are different
+    epistemic objects.  The latter can reconstruct what the bracket probably was,
+    but it was not knowledge available to the agent at the minute boundary.
+    """
+    strict_best = None
+    retrospective_best = None
     for snapshot in snapshots:
         captured_ms = int(snapshot.get("captured_ms") or 0)
         item = (snapshot.get("symbols") or {}).get(symbol)
         if not item or not item.get("imn_usd"):
             continue
         update_ms = int(item.get("bracket_update_ms") or 0)
-        live_at_minute = captured_ms <= int(minute_end_ms)
-        retrospective_proof = captured_ms > int(minute_end_ms) and update_ms <= int(minute_end_ms)
-        if not live_at_minute and not retrospective_proof:
-            continue
         candidate = {
             "imn_usd": float(item["imn_usd"]),
             "snapshot_captured_ms": captured_ms,
             "bracket_update_ms": update_ms,
             "snapshot_sha256": snapshot.get("sha256"),
         }
-        if best is None or captured_ms > best["snapshot_captured_ms"]:
-            best = candidate
-    return best
+        if captured_ms <= int(minute_end_ms):
+            if strict_best is None or captured_ms > strict_best["snapshot_captured_ms"]:
+                strict_best = candidate
+        elif update_ms <= int(minute_end_ms):
+            if retrospective_best is None or captured_ms > retrospective_best["snapshot_captured_ms"]:
+                retrospective_best = candidate
+    if strict_best is not None:
+        return {
+            **strict_best,
+            "evidence_class": "point_in_time_capture",
+            "strict_point_in_time_causal": True,
+        }
+    if retrospective_best is not None:
+        return {
+            **retrospective_best,
+            "evidence_class": "retrospective_unchanged_proof",
+            "strict_point_in_time_causal": False,
+        }
+    return None
 
 
 def load_marks(paths: list[Path], symbols: set[str]) -> dict[str, list[tuple[int, float]]]:
@@ -141,7 +159,7 @@ def build_minute_rows(depth_paths: list[Path], marks: dict[str, list[tuple[int, 
                     continue
                 leverage_key = (symbol, minute_ms)
                 if leverage_key not in leverage_cache:
-                    leverage_cache[leverage_key] = causal_leverage_imn(symbol, minute_ms + 60_000, leverage_snapshots or [])
+                    leverage_cache[leverage_key] = leverage_imn_evidence(symbol, minute_ms + 60_000, leverage_snapshots or [])
                 leverage = leverage_cache[leverage_key]
                 if leverage is None:
                     item["incomplete"] += 1
@@ -159,7 +177,7 @@ def build_minute_rows(depth_paths: list[Path], marks: dict[str, list[tuple[int, 
                 item["ask"] += ask
                 item["index"] += index
                 item["imn"].add(imn_usd)
-                item["imn_meta"].add((imn_usd, int(leverage["snapshot_captured_ms"]), int(leverage["bracket_update_ms"]), str(leverage.get("snapshot_sha256"))))
+                item["imn_meta"].add((imn_usd, int(leverage["snapshot_captured_ms"]), int(leverage["bracket_update_ms"]), str(leverage.get("snapshot_sha256")), str(leverage.get("evidence_class")), bool(leverage.get("strict_point_in_time_causal"))))
     rows = []
     summary = {"scanned_depth_rows": scanned, "candidate_minutes": 0, "symbols": len(symbols)}
     for symbol, by_minute in sorted(stats.items()):
@@ -180,11 +198,20 @@ def build_minute_rows(depth_paths: list[Path], marks: dict[str, list[tuple[int, 
                 "mean_impact_ask": float(item["ask"] / count),
                 "mean_index": float(item["index"] / count),
                 "imn_usd": float(next(iter(item["imn"]))) if len(item["imn"]) == 1 else None,
-                "imn_source": "causal_binance_public_leverage_brackets",
+                "imn_source": "binance_public_leverage_brackets_namespaced",
                 "imn_provenance": [
-                    {"imn_usd": imn, "snapshot_captured_ms": captured, "bracket_update_ms": updated, "snapshot_sha256": sha}
-                    for imn, captured, updated, sha in sorted(item["imn_meta"])
+                    {
+                        "imn_usd": imn,
+                        "snapshot_captured_ms": captured,
+                        "bracket_update_ms": updated,
+                        "snapshot_sha256": sha,
+                        "evidence_class": evidence_class,
+                        "strict_point_in_time_causal": strict_causal,
+                    }
+                    for imn, captured, updated, sha, evidence_class, strict_causal in sorted(item["imn_meta"])
                 ],
+                "imn_strict_point_in_time_causal": bool(item["imn_meta"]) and all(meta[-1] for meta in item["imn_meta"]),
+                "epistemic_mode": "missing_past_reconstruction",
                 "backfill_complete_minute": True,
                 "backfill_source": "immutable_depth20_mark_receipt_tapes",
                 "written_ms": int(now_ms),
