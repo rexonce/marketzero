@@ -284,20 +284,38 @@ def tail(symbols: set[str], minute_path: Path, mark_dir: Path, output: Path, pol
                 if not horizon_window_open(now_ms, boundary_ms, horizon):
                     continue
                 if fc["coverage_ratio"] < 0.90 or fc["mean_sample_count"] < 30.0:
-                    key = (symbol, boundary_ms, horizon, "fail_closed")
-                    if key not in written:
+                    for model in MODELS:
+                        key = (symbol, boundary_ms, horizon, model)
+                        if key in written:
+                            continue
+                        est = fc["estimates"][model]
                         out.append({
                             "event_type": "impact_premium_funding_forecast_v0_1",
                             "research_only": True,
-                            "status": "fail_closed_insufficient_coverage",
+                            "status": "diagnostic_incomplete_interval",
+                            "executable_eligible": False,
                             "symbol": symbol,
                             "boundary_ms": boundary_ms,
                             "boundary_utc": iso_ms(boundary_ms),
                             "target_horizon_minutes": horizon,
                             "actual_horizon_minutes": (boundary_ms - now_ms) / 60_000,
-                            "model": "fail_closed",
+                            "model": model,
+                            "prediction": est["funding_rate"],
+                            "prediction_bp": est["funding_rate"] * 10_000,
+                            "predicted_avg_premium": est["avg_premium"],
+                            "future_value": est["future_value"],
                             "coverage_ratio": fc["coverage_ratio"],
                             "mean_sample_count": fc["mean_sample_count"],
+                            "valid_positions": fc["valid_positions"],
+                            "elapsed_positions": fc["elapsed_positions"],
+                            "known_weight_fraction": fc["known_weight_fraction"],
+                            "unknown_weight_fraction": fc["unknown_weight_fraction"],
+                            "data_cutoff_ms": cutoff_ms,
+                            "data_cutoff_utc": iso_ms(cutoff_ms),
+                            "displayed_rate_at_freeze": mark["displayed_rate"],
+                            "index_price_at_freeze": mark["index_price"],
+                            "ewma_alpha": est.get("ewma_alpha"),
+                            "equilibrium_premium": est.get("equilibrium_premium"),
                             "frozen_ms": now_ms,
                             "frozen_utc": iso_ms(now_ms),
                         })
@@ -312,6 +330,7 @@ def tail(symbols: set[str], minute_path: Path, mark_dir: Path, output: Path, pol
                         "event_type": "impact_premium_funding_forecast_v0_1",
                         "research_only": True,
                         "status": "frozen",
+                        "executable_eligible": True,
                         "symbol": symbol,
                         "boundary_ms": boundary_ms,
                         "boundary_utc": iso_ms(boundary_ms),
