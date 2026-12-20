@@ -195,7 +195,7 @@ def main() -> int:
     if len(data["x"]) < 100:
         raise ValueError(f"insufficient causal windows: {len(data['x'])}")
     purge_ms = max(int(args.max_future_delay_ms), int(args.split_purge_ms))
-    train_mask, test_mask, boundary = lob_ssl.chronological_masks(data["end_ms"], train_fraction=0.7, purge_ms=purge_ms)
+    train_mask, test_mask, boundary = lob_ssl.chronological_masks(data["end_ms"], train_fraction=0.7, purge_ms=purge_ms, start_ms=data.get("start_ms"))
     lob_ssl.set_seed(args.seed)
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     levels = int(data["x"].shape[2])
@@ -261,6 +261,7 @@ def main() -> int:
             "split_boundary_ms": int(boundary),
             "split_boundary_utc": iso_ms(boundary),
             "split_purge_ms": int(purge_ms),
+            "nonoverlapping_holdout_inputs": True,
             "positive_rate_train": float(y[train_mask].mean()),
             "positive_rate_test": float(y[test_mask].mean()),
         },

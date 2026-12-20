@@ -130,3 +130,12 @@ def test_window_dataset_rejects_labels_late_on_receipt_clock():
     kwargs = dict(window=6, stride=1, horizon=2, max_levels=2, max_window_span_ms=1_000, max_future_delay_ms=25)
     assert len(build_window_dataset(rows_with_future_receipt_delay(2), ["TESTUSDT"], **kwargs)["x"]) == 3
     assert len(build_window_dataset(rows_with_future_receipt_delay(50), ["TESTUSDT"], **kwargs)["x"]) < 3
+
+
+def test_chronological_split_can_require_nonoverlapping_holdout_windows():
+    end = np.arange(50) * 1000 + 10_000
+    start = end - 2500
+    train, test, boundary = chronological_masks(end, 0.5, 1000, start)
+    assert train.any() and test.any()
+    assert start[test].min() >= boundary
+    assert end[train].max() < boundary - 1000

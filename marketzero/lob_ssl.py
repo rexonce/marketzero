@@ -55,7 +55,7 @@ def normalize_window(window: np.ndarray) -> np.ndarray:
 
 def build_window_dataset(depth, symbols: list[str], window: int, stride: int, horizon: int, max_levels: int, max_window_span_ms: int, max_future_delay_ms: int) -> dict:
     """Build causal event windows and future mid labels from a depth DataFrame."""
-    xs, returns, ends, symbol_ids = [], [], [], []
+    xs, returns, ends, starts_out, symbol_ids = [], [], [], [], []
     kept_symbols = []
     for symbol_idx, symbol in enumerate(symbols):
         frame = depth[depth.symbol == symbol].sort_values(["recv_ms", "time_ms"], kind="stable")
@@ -100,12 +100,14 @@ def build_window_dataset(depth, symbols: list[str], window: int, stride: int, ho
             xs.append(x)
             returns.append(math.log(future_mid / current_mid))
             ends.append(int(meta[end][1]))
+            starts_out.append(int(meta[start][1]))
             symbol_ids.append(len(kept_symbols) - 1)
     if not xs:
         return {
             "x": np.empty((0, window, max_levels * 2, 2), dtype=np.float32),
             "future_log_return": np.empty((0,), dtype=np.float64),
             "end_ms": np.empty((0,), dtype=np.int64),
+            "start_ms": np.empty((0,), dtype=np.int64),
             "symbol_id": np.empty((0,), dtype=np.int64),
             "symbols": np.asarray([], dtype="U32"),
         }
@@ -113,17 +115,22 @@ def build_window_dataset(depth, symbols: list[str], window: int, stride: int, ho
         "x": np.stack(xs).astype(np.float32),
         "future_log_return": np.asarray(returns, dtype=np.float64),
         "end_ms": np.asarray(ends, dtype=np.int64),
+        "start_ms": np.asarray(starts_out, dtype=np.int64),
         "symbol_id": np.asarray(symbol_ids, dtype=np.int64),
         "symbols": np.asarray(kept_symbols, dtype="U32"),
     }
 
 
-def chronological_masks(end_ms: np.ndarray, train_fraction: float = 0.7, purge_ms: int = 10_000) -> tuple[np.ndarray, np.ndarray, int]:
+def chronological_masks(end_ms: np.ndarray, train_fraction: float = 0.7, purge_ms: int = 10_000, start_ms: np.ndarray | None = None) -> tuple[np.ndarray, np.ndarray, int]:
     if len(end_ms) < 10:
         raise ValueError("not enough windows for a chronological split")
     boundary = int(np.quantile(end_ms.astype(float), train_fraction))
     train = end_ms < boundary - purge_ms
     test = end_ms >= boundary
+    if start_ms is not None:
+        if len(start_ms) != len(end_ms):
+            raise ValueError("start_ms and end_ms length mismatch")
+        test &= start_ms >= boundary
     if train.sum() < 10 or test.sum() < 5:
         raise ValueError("chronological split is too small after purge")
     return train, test, boundary
