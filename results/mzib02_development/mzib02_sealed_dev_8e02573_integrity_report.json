@@ -1,0 +1,71 @@
+{
+  "all_integrity_checks_pass": true,
+  "created_utc": "2026-12-20T16:06:01.280660+00:00",
+  "development_cells": 48,
+  "environment": {
+    "cpu_count": 8,
+    "git_revision": "8e0257366a4aa7fc103bd1f3a23f631aaa409126",
+    "machine": "devin-box",
+    "numpy_version": "2.2.6",
+    "platform": "Linux-6.8.0-1060-aws-x86_64-with-glibc2.35",
+    "python_version": "3.10.12 (main, Aug 31 2026, 10:18:17) [GCC 11.4.0]",
+    "scipy_version": "1.15.3",
+    "thread_environment": {
+      "MKL_NUM_THREADS": null,
+      "NUMEXPR_NUM_THREADS": null,
+      "OMP_NUM_THREADS": null,
+      "OPENBLAS_NUM_THREADS": null,
+      "VECLIB_MAXIMUM_THREADS": null
+    }
+  },
+  "event_type": "mzib02_development_integrity_report",
+  "evidence": {
+    "compressed_bytes": 2707544,
+    "compressed_sha256": "9694e1ef70a703df5afa48edf9b05fca97b1baa9567ec5765dc44ec25d87adb4",
+    "path": "results/mzib02_development/mzib02_sealed_dev_8e02573_evidence.jsonl.gz",
+    "raw_bytes": 9436726,
+    "raw_sha256": "0abcb2e9b16ecfae04b7c62ff32dcdab7f45a37c4e0450062b599d3eb206cee8",
+    "within_validation_cap": true
+  },
+  "evidence_records": 11856,
+  "integrity_checks": {
+    "arm_execution_order_invariance": true,
+    "candidate_pool_identity": true,
+    "cartesian_grid_accepts_complete_fixture": true,
+    "committee_stream_identity": true,
+    "deterministic_replay": true,
+    "donor_intervention_boundary": true,
+    "donor_intervention_replays_changed_donor": true,
+    "duplicate_evidence_rejected": true,
+    "duplicate_grid_rejected": true,
+    "evidence_schema_accepts_valid_records": true,
+    "ghost_matches_donor_coordinates": true,
+    "identical_twin_coordinates": true,
+    "identical_twin_score": true,
+    "malformed_evidence_rejected": true,
+    "missing_grid_rejected": true,
+    "shared_prefix": true,
+    "target_intervention_boundary": true,
+    "validation_information_isolation": true
+  },
+  "max_rss_bytes_current_process": 65179648,
+  "official_validation_authorized": false,
+  "projected_validation": {
+    "block_ratio_vs_12_block_development": 12.0,
+    "hard_evidence_cap_bytes": 104857600,
+    "hard_memory_cap_bytes": 8589934592,
+    "hard_wall_clock_cap_seconds": 10800,
+    "linear_compressed_evidence_projection_bytes": 32490528,
+    "linear_wall_time_projection_seconds_at_measured_rate": 672.3451851119898
+  },
+  "protocol_version": "MZIB02-SCIENCE-v1.1",
+  "research_only": true,
+  "resource_checks": {
+    "development_memory_within_8_gib_current_process": true,
+    "development_wall_within_30_minutes": true,
+    "projected_validation_evidence_within_100_mib": true,
+    "projected_validation_wall_within_3_hours": true
+  },
+  "target_episode_rows": 192,
+  "wall_time_seconds": 56.028765425999154
+}
