@@ -86,6 +86,25 @@ These analyses were not part of the frozen decision rule and must not be used to
 4. **The effect is regime-dependent.** Benefits are largest under high observation noise and weakest under low noise.
 5. **The normalized endpoint is tail-sensitive.** Future benchmark design must separately preregister robustness endpoints or bounded/stable scaling rather than silently relying on a tail-sensitive mean.
 
+
+## Post-archive errata
+
+Two implementation/reporting defects were identified after the official artifacts were first archived. The original evidence and analysis artifacts remain immutable. Corrections are append-only in `results/mzib2_fmd_validation/mzib2_fmd_validation_official_v1_analysis_erratum.json` (SHA256 `efe5f15d5670deeffdf544372f93085f0852513be6da78cb305ebb866bb76f35`).
+
+1. **Secondary-endpoint reporting omission.** The frozen analysis omitted bootstrap intervals for negative log posterior and top-1 correctness and omitted the preregistered descriptive labels. The erratum completes those frozen reporting requirements. Labels: `MECHANISM_ONLY` and `REGIME_DEPENDENT`.
+2. **Model-order commitment metadata defect.** In 767 of 768 episodes, the recorded `model_order` stream commitment incorrectly used the episode index rather than the stratum index; episode 0 was correct. The actual model assignment stream used the correct stratum-indexed stream, so model balance, generated outcomes, metrics, replay of query behavior, and the official decision are unaffected. Only the commitment metadata is mislabeled. The correct stratum commitments are recorded in the erratum artifact.
+
+Completed secondary identification contrasts from the erratum:
+
+| contrast | mean | bootstrap interval | median |
+|---|---:|---:|---:|
+| negative log posterior: `placebo - outcome` | 0.09387606302516094 | [0.06163401201428563, 0.1277476813459836] | 0.0 |
+| negative log posterior: `geometry - outcome` | 0.1254559651671119 | [0.08997103151832607, 0.1625663082189878] | approximately 0.0 |
+| top-1 correctness: `outcome - placebo` | 0.03515625 | [0.016927083333333332, 0.0546875] | 0.0 |
+| top-1 correctness: `outcome - geometry` | 0.0546875 | [0.03515625, 0.07552083333333333] | 0.0 |
+
+These errata strengthen the model-identification interpretation but do not change the primary decision, estimands, margin, or validation evidence.
+
 ## Scientific constraints going forward
 
 - No top-up validation of this benchmark is justified by the present result.
@@ -99,4 +118,5 @@ These analyses were not part of the frozen decision rule and must not be used to
 - `results/mzib2_fmd_validation/mzib2_fmd_validation_official_v1_analysis.json`
 - `results/mzib2_fmd_validation/mzib2_fmd_validation_official_v1_replay.json`
 - `results/mzib2_fmd_validation/mzib2_fmd_validation_official_v1_manifest.json`
+- `results/mzib2_fmd_validation/mzib2_fmd_validation_official_v1_analysis_erratum.json`
 
