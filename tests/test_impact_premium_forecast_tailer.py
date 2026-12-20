@@ -196,3 +196,19 @@ def test_existing_forecast_keys_distinguish_diagnostic_and_eligible_status(tmp_p
     keys = existing_keys(path)
     assert ("SOXLUSDT", 1, 15, "last1", "diagnostic_incomplete_interval") in keys
     assert ("SOXLUSDT", 1, 15, "last1", "frozen") in keys
+
+
+def test_minute_archive_version_changes_when_replacement_rows_arrive(tmp_path):
+    import json
+    from scripts.impact_premium_forecast_tailer import CURRENT_MINUTE_EVENT_TYPE, MinuteArchive
+
+    path = tmp_path / "minutes.jsonl"
+    row = {"event_type": CURRENT_MINUTE_EVENT_TYPE, "symbol": "SOXLUSDT", "minute_ms": 60_000, "premium": 0.001, "sample_count": 100, "written_ms": 1_000}
+    path.write_text(json.dumps(row) + "\n")
+    archive = MinuteArchive(path)
+    archive.refresh()
+    first = archive.version
+    with path.open("a") as handle:
+        handle.write(json.dumps(dict(row, written_ms=2_000)) + "\n")
+    archive.refresh()
+    assert archive.version > first

@@ -76,6 +76,7 @@ class MinuteArchive:
     def __init__(self, path: Path):
         self.path = path
         self.offset = 0
+        self.version = 0
         self.candidates = defaultdict(lambda: defaultdict(list))
 
     def refresh(self) -> None:
@@ -85,6 +86,7 @@ class MinuteArchive:
         if size < self.offset:
             self.offset = 0
             self.candidates = defaultdict(lambda: defaultdict(list))
+            self.version += 1
         with self.path.open("rb") as handle:
             handle.seek(self.offset)
             chunk = handle.read()
@@ -103,6 +105,7 @@ class MinuteArchive:
             symbol = str(row.get("symbol"))
             minute_ms = int(row.get("minute_ms") or 0)
             self.candidates[symbol][minute_ms].append(row)
+            self.version += 1
 
     def snapshot(self, asof_ms: int) -> dict[str, dict[int, dict]]:
         return choose_minute_rows(self.candidates, asof_ms)
@@ -398,11 +401,12 @@ _EWMA_ALPHA_CACHE = {}
 EWMA_ESTIMATION_WINDOW_MS = 6 * 60 * 60 * 1000
 
 
-def estimate_ewma_alpha(rows_by_symbol: dict[str, dict[int, dict]], cutoff_ms: int) -> float:
+def estimate_ewma_alpha(rows_by_symbol: dict[str, dict[int, dict]], cutoff_ms: int, cache_version: int | None = None) -> float:
     row_count = sum(len(by_minute) for by_minute in rows_by_symbol.values())
     latest_minute = max((max(by_minute) for by_minute in rows_by_symbol.values() if by_minute), default=0)
-    cache_key = (int(cutoff_ms), row_count, int(latest_minute))
-    cached = _EWMA_ALPHA_CACHE.get(cache_key)
+    use_cache = cache_version is not None
+    cache_key = (int(cutoff_ms), row_count, int(latest_minute), int(cache_version or 0))
+    cached = _EWMA_ALPHA_CACHE.get(cache_key) if use_cache else None
     if cached is not None:
         return cached
     gaps = []
@@ -434,9 +438,10 @@ def estimate_ewma_alpha(rows_by_symbol: dict[str, dict[int, dict]], cutoff_ms: i
         else:
             alpha = sum(x * y for x, y in zip(gaps, moves)) / xx
             alpha = min(0.40, max(0.02, alpha))
-    if len(_EWMA_ALPHA_CACHE) > 32:
-        _EWMA_ALPHA_CACHE.clear()
-    _EWMA_ALPHA_CACHE[cache_key] = alpha
+    if use_cache:
+        if len(_EWMA_ALPHA_CACHE) > 32:
+            _EWMA_ALPHA_CACHE.clear()
+        _EWMA_ALPHA_CACHE[cache_key] = alpha
     return alpha
 
 
@@ -478,7 +483,7 @@ def tail(symbols: set[str], minute_path: Path, mark_dir: Path, output: Path, pol
         marks = latest_mark_state(mark_dir, symbols, now_ms)
         out = []
         alpha_cutoff_ms = ((now_ms - 10_000) // 60_000) * 60_000 - 60_000
-        ewma_alpha = estimate_ewma_alpha(rows, alpha_cutoff_ms)
+        ewma_alpha = estimate_ewma_alpha(rows, alpha_cutoff_ms, cache_version=minute_archive.version)
         for symbol in sorted(symbols):
             mark = marks.get(symbol)
             if not mark or mark.get("stale"):
