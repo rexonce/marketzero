@@ -64,7 +64,7 @@ def normalize_window(window: np.ndarray) -> np.ndarray:
 
 def build_window_dataset(depth, symbols: list[str], window: int, stride: int, horizon: int, max_levels: int, max_window_span_ms: int, max_future_delay_ms: int) -> dict:
     """Build causal event windows and future mid labels from a depth DataFrame."""
-    xs, returns, ends, starts_out, symbol_ids = [], [], [], [], []
+    xs, returns, window_volatilities, future_volatilities, ends, starts_out, symbol_ids = [], [], [], [], [], [], []
     kept_symbols = []
     for symbol_idx, symbol in enumerate(symbols):
         frame = depth[depth.symbol == symbol].sort_values(["recv_ms", "time_ms"], kind="stable")
@@ -106,8 +106,20 @@ def build_window_dataset(depth, symbols: list[str], window: int, stride: int, ho
             future_mid = meta[future][2]
             if current_mid <= 0.0 or future_mid <= 0.0:
                 continue
+            def realized_volatility(first: int, last: int) -> float:
+                mids = np.asarray([meta[pos][2] for pos in range(first, last + 1)], dtype=np.float64)
+                if len(mids) < 2 or (mids <= 0.0).any():
+                    return math.nan
+                log_returns = np.diff(np.log(mids))
+                return float(math.sqrt(float(np.sum(log_returns * log_returns))))
+            window_volatility = realized_volatility(start, end)
+            future_volatility = realized_volatility(end, future)
+            if not math.isfinite(window_volatility) or not math.isfinite(future_volatility):
+                continue
             xs.append(x)
             returns.append(math.log(future_mid / current_mid))
+            window_volatilities.append(window_volatility)
+            future_volatilities.append(future_volatility)
             ends.append(int(meta[end][1]))
             starts_out.append(int(meta[start][1]))
             symbol_ids.append(len(kept_symbols) - 1)
@@ -115,6 +127,8 @@ def build_window_dataset(depth, symbols: list[str], window: int, stride: int, ho
         return {
             "x": np.empty((0, window, max_levels * 2, 2), dtype=np.float32),
             "future_log_return": np.empty((0,), dtype=np.float64),
+            "window_realized_volatility": np.empty((0,), dtype=np.float64),
+            "future_realized_volatility": np.empty((0,), dtype=np.float64),
             "end_ms": np.empty((0,), dtype=np.int64),
             "start_ms": np.empty((0,), dtype=np.int64),
             "symbol_id": np.empty((0,), dtype=np.int64),
@@ -123,6 +137,8 @@ def build_window_dataset(depth, symbols: list[str], window: int, stride: int, ho
     return {
         "x": np.stack(xs).astype(np.float32),
         "future_log_return": np.asarray(returns, dtype=np.float64),
+        "window_realized_volatility": np.asarray(window_volatilities, dtype=np.float64),
+        "future_realized_volatility": np.asarray(future_volatilities, dtype=np.float64),
         "end_ms": np.asarray(ends, dtype=np.int64),
         "start_ms": np.asarray(starts_out, dtype=np.int64),
         "symbol_id": np.asarray(symbol_ids, dtype=np.int64),

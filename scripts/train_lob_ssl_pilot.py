@@ -76,6 +76,7 @@ def regression_scores(train_x: np.ndarray, train_y: np.ndarray, test_x: np.ndarr
         "pearson_ic": corr(pred, test_y),
         "rank_ic": corr(rankdata(pred), rankdata(test_y)),
         "prediction_std": float(np.std(pred)),
+        "r2_vs_train_mean": float(1.0 - np.mean((pred - test_y) ** 2) / max(1e-30, np.mean((baseline - test_y) ** 2))),
     }
 
 
@@ -224,12 +225,16 @@ def main() -> int:
     results = {}
     encoded_predictions = {}
     continuous = data["future_log_return"].astype(float)
+    window_volatility = data["window_realized_volatility"].astype(float)
+    future_volatility = data["future_realized_volatility"].astype(float)
     for name, model in (("random_encoder_control", random_encoder), ("pretrained_encoder", pretrained)):
         z = lob_ssl.encode_batches(model, data["x"], device, batch_size=256)
         encoded_predictions[name] = z
         results[name] = {
             "direction_probe": probe_scores(z[train_mask], y[train_mask], z[test_mask], y[test_mask]),
             "return_probe": regression_scores(z[train_mask], continuous[train_mask], z[test_mask], continuous[test_mask]),
+            "window_volatility_probe": regression_scores(z[train_mask], window_volatility[train_mask], z[test_mask], window_volatility[test_mask]),
+            "future_volatility_probe": regression_scores(z[train_mask], future_volatility[train_mask], z[test_mask], future_volatility[test_mask]),
         }
     delta = {
         key: results["pretrained_encoder"]["direction_probe"][key] - results["random_encoder_control"]["direction_probe"][key]
@@ -238,6 +243,9 @@ def main() -> int:
     delta["brier"] = results["pretrained_encoder"]["direction_probe"]["brier"] - results["random_encoder_control"]["direction_probe"]["brier"]
     for key in ("mse", "pearson_ic", "rank_ic"):
         delta[f"return_{key}"] = results["pretrained_encoder"]["return_probe"][key] - results["random_encoder_control"]["return_probe"][key]
+    for probe_name in ("window_volatility_probe", "future_volatility_probe"):
+        for key in ("mse", "pearson_ic", "rank_ic", "r2_vs_train_mean"):
+            delta[f"{probe_name}_{key}"] = results["pretrained_encoder"][probe_name][key] - results["random_encoder_control"][probe_name][key]
     train_idx = np.flatnonzero(train_mask)
     test_idx = np.flatnonzero(test_mask)
     # Refit probes explicitly so bootstrap compares the exact frozen-test predictions.
@@ -277,6 +285,7 @@ def main() -> int:
             "weekend Binance equity-perp depth snapshots, not event-level consolidated equity books",
             "direction-probe validation only; no execution cost, queue position, adverse selection, funding, or trading claim",
             "pretraining gain over the identical random encoder is representation evidence, not alpha evidence",
+            "volatility probes measure decodability/short-horizon volatility prediction, not directional profitability",
         ],
     }
     row = dict(fingerprint)
