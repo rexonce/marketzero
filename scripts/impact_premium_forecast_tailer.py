@@ -378,7 +378,7 @@ def existing_keys(path: Path) -> set[tuple]:
                 except json.JSONDecodeError:
                     continue
                 if row.get("event_type") == "impact_premium_funding_forecast_v0_1":
-                    keys.add((str(row.get("symbol")), int(row.get("boundary_ms") or 0), int(row.get("target_horizon_minutes") or 0), str(row.get("model"))))
+                    keys.add((str(row.get("symbol")), int(row.get("boundary_ms") or 0), int(row.get("target_horizon_minutes") or 0), str(row.get("model")), str(row.get("status") or "frozen")))
     return keys
 
 
@@ -417,7 +417,7 @@ def tail(symbols: set[str], minute_path: Path, mark_dir: Path, output: Path, pol
                     continue
                 if fc["coverage_ratio"] < 0.90 or fc["mean_sample_count"] < 30.0:
                     for model in MODELS:
-                        key = (symbol, boundary_ms, horizon, model)
+                        key = (symbol, boundary_ms, horizon, model, "diagnostic_incomplete_interval")
                         if key in written:
                             continue
                         est = fc["estimates"][model]
@@ -454,7 +454,7 @@ def tail(symbols: set[str], minute_path: Path, mark_dir: Path, output: Path, pol
                         written.add(key)
                     continue
                 for model in MODELS:
-                    key = (symbol, boundary_ms, horizon, model)
+                    key = (symbol, boundary_ms, horizon, model, "frozen")
                     if key in written:
                         continue
                     est = fc["estimates"][model]
