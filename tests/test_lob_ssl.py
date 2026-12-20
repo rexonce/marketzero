@@ -42,6 +42,11 @@ def test_window_dataset_uses_event_causal_future_labels():
     assert out["x"].shape[1:] == (6, 4, 2)
     assert np.isfinite(out["x"]).all()
     assert np.all(np.diff(out["end_ms"]) >= 500)
+    assert out["window_realized_volatility"].shape == out["future_log_return"].shape
+    assert out["future_realized_volatility"].shape == out["future_log_return"].shape
+    assert np.isfinite(out["window_realized_volatility"]).all()
+    assert np.isfinite(out["future_realized_volatility"]).all()
+    assert (out["window_realized_volatility"] >= 0.0).all()
 
 
 def test_masking_is_whole_level_across_time():
