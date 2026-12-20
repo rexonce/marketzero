@@ -34,7 +34,7 @@ def parse_symbol(sym,text):
     return {'symbol':sym,'parser_version':'holdings_percent_net_assets_v2','shares_outstanding':shares,'trade_dates':trade_dates,'net_assets_usd':net,'implied_net_assets_min_usd':min(implied) if implied else None,'implied_net_assets_max_usd':max(implied) if implied else None,'holdings_assets_sum_not_net_usd':sum(val(r) for r in nonswap),'direct_equity_usd':direct_eq,'signed_swap_notional_usd':signed_swap,'gross_swap_notional_usd':gross_swap,'signed_total_exposure_usd':direct_eq+signed_swap,'signed_total_exposure_ratio':(direct_eq+signed_swap)/net if net else None,'gross_swap_ratio':gross_swap/net if net else None,'direct_equity_ratio':direct_eq/net if net else None,'nav_per_share_est':net/shares if net and shares else None,'top_nonswap_positions':[{'description':r.get('SecurityDescription'),'ticker':r.get('StockTicker'),'market_value_usd':val(r),'pct_nav':pct(r)} for r in sorted(nonswap,key=val,reverse=True)[:8]],'row_count':len(rows)}
 
 def main():
-    now=dt.datetime.now(dt.timezone.utc);row={'event_type':'direxion_daily_holdings_snapshot','research_only':True,'live_trading_authorized':False,'captured_utc':now.isoformat().replace('+00:00','Z'),'source':'https://www.direxion.com/holdings/{symbol}.csv','symbols':{}}
+    started=dt.datetime.now(dt.timezone.utc);row={'event_type':'direxion_daily_holdings_snapshot','research_only':True,'live_trading_authorized':False,'capture_started_utc':started.isoformat().replace('+00:00','Z'),'source':'https://www.direxion.com/holdings/{symbol}.csv','symbols':{}}
     for sym in SYMS:
         url=f'https://www.direxion.com/holdings/{sym}.csv'
         try:
@@ -44,6 +44,9 @@ def main():
             item=parse_symbol(sym,res.text);item['csv_sha256']=hashlib.sha256(res.content).hexdigest();item['url']=url
             row['symbols'][sym]=item
         except Exception as e:row['symbols'][sym]={'error':type(e).__name__+': '+str(e)[:200],'url':url}
+    completed=dt.datetime.now(dt.timezone.utc)
+    row['captured_utc']=completed.isoformat().replace('+00:00','Z')
+    row['capture_timestamp_semantics']='batch_completed_after_all_fetches'
     payload=json.dumps(row,sort_keys=True,separators=(',',':'),allow_nan=False);row['sha256']=hashlib.sha256(payload.encode()).hexdigest()
     OUT.parent.mkdir(parents=True,exist_ok=True)
     with OUT.open('a') as f:f.write(json.dumps(row,sort_keys=True,allow_nan=False)+'\n')

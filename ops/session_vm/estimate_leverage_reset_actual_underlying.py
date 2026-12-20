@@ -18,19 +18,43 @@ def yahoo_minutes(symbol):
 def nearest_before(rows,target):
     ts=int(target.timestamp());candidates=[x for x in rows if x[0]<=ts]
     return candidates[-1] if candidates else None
+def merge_holdings(rows):
+    rows=sorted(rows,key=lambda x:x[0])
+    symbols={};provenance={}
+    for t,r in rows:
+        for symbol,item in (r.get('symbols') or {}).items():
+            if not isinstance(item,dict) or item.get('error'):
+                continue
+            symbols[symbol]=item
+            provenance[symbol]={'captured_utc':r.get('captured_utc'),'csv_sha256':item.get('csv_sha256'),'snapshot_sha256':r.get('sha256')}
+    if not rows:
+        raise ValueError('no holdings snapshots')
+    newest=rows[-1][1]
+    merged={
+        'captured_utc':newest.get('captured_utc'),
+        'sha256':hashlib.sha256(json.dumps(provenance,sort_keys=True).encode()).hexdigest(),
+        'symbols':symbols,
+        'merged_snapshot_count':len(rows),
+        'symbol_provenance':provenance,
+    }
+    return merged
+
 def latest_holdings(evaltime):
     rows=[];allrows=[]
+    conservative_legacy_latency=dt.timedelta(seconds=120)
     for path in HOLDINGS_PATHS:
         if not path.exists():continue
         for line in path.open(errors='ignore'):
             try:r=json.loads(line);t=parse(r['captured_utc'])
             except:continue
+            exact_completion=r.get('capture_timestamp_semantics')=='batch_completed_after_all_fetches'
+            effective_t=t if exact_completion else t+conservative_legacy_latency
             allrows.append((t,r))
-            if t<=evaltime:rows.append((t,r))
+            if effective_t<=evaltime:rows.append((t,r))
     # no pre-close capture exists for the first day, so use latest as a documented same-day holdings approximation
     if not rows:
-        return max(allrows,key=lambda x:x[0])[1],True
-    return max(rows,key=lambda x:x[0])[1],False
+        return merge_holdings(allrows),True
+    return merge_holdings(rows),False
 def evaluate(eval_s):
     evaltime=parse(eval_s);hold,future=latest_holdings(evaltime)
     prior_close=(evaltime-dt.timedelta(days=1)).replace(hour=21,minute=0,second=0,microsecond=0)
