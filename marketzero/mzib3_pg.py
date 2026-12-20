@@ -19,12 +19,13 @@ from pathlib import Path
 from typing import Any
 
 import numpy as np
+import threadpoolctl
 from threadpoolctl import threadpool_info
 
 from marketzero.mzib02 import bytes_digest, canonical_digest, canonical_json
 
 PROTOCOL_VERSION = "MZIB3-PG-SCIENCE-v1.0"
-PREREGISTRATION_SHA256 = "2ae3bab9e97343ad40f8639d0ac10dc93cd0e5035d1ffa0afc0532a5631cb96c"
+PREREGISTRATION_SHA256 = "813c8363cf6e0f8c64a42f1d1a8835a87200d9c8a5064f4260e2fadef2147fe1"
 DEVELOPMENT_ROOT = "mzib3-pg-development-root-v1"
 BOOTSTRAP_ANALYSIS_SEED = 2026122301
 BOOTSTRAP_DRAWS = 20000
@@ -70,6 +71,17 @@ def openblas_runtime_info() -> dict[str, Any]:
         "version": backend.get("version"),
         "backend_count": 1,
     }
+
+
+def pinned_openblas_ok(info: dict[str, Any] | None = None) -> bool:
+    info = openblas_runtime_info() if info is None else info
+    return info.get("architecture") == "Nehalem" and info.get("num_threads") == 1 and info.get("backend_count") == 1
+
+
+def require_pinned_openblas() -> None:
+    info = openblas_runtime_info()
+    if not pinned_openblas_ok(info):
+        raise RuntimeError(f"MZIB-3 requires active OpenBLAS Nehalem with one thread and exactly one backend; got {info}")
 
 
 def stream_seed(root: str, phase: str | int, episode: int, stream: str, index: int = 0) -> int:
@@ -482,6 +494,7 @@ def metadata(root: str, phase: str) -> dict[str, Any]:
         "openblas_num_threads": openblas_runtime_info()["num_threads"],
         "openblas_version": openblas_runtime_info()["version"],
         "openblas_backend_count": openblas_runtime_info()["backend_count"],
+        "threadpoolctl_version": threadpoolctl.__version__,
         "platform": platform.platform(),
         "git_revision": revision,
         "root_commitment_sha256": hashlib.sha256(str(root).encode()).hexdigest(),

@@ -14,10 +14,11 @@ os.environ["OPENBLAS_CORETYPE"] = "Nehalem"
 os.environ["OPENBLAS_NUM_THREADS"] = "1"
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from marketzero.mzib3_pg import bytes_digest, read_evidence, replay_evidence, analyze_evidence, canonical_json
+from marketzero.mzib3_pg import bytes_digest, read_evidence, replay_evidence, analyze_evidence, canonical_json, require_pinned_openblas
 
 
 def main():
+    require_pinned_openblas()
     if len(sys.argv) != 4:
         raise SystemExit("usage: replay_mzib3_pg.py EVIDENCE_GZ PHASE ROOT_FILE")
     evidence, phase, root_file = sys.argv[1:]

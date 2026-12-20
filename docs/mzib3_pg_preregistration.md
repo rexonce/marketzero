@@ -188,7 +188,7 @@ The model-order stream commitment must use the stratum index, not the episode in
 
 Evidence is gzip-compressed canonical JSONL. It must include enough rows to replay every query choice and final metric exactly. It must include stream commitments, coefficient-draw counts, fallback flags, model assignments, noise stratum, arm metrics, and step decisions.
 
-To reduce CPU-kernel-dependent bitwise drift, the development, replay, and validation entrypoints must set `OPENBLAS_CORETYPE=Nehalem` and `OPENBLAS_NUM_THREADS=1` before importing NumPy. Evidence metadata must record the active runtime OpenBLAS architecture and thread count detected after NumPy initialization, not merely requested environment variables. Exact replay remains a strict numerical-environment contract, not a claim of platform-independent floating-point equality.
+To reduce CPU-kernel-dependent bitwise drift, the development, replay, and validation entrypoints must set `OPENBLAS_CORETYPE=Nehalem` and `OPENBLAS_NUM_THREADS=1` before importing NumPy. Evidence metadata must record the active runtime OpenBLAS architecture, thread count, backend count, and threadpoolctl version detected after NumPy initialization, not merely requested environment variables. Exact replay remains a strict numerical-environment contract, not a claim of platform-independent floating-point equality.
 
 Official validation caps:
 

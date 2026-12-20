@@ -17,6 +17,7 @@ from marketzero.mzib3_pg import (
     canonical_json,
     generate_evidence,
     replay_evidence,
+    require_pinned_openblas,
 )
 
 
@@ -32,6 +33,7 @@ def write_no_overwrite(path: Path, payload: dict) -> str:
 
 
 def main():
+    require_pinned_openblas()
     outdir = Path("results/mzib3_pg")
     outdir.mkdir(parents=True, exist_ok=True)
     out = outdir / "development_evidence.jsonl.gz"

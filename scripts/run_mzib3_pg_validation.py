@@ -33,6 +33,7 @@ from marketzero.mzib3_pg import (
     generate_evidence,
     read_evidence,
     replay_evidence,
+    require_pinned_openblas,
 )
 
 REPO = Path(__file__).resolve().parent.parent
@@ -83,6 +84,7 @@ def check_caps(started):
 
 
 def main():
+    require_pinned_openblas()
     parser = argparse.ArgumentParser()
     parser.add_argument("--validation-root-file", type=Path, required=True)
     parser.add_argument("--validation-root-commitment", required=True)
