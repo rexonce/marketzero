@@ -148,7 +148,7 @@ if ! pgrep -f bstock_multiplier_priority_loop.sh >/dev/null 2>&1; then
   setsid /home/ubuntu/bstock_multiplier_priority_loop.sh >/tmp/marketzero_bstock_multiplier_priority_loop.log 2>&1 < /dev/null &
 fi
 # Binance public RWA bStock list/dynamic recorder
-if ! pgrep -f 'bstock_rwa_public_recorder.py' >/dev/null; then
+if ! pgrep -f 'bstock_rwa_public_loop.sh' >/dev/null; then
   nohup /home/ubuntu/bstock_rwa_public_loop.sh >/tmp/marketzero_bstock_rwa_public_loop.log 2>&1 &
 fi
 # Binance public RWA/CEX basis analyzer
