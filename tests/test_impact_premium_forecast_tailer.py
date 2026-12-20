@@ -50,3 +50,22 @@ def test_late_startup_does_not_backfill_missed_horizons():
     assert horizon_window_open(boundary - 300 * 60_000 + 89_999, boundary, 300)
     assert not horizon_window_open(boundary - 15 * 60_000, boundary, 300)
     assert horizon_window_open(boundary - 15 * 60_000, boundary, 15)
+
+
+def test_orderbook_ewma_projection_decays_toward_spread_equilibrium():
+    start = 1_000_000_000
+    boundary = start + 480 * 60_000
+    cutoff = start + 59 * 60_000
+    rows = {
+        start + i * 60_000: {
+            "premium": 0.002,
+            "sample_count": 100,
+            "mean_impact_bid": 99.9,
+            "mean_impact_ask": 100.1,
+            "mean_index": 100.0,
+        }
+        for i in range(60)
+    }
+    fc = forecast_from_minutes(rows, start, boundary, cutoff, ewma_alpha=0.5)
+    assert fc["estimates"]["ewma_orderbook"]["avg_premium"] < fc["estimates"]["last1"]["avg_premium"]
+    assert fc["estimates"]["ewma_orderbook"]["equilibrium_premium"] < 0

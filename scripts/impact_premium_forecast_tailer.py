@@ -19,7 +19,7 @@ from scripts.leveraged_decay_perp_paper import iso_ms
 
 FUNDING_INTERVAL_MINUTES = 480
 TARGET_HORIZON_MINUTES = [300, 240, 180, 120, 60, 30, 15]
-MODELS = ["zero_future", "last1", "mean15", "mean60", "interval_mean"]
+MODELS = ["zero_future", "last1", "mean15", "mean60", "interval_mean", "ewma_orderbook"]
 HORIZON_MAX_LATENESS_MS = 90_000
 
 
@@ -101,7 +101,7 @@ def minute_offhours_coefficient(minute_ms: int) -> float:
     return 0.5 if bool(us_equity_offhours_mask(index).iloc[0]) else 1.0
 
 
-def forecast_from_minutes(by_minute: dict[int, dict], interval_start_ms: int, boundary_ms: int, cutoff_ms: int) -> dict:
+def forecast_from_minutes(by_minute: dict[int, dict], interval_start_ms: int, boundary_ms: int, cutoff_ms: int, ewma_alpha: float | None = None) -> dict:
     weights = list(range(1, FUNDING_INTERVAL_MINUTES + 1))
     total_weight = sum(weights)
     minute_start = interval_start_ms
@@ -136,6 +136,8 @@ def forecast_from_minutes(by_minute: dict[int, dict], interval_start_ms: int, bo
     mean_samples = sum(sample_counts) / len(sample_counts) if sample_counts else 0.0
     estimates = {}
     for model in MODELS:
+        if model == "ewma_orderbook":
+            continue
         if model == "zero_future":
             future_value = 0.0
         elif model == "last1":
@@ -157,6 +159,36 @@ def forecast_from_minutes(by_minute: dict[int, dict], interval_start_ms: int, bo
             "avg_premium": avg,
             "funding_rate": funding_rate_from_average(avg),
         }
+    if valid_positions:
+        latest_position = valid_positions[-1]
+        latest = valid[latest_position]
+        try:
+            impact_bid = float(latest["mean_impact_bid"])
+            impact_ask = float(latest["mean_impact_ask"])
+            index_price = float(latest["mean_index"])
+            equilibrium = -(impact_ask - impact_bid) / (2.0 * index_price)
+            alpha = min(0.40, max(0.02, float(ewma_alpha if ewma_alpha is not None else 0.13)))
+            deviation = float(latest["premium"]) - equilibrium
+            weighted_projection = 0.0
+            boundary_projection = equilibrium
+            for pos in sorted(unknown_positions):
+                minutes_ahead = max(0, pos - latest_position)
+                projected = equilibrium + deviation * ((1.0 - alpha) ** minutes_ahead)
+                weighted_projection += pos * projected * position_coefficients[pos]
+                boundary_projection = projected
+            avg = (known_weighted + weighted_projection) / total_weight
+            estimates["ewma_orderbook"] = {
+                "future_value": boundary_projection,
+                "avg_premium": avg,
+                "funding_rate": funding_rate_from_average(avg),
+                "ewma_alpha": alpha,
+                "equilibrium_premium": equilibrium,
+                "latest_deviation": deviation,
+            }
+        except (KeyError, TypeError, ValueError, ZeroDivisionError):
+            estimates["ewma_orderbook"] = dict(estimates["last1"])
+    else:
+        estimates["ewma_orderbook"] = dict(estimates["last1"])
     return {
         "coverage_ratio": coverage_ratio,
         "mean_sample_count": mean_samples,
@@ -168,6 +200,35 @@ def forecast_from_minutes(by_minute: dict[int, dict], interval_start_ms: int, bo
         "tradfi_offhours_adjusted": True,
         "estimates": estimates,
     }
+
+
+def estimate_ewma_alpha(rows_by_symbol: dict[str, dict[int, dict]], cutoff_ms: int) -> float:
+    gaps = []
+    moves = []
+    for by_minute in rows_by_symbol.values():
+        minutes = sorted(ms for ms in by_minute if int(ms) <= int(cutoff_ms))
+        for first, second in zip(minutes, minutes[1:]):
+            if second - first != 60_000 or minute_offhours_coefficient(first) != 0.5:
+                continue
+            row = by_minute[first]
+            nxt = by_minute[second]
+            try:
+                impact_mid = (float(row["mean_impact_bid"]) + float(row["mean_impact_ask"])) / 2.0
+                index_now = float(row["mean_index"])
+                index_next = float(nxt["mean_index"])
+            except (KeyError, TypeError, ValueError):
+                continue
+            gap = impact_mid - index_now
+            if gap:
+                gaps.append(gap)
+                moves.append(index_next - index_now)
+    if len(gaps) < 20:
+        return 0.13
+    xx = sum(x * x for x in gaps)
+    if xx <= 0:
+        return 0.13
+    alpha = sum(x * y for x, y in zip(gaps, moves)) / xx
+    return min(0.40, max(0.02, alpha))
 
 
 def horizon_window_open(now_ms: int, boundary_ms: int, horizon_minutes: int, max_lateness_ms: int = HORIZON_MAX_LATENESS_MS) -> bool:
@@ -205,6 +266,8 @@ def tail(symbols: set[str], minute_path: Path, mark_dir: Path, output: Path, pol
         rows = minute_rows(minute_path)
         marks = latest_mark_state(mark_dir, symbols, now_ms)
         out = []
+        alpha_cutoff_ms = ((now_ms - 10_000) // 60_000) * 60_000 - 60_000
+        ewma_alpha = estimate_ewma_alpha(rows, alpha_cutoff_ms)
         for symbol in sorted(symbols):
             mark = marks.get(symbol)
             if not mark or mark.get("stale"):
@@ -216,7 +279,7 @@ def tail(symbols: set[str], minute_path: Path, mark_dir: Path, output: Path, pol
             cutoff_ms = ((now_ms - 10_000) // 60_000) * 60_000 - 60_000
             if cutoff_ms < interval_start_ms:
                 continue
-            fc = forecast_from_minutes(rows.get(symbol, {}), interval_start_ms, boundary_ms, cutoff_ms)
+            fc = forecast_from_minutes(rows.get(symbol, {}), interval_start_ms, boundary_ms, cutoff_ms, ewma_alpha=ewma_alpha)
             for horizon in TARGET_HORIZON_MINUTES:
                 if not horizon_window_open(now_ms, boundary_ms, horizon):
                     continue
@@ -269,6 +332,8 @@ def tail(symbols: set[str], minute_path: Path, mark_dir: Path, output: Path, pol
                         "data_cutoff_utc": iso_ms(cutoff_ms),
                         "displayed_rate_at_freeze": mark["displayed_rate"],
                         "index_price_at_freeze": mark["index_price"],
+                        "ewma_alpha": est.get("ewma_alpha"),
+                        "equilibrium_premium": est.get("equilibrium_premium"),
                         "frozen_ms": now_ms,
                         "frozen_utc": iso_ms(now_ms),
                     })
