@@ -158,7 +158,7 @@ def main() -> int:
             handle.write((json.dumps(row, sort_keys=True, allow_nan=False) + "\n").encode())
         row = {"appended": True, "run_sha256": row["run_sha256"], "completed_symbols": row["completed_symbols"], "error_symbols": row["error_symbols"], "runtime_seconds": row["runtime_seconds"]}
     print(json.dumps(row, sort_keys=True, allow_nan=False))
-    return 0
+    return 0 if int(row.get("completed_symbols") or 0) > 0 else 2
 
 
 if __name__ == "__main__":
