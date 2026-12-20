@@ -2,6 +2,8 @@
 
 **Status:** scientific freeze and controlled implementation complete; development-only integrity testing complete. **Official validation has not been run.** No validation root was generated, no validation seed material was accessed, no validation outcomes were inspected, and MZIB-1 implementation has not begun.
 
+This handoff supersedes the first archived v1.1 development bundle. The v1.1 artifact remains immutable in git history and in `results/mzib02_development/`; it is not the final candidate for validation.
+
 ## 1. Exact scope
 
 Authorized scope was limited to:
@@ -22,32 +24,38 @@ Explicitly outside scope:
 
 ## 2. Exact implementation revision
 
-Worktree: `/home/ubuntu/repos/marketzero-mzib02`  
-Branch: `devin/1797782000-mzib02-feedback-ablation`  
-Base: `origin/main` at `83b717b` when the worktree was created.
+Worktree used for implementation: `/home/ubuntu/repos/marketzero-mzib02`  
+Original branch: `devin/1797782000-mzib02-feedback-ablation`  
+Review-hardening branch: `devin/1797791000-mzib02-review-hardening`  
+Runtime-relevant implementation commit used for the final sealed development run:
 
-Commit chain:
+`0a0f26bb91f4833986db93998ae9dbac83ab15ef`
 
-1. `5f9f020` — Freeze MZIB-0.2 scientific protocol
-2. `db431b3` — Implement controlled MZIB-0.2 feedback ablation
-3. `2ab67e3` — Correct MZIB-0.2 environment and integrity checks
-4. `8e02573` — Strengthen MZIB-0.2 evidence rejection tests
+Later archive commits add only this handoff and sealed development artifacts; they do not change runtime source files. Scientific source identity is therefore defined primarily by the source-file digests below, not only by the final git commit ordinal.
 
-The final sealed development evidence was generated with runtime-relevant implementation revision:
+Relevant implementation commits after the original archive commit:
 
-`8e0257366a4aa7fc103bd1f3a23f631aaa409126`
-
-The branch had not been pushed and no pull request existed at the time this handoff was written.
+1. `bc3d1bd` — Correct null noiseless normalization
+2. `b741e66` — Support NumPy 1.26 replay copies
+3. `a6d8b30` — Add MZIB-0.2 scientific provenance digests
+4. `7a43f04` — Gate validation on certified replay integrity
+5. `9ec494e` — Measure development resources after evidence serialization
+6. `baf6eba` — Enforce validation caps through serialization
+7. `3be2d89` — Clarify development fixture query accounting
+8. `0a0f26b` — Pin validation integrity by source-file digests
 
 ## 3. Frozen protocol revision
 
-Protocol version: `MZIB02-SCIENCE-v1.1`  
+Protocol version: `MZIB02-SCIENCE-v1.2`  
 Preregistration file: `docs/mzib0_2_preregistration.md`  
 Preregistration SHA256:
 
-`bd9a15677d7367c0e0ceeb61489adbf0b9f503af9edb0f21e7e7708f6a033c27`
+`566b03e1d8281845893adb7700daeff0c0db61a2ac498adadc4317bb2a7adfef`
 
-Revision note: v1.1 corrected the pinned NumPy version from `1.26.4` to measured `2.2.6`. No estimand, arm, margin, endpoint, or decision rule changed.
+Revision history:
+
+- v1.1 corrected the pinned NumPy version from `1.26.4` to measured `2.2.6`.
+- v1.2 is a narrow pre-validation operational-accounting clarification: the 11,520 count is the development experimental-grid interaction count; required non-inferential deterministic integrity fixtures may use at most 560 additional logical synthetic evaluations. No estimand, arm, margin, endpoint, or decision rule changed.
 
 ## 4. Controlled design implemented
 
@@ -81,33 +89,32 @@ material = "mzib02-stream-v1|" + root + "|" + phase + "|" + block + "|" + family
 seed = little-endian unsigned uint64 formed from first 8 bytes of SHA256(UTF-8(material))
 ```
 
-IDs are fixed in the preregistration: family indices `0..3`, phases `development=1`, `validation=2`; roles `target=1`, `donor=2`, `design=3`, `validation=4`, `analysis=5`; streams `world_latent=1`, `target_query_noise=2`, `donor_query_noise=3`, `fixed_design=4`, `validation_inputs=5`, `validation_noise=6`, `candidate_pool=7`, `committee_indices=8`.
-
 Development root used here: `mzib02-development-root-v1`.
 
-Candidate pools and committee bootstrap indices are evaluator-generated deterministic public-control streams. Validation inputs/noise are evaluator-private streams and are not exposed to acquisition selectors. All arms receive identical candidate pools, committee streams, target query noise, validation inputs, and validation noise for a cell.
+Candidate pools and committee bootstrap indices are evaluator-generated deterministic public-control streams. Validation inputs/noise are evaluator-private streams and are not exposed to acquisition selectors. All target arms receive identical candidate pools, committee streams, target query noise, validation inputs, and validation noise for a cell.
 
-## 6. Files and hashes
+Frozen stream-manifest SHA256:
+
+`0df41ff2348c06e3a2515db59f37ce823d1a13cd01f9a6c5298b1e0f496267d9`
+
+Development root commitment, computed as SHA256 of the public root text:
+
+`de3842dc120b88d025e26f7bb451de1dd460ad62783f4474ae02762dacf532cf`
+
+## 6. Runtime source-file digests
+
+These are the digests recorded in the final sealed development report and required to match before official validation:
 
 | File | SHA256 |
 |---|---|
-| `docs/mzib0_2_preregistration.md` | `bd9a15677d7367c0e0ceeb61489adbf0b9f503af9edb0f21e7e7708f6a033c27` |
-| `marketzero/mzib02.py` | `af1ce6f6eef9cd556e3578e1199db0145dcc95b57a2be128c2a37ce730aa1ce4` |
-| `scripts/check_mzib02_development.py` | `de788079a479c1fafdeb95a78390cb350cbe986688f4c8f081cc511f8f250dd8` |
-| `scripts/run_mzib02_validation.py` | `a2fb591d8c549d31d4175e04b6744aae4103ecd6b0bacf3ac21c8e18253fe21d` |
-| `tests/test_mzib02.py` | `94de0b8ddc52d113e5348a7f185d6cd9ff5ae9fc07eb32462f4fd66d022730b5` |
-| development evidence gzip | `9694e1ef70a703df5afa48edf9b05fca97b1baa9567ec5765dc44ec25d87adb4` |
-| development integrity report | `72a04b47f6425f0293bc2ca87f35abdd2013a650039dea4de85355c20fe7e72b` |
+| `docs/mzib0_2_preregistration.md` | `566b03e1d8281845893adb7700daeff0c0db61a2ac498adadc4317bb2a7adfef` |
+| `marketzero/mzib.py` | `1e2bd249440fcb151f6221052c94f6ef9f891f18b199179b035b8d8a2689ca1c` |
+| `marketzero/mzib02.py` | `c0be20a6ac30110006bd4686535a39c31df00ae812705b7652007dd64ce788a8` |
+| `scripts/check_mzib02_development.py` | `fcfc0866a10a0e4d13a56612c89764631b7e30e8fbda00212d41bbb16dd8922a` |
+| `scripts/run_mzib02_validation.py` | `901e21057b8c59776fdef64688461cc0f1444b77e3a50ceef84102c60fbd27ff` |
+| `tests/test_mzib02.py` | `399081fd6618f771f784deeab04468c75ab1ccf48b235f395dae0870998d1764` |
 
-Implementation diff from `origin/main` before adding artifacts/this handoff: five files, 1,796 inserted lines:
-
-- `docs/mzib0_2_preregistration.md`
-- `marketzero/mzib02.py`
-- `scripts/check_mzib02_development.py`
-- `scripts/run_mzib02_validation.py`
-- `tests/test_mzib02.py`
-
-Historical MZIB-0/0.1 artifacts and acceptance criteria were not modified.
+This source-file digest mechanism is deliberate: committing immutable evidence necessarily changes the git revision even when runtime source is unchanged.
 
 ## 7. Test results
 
@@ -115,46 +122,50 @@ Targeted MZIB-0.2 tests:
 
 ```text
 pytest -q tests/test_mzib02.py
-12 passed
+14 passed
 ```
 
-These tests cover shared prefix, Ghost/donor coordinate equality, candidate identity, committee-stream identity, target intervention, donor intervention, identical-twin behavior, validation isolation, execution-order invariance, deterministic replay excluding timing fields, Cartesian grid rejection, malformed/duplicate evidence rejection, analysis decisions and arithmetic identity, and append-only gzip evidence writing.
-
-Full repository suite at the final revision:
+Full repository suite at the final runtime source revision:
 
 ```text
 pytest -q tests --disable-warnings
-948 passed, exit code 0
+950 passed, exit code 0
 ```
 
-## 8. Development evidence bundle
+## 8. Final development evidence bundle
 
-Final development evidence:
+Final sealed development evidence:
 
-`results/mzib02_development/mzib02_sealed_dev_8e02573_evidence.jsonl.gz`
+`results/mzib02_development/mzib02_sealed_dev_v12_0a0f26b_evidence.jsonl.gz`
 
-Report:
+Final integrity report:
 
-`results/mzib02_development/mzib02_sealed_dev_8e02573_integrity_report.json`
+`results/mzib02_development/mzib02_sealed_dev_v12_0a0f26b_integrity_report.json`
 
 Evidence integrity:
 
-- gzip SHA256: `9694e1ef70a703df5afa48edf9b05fca97b1baa9567ec5765dc44ec25d87adb4`
-- compressed bytes: `2,707,544`
-- raw bytes before compression: `9,436,726`
-- raw SHA256: `0abcb2e9b16ecfae04b7c62ff32dcdab7f45a37c4e0450062b599d3eb206cee8`
+- gzip SHA256: `cba96950db0117893b925dcf55c438c88511f1e819d5fafd5aa33d62668ca48a`
+- compressed bytes: `2,704,634`
+- raw bytes before compression: `9,437,688`
+- raw SHA256: `9c2d351575f5cc3f520f289eeda17f74a4be8718265fff38f3e65e3040fad337`
+- integrity-report SHA256: `1749dfdd55baff2dca98613f35b17ce515d8f7d3e102d40fa5354dcaeeeff70d`
 
-Record counts:
+The evidence metadata contains the protocol version, source revision, environment, preregistration hash, stream-manifest hash, root commitment, research-only flags, timestamps, integrity checks, and source-file digests. A run-level `integrity` record is included in the evidence records.
 
-- 1 metadata record;
-- 48 donor commitments;
-- 48 validation references;
-- 240 episode records;
-- 11,520 step records.
+No efficacy analysis was performed on development outcomes.
 
-The 240 episodes are 48 fixed, 48 geometry, 48 target hybrid, 48 target ghost, and 48 donor episodes. Donor steps are labeled `ghost_replay` because the donor trajectory is the committed replay source. No efficacy analysis was performed on these development outcomes.
+## 9. Query accounting
 
-## 9. Development integrity results
+Final development logical evaluation accounting:
+
+- experimental-grid queries: `11,520`;
+- deterministic integrity-fixture logical evaluations: `560`;
+- total logical evaluations: `12,080`;
+- fixture cap: `560`.
+
+The fixture queries are non-inferential correctness probes, not experimental episodes. They are disclosed separately under the v1.2 operational clarification and are included in wall/memory resource measurement.
+
+## 10. Development integrity results
 
 The sealed development report has `all_integrity_checks_pass = true`.
 
@@ -180,12 +191,12 @@ All of the following checks passed:
 
 Deterministic replay strips only runtime timing fields (`selector_time_seconds`, `evaluation_time_seconds`, `acquisition_time_seconds`) before digest comparison. Scientific records, outcomes, seeds, coordinates, digests, and model outputs are not stripped.
 
-## 10. Resource measurements and validation projection
+## 11. Resource measurements and validation projection
 
 Measured final development run:
 
-- wall time: `56.028765425999154` seconds;
-- maximum RSS, current process: approximately `62.16 MiB`;
+- wall time after evidence serialization closes: `37.47673833199951` seconds;
+- maximum RSS, current process: approximately `135.24 MiB`;
 - CPU count: 8;
 - platform: Linux x86_64;
 - Python `3.10.12`;
@@ -194,34 +205,39 @@ Measured final development run:
 
 Linear projection from 12 development blocks to 144 validation blocks:
 
-- projected validation wall time: approximately `672.35` seconds;
+- projected validation wall time: approximately `449.72` seconds;
 - hard validation wall cap: `10,800` seconds;
-- projected compressed evidence: approximately `32,490,528` bytes;
-- hard compressed evidence cap: `104,857,600` bytes;
+- projected compressed evidence: approximately `32,455,608` bytes before analysis-sidecar overhead;
+- hard compressed evidence-plus-sidecar cap: `104,857,600` bytes;
 - hard memory cap: `8,589,934,592` bytes.
 
 Memory is measured for the current process. The present implementation is single-process; if multiprocessing or worker trees are introduced later, process-tree memory accounting must be added and rerun before validation.
 
-## 11. Validation-runner controls already implemented but not executed
+## 12. Validation-runner controls implemented but not executed
 
-`scripts/run_mzib02_validation.py` exists but was not run. It requires all of the following:
+`scripts/run_mzib02_validation.py` exists but was not run. It now requires all of the following:
 
 - `--validation-root-file` outside the repository;
-- `--validation-root-commitment` matching the root file SHA256;
+- `--validation-root-commitment` matching the root-file SHA256;
 - `--validation-authorization-token OFFICIAL_VALIDATION_AUTHORIZED`;
-- wall-time cap enforcement;
-- memory cap enforcement;
-- compressed evidence cap enforcement.
+- `--development-integrity-report` pointing to a passing complete 12-block development report;
+- `--development-integrity-report-sha256` matching that report exactly;
+- report protocol version, deterministic replay, complete integrity result, budget, validation count, and source-file digests matching the current runtime source;
+- wall-time cap enforcement through serialization close;
+- memory cap enforcement through serialization close;
+- combined compressed evidence-plus-analysis-sidecar cap enforcement before immutable publication.
+
+Validation artifacts are first serialized and closed as temporary files. Final wall/memory caps are checked, and only then are the files renamed into immutable final paths. If caps fail, no final scientific decision artifact is published by the runner.
 
 No validation root file was generated. No validation commitment was produced. No official validation authorization token was supplied or used.
 
-## 12. Reproduction instructions
+## 13. Reproduction instructions
 
-From a clean checkout of the final branch:
+From a clean checkout with the exact source-file digests above:
 
 ```bash
 python -m pytest -q tests/test_mzib02.py
-python -m pytest -q tests
+python -m pytest -q tests --disable-warnings
 python scripts/check_mzib02_development.py \
   --blocks 12 \
   --budget 48 \
@@ -234,12 +250,24 @@ Expected development behavior at the audited revision:
 - all integrity checks true;
 - no efficacy analysis printed or computed;
 - evidence and report written under `results/mzib02_development/`;
-- wall time roughly one minute on the audited machine;
+- wall time under one minute on the audited machine;
 - evidence compressed size around 2.6–2.8 MiB.
 
 Do not run `scripts/run_mzib02_validation.py` until a separate explicit official-validation authorization, validation root commitment procedure, and independent audit approval exist.
 
-## 13. Known limitations and risks
+## 14. Review remediation recorded
+
+The first automated implementation review found seven issues. All were corrected before this handoff:
+
+1. validation adoption now requires certified deterministic replay/integrity evidence;
+2. replay copying is compatible with NumPy 1.26 even though the frozen scientific environment uses NumPy 2.2.6;
+3. validation resource/evidence caps include serialization and the analysis sidecar before publication;
+4. constant null signals no longer produce meaningless residue-inflated normalized errors;
+5. development resource measurement includes evidence compression;
+6. development fixture query accounting is explicit in v1.2;
+7. evidence metadata now carries frozen preregistration, stream-manifest, source-revision, and root-commitment provenance.
+
+## 15. Known limitations and risks
 
 1. Percentile-bootstrap operating characteristics are not measured; normal power planning was only a design approximation.
 2. `N=144` is a screening budget, not adequate to detect every effect barely above `δ=0.005`.
@@ -253,7 +281,8 @@ Do not run `scripts/run_mzib02_validation.py` until a separate explicit official
 10. Linear wall/evidence projections are feasibility estimates, not guaranteed validation-runtime bounds.
 11. Development evidence contains outcomes by necessity, but those outcomes were not analyzed and must not be used for tuning.
 12. The executable validation seal is incomplete because no validation root has yet been generated and committed under the separate official-validation procedure.
+13. The v1.2 fixture-accounting clarification is an operational amendment and must be independently reviewed before validation even though it changes no scientific estimand or decision rule.
 
-## 14. Decision boundary for the next phase
+## 16. Decision boundary for the next phase
 
-The next scientifically valid step is independent audit of this implementation and handoff. Official validation may proceed only after explicit authorization that includes the validation-root generation/commitment ceremony. If implementation changes are required, the scientific protocol must be re-frozen or explicitly amendment-versioned before validation.
+The next scientifically valid step is independent audit of this implementation, the v1.2 operational clarification, and this handoff. Official validation may proceed only after explicit authorization that includes the validation-root generation/commitment ceremony. If implementation changes are required, the scientific protocol must be re-frozen or explicitly amendment-versioned before validation.

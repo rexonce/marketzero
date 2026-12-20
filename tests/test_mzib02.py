@@ -6,6 +6,7 @@ import pytest
 from marketzero.mzib import HiddenLawWorld
 from marketzero.mzib02 import (
     DEVELOPMENT_ROOT,
+    PREREGISTRATION_SHA256,
     TARGET_ARMS,
     WORLD_FAMILIES,
     CellContext,
@@ -16,6 +17,9 @@ from marketzero.mzib02 import (
     run_cell,
     target_query_noise,
     validate_grid,
+    provenance_metadata,
+    root_text_commitment,
+    stream_manifest_sha256,
     validate_records,
     write_evidence_bundle,
 )
@@ -166,6 +170,21 @@ def test_malformed_and_duplicate_evidence_rejected():
         validate_records(missing_step)
 
 
+def test_scientific_provenance_contains_frozen_digests():
+    provenance = provenance_metadata({"development_root_public_sha256": root_text_commitment(DEVELOPMENT_ROOT)})
+    assert provenance["preregistration_sha256"] == PREREGISTRATION_SHA256
+    assert provenance["stream_manifest_sha256"] == "0df41ff2348c06e3a2515db59f37ce823d1a13cd01f9a6c5298b1e0f496267d9"
+    assert provenance["root_commitments"]["development_root_public_sha256"] == "de3842dc120b88d025e26f7bb451de1dd460ad62783f4474ae02762dacf532cf"
+
+
+def test_null_constant_signal_has_no_noiseless_normalized_error():
+    for block in (1, 11):
+        cell = run_cell(CellContext(DEVELOPMENT_ROOT, "development", block, "null"), budget=16, validation_count=64, include_audit=False)
+        for episode in cell.episodes.values():
+            assert episode.noiseless_normalized_rmse is None
+            assert np.isfinite(episode.noiseless_unnormalized_rmse)
+
+
 def synthetic_rows(errors):
     rows = []
     for family in WORLD_FAMILIES:
@@ -198,7 +217,7 @@ def test_analysis_decisions_and_arithmetic_identity_on_constant_fixture():
 def test_evidence_bundle_is_append_only_gzip_and_reports_size(tmp_path):
     cell = small_cell()
     path = tmp_path / "evidence.jsonl.gz"
-    metadata = {"protocol_version": "MZIB02-SCIENCE-v1.1", "research_only": True}
+    metadata = {"protocol_version": "MZIB02-SCIENCE-v1.2", "research_only": True}
     info = write_evidence_bundle(cell.records, path, metadata)
     assert info["compressed_bytes"] > 0
     assert info["within_validation_cap"]

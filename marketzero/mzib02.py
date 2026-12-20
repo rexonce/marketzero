@@ -35,7 +35,8 @@ from marketzero.mzib import (
     rmse,
 )
 
-PROTOCOL_VERSION = "MZIB02-SCIENCE-v1.1"
+PROTOCOL_VERSION = "MZIB02-SCIENCE-v1.2"
+PREREGISTRATION_SHA256 = "566b03e1d8281845893adb7700daeff0c0db61a2ac498adadc4317bb2a7adfef"
 DEVELOPMENT_ROOT = "mzib02-development-root-v1"
 BOOTSTRAP_ANALYSIS_SEED = 2026122002
 BOOTSTRAP_DRAWS = 20_000
@@ -94,6 +95,31 @@ def stream_seed(root: str, phase: str | int, block: int, family: str, role: str,
     )
     digest = hashlib.sha256(material.encode("utf-8")).digest()
     return int.from_bytes(digest[:8], byteorder="little", signed=False)
+
+
+def stream_manifest() -> dict[str, Any]:
+    return {
+        "protocol_version": PROTOCOL_VERSION,
+        "material_template": "mzib02-stream-v1|{root}|{phase_id}|{block}|{family_index}|{role_id}|{stream_id}|{query_index}",
+        "material_encoding": "UTF-8",
+        "hash_algorithm": "SHA256",
+        "seed_rule": "little-endian unsigned uint64 formed from the first 8 bytes of SHA256(UTF-8(material))",
+        "family_index": FAMILY_INDEX,
+        "phase_ids": PHASE_IDS,
+        "role_ids": ROLE_IDS,
+        "stream_ids": STREAM_IDS,
+        "candidate_count": CANDIDATE_COUNT,
+        "committee_size": COMMITTEE_SIZE,
+        "coverage_queries": COVERAGE_QUERIES,
+    }
+
+
+def stream_manifest_sha256() -> str:
+    return canonical_digest(stream_manifest())
+
+
+def root_text_commitment(root: str) -> str:
+    return bytes_digest(str(root).encode("utf-8"))
 
 
 def stream_material_digest(root: str, phase: str, block: int, family: str, role: str, stream: str, query_index: int = 0) -> str:
@@ -359,7 +385,7 @@ def replay_path(world: HiddenLawWorld, context: CellContext, donor: PathResult, 
             "selector_time_seconds": 0.0,
         })
         steps.append(rec)
-    return PathResult(np.asarray(donor.x, copy=True), np.asarray(ys), steps, "target", "ghost_replay")
+    return PathResult(np.array(donor.x, dtype=float, copy=True), np.asarray(ys), steps, "target", "ghost_replay")
 
 
 @dataclass
@@ -394,7 +420,8 @@ def evaluate_episode(world: HiddenLawWorld, path: PathResult, context: CellConte
     noiseless_un = rmse(residual)
     signal_centered = signal - np.mean(signal)
     signal_scale = rmse(signal_centered)
-    noiseless_norm = float(noiseless_un / signal_scale) if signal_scale > 0.0 else None
+    signal_scale_tolerance = 1e-12 * max(1.0, float(np.max(np.abs(signal))))
+    noiseless_norm = float(noiseless_un / signal_scale) if signal_scale > signal_scale_tolerance else None
 
     audit = []
     first_target = len(x_train) + 1
@@ -608,6 +635,23 @@ def episode_rows(results: Iterable[CellResult]) -> list[dict[str, Any]]:
 
 
 
+def source_file_digests() -> dict[str, str]:
+    repo_root = Path(__file__).resolve().parent.parent
+    relative_paths = [
+        "marketzero/mzib.py",
+        "marketzero/mzib02.py",
+        "scripts/check_mzib02_development.py",
+        "scripts/run_mzib02_validation.py",
+        "tests/test_mzib02.py",
+        "docs/mzib0_2_preregistration.md",
+    ]
+    digests = {}
+    for relative in relative_paths:
+        path = repo_root / relative
+        digests[relative] = bytes_digest(path.read_bytes()) if path.exists() else "MISSING"
+    return digests
+
+
 def environment_metadata() -> dict[str, Any]:
     try:
         revision = subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip()
@@ -627,10 +671,22 @@ def environment_metadata() -> dict[str, Any]:
         "machine": platform.node(),
         "cpu_count": os.cpu_count(),
         "git_revision": revision,
+        "source_file_sha256": source_file_digests(),
         "thread_environment": {
             key: os.environ.get(key)
             for key in ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS", "NUMEXPR_NUM_THREADS", "VECLIB_MAXIMUM_THREADS")
         },
+    }
+
+
+def provenance_metadata(root_commitments: dict[str, str]) -> dict[str, Any]:
+    environment = environment_metadata()
+    return {
+        "protocol_version": PROTOCOL_VERSION,
+        "source_revision": environment["git_revision"],
+        "preregistration_sha256": PREREGISTRATION_SHA256,
+        "stream_manifest_sha256": stream_manifest_sha256(),
+        "root_commitments": root_commitments,
     }
 
 
@@ -643,6 +699,7 @@ def validate_required_record(record: dict[str, Any]) -> list[str]:
         "episode": ["record_type", "protocol_version", "phase", "block", "family", "role", "arm", "budget"],
         "donor_commitment": ["record_type", "protocol_version", "phase", "block", "family", "donor_coordinate_digest", "donor_outcome_digest"],
         "validation_reference": ["record_type", "protocol_version", "phase", "block", "family", "validation_count", "validation_digest", "stream_commitments"],
+        "integrity": ["record_type", "protocol_version", "phase", "integrity_scope", "checks", "all_integrity_checks_pass"],
     }
     kind = record.get("record_type")
     if kind not in required:
@@ -742,7 +799,18 @@ def exact_null_upper_bound(claims: int, total: int, alpha: float = 0.05) -> floa
     return float(beta.ppf(1.0 - alpha, claims + 1, total - claims))
 
 
-def analyze_validation_rows(rows: list[dict[str, Any]], blocks: int = VALIDATION_BLOCKS, bootstrap_draws: int = BOOTSTRAP_DRAWS) -> dict[str, Any]:
+def make_integrity_record(phase: str, checks: dict[str, bool], scope: str) -> dict[str, Any]:
+    return {
+        "record_type": "integrity",
+        "protocol_version": PROTOCOL_VERSION,
+        "phase": phase,
+        "integrity_scope": scope,
+        "checks": {str(key): bool(value) for key, value in sorted(checks.items())},
+        "all_integrity_checks_pass": bool(all(checks.values())),
+    }
+
+
+def analyze_validation_rows(rows: list[dict[str, Any]], blocks: int = VALIDATION_BLOCKS, bootstrap_draws: int = BOOTSTRAP_DRAWS, integrity_passed: bool = False) -> dict[str, Any]:
     validate_grid(rows, blocks)
     by_cell = {(int(r["block"]), r["family"], r["arm"]): float(r["final_noisy_nrmse"]) for r in rows}
     block_values: dict[str, np.ndarray] = {name: np.zeros(blocks, dtype=np.float64) for name in ("A", "B", "C", "F_minus_H")}
@@ -799,6 +867,7 @@ def analyze_validation_rows(rows: list[dict[str, Any]], blocks: int = VALIDATION
             and b_decision == "POSITIVE"
             and results["F_minus_H"]["lower"] > 0.0
             and null_upper <= 0.10
+            and integrity_passed
         ),
         "null_claims": null_claims,
         "null_total": len(null_rows),
@@ -834,22 +903,27 @@ def analyze_validation_rows(rows: list[dict[str, Any]], blocks: int = VALIDATION
     }
 
 
-def write_evidence_bundle(records: list[dict[str, Any]], path: Path, metadata: dict[str, Any], enforce_cap: bool = False) -> dict[str, Any]:
-    if path.exists():
-        raise FileExistsError(f"refusing to overwrite evidence bundle: {path}")
+def serialize_evidence_bundle(records: list[dict[str, Any]], metadata: dict[str, Any]) -> tuple[bytes, bytes, dict[str, Any]]:
     validate_records(records)
     payload_records = [{"record_type": "metadata", **metadata}] + records
     raw = ("\n".join(canonical_json(record) for record in payload_records) + "\n").encode("utf-8")
     compressed = gzip.compress(raw, compresslevel=9, mtime=0)
-    if enforce_cap and len(compressed) > EVIDENCE_CAP_BYTES:
-        raise InvalidResourceError(f"compressed evidence bundle exceeds cap: {len(compressed)} > {EVIDENCE_CAP_BYTES}")
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_bytes(compressed)
-    return {
-        "path": str(path),
+    info = {
         "raw_bytes": len(raw),
         "compressed_bytes": len(compressed),
         "raw_sha256": bytes_digest(raw),
         "compressed_sha256": bytes_digest(compressed),
         "within_validation_cap": bool(len(compressed) <= EVIDENCE_CAP_BYTES),
     }
+    return raw, compressed, info
+
+
+def write_evidence_bundle(records: list[dict[str, Any]], path: Path, metadata: dict[str, Any], enforce_cap: bool = False) -> dict[str, Any]:
+    if path.exists():
+        raise FileExistsError(f"refusing to overwrite evidence bundle: {path}")
+    _, compressed, info = serialize_evidence_bundle(records, metadata)
+    if enforce_cap and len(compressed) > EVIDENCE_CAP_BYTES:
+        raise InvalidResourceError(f"compressed evidence bundle exceeds cap: {len(compressed)} > {EVIDENCE_CAP_BYTES}")
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(compressed)
+    return {"path": str(path), **info}

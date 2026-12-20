@@ -29,7 +29,10 @@ from marketzero.mzib02 import (
     canonical_digest,
     environment_metadata,
     episode_rows,
+    make_integrity_record,
     run_cell,
+    provenance_metadata,
+    root_text_commitment,
     run_development_cells,
     target_query_noise,
     validate_grid,
@@ -158,12 +161,13 @@ def main() -> int:
     for cell in cells:
         validate_records(cell.records)
         records.extend(cell.records)
+    records.append(make_integrity_record("development", checks, "development_integrity_fixture"))
+    validate_records(records)
     rows = episode_rows(cells)
     # Deliberately no efficacy analysis here: development data are correctness fixtures only.
-    wall = time.perf_counter() - started
-    memory = process_tree_memory_bytes()
     label = args.label or datetime.now(timezone.utc).strftime("dev_%Y%m%dT%H%M%SZ")
     metadata = {
+        **provenance_metadata({"development_root_public_sha256": root_text_commitment(DEVELOPMENT_ROOT)}),
         "record_type": "metadata",
         "protocol_version": PROTOCOL_VERSION,
         "research_only": True,
@@ -176,15 +180,27 @@ def main() -> int:
         "integrity_checks": checks,
         "environment": environment_metadata(),
         "deterministic_tolerance": {"identical_twin_abs": 1e-12},
-        "timer_scope": "phase wall clock from before first development query until after evidence serialization setup",
+        "timer_scope": "phase wall clock from before first development query until after evidence bundle serialization closes",
     }
     args.out_dir.mkdir(parents=True, exist_ok=True)
     evidence_path = args.out_dir / f"mzib02_{label}_evidence.jsonl.gz"
     evidence = write_evidence_bundle(records, evidence_path, metadata)
+    wall = time.perf_counter() - started
+    memory = process_tree_memory_bytes()
     projected_wall = wall * (144.0 / float(args.blocks))
     projected_evidence = int(evidence["compressed_bytes"] * (144.0 / float(args.blocks)))
+    grid_queries = int(args.blocks) * len(WORLD_FAMILIES) * (len(TARGET_ARMS) + 1) * int(args.budget)
+    fixture_queries = 7 * (len(TARGET_ARMS) + 1) * 16
+    query_accounting = {
+        "development_grid_queries": grid_queries,
+        "integrity_fixture_logical_queries": fixture_queries,
+        "total_logical_evaluations": grid_queries + fixture_queries,
+        "integrity_fixture_preregistered_cap": 560,
+        "interpretation": "integrity probes are non-inferential correctness fixtures outside the experimental grid interaction count but inside wall/memory resource measurement",
+    }
     resource_checks = {
         "development_wall_within_30_minutes": bool(wall <= 30 * 60),
+        "integrity_fixture_queries_within_preregistered_cap": bool(fixture_queries <= 560),
         "development_memory_within_8_gib_current_process": bool(memory <= 8 * 1024**3),
         "projected_validation_wall_within_3_hours": bool(projected_wall <= 3 * 60 * 60),
         "projected_validation_evidence_within_100_mib": bool(projected_evidence <= 104_857_600),
@@ -199,12 +215,16 @@ def main() -> int:
         "resource_checks": resource_checks,
         "all_integrity_checks_pass": bool(all(checks.values()) and all(resource_checks.values())),
         "development_cells": len(cells),
+        "blocks": int(args.blocks),
+        "budget": int(args.budget),
+        "validation_count": int(args.validation_count),
         "target_episode_rows": len(rows),
         "evidence_records": len(records),
         "wall_time_seconds": wall,
         "max_rss_bytes_current_process": memory,
         "environment": environment_metadata(),
         "evidence": evidence,
+        "query_accounting": query_accounting,
         "projected_validation": {
             "block_ratio_vs_12_block_development": 144.0 / float(args.blocks),
             "linear_wall_time_projection_seconds_at_measured_rate": projected_wall,

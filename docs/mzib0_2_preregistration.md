@@ -1,8 +1,8 @@
 # MZIB-0.2 final scientific preregistration
 
-**Version:** `MZIB02-SCIENCE-v1.1`  
+**Version:** `MZIB02-SCIENCE-v1.2`  
 **Date:** 2026-12-20  
-**Revision note:** v1.1 corrects the pinned NumPy version from 1.26.4 to the measured implementation version 2.2.6. No estimand, arm, margin, endpoint or decision rule is changed.  
+**Revision note:** v1.1 corrects the pinned NumPy version from 1.26.4 to the measured implementation version 2.2.6. v1.2 is a narrow operational-accounting clarification recorded before validation: required non-inferential deterministic integrity fixtures may use at most 560 additional logical synthetic evaluations outside the 11,520 development-grid interaction count. No estimand, arm, margin, endpoint or decision rule is changed.  
 **Status:** scientific protocol for controlled implementation and development integrity testing. **Official validation is not authorized by this document.**
 
 This experiment is research-only synthetic benchmark infrastructure. It is not market alpha, not financial advice, and not evidence of trading profitability. It cannot establish cross-episode research-policy learning.
@@ -348,13 +348,15 @@ donor queries = 576 × 48 = 27648
 validation environment queries = 138240
 ```
 
-Development adds at most:
+Development experimental-grid interactions add at most:
 
 ```text
 target episodes = 12 × 4 × 4 = 192
 donor episodes = 12 × 4 = 48
-development queries = 11520
+development grid queries = 11520
 ```
+
+Required deterministic integrity fixtures are non-inferential correctness probes, not experimental episodes. With the frozen fixture shape (`budget=16`, seven fixture cells), they may add at most 560 logical synthetic evaluations. They must not be used for efficacy analysis or tuning, must be disclosed separately, and must count toward wall-clock, memory and implementation resource measurements. Total logical evaluations in the complete development runner are therefore at most 12,080.
 
 Operational limits:
 
