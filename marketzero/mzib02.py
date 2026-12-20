@@ -885,22 +885,27 @@ def analyze_validation_rows(rows: list[dict[str, Any]], blocks: int = VALIDATION
     }
 
 
-def write_evidence_bundle(records: list[dict[str, Any]], path: Path, metadata: dict[str, Any], enforce_cap: bool = False) -> dict[str, Any]:
-    if path.exists():
-        raise FileExistsError(f"refusing to overwrite evidence bundle: {path}")
+def serialize_evidence_bundle(records: list[dict[str, Any]], metadata: dict[str, Any]) -> tuple[bytes, bytes, dict[str, Any]]:
     validate_records(records)
     payload_records = [{"record_type": "metadata", **metadata}] + records
     raw = ("\n".join(canonical_json(record) for record in payload_records) + "\n").encode("utf-8")
     compressed = gzip.compress(raw, compresslevel=9, mtime=0)
-    if enforce_cap and len(compressed) > EVIDENCE_CAP_BYTES:
-        raise InvalidResourceError(f"compressed evidence bundle exceeds cap: {len(compressed)} > {EVIDENCE_CAP_BYTES}")
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_bytes(compressed)
-    return {
-        "path": str(path),
+    info = {
         "raw_bytes": len(raw),
         "compressed_bytes": len(compressed),
         "raw_sha256": bytes_digest(raw),
         "compressed_sha256": bytes_digest(compressed),
         "within_validation_cap": bool(len(compressed) <= EVIDENCE_CAP_BYTES),
     }
+    return raw, compressed, info
+
+
+def write_evidence_bundle(records: list[dict[str, Any]], path: Path, metadata: dict[str, Any], enforce_cap: bool = False) -> dict[str, Any]:
+    if path.exists():
+        raise FileExistsError(f"refusing to overwrite evidence bundle: {path}")
+    _, compressed, info = serialize_evidence_bundle(records, metadata)
+    if enforce_cap and len(compressed) > EVIDENCE_CAP_BYTES:
+        raise InvalidResourceError(f"compressed evidence bundle exceeds cap: {len(compressed)} > {EVIDENCE_CAP_BYTES}")
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(compressed)
+    return {"path": str(path), **info}
