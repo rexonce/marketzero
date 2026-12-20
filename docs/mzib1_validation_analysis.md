@@ -111,7 +111,7 @@ Artifact manifest:
 | `results/mzib1_validation/mzib1_validation_v10_official_initial_evidence.jsonl.gz` | `11020441` compressed | `75ed3ed003325a2c45117d13ca9f81c5a5b604e8924b662123097c63abe07fb4` |
 | evidence decompressed payload | `49864008` raw | `d0713e9f229e38d6d459340d483944ba93075e3214466f5c69780e3f84080ead` |
 | `results/mzib1_validation/mzib1_validation_v10_official_initial_analysis.json` | `6230` | `f6d4c2760defb7f43eb3848a820a05714051c000bc1b9c4a25ad8c54fa3e3229` |
-| `results/mzib1_validation/mzib1_validation_v10_official_initial_replay.json` | `933` | `7b353513b76aaf64c5eb50afd066475fdf65d23c383692d7ca4e9e622a1d88b9` |
+| `results/mzib1_validation/mzib1_validation_v10_official_initial_replay.json` | `978` | `733830c5e883d1cb005e4d86fa80c51a74b69b4c41690621583af761f261a4f2` |
 
 Replay facts:
 

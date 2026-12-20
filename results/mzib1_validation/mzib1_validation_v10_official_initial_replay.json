@@ -9,6 +9,7 @@
   "decision": "INCONCLUSIVE",
   "evidence_compressed_bytes": 11020441,
   "evidence_gzip_sha256": "75ed3ed003325a2c45117d13ca9f81c5a5b604e8924b662123097c63abe07fb4",
+  "evidence_matches_sidecar_manifest": true,
   "evidence_raw_bytes": 49864008,
   "evidence_raw_sha256": "d0713e9f229e38d6d459340d483944ba93075e3214466f5c69780e3f84080ead",
   "metadata_protocol": "MZIB1-CRPL-SCIENCE-v1.0",

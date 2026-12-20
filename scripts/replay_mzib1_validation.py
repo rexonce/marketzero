@@ -32,11 +32,19 @@ def main(evidence_path: str, analysis_path: str) -> int:
     payload = json.loads(sidecar_raw.decode("utf-8"))
     analysis = payload["analysis"]
     exact = replayed == analysis
+    recorded_evidence = payload.get("evidence") or {}
+    evidence_matches = (
+        recorded_evidence.get("compressed_sha256") == sha256_bytes(compressed)
+        and recorded_evidence.get("compressed_bytes") == len(compressed)
+        and recorded_evidence.get("raw_sha256") == sha256_bytes(raw)
+        and recorded_evidence.get("raw_bytes") == len(raw)
+    )
     result = {
         "evidence_gzip_sha256": sha256_bytes(compressed),
         "evidence_compressed_bytes": len(compressed),
         "evidence_raw_sha256": sha256_bytes(raw),
         "evidence_raw_bytes": len(raw),
+        "evidence_matches_sidecar_manifest": evidence_matches,
         "analysis_sha256": sha256_bytes(sidecar_raw),
         "analysis_bytes": len(sidecar_raw),
         "policy_rows": len(policy_rows),
@@ -53,6 +61,8 @@ def main(evidence_path: str, analysis_path: str) -> int:
     print(json.dumps(result, indent=2, sort_keys=True))
     if not exact:
         raise AssertionError("replayed analysis differs from sidecar analysis")
+    if not evidence_matches:
+        raise AssertionError("evidence bytes or hashes differ from sidecar manifest")
     return 0
 
 
