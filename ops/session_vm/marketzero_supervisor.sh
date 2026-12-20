@@ -57,10 +57,10 @@ if ! pgrep -f nasdaq_dividend_calendar_loop.sh >/dev/null 2>&1; then
 fi
 
 # Official issuer holdings snapshots used to validate leveraged-ETF financing and reset economics.
-if ! pgrep -f proshares_holdings_loop.sh >/dev/null 2>&1; then
+if ! pgrep -f '[p]roshares_holdings_loop.sh' >/dev/null 2>&1; then
   setsid /home/ubuntu/proshares_holdings_loop.sh >/tmp/proshares_holdings_loop.log 2>&1 < /dev/null &
 fi
-if ! pgrep -f direxion_holdings_loop.sh >/dev/null 2>&1; then
+if ! pgrep -f '[d]irexion_holdings_loop.sh' >/dev/null 2>&1; then
   setsid /home/ubuntu/direxion_holdings_loop.sh >/tmp/direxion_holdings_loop.log 2>&1 < /dev/null &
 fi
 
