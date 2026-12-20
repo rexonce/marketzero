@@ -69,3 +69,43 @@ def test_orderbook_ewma_projection_decays_toward_spread_equilibrium():
     fc = forecast_from_minutes(rows, start, boundary, cutoff, ewma_alpha=0.5)
     assert fc["estimates"]["ewma_orderbook"]["avg_premium"] < fc["estimates"]["last1"]["avg_premium"]
     assert fc["estimates"]["ewma_orderbook"]["equilibrium_premium"] < 0
+
+
+def test_orderbook_piecewise_projection_enters_zero_band():
+    start = 1_000_000_000
+    boundary = start + 480 * 60_000
+    cutoff = start + 59 * 60_000
+    rows = {
+        start + i * 60_000: {
+            "premium": -0.002,
+            "sample_count": 100,
+            "mean_impact_bid": 99.9,
+            "mean_impact_ask": 100.1,
+            "mean_index": 100.2,
+        }
+        for i in range(60)
+    }
+    fc = forecast_from_minutes(rows, start, boundary, cutoff, ewma_alpha=0.5)
+    estimate = fc["estimates"]["ewma_orderbook_piecewise"]
+    assert estimate["future_value"] == 0.0
+    assert estimate["projected_zero_crossing_minutes"] is not None
+    assert abs(estimate["avg_premium"]) < abs(fc["estimates"]["last1"]["avg_premium"])
+
+
+def test_orderbook_piecewise_projection_is_zero_when_index_inside_band():
+    start = 1_000_000_000
+    boundary = start + 480 * 60_000
+    cutoff = start + 59 * 60_000
+    rows = {
+        start + i * 60_000: {
+            "premium": 0.0,
+            "sample_count": 100,
+            "mean_impact_bid": 99.9,
+            "mean_impact_ask": 100.1,
+            "mean_index": 100.0,
+        }
+        for i in range(60)
+    }
+    fc = forecast_from_minutes(rows, start, boundary, cutoff, ewma_alpha=0.5)
+    assert fc["estimates"]["ewma_orderbook_piecewise"]["future_value"] == 0.0
+    assert fc["estimates"]["ewma_orderbook_piecewise"]["avg_premium"] == 0.0

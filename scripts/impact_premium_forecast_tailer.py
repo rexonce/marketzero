@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import sys
 import time
 from collections import defaultdict
@@ -19,7 +20,7 @@ from scripts.leveraged_decay_perp_paper import iso_ms
 
 FUNDING_INTERVAL_MINUTES = 480
 TARGET_HORIZON_MINUTES = [300, 240, 180, 120, 60, 30, 15]
-MODELS = ["zero_future", "last1", "mean15", "mean60", "interval_mean", "ewma_orderbook"]
+MODELS = ["zero_future", "last1", "mean15", "mean60", "interval_mean", "ewma_orderbook", "ewma_orderbook_piecewise"]
 CURRENT_MINUTE_EVENT_TYPE = "impact_premium_minute_v0_5"
 HORIZON_MAX_LATENESS_MS = 90_000
 
@@ -139,7 +140,7 @@ def forecast_from_minutes(by_minute: dict[int, dict], interval_start_ms: int, bo
     mean_samples = sum(sample_counts) / len(sample_counts) if sample_counts else 0.0
     estimates = {}
     for model in MODELS:
-        if model == "ewma_orderbook":
+        if model in {"ewma_orderbook", "ewma_orderbook_piecewise"}:
             continue
         if model == "zero_future":
             future_value = 0.0
@@ -188,10 +189,53 @@ def forecast_from_minutes(by_minute: dict[int, dict], interval_start_ms: int, bo
                 "equilibrium_premium": equilibrium,
                 "latest_deviation": deviation,
             }
+
+            # Static-book EWMA mechanics are piecewise, not linear around a
+            # negative half-spread "equilibrium": once the converging index
+            # enters the impact bid/ask band, the official premium is exactly
+            # zero. Keep the linear variant above only as a falsifiable baseline.
+            impact_mid = (impact_bid + impact_ask) / 2.0
+            decay = 1.0 - alpha
+            weighted_piecewise = 0.0
+            boundary_piecewise = 0.0
+            hit_minutes = math.inf
+            if index_price < impact_bid:
+                crossing_price = impact_bid
+            elif index_price > impact_ask:
+                crossing_price = impact_ask
+            else:
+                crossing_price = None
+            if crossing_price is not None and 0.0 < decay < 1.0 and index_price != impact_mid:
+                ratio = (crossing_price - impact_mid) / (index_price - impact_mid)
+                if 0.0 < ratio < 1.0:
+                    hit_minutes = math.log(ratio) / math.log(decay)
+            for pos in sorted(unknown_positions):
+                minutes_ahead = max(0, pos - latest_position)
+                if crossing_price is None or minutes_ahead >= hit_minutes:
+                    projected_piecewise = 0.0
+                else:
+                    projected_index = impact_mid + (index_price - impact_mid) * (decay ** minutes_ahead)
+                    projected_piecewise = (
+                        max(0.0, impact_bid - projected_index) - max(0.0, projected_index - impact_ask)
+                    ) / projected_index
+                weighted_piecewise += pos * projected_piecewise * position_coefficients[pos]
+                boundary_piecewise = projected_piecewise
+            piecewise_avg = (known_weighted + weighted_piecewise) / total_weight
+            estimates["ewma_orderbook_piecewise"] = {
+                "future_value": boundary_piecewise,
+                "avg_premium": piecewise_avg,
+                "funding_rate": funding_rate_from_average(piecewise_avg),
+                "ewma_alpha": alpha,
+                "impact_mid_price": impact_mid,
+                "projected_zero_crossing_minutes": None if math.isinf(hit_minutes) else hit_minutes,
+                "static_book_assumption": True,
+            }
         except (KeyError, TypeError, ValueError, ZeroDivisionError):
             estimates["ewma_orderbook"] = dict(estimates["last1"])
+            estimates["ewma_orderbook_piecewise"] = dict(estimates["last1"])
     else:
         estimates["ewma_orderbook"] = dict(estimates["last1"])
+        estimates["ewma_orderbook_piecewise"] = dict(estimates["last1"])
     return {
         "coverage_ratio": coverage_ratio,
         "mean_sample_count": mean_samples,
