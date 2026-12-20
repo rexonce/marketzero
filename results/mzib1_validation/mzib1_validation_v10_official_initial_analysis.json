@@ -1,0 +1,173 @@
+{
+  "analysis": {
+    "bootstrap": {
+      "draws": 20000,
+      "matrix_sha256": "4d082114f9cce3ed74395e66a03fd3493875875055f2ee9a3d76807f98736e10",
+      "quantile_method": "linear",
+      "quantiles": [
+        0.025,
+        0.975
+      ],
+      "seed": 2026122101,
+      "shape": [
+        20000,
+        64
+      ]
+    },
+    "contrasts": {
+      "meta_minus_oracle_final_quarter": {
+        "lower": 0.0027920313874077495,
+        "mean": 0.004394263344688721,
+        "upper": 0.006169538720977719
+      },
+      "sweep_greedy_minus_meta_cumulative_descriptive": {
+        "lower": -0.00032413610272965723,
+        "mean": 0.001076559480409594,
+        "upper": 0.0024762867592293346
+      },
+      "sweep_greedy_minus_meta_final_quarter_descriptive": {
+        "lower": 0.00014148709822103724,
+        "mean": 0.002177134798288403,
+        "upper": 0.00424555772684465
+      },
+      "uniform_minus_meta_final_quarter": {
+        "lower": 0.004466487474525501,
+        "mean": 0.006414429915941945,
+        "upper": 0.008228537373024073
+      }
+    },
+    "cumulative_mean_regret": {
+      "fixed_label0": 0.009457691382914163,
+      "meta_epsilon": 0.006285375784747083,
+      "oracle_best_fixed": 0.0,
+      "sweep_then_greedy": 0.007361935265156677,
+      "uniform_random": 0.010727700101674825
+    },
+    "decisions": {
+      "ceiling_gap": "NOT_TESTED_CONFIRMATORILY",
+      "primary_learning_advantage": "INCONCLUSIVE"
+    },
+    "family_controller_final_quarter_mean_error": {
+      "additive_sparse": {
+        "fixed_label0": 0.12129346635663812,
+        "meta_epsilon": 0.11764584504372713,
+        "oracle_best_fixed": 0.11459033609827668,
+        "sweep_then_greedy": 0.11888110505697233,
+        "uniform_random": 0.12167842076609835
+      },
+      "interaction_only": {
+        "fixed_label0": 0.15730197631975518,
+        "meta_epsilon": 0.15229905102641567,
+        "oracle_best_fixed": 0.14795205165855743,
+        "sweep_then_greedy": 0.1553586771801142,
+        "uniform_random": 0.15866099132400785
+      },
+      "regime_switch": {
+        "fixed_label0": 0.17270272923575222,
+        "meta_epsilon": 0.16635860535361782,
+        "oracle_best_fixed": 0.16057832363286034,
+        "sweep_then_greedy": 0.16859512358153933,
+        "uniform_random": 0.17520737908148026
+      }
+    },
+    "family_policy_mean_error": {
+      "additive_sparse": {
+        "fixed_diversity": 0.12775612358417143,
+        "geometry_only": 0.11456712868485994,
+        "hybrid_original": 0.12300054737770713
+      },
+      "interaction_only": {
+        "fixed_diversity": 0.16972885279961425,
+        "geometry_only": 0.15014307935658056,
+        "hybrid_original": 0.16409202570659343
+      },
+      "regime_switch": {
+        "fixed_diversity": 0.18704538695429984,
+        "geometry_only": 0.16061042924336544,
+        "hybrid_original": 0.17718726950567584
+      }
+    },
+    "final_quarter_controller_error": {
+      "fixed_label0": 0.15043272397071517,
+      "meta_epsilon": 0.1454345004745869,
+      "oracle_best_fixed": 0.14104023712989816,
+      "sweep_then_greedy": 0.1476116352728753,
+      "uniform_random": 0.15184893039052882
+    },
+    "fixed_policy_final_quarter_error": {
+      "fixed_diversity": 0.16084072380965123,
+      "geometry_only": 0.14104023712989816,
+      "hybrid_original": 0.1534852806530893
+    },
+    "noiseless_final_quarter_controller_error": {
+      "fixed_label0": 0.10840925840127082,
+      "meta_epsilon": 0.10122450837984891,
+      "oracle_best_fixed": 0.09517256744755627,
+      "sweep_then_greedy": 0.10429531323587242,
+      "uniform_random": 0.11019901782085212
+    },
+    "oracle_best_pick_fraction_final_quarter": {
+      "fixed_label0": 0.40625,
+      "meta_epsilon": 0.6751302083333333,
+      "oracle_best_fixed": 1.0,
+      "sweep_then_greedy": 0.5579427083333333,
+      "uniform_random": 0.33203125
+    },
+    "oracle_policy": "geometry_only",
+    "oracle_semantic_mean_error": 0.14177354576160198,
+    "regret_by_quartile": {
+      "fixed_label0": {
+        "episodes_0_23": 0.009152371802986493,
+        "episodes_24_47": 0.009118841428556375,
+        "episodes_48_71": 0.010167065459296774,
+        "episodes_72_95": 0.00939248684081701
+      },
+      "meta_epsilon": {
+        "episodes_0_23": 0.00877212371092671,
+        "episodes_24_47": 0.006654800858199654,
+        "episodes_48_71": 0.005320315225173237,
+        "episodes_72_95": 0.004394263344688721
+      },
+      "oracle_best_fixed": {
+        "episodes_0_23": 0.0,
+        "episodes_24_47": 0.0,
+        "episodes_48_71": 0.0,
+        "episodes_72_95": 0.0
+      },
+      "sweep_then_greedy": {
+        "episodes_0_23": 0.008667610920776773,
+        "episodes_24_47": 0.0069368744453541745,
+        "episodes_48_71": 0.007271857551518639,
+        "episodes_72_95": 0.006571398142977124
+      },
+      "uniform_random": {
+        "episodes_0_23": 0.009916421264561243,
+        "episodes_24_47": 0.011191242588445966,
+        "episodes_48_71": 0.010994443293061417,
+        "episodes_72_95": 0.010808693260630664
+      }
+    },
+    "semantic_mean_error": {
+      "fixed_diversity": 0.16151012111269517,
+      "geometry_only": 0.14177354576160198,
+      "hybrid_original": 0.15475994752999214
+    }
+  },
+  "controller_rows": 30720,
+  "created_utc": "2026-12-20T18:19:08.905135+00:00",
+  "event_type": "mzib1_official_validation_analysis",
+  "evidence": {
+    "compressed_bytes": 11020441,
+    "compressed_sha256": "75ed3ed003325a2c45117d13ca9f81c5a5b604e8924b662123097c63abe07fb4",
+    "path": "results/mzib1_validation/mzib1_validation_v10_official_initial_evidence.jsonl.gz",
+    "raw_bytes": 49864008,
+    "raw_sha256": "d0713e9f229e38d6d459340d483944ba93075e3214466f5c69780e3f84080ead",
+    "within_validation_cap": true
+  },
+  "policy_rows": 18432,
+  "preregistration_sha256": "934ee415ea0cd2e7f684e35200ad2aa394251a18365f6d8cf037172220f0b5bb",
+  "protocol_version": "MZIB1-CRPL-SCIENCE-v1.0",
+  "research_only": true,
+  "resource_cap_enforcement": "unique temporary artifacts are serialized and closed, final wall/memory caps are checked, and only then artifacts are atomically hard-linked without overwrite into immutable final paths",
+  "wall_time_seconds_at_payload_serialization": 3306.023746253999
+}
