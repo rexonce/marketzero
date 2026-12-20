@@ -1,0 +1,11 @@
+{
+  "commitment_scheme": "SHA256 of the exact 64 lowercase hexadecimal validation root characters, without trailing newline",
+  "created_utc": "2026-12-20T18:17:08.229073+00:00",
+  "event_type": "mzib1_validation_root_commitment",
+  "preregistration_sha256": "934ee415ea0cd2e7f684e35200ad2aa394251a18365f6d8cf037172220f0b5bb",
+  "private_root_location": "outside repository; not published or committed",
+  "protocol_version": "MZIB1-CRPL-SCIENCE-v1.0",
+  "research_only": true,
+  "validation_outcome_generated": false,
+  "validation_root_commitment_sha256": "622d67999ed03dc318f21376e3b03cbcdc96e838401aa7b7126cec295dc397d4"
+}
