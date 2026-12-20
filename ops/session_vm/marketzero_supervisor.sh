@@ -212,6 +212,12 @@ if ! pgrep -f '^python scripts/binance_spot_execution_recorder.py .*binance_spot
 fi
 
 # Low-latency exact precommitment scanner and exact-trigger paper freezer.
+# Retire only legacy v1 feed consumers before starting the v2 feed; otherwise a VM
+# migration can run duplicate monitors that both write the same paper-entry log.
+legacy_precommitment_path='bstock_multiplier_precommitment_watch_unconfirmed\.jsonl'
+pkill -f "scan_bstock_multiplier_precommitments.py .*${legacy_precommitment_path}" 2>/dev/null || true
+pkill -f "watch_bstock_multiplier_websocket.py .*${legacy_precommitment_path}" 2>/dev/null || true
+pkill -f "exact_triggered_snapshot_race_monitor.py .*${legacy_precommitment_path}" 2>/dev/null || true
 if ! pgrep -f '^python scripts/scan_bstock_multiplier_precommitments.py .*bstock_multiplier_precommitment_watch_unconfirmed_v2.jsonl' >/dev/null; then
   (cd "$XVENUE" && setsid --fork python scripts/scan_bstock_multiplier_precommitments.py --interval-secs 10 --confirmation-blocks 0 --out /home/ubuntu/repos/marketzero/artifacts/bstock_multiplier_precommitment_watch_unconfirmed_v2.jsonl >>/tmp/bstock_precommit_unconfirmed.out 2>>/tmp/bstock_precommit_unconfirmed.err </dev/null & disown)
 fi
