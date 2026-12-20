@@ -394,7 +394,8 @@ def evaluate_episode(world: HiddenLawWorld, path: PathResult, context: CellConte
     noiseless_un = rmse(residual)
     signal_centered = signal - np.mean(signal)
     signal_scale = rmse(signal_centered)
-    noiseless_norm = float(noiseless_un / signal_scale) if signal_scale > 0.0 else None
+    signal_scale_tolerance = 1e-12 * max(1.0, float(np.max(np.abs(signal))))
+    noiseless_norm = float(noiseless_un / signal_scale) if signal_scale > signal_scale_tolerance else None
 
     audit = []
     first_target = len(x_train) + 1

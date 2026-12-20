@@ -166,6 +166,14 @@ def test_malformed_and_duplicate_evidence_rejected():
         validate_records(missing_step)
 
 
+def test_null_constant_signal_has_no_noiseless_normalized_error():
+    for block in (1, 11):
+        cell = run_cell(CellContext(DEVELOPMENT_ROOT, "development", block, "null"), budget=16, validation_count=64, include_audit=False)
+        for episode in cell.episodes.values():
+            assert episode.noiseless_normalized_rmse is None
+            assert np.isfinite(episode.noiseless_unnormalized_rmse)
+
+
 def synthetic_rows(errors):
     rows = []
     for family in WORLD_FAMILIES:
