@@ -165,8 +165,6 @@ def main() -> int:
     validate_records(records)
     rows = episode_rows(cells)
     # Deliberately no efficacy analysis here: development data are correctness fixtures only.
-    wall = time.perf_counter() - started
-    memory = process_tree_memory_bytes()
     label = args.label or datetime.now(timezone.utc).strftime("dev_%Y%m%dT%H%M%SZ")
     metadata = {
         **provenance_metadata({"development_root_public_sha256": root_text_commitment(DEVELOPMENT_ROOT)}),
@@ -182,11 +180,13 @@ def main() -> int:
         "integrity_checks": checks,
         "environment": environment_metadata(),
         "deterministic_tolerance": {"identical_twin_abs": 1e-12},
-        "timer_scope": "phase wall clock from before first development query until after evidence serialization setup",
+        "timer_scope": "phase wall clock from before first development query until after evidence bundle serialization closes",
     }
     args.out_dir.mkdir(parents=True, exist_ok=True)
     evidence_path = args.out_dir / f"mzib02_{label}_evidence.jsonl.gz"
     evidence = write_evidence_bundle(records, evidence_path, metadata)
+    wall = time.perf_counter() - started
+    memory = process_tree_memory_bytes()
     projected_wall = wall * (144.0 / float(args.blocks))
     projected_evidence = int(evidence["compressed_bytes"] * (144.0 / float(args.blocks)))
     resource_checks = {
