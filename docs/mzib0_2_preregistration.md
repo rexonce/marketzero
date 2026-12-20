@@ -1,7 +1,8 @@
 # MZIB-0.2 final scientific preregistration
 
-**Version:** `MZIB02-SCIENCE-v1`  
+**Version:** `MZIB02-SCIENCE-v1.1`  
 **Date:** 2026-12-20  
+**Revision note:** v1.1 corrects the pinned NumPy version from 1.26.4 to the measured implementation version 2.2.6. No estimand, arm, margin, endpoint or decision rule is changed.  
 **Status:** scientific protocol for controlled implementation and development integrity testing. **Official validation is not authorized by this document.**
 
 This experiment is research-only synthetic benchmark infrastructure. It is not market alpha, not financial advice, and not evidence of trading profitability. It cannot establish cross-episode research-policy learning.
@@ -55,7 +56,7 @@ The world generator, basis library, noise distributions, family proportions, est
 
 ### 5.1 PRNG and seed derivation
 
-All streams use NumPy 1.26.4 `numpy.random.Generator(PCG64(seed))` unless explicitly stated otherwise.
+All streams use Python 3.10.12 and NumPy 2.2.6 `numpy.random.Generator(PCG64(seed))` unless explicitly stated otherwise. Exact null upper bounds use SciPy 1.15.3.
 
 A stream seed is derived as follows:
 
@@ -307,7 +308,7 @@ No production or cost-effectiveness promotion is licensed: `COST_DECISION_DEFERR
 
 ## 9. Exact bootstrap analysis procedure
 
-Sort validation blocks by committed block index. Use NumPy 1.26.4:
+Sort validation blocks by committed block index. Use Python 3.10.12 and NumPy 2.2.6:
 
 ```python
 rng = np.random.Generator(np.random.PCG64(2026122002))

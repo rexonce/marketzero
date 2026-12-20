@@ -35,7 +35,7 @@ from marketzero.mzib import (
     rmse,
 )
 
-PROTOCOL_VERSION = "MZIB02-SCIENCE-v1"
+PROTOCOL_VERSION = "MZIB02-SCIENCE-v1.1"
 DEVELOPMENT_ROOT = "mzib02-development-root-v1"
 BOOTSTRAP_ANALYSIS_SEED = 2026122002
 BOOTSTRAP_DRAWS = 20_000
@@ -613,9 +613,16 @@ def environment_metadata() -> dict[str, Any]:
         revision = subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip()
     except Exception:
         revision = "UNKNOWN"
+    try:
+        import scipy
+
+        scipy_version = scipy.__version__
+    except Exception:
+        scipy_version = "UNAVAILABLE"
     return {
         "python_version": sys.version,
         "numpy_version": np.__version__,
+        "scipy_version": scipy_version,
         "platform": platform.platform(),
         "machine": platform.node(),
         "cpu_count": os.cpu_count(),
@@ -798,9 +805,23 @@ def analyze_validation_rows(rows: list[dict[str, Any]], blocks: int = VALIDATION
         "null_exact_upper_95": null_upper,
         "cost_decision": "COST_DECISION_DEFERRED",
     }
+    secondary = {}
+    for arm in TARGET_ARMS:
+        arm_rows = [row for row in rows if row["arm"] == arm]
+        non_null = [row for row in arm_rows if row["family"] != "null"]
+        null = [row for row in arm_rows if row["family"] == "null"]
+        noiseless_values = [float(row["noiseless_normalized_rmse"]) for row in non_null if row.get("noiseless_normalized_rmse") is not None]
+        postwarmup_values = [float(row["postwarmup_mean_noisy_nrmse"]) for row in non_null if row.get("postwarmup_mean_noisy_nrmse") is not None]
+        secondary[arm] = {
+            "mean_noiseless_normalized_rmse_non_null": float(np.mean(noiseless_values)) if noiseless_values else None,
+            "mean_noiseless_unnormalized_rmse_null": float(np.mean([float(row["noiseless_unnormalized_rmse"]) for row in null])) if null else None,
+            "mean_postwarmup_noisy_nrmse_non_null": float(np.mean(postwarmup_values)) if postwarmup_values else None,
+            "null_claim_rate": float(np.mean([bool(row["claimed_law"]) for row in null])) if null else None,
+        }
     return {
         "decisions": {"A_committee_efficacy": a_decision, "B_episode_specific_feedback": b_decision, "adoption": adoption},
         "contrasts": results,
+        "secondary_endpoints_descriptive": secondary,
         "arithmetic_identity_max_abs_error": float(np.max(np.abs(block_values["A"] - (block_values["B"] + block_values["C"])))),
         "bootstrap": {
             "seed": BOOTSTRAP_ANALYSIS_SEED,

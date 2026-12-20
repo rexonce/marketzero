@@ -55,6 +55,8 @@ def strip_timing(records):
     for record in records:
         row = dict(record)
         row.pop("selector_time_seconds", None)
+        row.pop("evaluation_time_seconds", None)
+        row.pop("acquisition_time_seconds", None)
         out.append(row)
     return out
 
@@ -77,12 +79,12 @@ def integrity_fixture() -> dict[str, bool]:
     checks["shared_prefix"] = all(np.array_equal(base.episodes[arm].path.x[:12], fixed_prefix) for arm in ("geometry_only", "hybrid_original", "ghost_replay"))
     checks["ghost_matches_donor_coordinates"] = bool(np.array_equal(base.episodes["ghost_replay"].path.x, base.donor_path.x))
 
-    stream_sets = []
+    stream_sets = {}
     for record in base.records:
         if record.get("record_type") == "step" and record.get("query_index", 0) >= 12 and record.get("selection_source") in {"geometry_only", "hybrid_original"}:
-            stream_sets.append((record["query_index"], record["candidate_digest"], record["committee_digest"]))
-    checks["candidate_pool_identity"] = len(stream_sets) > 0 and len({(q, c) for q, c, _ in stream_sets}) == len({q for q, _, _ in stream_sets})
-    checks["committee_stream_identity"] = len(stream_sets) > 0 and len({(q, b) for q, _, b in stream_sets}) == len({q for q, _, _ in stream_sets})
+            stream_sets.setdefault(record["query_index"], set()).add((record["candidate_digest"], record["committee_digest"]))
+    checks["candidate_pool_identity"] = bool(stream_sets) and all(len({candidate for candidate, _ in values}) == 1 for values in stream_sets.values())
+    checks["committee_stream_identity"] = bool(stream_sets) and all(len({committee for _, committee in values}) == 1 for values in stream_sets.values())
 
     changed_target = clone_world(base.target_world, 0.65, base.target_world.noise_scale * 1.2)
     target_intervened = run_cell(ctx, target_world_override=changed_target, **kwargs)

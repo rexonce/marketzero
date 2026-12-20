@@ -169,6 +169,9 @@ def synthetic_rows(errors):
                 "family": family,
                 "arm": arm,
                 "final_noisy_nrmse": errors[arm],
+                "noiseless_normalized_rmse": errors[arm],
+                "noiseless_unnormalized_rmse": errors[arm],
+                "postwarmup_mean_noisy_nrmse": errors[arm],
                 "claimed_law": False,
             })
     return rows
@@ -189,7 +192,7 @@ def test_analysis_decisions_and_arithmetic_identity_on_constant_fixture():
 def test_evidence_bundle_is_append_only_gzip_and_reports_size(tmp_path):
     cell = small_cell()
     path = tmp_path / "evidence.jsonl.gz"
-    metadata = {"protocol_version": "MZIB02-SCIENCE-v1", "research_only": True}
+    metadata = {"protocol_version": "MZIB02-SCIENCE-v1.1", "research_only": True}
     info = write_evidence_bundle(cell.records, path, metadata)
     assert info["compressed_bytes"] > 0
     assert info["within_validation_cap"]
