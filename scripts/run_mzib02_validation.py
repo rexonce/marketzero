@@ -84,9 +84,12 @@ def main() -> int:
         development_report.get("budget") == 48,
         development_report.get("validation_count") == 512,
         (development_report.get("environment") or {}).get("source_file_sha256") == current_environment.get("source_file_sha256"),
+        (development_report.get("environment") or {}).get("python_version") == current_environment.get("python_version"),
+        (development_report.get("environment") or {}).get("numpy_version") == current_environment.get("numpy_version"),
+        (development_report.get("environment") or {}).get("scipy_version") == current_environment.get("scipy_version"),
     ]
     if not all(integrity_requirements):
-        raise PermissionError("official validation requires a passing complete development integrity report at the same source-file digests")
+        raise PermissionError("official validation requires a passing complete development integrity report at the same source-file digests and frozen numerical environment")
 
     started = time.perf_counter()
     created = utc_now()
