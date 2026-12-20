@@ -149,7 +149,7 @@ def load_written_minutes(path: Path) -> set[tuple[str, int]]:
                     row = json.loads(line)
                 except json.JSONDecodeError:
                     continue
-                if row.get("event_type") in {"impact_premium_minute_v0_1", "impact_premium_minute_v0_2"}:
+                if row.get("event_type") in {"impact_premium_minute_v0_1", "impact_premium_minute_v0_3"}:
                     written.add((str(row.get("event_type")), str(row.get("symbol")), int(row.get("minute_ms") or 0)))
     return written
 
@@ -212,14 +212,14 @@ def tail(symbols: set[str], depth_dir: Path, mark_dir: Path, output: Path, poll_
                     minute_end_ms = minute_ms + 60_000
                     if minute_ms >= current_minute_ms or now_ms < minute_end_ms + 2_000:
                         continue
-                    key = ("impact_premium_minute_v0_2", symbol, minute_ms)
+                    key = ("impact_premium_minute_v0_3", symbol, minute_ms)
                     if key in written or minute_ms < started_ms:
                         samples[symbol].pop(minute_ms, None)
                         incomplete[symbol].pop(minute_ms, None)
                         continue
                     premiums = [row["premium"] for row in rows]
                     output_rows.append({
-                        "event_type": "impact_premium_minute_v0_2",
+                        "event_type": "impact_premium_minute_v0_3",
                         "research_only": True,
                         "symbol": symbol,
                         "minute_ms": int(minute_ms),
