@@ -19,11 +19,12 @@ from pathlib import Path
 from typing import Any
 
 import numpy as np
+from threadpoolctl import threadpool_info
 
 from marketzero.mzib02 import bytes_digest, canonical_digest, canonical_json
 
 PROTOCOL_VERSION = "MZIB3-PG-SCIENCE-v1.0"
-PREREGISTRATION_SHA256 = "c08287695847cd15bb072b6dcf7ff4b7eaf5e641d3f784b4e9b72d7189924b80"
+PREREGISTRATION_SHA256 = "2ae3bab9e97343ad40f8639d0ac10dc93cd0e5035d1ffa0afc0532a5631cb96c"
 DEVELOPMENT_ROOT = "mzib3-pg-development-root-v1"
 BOOTSTRAP_ANALYSIS_SEED = 2026122301
 BOOTSTRAP_DRAWS = 20000
@@ -56,6 +57,19 @@ STREAM_IDS = {
     "donor_coefficients": 9,
     "donor_query_noise": 10,
 }
+
+
+def openblas_runtime_info() -> dict[str, Any]:
+    backends = [x for x in threadpool_info() if x.get("internal_api") == "openblas"]
+    if len(backends) != 1:
+        return {"architecture": None, "num_threads": None, "version": None, "backend_count": len(backends)}
+    backend = backends[0]
+    return {
+        "architecture": backend.get("architecture"),
+        "num_threads": backend.get("num_threads"),
+        "version": backend.get("version"),
+        "backend_count": 1,
+    }
 
 
 def stream_seed(root: str, phase: str | int, episode: int, stream: str, index: int = 0) -> int:
@@ -464,8 +478,10 @@ def metadata(root: str, phase: str) -> dict[str, Any]:
         "module_sha256": bytes_digest(Path(__file__).resolve().read_bytes()),
         "python": sys.version.split()[0],
         "numpy": np.__version__,
-        "openblas_coretype": os.environ.get("OPENBLAS_CORETYPE"),
-        "openblas_num_threads": os.environ.get("OPENBLAS_NUM_THREADS"),
+        "openblas_architecture": openblas_runtime_info()["architecture"],
+        "openblas_num_threads": openblas_runtime_info()["num_threads"],
+        "openblas_version": openblas_runtime_info()["version"],
+        "openblas_backend_count": openblas_runtime_info()["backend_count"],
         "platform": platform.platform(),
         "git_revision": revision,
         "root_commitment_sha256": hashlib.sha256(str(root).encode()).hexdigest(),
@@ -527,7 +543,7 @@ def validate_evidence_rows(rows: list[dict[str, Any]], phase: str) -> None:
     meta = rows[0]
     if meta.get("protocol_version") != PROTOCOL_VERSION or meta.get("preregistration_sha256") != PREREGISTRATION_SHA256:
         raise ValueError("protocol/preregistration mismatch")
-    if meta.get("openblas_coretype") != "Nehalem" or meta.get("openblas_num_threads") != "1":
+    if meta.get("openblas_architecture") != "Nehalem" or meta.get("openblas_num_threads") != 1 or meta.get("openblas_backend_count") != 1:
         raise ValueError("numerical backend mismatch")
     episodes = rows[1:]
     if len(episodes) != episode_count(phase):

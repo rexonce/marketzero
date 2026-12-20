@@ -125,10 +125,12 @@ def test_oracle_uses_only_correct_model_score_for_choice():
     assert idx == int(np.argmax(per_model[:, correct]))
 
 
-def test_validate_evidence_rejects_wrong_episode_count(monkeypatch):
-    monkeypatch.setenv("OPENBLAS_CORETYPE", "Nehalem")
-    monkeypatch.setenv("OPENBLAS_NUM_THREADS", "1")
-    rows = [metadata(DEVELOPMENT_ROOT, "development"), run_episode((DEVELOPMENT_ROOT, "development", 0))]
+def test_validate_evidence_rejects_wrong_episode_count():
+    meta = metadata(DEVELOPMENT_ROOT, "development")
+    meta["openblas_architecture"] = "Nehalem"
+    meta["openblas_num_threads"] = 1
+    meta["openblas_backend_count"] = 1
+    rows = [meta, run_episode((DEVELOPMENT_ROOT, "development", 0))]
     with pytest.raises(ValueError, match="wrong episode count"):
         validate_evidence_rows(rows, "development")
 
@@ -275,9 +277,20 @@ def test_ghost_coordinates_are_independent_of_all_target_noise(monkeypatch):
     assert baseline["arms"]["ghost_posterior_geometry"]["steps"][0]["y"] != shifted["arms"]["ghost_posterior_geometry"]["steps"][0]["y"]
 
 
-def test_validate_evidence_rejects_unpinned_numerical_backend(monkeypatch):
-    monkeypatch.delenv("OPENBLAS_CORETYPE", raising=False)
-    monkeypatch.delenv("OPENBLAS_NUM_THREADS", raising=False)
-    rows = [metadata(DEVELOPMENT_ROOT, "development")]
+def test_validate_evidence_rejects_unpinned_numerical_backend():
+    meta = metadata(DEVELOPMENT_ROOT, "development")
+    meta["openblas_architecture"] = "Sandybridge"
+    meta["openblas_num_threads"] = 8
+    rows = [meta]
     with pytest.raises(ValueError, match="numerical backend mismatch"):
         validate_evidence_rows(rows, "development")
+
+
+def test_metadata_records_active_openblas_runtime():
+    from marketzero.mzib3_pg import openblas_runtime_info
+
+    meta = metadata(DEVELOPMENT_ROOT, "development")
+    runtime = openblas_runtime_info()
+    assert meta["openblas_architecture"] == runtime["architecture"]
+    assert meta["openblas_num_threads"] == runtime["num_threads"]
+    assert meta["openblas_backend_count"] == runtime["backend_count"]
