@@ -240,6 +240,12 @@ def interpolation_masked_baseline(x: np.ndarray, mask_ratio: float, seed: int) -
     level_masks = np.zeros((n, levels), dtype=bool)
     for row in range(n):
         level_masks[row, np.argsort(rng.random(levels))[:count]] = True
+    work = np.empty_like(x, dtype=np.float64)
+    for row in range(n):
+        visible_rows = x[row, :, ~level_masks[row], :]
+        mean = visible_rows.mean(axis=(0, 1), keepdims=True)
+        std = visible_rows.std(axis=(0, 1), keepdims=True)
+        work[row] = (x[row] - mean) / np.maximum(std, 1e-6)
     errors = []
     for row in range(n):
         visible = np.flatnonzero(~level_masks[row])
@@ -250,12 +256,12 @@ def interpolation_masked_baseline(x: np.ndarray, mask_ratio: float, seed: int) -
                 lo = int(lower[-1])
                 hi = int(upper[0])
                 weight = (level - lo) / (hi - lo)
-                pred = (1.0 - weight) * x[row, :, lo, :] + weight * x[row, :, hi, :]
+                pred = (1.0 - weight) * work[row, :, lo, :] + weight * work[row, :, hi, :]
             elif len(lower):
-                pred = x[row, :, int(lower[-1]), :]
+                pred = work[row, :, int(lower[-1]), :]
             else:
-                pred = x[row, :, int(upper[0]), :]
-            errors.append((pred - x[row, :, level, :]) ** 2)
+                pred = work[row, :, int(upper[0]), :]
+            errors.append((pred - work[row, :, level, :]) ** 2)
     if not errors:
         raise ValueError("mask is empty")
     err = np.concatenate(errors, axis=0)
