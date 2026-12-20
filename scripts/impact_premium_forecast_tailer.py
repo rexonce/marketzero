@@ -7,6 +7,7 @@ import math
 import sys
 import time
 from collections import defaultdict
+from functools import lru_cache
 
 import pandas as pd
 from datetime import datetime, timezone
@@ -179,6 +180,7 @@ def position_coefficients_for_interval(interval_start_ms: int) -> dict[int, floa
     return coefficients
 
 
+@lru_cache(maxsize=8192)
 def minute_offhours_coefficient(minute_ms: int) -> float:
     midpoint = pd.to_datetime(int(minute_ms) + 30_000, unit="ms")
     index = pd.DatetimeIndex([midpoint])
@@ -392,11 +394,22 @@ def forecast_from_minutes(by_minute: dict[int, dict], interval_start_ms: int, bo
     }
 
 
+_EWMA_ALPHA_CACHE = {}
+EWMA_ESTIMATION_WINDOW_MS = 6 * 60 * 60 * 1000
+
+
 def estimate_ewma_alpha(rows_by_symbol: dict[str, dict[int, dict]], cutoff_ms: int) -> float:
+    row_count = sum(len(by_minute) for by_minute in rows_by_symbol.values())
+    latest_minute = max((max(by_minute) for by_minute in rows_by_symbol.values() if by_minute), default=0)
+    cache_key = (int(cutoff_ms), row_count, int(latest_minute))
+    cached = _EWMA_ALPHA_CACHE.get(cache_key)
+    if cached is not None:
+        return cached
     gaps = []
     moves = []
+    window_start = int(cutoff_ms) - EWMA_ESTIMATION_WINDOW_MS
     for by_minute in rows_by_symbol.values():
-        minutes = sorted(ms for ms in by_minute if int(ms) <= int(cutoff_ms))
+        minutes = sorted(ms for ms in by_minute if window_start <= int(ms) <= int(cutoff_ms))
         for first, second in zip(minutes, minutes[1:]):
             if second - first != 60_000 or minute_offhours_coefficient(first) != 0.5:
                 continue
@@ -413,12 +426,18 @@ def estimate_ewma_alpha(rows_by_symbol: dict[str, dict[int, dict]], cutoff_ms: i
                 gaps.append(gap)
                 moves.append(index_next - index_now)
     if len(gaps) < 20:
-        return DEFAULT_EWMA_ALPHA_PER_MINUTE
-    xx = sum(x * x for x in gaps)
-    if xx <= 0:
-        return DEFAULT_EWMA_ALPHA_PER_MINUTE
-    alpha = sum(x * y for x, y in zip(gaps, moves)) / xx
-    return min(0.40, max(0.02, alpha))
+        alpha = DEFAULT_EWMA_ALPHA_PER_MINUTE
+    else:
+        xx = sum(x * x for x in gaps)
+        if xx <= 0:
+            alpha = DEFAULT_EWMA_ALPHA_PER_MINUTE
+        else:
+            alpha = sum(x * y for x, y in zip(gaps, moves)) / xx
+            alpha = min(0.40, max(0.02, alpha))
+    if len(_EWMA_ALPHA_CACHE) > 32:
+        _EWMA_ALPHA_CACHE.clear()
+    _EWMA_ALPHA_CACHE[cache_key] = alpha
+    return alpha
 
 
 def horizon_window_open(now_ms: int, boundary_ms: int, horizon_minutes: int, max_lateness_ms: int = HORIZON_MAX_LATENESS_MS) -> bool:
