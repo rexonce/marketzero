@@ -139,3 +139,14 @@ def test_chronological_split_can_require_nonoverlapping_holdout_windows():
     assert train.any() and test.any()
     assert start[test].min() >= boundary
     assert end[train].max() < boundary - 1000
+
+
+def test_flat_visible_channel_falls_back_to_input_scale():
+    x = torch.zeros(1, 8, 2, 2)
+    x[0, :, 0, 0] = torch.linspace(-0.01, 0.01, 8)
+    x[0, :, 0, 1] = 1.0
+    x[0, :, 1, 0] = torch.linspace(-0.011, 0.009, 8)
+    x[0, :, 1, 1] = 1.001
+    out = normalize_visible(x, torch.tensor([[False, True]]))
+    assert torch.isfinite(out).all()
+    assert out[:, :, :, 1].abs().max() < 0.01

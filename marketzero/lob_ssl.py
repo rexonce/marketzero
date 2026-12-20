@@ -161,7 +161,8 @@ def normalize_visible(x: torch.Tensor, level_mask: torch.Tensor) -> torch.Tensor
         raise ValueError("at least one level must remain visible")
     mean = (x * visible).sum(dim=(1, 2), keepdim=True) / level_count
     variance = (((x - mean) * visible) ** 2).sum(dim=(1, 2), keepdim=True) / level_count
-    std = torch.sqrt(variance).clamp_min(1e-6)
+    std = torch.sqrt(variance)
+    std = torch.where(std < 1e-8, torch.ones_like(std), std)
     return (x - mean) / std
 
 
