@@ -27,28 +27,84 @@ EWMA_ALPHA_PER_SECOND = 0.001
 DEFAULT_EWMA_ALPHA_PER_MINUTE = 1.0 - (1.0 - EWMA_ALPHA_PER_SECOND) ** 60
 
 
-def minute_rows(path: Path) -> dict[str, dict[int, dict]]:
+def minute_row_score(row: dict) -> tuple:
+    version = 2 if row.get("event_type") == "impact_premium_minute_v0_5" else 1
+    return (
+        version,
+        int(row.get("sample_count") or 0),
+        bool(row.get("backfill_complete_minute")),
+        int(row.get("written_ms") or 0),
+    )
+
+
+def row_available_at(row: dict, asof_ms: int | None) -> bool:
+    return asof_ms is None or int(row.get("written_ms") or 0) <= int(asof_ms)
+
+
+def choose_minute_rows(candidates: dict[str, dict[int, list[dict]]], asof_ms: int | None = None) -> dict[str, dict[int, dict]]:
     rows = defaultdict(dict)
+    for symbol, by_minute in candidates.items():
+        for minute_ms, versions in by_minute.items():
+            available = [row for row in versions if row_available_at(row, asof_ms)]
+            if available:
+                rows[symbol][minute_ms] = max(available, key=minute_row_score)
+    return rows
+
+
+def minute_rows(path: Path, asof_ms: int | None = None) -> dict[str, dict[int, dict]]:
+    candidates = defaultdict(lambda: defaultdict(list))
     if not path.exists():
-        return rows
+        return defaultdict(dict)
     with path.open("r", encoding="utf-8") as handle:
         for line in handle:
             try:
                 row = json.loads(line)
             except json.JSONDecodeError:
                 continue
-            event_type = row.get("event_type")
-            if event_type != CURRENT_MINUTE_EVENT_TYPE:
+            if row.get("event_type") != CURRENT_MINUTE_EVENT_TYPE:
                 continue
             symbol = str(row.get("symbol"))
             minute_ms = int(row.get("minute_ms") or 0)
-            old = rows[symbol].get(minute_ms)
-            version = 2 if event_type == "impact_premium_minute_v0_5" else 1
-            score = (version, int(row.get("sample_count") or 0), bool(row.get("backfill_complete_minute")), int(row.get("written_ms") or 0))
-            old_score = (-1, -1, False, -1) if old is None else (2 if old.get("event_type") == "impact_premium_minute_v0_5" else 1, int(old.get("sample_count") or 0), bool(old.get("backfill_complete_minute")), int(old.get("written_ms") or 0))
-            if old is None or score > old_score:
-                rows[symbol][minute_ms] = row
-    return rows
+            candidates[symbol][minute_ms].append(row)
+    return choose_minute_rows(candidates, asof_ms)
+
+
+class MinuteArchive:
+    """Incremental reader for the append-only minute archive."""
+
+    def __init__(self, path: Path):
+        self.path = path
+        self.offset = 0
+        self.candidates = defaultdict(lambda: defaultdict(list))
+
+    def refresh(self) -> None:
+        if not self.path.exists():
+            return
+        size = self.path.stat().st_size
+        if size < self.offset:
+            self.offset = 0
+            self.candidates = defaultdict(lambda: defaultdict(list))
+        with self.path.open("rb") as handle:
+            handle.seek(self.offset)
+            chunk = handle.read()
+        end = chunk.rfind(b"\n")
+        if end < 0:
+            return
+        usable = chunk[: end + 1]
+        self.offset += len(usable)
+        for raw in usable.splitlines():
+            try:
+                row = json.loads(raw)
+            except json.JSONDecodeError:
+                continue
+            if row.get("event_type") != CURRENT_MINUTE_EVENT_TYPE:
+                continue
+            symbol = str(row.get("symbol"))
+            minute_ms = int(row.get("minute_ms") or 0)
+            self.candidates[symbol][minute_ms].append(row)
+
+    def snapshot(self, asof_ms: int) -> dict[str, dict[int, dict]]:
+        return choose_minute_rows(self.candidates, asof_ms)
 
 
 def tail_lines(path: Path, tail_bytes: int = 3_000_000) -> list[str]:
@@ -83,6 +139,8 @@ def latest_mark_state(mark_dir: Path, symbols: set[str], now_ms: int, max_age_ms
             try:
                 data = row.get("data") or {}
                 recv_ms = int(float(row.get("recv_unix")) * 1000)
+                if recv_ms > int(now_ms):
+                    continue
                 state[symbol] = {
                     "recv_ms": recv_ms,
                     "next_funding_ms": int(data["T"]),
@@ -393,9 +451,11 @@ def append_rows(path: Path, rows: list[dict]) -> None:
 
 def tail(symbols: set[str], minute_path: Path, mark_dir: Path, output: Path, poll_seconds: float, once: bool = False) -> None:
     written = existing_keys(output)
+    minute_archive = MinuteArchive(minute_path)
     while True:
         now_ms = int(time.time() * 1000)
-        rows = minute_rows(minute_path)
+        minute_archive.refresh()
+        rows = minute_archive.snapshot(now_ms)
         marks = latest_mark_state(mark_dir, symbols, now_ms)
         out = []
         alpha_cutoff_ms = ((now_ms - 10_000) // 60_000) * 60_000 - 60_000
