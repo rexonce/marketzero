@@ -17,6 +17,8 @@ import time
 from datetime import datetime, timezone
 from pathlib import Path
 
+os.environ["OPENBLAS_CORETYPE"] = "Nehalem"
+os.environ["OPENBLAS_NUM_THREADS"] = "1"
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from marketzero.mzib3_pg import (
@@ -124,6 +126,8 @@ def main():
     if hashlib.sha256(dev_raw).hexdigest() != manifest.get("evidence_sha256"):
         raise PermissionError("development evidence digest mismatch")
     dev_rows = read_evidence(str(dev_evidence))
+    if dev_rows[0].get("openblas_coretype") != "Nehalem" or dev_rows[0].get("openblas_num_threads") != "1":
+        raise PermissionError("development evidence was not generated under the pinned numerical backend")
     frozen_module_sha = dev_rows[0].get("module_sha256")
     current_module_sha = bytes_digest((REPO / "marketzero/mzib3_pg.py").read_bytes())
     if current_module_sha != frozen_module_sha:

@@ -6,6 +6,8 @@ import sys
 import tempfile
 from pathlib import Path
 
+os.environ["OPENBLAS_CORETYPE"] = "Nehalem"
+os.environ["OPENBLAS_NUM_THREADS"] = "1"
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from marketzero.mzib3_pg import (

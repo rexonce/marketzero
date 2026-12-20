@@ -23,7 +23,7 @@ import numpy as np
 from marketzero.mzib02 import bytes_digest, canonical_digest, canonical_json
 
 PROTOCOL_VERSION = "MZIB3-PG-SCIENCE-v1.0"
-PREREGISTRATION_SHA256 = "3847e24cc73bb929916cff7283caf9aca03071f691ae40c641749309aa8a0a27"
+PREREGISTRATION_SHA256 = "c08287695847cd15bb072b6dcf7ff4b7eaf5e641d3f784b4e9b72d7189924b80"
 DEVELOPMENT_ROOT = "mzib3-pg-development-root-v1"
 BOOTSTRAP_ANALYSIS_SEED = 2026122301
 BOOTSTRAP_DRAWS = 20000
@@ -464,6 +464,8 @@ def metadata(root: str, phase: str) -> dict[str, Any]:
         "module_sha256": bytes_digest(Path(__file__).resolve().read_bytes()),
         "python": sys.version.split()[0],
         "numpy": np.__version__,
+        "openblas_coretype": os.environ.get("OPENBLAS_CORETYPE"),
+        "openblas_num_threads": os.environ.get("OPENBLAS_NUM_THREADS"),
         "platform": platform.platform(),
         "git_revision": revision,
         "root_commitment_sha256": hashlib.sha256(str(root).encode()).hexdigest(),
@@ -525,6 +527,8 @@ def validate_evidence_rows(rows: list[dict[str, Any]], phase: str) -> None:
     meta = rows[0]
     if meta.get("protocol_version") != PROTOCOL_VERSION or meta.get("preregistration_sha256") != PREREGISTRATION_SHA256:
         raise ValueError("protocol/preregistration mismatch")
+    if meta.get("openblas_coretype") != "Nehalem" or meta.get("openblas_num_threads") != "1":
+        raise ValueError("numerical backend mismatch")
     episodes = rows[1:]
     if len(episodes) != episode_count(phase):
         raise ValueError("wrong episode count")
