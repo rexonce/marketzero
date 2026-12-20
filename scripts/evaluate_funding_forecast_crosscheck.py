@@ -78,14 +78,18 @@ def extract_actuals(mark_paths: list[Path], settlement_ms: int) -> dict[str, dic
     for symbol, rows in candidates.items():
         exchange_ms, recv_ms, rate = max(rows)
         confirmations = sorted(post_confirmation.get(symbol, []))
+        age_ms = int(settlement_ms - exchange_ms)
+        confirmed = bool(confirmations)
+        usable = confirmed and age_ms <= 90_000
         out[symbol] = {
             "actual_rate": rate,
             "actual_bp": rate * 10_000.0,
             "final_pre_settlement_exchange_ms": exchange_ms,
             "final_pre_settlement_exchange_utc": iso_ms(exchange_ms),
             "final_pre_settlement_recv_ms": recv_ms,
-            "proxy_age_ms_before_settlement": int(settlement_ms - exchange_ms),
-            "next_target_confirmed": bool(confirmations),
+            "proxy_age_ms_before_settlement": age_ms,
+            "next_target_confirmed": confirmed,
+            "usable_exact_stream_evidence": usable,
             "first_post_target_ms": confirmations[0][1] if confirmations else None,
         }
     return out
@@ -181,7 +185,7 @@ def summarize(rows: list[dict], actuals: dict[str, dict]) -> dict:
     scored = []
     for row in rows:
         actual = actuals.get(row["symbol"])
-        if not actual:
+        if not actual or not actual.get("usable_exact_stream_evidence"):
             continue
         error = float(row["forecast_bp"]) - float(actual["actual_bp"])
         scored.append({**row, "actual_bp": actual["actual_bp"], "error_bp": error, "abs_error_bp": abs(error), "sq_error_bp": error * error})
