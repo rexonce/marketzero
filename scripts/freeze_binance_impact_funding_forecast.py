@@ -334,7 +334,7 @@ def main() -> int:
     args = parser.parse_args()
     cutoff_ms = int(args.cutoff_ms if args.cutoff_ms is not None else time.time() * 1000.0)
     symbols = [part.strip().upper() for part in args.symbols.split(",") if part.strip()]
-    row = freeze_forecasts(args.depth_paths, args.mark_paths, symbols, cutoff_ms, imn_usd=args.imn_usd, tolerance_ms=args.tolerance_ms)
+    row = freeze_forecasts(args.depth_paths, args.mark_paths, symbols, cutoff_ms, imn_usd=args.imn_usd, tolerance_ms=args.tolerance_ms, leverage_snapshot_path=args.leverage_snapshot)
     appended = append_immutable(args.state_out, row)
     row["appended_to_state"] = appended
     print(json.dumps(json_safe(row), indent=2, allow_nan=False))
