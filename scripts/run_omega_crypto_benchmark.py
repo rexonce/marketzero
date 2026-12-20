@@ -81,12 +81,14 @@ def build_run(paths: list[Path], base: str, as_of: str, horizons: list[int], fol
     input_payloads = {}
     for path in paths:
         symbol = path.name.split("_", 1)[0].upper()
+        input_sha256 = None
         try:
             csv_bytes = path.read_bytes()
-            input_payloads[symbol] = sha256_bytes(csv_bytes)
+            input_sha256 = sha256_bytes(csv_bytes)
+            input_payloads[symbol] = input_sha256
             results[symbol] = run_symbol(path, base, as_of, horizons, folds, levels, csv_bytes)
         except Exception as exc:
-            results[symbol] = {"status": "error", "error_type": type(exc).__name__, "error": str(exc), "input_sha256": input_payloads.get(symbol)}
+            results[symbol] = {"status": "error", "error_type": type(exc).__name__, "error": str(exc), "input_sha256": input_sha256}
     package_root = Path(__file__).resolve().parent.parent / "marketzero"
     fingerprint = {
         "event_type": "omega_crypto_benchmark_v0_1",
