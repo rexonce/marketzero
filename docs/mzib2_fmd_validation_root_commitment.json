@@ -1,0 +1,11 @@
+{
+  "commitment_scheme": "SHA256 of the exact 64 lowercase hexadecimal validation root characters, without trailing newline",
+  "created_utc": "2026-12-21T00:00:00+00:00",
+  "event_type": "mzib2_fmd_validation_root_commitment",
+  "preregistration_sha256": "e8f5a4209f48f1b96ea327a21cf48f86e8329df2bb5f147c19817d9cbd6f70d6",
+  "private_root_location": "outside repository; not published or committed",
+  "protocol_version": "MZIB2-FMD-SCIENCE-v1.0",
+  "research_only": true,
+  "validation_outcome_generated": false,
+  "validation_root_commitment_sha256": "0fda908d0a68ca101d84f1cfb6cd0f621366d8258f472f61e84633dbc3801e23"
+}
