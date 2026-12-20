@@ -81,7 +81,13 @@ def build_window_dataset(depth, symbols: list[str], window: int, stride: int, ho
             start_ms = meta[start][0]
             end_ms = meta[end][0]
             future_ms = meta[future][0]
-            if end_ms - start_ms > max_window_span_ms or future_ms - end_ms > max_future_delay_ms:
+            future_recv_ms = meta[future][1]
+            end_recv_ms = meta[end][1]
+            if (
+                end_ms - start_ms > max_window_span_ms
+                or future_ms - end_ms > max_future_delay_ms
+                or future_recv_ms - end_recv_ms > max_future_delay_ms
+            ):
                 continue
             try:
                 x = normalize_window(np.stack(tensors[start:end + 1], axis=0))

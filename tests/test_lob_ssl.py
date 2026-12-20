@@ -111,3 +111,22 @@ def test_visible_normalization_hides_masked_level_statistics():
     visible = ~mask
     for row in range(2):
         assert torch.allclose(a[row, :, visible[row], :], b[row, :, visible[row], :], atol=1e-5)
+
+
+def test_window_dataset_rejects_labels_late_on_receipt_clock():
+    def rows_with_future_receipt_delay(delay_ms):
+        rows = []
+        for i in range(10):
+            recv_delay = delay_ms if i == 7 else 2
+            bid = 100 + i * 0.01
+            rows.append({
+                "symbol": "TESTUSDT",
+                "time_ms": 1_000 + i * 10,
+                "recv_ms": 1_000 + i * 10 + recv_delay,
+                "bids": [[bid - j * 0.01, 10 + j] for j in range(2)],
+                "asks": [[bid + 0.02 + j * 0.01, 11 + j] for j in range(2)],
+            })
+        return pd.DataFrame(rows)
+    kwargs = dict(window=6, stride=1, horizon=2, max_levels=2, max_window_span_ms=1_000, max_future_delay_ms=25)
+    assert len(build_window_dataset(rows_with_future_receipt_delay(2), ["TESTUSDT"], **kwargs)["x"]) == 3
+    assert len(build_window_dataset(rows_with_future_receipt_delay(50), ["TESTUSDT"], **kwargs)["x"]) < 3
