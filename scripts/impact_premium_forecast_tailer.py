@@ -20,6 +20,7 @@ from scripts.leveraged_decay_perp_paper import iso_ms
 FUNDING_INTERVAL_MINUTES = 480
 TARGET_HORIZON_MINUTES = [300, 240, 180, 120, 60, 30, 15]
 MODELS = ["zero_future", "last1", "mean15", "mean60", "interval_mean", "ewma_orderbook"]
+CURRENT_MINUTE_EVENT_TYPE = "impact_premium_minute_v0_5"
 HORIZON_MAX_LATENESS_MS = 90_000
 
 
@@ -34,7 +35,7 @@ def minute_rows(path: Path) -> dict[str, dict[int, dict]]:
             except json.JSONDecodeError:
                 continue
             event_type = row.get("event_type")
-            if event_type not in {"impact_premium_minute_v0_1", "impact_premium_minute_v0_5"}:
+            if event_type != CURRENT_MINUTE_EVENT_TYPE:
                 continue
             symbol = str(row.get("symbol"))
             minute_ms = int(row.get("minute_ms") or 0)
