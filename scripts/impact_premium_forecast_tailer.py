@@ -20,7 +20,7 @@ from scripts.leveraged_decay_perp_paper import iso_ms
 
 FUNDING_INTERVAL_MINUTES = 480
 TARGET_HORIZON_MINUTES = [300, 240, 180, 120, 60, 30, 15]
-MODELS = ["zero_future", "last1", "mean15", "mean60", "interval_mean", "ewma_orderbook", "ewma_orderbook_piecewise"]
+MODELS = ["zero_future", "last1", "mean15", "mean60", "interval_mean", "ewma_orderbook", "ewma_orderbook_piecewise", "displayed_persistence"]
 CURRENT_MINUTE_EVENT_TYPE = "impact_premium_minute_v0_5"
 HORIZON_MAX_LATENESS_MS = 90_000
 
@@ -105,7 +105,7 @@ def minute_offhours_coefficient(minute_ms: int) -> float:
     return 0.5 if bool(us_equity_offhours_mask(index).iloc[0]) else 1.0
 
 
-def forecast_from_minutes(by_minute: dict[int, dict], interval_start_ms: int, boundary_ms: int, cutoff_ms: int, ewma_alpha: float | None = None) -> dict:
+def forecast_from_minutes(by_minute: dict[int, dict], interval_start_ms: int, boundary_ms: int, cutoff_ms: int, ewma_alpha: float | None = None, displayed_rate: float | None = None) -> dict:
     weights = list(range(1, FUNDING_INTERVAL_MINUTES + 1))
     total_weight = sum(weights)
     minute_start = interval_start_ms
@@ -140,7 +140,7 @@ def forecast_from_minutes(by_minute: dict[int, dict], interval_start_ms: int, bo
     mean_samples = sum(sample_counts) / len(sample_counts) if sample_counts else 0.0
     estimates = {}
     for model in MODELS:
-        if model in {"ewma_orderbook", "ewma_orderbook_piecewise"}:
+        if model in {"ewma_orderbook", "ewma_orderbook_piecewise", "displayed_persistence"}:
             continue
         if model == "zero_future":
             future_value = 0.0
@@ -163,6 +163,15 @@ def forecast_from_minutes(by_minute: dict[int, dict], interval_start_ms: int, bo
             "avg_premium": avg,
             "funding_rate": funding_rate_from_average(avg),
         }
+    if displayed_rate is not None:
+        displayed_avg = displayed_rate + (0.0005 if displayed_rate > 0.0 else -0.0005 if displayed_rate < 0.0 else 0.0)
+        estimates["displayed_persistence"] = {
+            "future_value": displayed_rate,
+            "avg_premium": displayed_avg,
+            "funding_rate": displayed_rate,
+        }
+    else:
+        estimates["displayed_persistence"] = dict(estimates["zero_future"])
     if valid_positions:
         latest_position = valid_positions[-1]
         latest = valid[latest_position]
@@ -175,7 +184,7 @@ def forecast_from_minutes(by_minute: dict[int, dict], interval_start_ms: int, bo
             deviation = float(latest["premium"]) - equilibrium
             weighted_projection = 0.0
             boundary_projection = equilibrium
-            for pos in sorted(unknown_positions):
+            for pos in sorted(future_positions):
                 minutes_ahead = max(0, pos - latest_position)
                 projected = equilibrium + deviation * ((1.0 - alpha) ** minutes_ahead)
                 weighted_projection += pos * projected * position_coefficients[pos]
@@ -197,6 +206,7 @@ def forecast_from_minutes(by_minute: dict[int, dict], interval_start_ms: int, bo
             impact_mid = (impact_bid + impact_ask) / 2.0
             decay = 1.0 - alpha
             weighted_piecewise = 0.0
+            weighted_piecewise_future = 0.0
             boundary_piecewise = 0.0
             hit_minutes = math.inf
             if index_price < impact_bid:
@@ -209,7 +219,7 @@ def forecast_from_minutes(by_minute: dict[int, dict], interval_start_ms: int, bo
                 ratio = (crossing_price - impact_mid) / (index_price - impact_mid)
                 if 0.0 < ratio < 1.0:
                     hit_minutes = math.log(ratio) / math.log(decay)
-            for pos in sorted(unknown_positions):
+            for pos in sorted(future_positions):
                 minutes_ahead = max(0, pos - latest_position)
                 if crossing_price is None or minutes_ahead >= hit_minutes:
                     projected_piecewise = 0.0
@@ -218,9 +228,11 @@ def forecast_from_minutes(by_minute: dict[int, dict], interval_start_ms: int, bo
                     projected_piecewise = (
                         max(0.0, impact_bid - projected_index) - max(0.0, projected_index - impact_ask)
                     ) / projected_index
-                weighted_piecewise += pos * projected_piecewise * position_coefficients[pos]
+                contribution = pos * projected_piecewise * position_coefficients[pos]
+                weighted_piecewise += contribution
+                weighted_piecewise_future += contribution
                 boundary_piecewise = projected_piecewise
-            piecewise_avg = (known_weighted + weighted_piecewise) / total_weight
+            piecewise_avg = (known_weighted + weighted_piecewise_future) / total_weight
             estimates["ewma_orderbook_piecewise"] = {
                 "future_value": boundary_piecewise,
                 "avg_premium": piecewise_avg,
@@ -326,7 +338,7 @@ def tail(symbols: set[str], minute_path: Path, mark_dir: Path, output: Path, pol
             cutoff_ms = ((now_ms - 10_000) // 60_000) * 60_000 - 60_000
             if cutoff_ms < interval_start_ms:
                 continue
-            fc = forecast_from_minutes(rows.get(symbol, {}), interval_start_ms, boundary_ms, cutoff_ms, ewma_alpha=ewma_alpha)
+            fc = forecast_from_minutes(rows.get(symbol, {}), interval_start_ms, boundary_ms, cutoff_ms, ewma_alpha=ewma_alpha, displayed_rate=mark["displayed_rate"])
             for horizon in TARGET_HORIZON_MINUTES:
                 if not horizon_window_open(now_ms, boundary_ms, horizon):
                     continue
