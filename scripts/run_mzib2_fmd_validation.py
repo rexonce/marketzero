@@ -111,7 +111,10 @@ def main():
 
     started = time.perf_counter()
     created = utc_now()
-    rel_evidence = Path(args.out_dir) / f"mzib2_fmd_validation_{args.label}_evidence.jsonl.gz"
+    out_dir = Path(args.out_dir)
+    if out_dir.is_absolute() or ".." in out_dir.parts:
+        raise ValueError("out-dir must be a repository-relative path without '..' so temporary evidence cannot collide with the final artifact")
+    rel_evidence = out_dir / f"mzib2_fmd_validation_{args.label}_evidence.jsonl.gz"
     final_evidence = REPO / rel_evidence
     analysis_path = final_evidence.parent / f"mzib2_fmd_validation_{args.label}_analysis.json"
     replay_path = final_evidence.parent / f"mzib2_fmd_validation_{args.label}_replay.json"
