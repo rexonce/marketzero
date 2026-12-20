@@ -344,9 +344,17 @@ def evaluate(paper: dict, withdrawal: dict, policy: dict, spot_rows: list[dict],
         if not control_spot_exit["complete"] or not treatment_spot_exit["complete"] or not perp_exit["complete"]:
             arms.append({**arm, "status": "fail_closed_incomplete_visible_exit_depth", "control_spot_exit": control_spot_exit, "treatment_spot_exit": treatment_spot_exit, "perp_exit": perp_exit})
             continue
+        mechanical_edge_usd = treatment_spot_exit["filled_notional_usd"] - control_spot_exit["filled_notional_usd"]
+        mechanical_edge_bp = mechanical_edge_usd / notional * 10_000.0
         funding = funding_cash(entry_ms, target_ms, perp_qty, mark_rows)
         if not funding["complete"]:
-            arms.append({**arm, "status": "missing_causal_funding_evidence", "funding": funding})
+            arms.append({**arm,
+                "status": "missing_causal_funding_evidence",
+                "funding": funding,
+                "mechanical_credit_edge_usd": mechanical_edge_usd,
+                "mechanical_credit_edge_bp": mechanical_edge_bp,
+                "mechanical_edge_note": "funding cancels in the treatment-control difference because both arms share the same perpetual hedge; total net returns remain blocked until funding coverage is complete",
+            })
             continue
         control_gross = control_spot_exit["filled_notional_usd"] - entry_spot_cost + entry_perp_proceeds - perp_exit["filled_notional_usd"] + funding["cash_usd"]
         treatment_gross = treatment_spot_exit["filled_notional_usd"] - entry_spot_cost + entry_perp_proceeds - perp_exit["filled_notional_usd"] + funding["cash_usd"]

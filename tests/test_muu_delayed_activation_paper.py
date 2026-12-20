@@ -89,3 +89,4 @@ def test_missing_funding_evidence_blocks_net_returns():
     arm = row["arms"][0]
     assert arm["status"] == "missing_causal_funding_evidence"
     assert "treatment_net_pnl_usd" not in arm
+    assert arm["mechanical_credit_edge_usd"] == 396.0
