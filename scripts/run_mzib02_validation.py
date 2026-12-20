@@ -47,6 +47,10 @@ def unique_temporary_path(final_path: Path) -> Path:
     return Path(name)
 
 
+def path_or_dangling_symlink_exists(path: Path) -> bool:
+    return os.path.lexists(path)
+
+
 def link_without_overwrite(temp_path: Path, final_path: Path) -> None:
     try:
         os.link(temp_path, final_path)
@@ -147,7 +151,7 @@ def main() -> int:
     evidence_tmp = None
     analysis_tmp = None
     for path in (evidence_path, analysis_path):
-        if path.exists():
+        if path_or_dangling_symlink_exists(path):
             raise FileExistsError(f"refusing to overwrite validation artifact: {path}")
 
     _, evidence_compressed, evidence = serialize_evidence_bundle(records, metadata)
