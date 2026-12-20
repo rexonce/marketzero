@@ -36,6 +36,7 @@ from marketzero.mzib import (
 )
 
 PROTOCOL_VERSION = "MZIB02-SCIENCE-v1.1"
+PREREGISTRATION_SHA256 = "bd9a15677d7367c0e0ceeb61489adbf0b9f503af9edb0f21e7e7708f6a033c27"
 DEVELOPMENT_ROOT = "mzib02-development-root-v1"
 BOOTSTRAP_ANALYSIS_SEED = 2026122002
 BOOTSTRAP_DRAWS = 20_000
@@ -94,6 +95,31 @@ def stream_seed(root: str, phase: str | int, block: int, family: str, role: str,
     )
     digest = hashlib.sha256(material.encode("utf-8")).digest()
     return int.from_bytes(digest[:8], byteorder="little", signed=False)
+
+
+def stream_manifest() -> dict[str, Any]:
+    return {
+        "protocol_version": PROTOCOL_VERSION,
+        "material_template": "mzib02-stream-v1|{root}|{phase_id}|{block}|{family_index}|{role_id}|{stream_id}|{query_index}",
+        "material_encoding": "UTF-8",
+        "hash_algorithm": "SHA256",
+        "seed_rule": "little-endian unsigned uint64 formed from the first 8 bytes of SHA256(UTF-8(material))",
+        "family_index": FAMILY_INDEX,
+        "phase_ids": PHASE_IDS,
+        "role_ids": ROLE_IDS,
+        "stream_ids": STREAM_IDS,
+        "candidate_count": CANDIDATE_COUNT,
+        "committee_size": COMMITTEE_SIZE,
+        "coverage_queries": COVERAGE_QUERIES,
+    }
+
+
+def stream_manifest_sha256() -> str:
+    return canonical_digest(stream_manifest())
+
+
+def root_text_commitment(root: str) -> str:
+    return bytes_digest(str(root).encode("utf-8"))
 
 
 def stream_material_digest(root: str, phase: str, block: int, family: str, role: str, stream: str, query_index: int = 0) -> str:
@@ -632,6 +658,17 @@ def environment_metadata() -> dict[str, Any]:
             key: os.environ.get(key)
             for key in ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS", "NUMEXPR_NUM_THREADS", "VECLIB_MAXIMUM_THREADS")
         },
+    }
+
+
+def provenance_metadata(root_commitments: dict[str, str]) -> dict[str, Any]:
+    environment = environment_metadata()
+    return {
+        "protocol_version": PROTOCOL_VERSION,
+        "source_revision": environment["git_revision"],
+        "preregistration_sha256": PREREGISTRATION_SHA256,
+        "stream_manifest_sha256": stream_manifest_sha256(),
+        "root_commitments": root_commitments,
     }
 
 

@@ -25,6 +25,7 @@ from marketzero.mzib02 import (
     analyze_validation_rows,
     environment_metadata,
     episode_rows,
+    provenance_metadata,
     run_cell,
     validate_records,
     write_evidence_bundle,
@@ -76,6 +77,7 @@ def main() -> int:
                 raise InvalidResourceError("validation memory cap exceeded")
     rows = episode_rows(cells)
     metadata = {
+        **provenance_metadata({"validation_root_commitment": args.validation_root_commitment.lower()}),
         "record_type": "metadata",
         "protocol_version": PROTOCOL_VERSION,
         "research_only": True,

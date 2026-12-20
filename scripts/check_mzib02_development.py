@@ -30,6 +30,8 @@ from marketzero.mzib02 import (
     environment_metadata,
     episode_rows,
     run_cell,
+    provenance_metadata,
+    root_text_commitment,
     run_development_cells,
     target_query_noise,
     validate_grid,
@@ -164,6 +166,7 @@ def main() -> int:
     memory = process_tree_memory_bytes()
     label = args.label or datetime.now(timezone.utc).strftime("dev_%Y%m%dT%H%M%SZ")
     metadata = {
+        **provenance_metadata({"development_root_public_sha256": root_text_commitment(DEVELOPMENT_ROOT)}),
         "record_type": "metadata",
         "protocol_version": PROTOCOL_VERSION,
         "research_only": True,
