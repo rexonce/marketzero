@@ -261,6 +261,10 @@ The hypothesis is narrow:
 
 Tax/legal research changed the prior: properly designated RIC capital-gain distributions can be gross for foreign shareholders rather than automatically 70% net; ordinary investment income can still face withholding. Exact event treatment must be measured.
 
+A major external-research update after the first version of this handoff strengthens the theoretical basis for this experiment. The arXiv:2610.22839 preprint *Basis-Only Funding Is Not Dividend Fair* proves that continuous premium-index funding cannot replicate a predictable dividend atom across arbitrary holding intervals. Dividend fairness requires an explicit event credit/payment, total-return mark, dividend accrual account, or another mechanism carrying the same atom. Binance implements such an atom for ordinary equity perpetuals, but its current methodology explicitly excludes leveraged ETFs from special dividend funding. Therefore a long-bStock/short-leveraged-perp pair is a coherent settlement-mismatch test: the bStock side may receive multiplier/reinvestment economics while the short perpetual benefits from the ex-price drop without paying a symmetric special-funding adjustment. This is still only a hypothesis because pre-event basis compensation, eligibility, withholding, queue/capacity, and hedge drift can erase it.
+
+There is also an exact-formula discrepancy to test: the paper reports observed Binance atoms as approximately `-D/(Mark-D)`, while the currently published Binance methodology states `-D/M` with `M` the real-time mark at execution. They are close for small dividends but not identical; exact event rows should discriminate them.
+
 ### 5.4 Expert questions
 
 1. Is there any legitimate way to verify customer entitlement/saleability without placing real trades?
@@ -543,6 +547,20 @@ Key lessons:
 - human expert alpha seeding helps;
 - models must refit as new information arrives.
 
+### 10.6 Dividend-fair funding / settlement design
+
+Primary source: <https://arxiv.org/html/2610.22839>, synthesized in `docs/dividend_fair_funding_synthesis.md`.
+
+Key lessons:
+
+- funding in equity perpetuals is both basis control and cash-flow settlement;
+- a predictable dividend is an event atom, not a continuous drift;
+- no absolutely continuous basis-only funding path can replicate that atom over arbitrary holding intervals;
+- fairness requires an explicit event credit, total-return/dividend-adjusted mark, dividend accrual account, or event-time payment;
+- venue-native evidence in the preprint shows a discrete Binance atom and no corresponding atom on standard premium-index venues;
+- Binance's current methodology excludes leveraged ETFs from special dividend funding, making them the correct forward test bed;
+- market efficiency may still erase harvestable edge through pre-event basis compensation, so the theory raises priority but does not prove profit.
+
 ---
 
 ## 11. Operational infrastructure
@@ -646,6 +664,7 @@ If an extremely strong quant/ML expert can only focus on a few things, ask them 
 2. Determine whether final pre-settlement websocket `r` can be treated as exact settled funding.
 3. Build a statistically valid evaluation for overlapping forecast freezes.
 4. Analyze whether weekend orderbook-EWMA creates predictable funding/carry after costs or merely reflexive noise.
+5. Audit dividend settlement as a separate funding role: measure event atoms, denominator formulas, timing windows, and whether leveraged ETFs truly receive no special funding.
 
 ### B. Corporate-action seams
 
