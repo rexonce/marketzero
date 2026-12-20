@@ -5,6 +5,8 @@ import argparse
 import asyncio
 import json
 import sys
+import time
+from datetime import datetime, timezone
 from pathlib import Path
 
 import websockets
@@ -16,9 +18,11 @@ from scripts.scan_bstock_multiplier_precommitments import (
     MULTIPLIER_TOPIC,
     append_rows,
     contracts_from_assets,
+    data_words,
     latest_assets,
     read_jsonl,
     scan_once,
+    utc_now,
 )
 
 
@@ -42,6 +46,35 @@ def removal_row(log: dict, contracts: dict[str, str]) -> dict:
         "log_index": int(log.get("logIndex", "0x0"), 16),
         "block_number": int(log.get("blockNumber", "0x0"), 16),
         "removed": True,
+    }
+
+
+def direct_event_row(log: dict, contracts: dict[str, str]) -> dict | None:
+    vals = data_words(str(log.get("data") or "0x"))
+    if len(vals) < 3 or not log.get("transactionHash"):
+        return None
+    captured_unix = time.time()
+    effective_unix = int(vals[2])
+    return {
+        "event_type": "bstock_multiplier_exact_precommitment",
+        "research_only": True,
+        "live_trading_authorized": False,
+        "symbol": log_symbol(log, contracts),
+        "contract": str(log.get("address") or "").lower(),
+        "block_number": int(log.get("blockNumber", "0x0"), 16),
+        "transaction_hash": log.get("transactionHash"),
+        "log_index": int(log.get("logIndex", "0x0"), 16),
+        "old_multiplier": vals[0] / 1e18,
+        "new_multiplier": vals[1] / 1e18,
+        "effective_at_unix": effective_unix,
+        "effective_at_utc": datetime.fromtimestamp(effective_unix, timezone.utc).isoformat(),
+        "block_unix": None,
+        "block_utc": None,
+        "captured_utc": utc_now(),
+        "lead_seconds": effective_unix - captured_unix,
+        "scan_mode": "websocket_log_direct_unconfirmed_v0_1",
+        "scan_latest_block": int(log.get("blockNumber", "0x0"), 16),
+        "block_timestamp_missing": True,
     }
 
 
@@ -79,7 +112,7 @@ async def watch(ws_url: str, rpc_url: str, rwa_path: Path, out: Path) -> None:
                 print(json.dumps({"status": "subscribed", "contracts": len(contracts), "subscription": response.get("result")}), flush=True)
                 while True:
                     try:
-                        message = await asyncio.wait_for(ws.recv(), timeout=5.0)
+                        message = await asyncio.wait_for(ws.recv(), timeout=30.0)
                     except asyncio.TimeoutError:
                         refreshed = scan_current(rpc_url, rwa_path, out)
                         if refreshed != contracts:
@@ -94,10 +127,10 @@ async def watch(ws_url: str, rpc_url: str, rwa_path: Path, out: Path) -> None:
                         append_rows(out, [removal_row(result, contracts)])
                         print(json.dumps({"status": "reorg_removal_recorded", "tx": result.get("transactionHash")}), flush=True)
                         continue
-                    refreshed = scan_current(rpc_url, rwa_path, out)
-                    if refreshed != contracts:
-                        break
-                    contracts = refreshed
+                    direct = direct_event_row(result, contracts)
+                    if direct is not None:
+                        append_rows(out, [direct])
+                        print(json.dumps({"status": "direct_precommitment_recorded", "symbol": direct.get("symbol"), "tx": direct.get("transaction_hash")}), flush=True)
         except Exception as exc:
             print(json.dumps({"status": "websocket_reconnecting", "error": repr(exc)}), flush=True)
             await asyncio.sleep(2.0)
