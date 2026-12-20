@@ -25,6 +25,8 @@ def load_depth_rows(paths: list[Path], symbols: set[str] | None = None) -> pd.Da
         handle_cm = gzip.open(path, "rt", encoding="utf-8") if str(path).endswith(".gz") else open(path, encoding="utf-8")
         with handle_cm as handle:
             for line in handle:
+                if "depthUpdate" not in line:
+                    continue
                 try:
                     row = json.loads(line)
                 except json.JSONDecodeError:
