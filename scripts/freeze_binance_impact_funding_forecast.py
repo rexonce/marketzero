@@ -246,7 +246,7 @@ def summarize_symbol_forecast(frame: pd.DataFrame, symbol: str, cutoff_ms: int, 
 
 
 
-def load_latest_imn_map(path: Path, symbols: set[str]) -> tuple[dict[str, float], str | None]:
+def load_latest_imn_map(path: Path, symbols: set[str], cutoff_ms: int | None = None) -> tuple[dict[str, float], str | None]:
     if not path.exists():
         return {}, None
     latest = None
@@ -256,7 +256,12 @@ def load_latest_imn_map(path: Path, symbols: set[str]) -> tuple[dict[str, float]
                 row = json.loads(line)
             except json.JSONDecodeError:
                 continue
-            if row.get("event_type") == "binance_leverage_bracket_snapshot_v0_1":
+            if row.get("event_type") != "binance_leverage_bracket_snapshot_v0_1":
+                continue
+            captured_ms = int(row.get("captured_ms") or 0)
+            if cutoff_ms is not None and captured_ms > int(cutoff_ms):
+                continue
+            if latest is None or captured_ms >= int(latest.get("captured_ms") or 0):
                 latest = row
     if latest is None:
         return {}, None
@@ -284,8 +289,8 @@ def freeze_forecasts(
     imn_map = {}
     imn_source_sha256 = None
     if leverage_snapshot_path is not None:
-        imn_map, imn_source_sha256 = load_latest_imn_map(leverage_snapshot_path, symbol_set)
-    effective_imn = imn_map if imn_map else imn_usd
+        imn_map, imn_source_sha256 = load_latest_imn_map(leverage_snapshot_path, symbol_set, cutoff_ms=cutoff_ms)
+    effective_imn = {symbol: float(imn_map.get(symbol, imn_usd)) for symbol in symbol_set} if leverage_snapshot_path is not None else imn_usd
     observations = build_impact_premium_observations(depth, marks, symbol_set, imn_usd=effective_imn, tolerance_ms=tolerance_ms) if not depth.empty and not marks.empty else {}
     return {
         "event_type": "binance_impact_funding_forecast_freeze",
@@ -293,7 +298,9 @@ def freeze_forecasts(
         "cutoff_ms": int(cutoff_ms),
         "cutoff_utc": str(pd.to_datetime(int(cutoff_ms), unit="ms", utc=True)),
         "imn_usd": float(imn_usd),
-        "imn_usd_by_symbol": imn_map,
+        "imn_usd_by_symbol": effective_imn if isinstance(effective_imn, dict) else {},
+        "imn_snapshot_usd_by_symbol": imn_map,
+        "imn_fallback_usd": float(imn_usd),
         "imn_source_sha256": imn_source_sha256,
         "forecast_interval_ms": FUNDING_INTERVAL_MS,
         "forecast_note": "weighted forecasts assume future instantaneous premium equals the frozen recent-window estimate; mechanism forecasts coefficient-adjust off-hours samples, weight only the actually captured interval segment as observed, impute missing and future segments with coefficient-adjusted forms of that estimate, and apply the funding deadband once, while legacy impact forecasts average after-deadband values diagnostically; they are not validated alpha",
