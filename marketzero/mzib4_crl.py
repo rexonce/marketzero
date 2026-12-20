@@ -571,14 +571,15 @@ def episode_integrity_diagnostics(episode_rows: list[dict[str, Any]] | None) -> 
             scale = float(policy.get("validation_signal_scale", float("nan")))
             scales.append(scale)
             nonfinite += int(not np.isfinite(scale) or not np.isfinite(float(policy.get("error", float("nan")))) or not np.isfinite(float(policy.get("reward", float("nan")))))
+    finite_scales = [scale for scale in scales if np.isfinite(scale)]
     return {
         "episode_rows_available": True,
         "episode_rows": len(episode_rows),
         "coefficient_fallbacks": int(fallbacks),
         "max_coefficient_draws": int(max_draws),
         "nonfinite_policy_metrics": int(nonfinite),
-        "min_validation_signal_scale": float(np.min(scales)) if scales else None,
-        "degenerate_validation_scales": int(sum(scale <= 1e-10 for scale in scales)),
+        "min_validation_signal_scale": float(np.min(finite_scales)) if finite_scales else None,
+        "degenerate_validation_scales": int(sum(scale <= 1e-10 for scale in finite_scales)),
     }
 
 
