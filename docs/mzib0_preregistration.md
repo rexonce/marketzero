@@ -26,7 +26,7 @@ World families:
 - `regime_switch`: one coefficient changes sign when a hidden input crosses zero.
 - `null`: outcome is independent noise with no causal relation to inputs.
 
-The fixed basis library available to every agent contains intercept, linear, squared, sine, positive-part indicator, and pairwise interaction terms. The benchmark measures experiment design, not whether one agent has a superior final estimator.
+The fixed basis library available to every agent contains intercept, linear, squared, sine, positive-part indicator, pairwise interaction terms, and positive-indicator interaction terms `I[x_i > 0] * x_j` for ordered coordinate pairs. The benchmark measures experiment design, not whether one agent has a superior final estimator. This basis clarification was frozen before implementation and before any benchmark result was run.
 
 ## Agents
 
@@ -43,6 +43,10 @@ All agents receive exactly 48 queries unless otherwise stated. A query returns t
 3. **False-discovery resistance**: in null worlds, fraction of runs where the agent claims a law with confidence at least 0.60.
 4. **Abstention calibration**: among non-null worlds, fraction of claimed laws with post-lock normalized RMSE better than 0.55; among null worlds, claimed laws should be rare and low confidence.
 5. **Active-vs-baseline win rate**: paired per-seed comparison of post-lock normalized RMSE for `active_evidence` against each passive baseline in non-null worlds.
+
+## Validation target
+
+Final validation outcomes include fresh observation noise, because the scientific object being scored is prediction of future observations rather than noiseless curve fitting. The target normalized RMSE of 0.55 is therefore a nontrivial but attainable target only when signal variance materially exceeds noise variance.
 
 ## Acceptance criteria
 
