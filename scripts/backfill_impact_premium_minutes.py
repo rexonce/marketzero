@@ -255,7 +255,7 @@ def invalidation_rows(existing: dict[tuple[str, int], dict], rows: list[dict], o
     for symbol, minute_ms in observed_minutes:
         key = (str(symbol), int(minute_ms))
         old = existing.get(key)
-        if old is None or key in corrected_keys:
+        if old is None or key in corrected_keys or not old.get("backfill_source"):
             continue
         out.append({
             "event_type": "impact_premium_minute_v0_5",
@@ -285,7 +285,7 @@ def compare_existing(rows: list[dict], output: Path) -> dict:
                     row = json.loads(line)
                 except json.JSONDecodeError:
                     continue
-                if row.get("event_type") == "impact_premium_minute_v0_5" and not row.get("backfill_complete_minute"):
+                if row.get("event_type") == "impact_premium_minute_v0_5" and not row.get("backfill_complete_minute") and not row.get("reconstruction_invalidated"):
                     existing[(str(row.get("symbol")), int(row.get("minute_ms") or 0))] = row
     diffs = []
     for row in rows:

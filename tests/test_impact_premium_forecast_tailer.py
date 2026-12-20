@@ -215,10 +215,10 @@ def test_minute_archive_version_changes_when_replacement_rows_arrive(tmp_path):
 
 
 def test_choose_minute_rows_honors_latest_invalidation_and_later_correction():
-    valid_old = {"written_ms": 10, "sample_count": 10, "backfill_complete_minute": True}
+    valid_old = {"written_ms": 10, "sample_count": 100, "backfill_complete_minute": True}
     invalid = {"written_ms": 20, "sample_count": 0, "reconstruction_invalidated": True}
     candidates = {"SOXLUSDT": {60_000: [valid_old, invalid]}}
     assert choose_minute_rows(candidates) == {}
-    corrected = dict(valid_old, written_ms=30, premium=0.001)
+    corrected = dict(valid_old, written_ms=30, sample_count=1, premium=0.001)
     candidates = {"SOXLUSDT": {60_000: [valid_old, invalid, corrected]}}
     assert choose_minute_rows(candidates)["SOXLUSDT"][60_000] is corrected

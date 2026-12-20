@@ -118,7 +118,7 @@ def test_needs_append_accepts_corrected_signature_once():
 
 
 def test_invalidation_rows_mark_previously_supported_minutes_without_depth_gaps():
-    old = {"symbol": "SOXLUSDT", "minute_ms": 60_000, "written_ms": 10_000, "backfill_complete_minute": True}
+    old = {"symbol": "SOXLUSDT", "minute_ms": 60_000, "written_ms": 10_000, "backfill_complete_minute": True, "backfill_source": "test_backfill"}
     existing = {("SOXLUSDT", 60_000): old, ("SOXLUSDT", 120_000): dict(old, minute_ms=120_000)}
     rows = [{"symbol": "SOXLUSDT", "minute_ms": 120_000}]
     out = invalidation_rows(existing, rows, [["SOXLUSDT", 60_000], ["SOXLUSDT", 120_000]], 20_000)
@@ -127,3 +127,22 @@ def test_invalidation_rows_mark_previously_supported_minutes_without_depth_gaps(
     assert out[0]["reconstruction_invalidated"] is True
     assert out[0]["invalidates_written_ms"] == 10_000
     assert out[0]["backfill_complete_minute"] is False
+
+
+def test_invalidation_rows_do_not_invalidate_live_recorded_minutes():
+    live = {"symbol": "SOXLUSDT", "minute_ms": 60_000, "written_ms": 10_000, "premium": 0.001}
+    assert invalidation_rows({("SOXLUSDT", 60_000): live}, [], [["SOXLUSDT", 60_000]], 20_000) == []
+
+
+def test_compare_existing_ignores_invalidations_when_correction_returns(tmp_path):
+    import json
+
+    from scripts.backfill_impact_premium_minutes import compare_existing
+
+    path = tmp_path / "minutes.jsonl"
+    path.write_text(json.dumps({
+        "event_type": "impact_premium_minute_v0_5", "symbol": "SOXLUSDT", "minute_ms": 60_000,
+        "sample_count": 0, "reconstruction_invalidated": True, "written_ms": 10_000,
+    }) + "\n")
+    correction = {"symbol": "SOXLUSDT", "minute_ms": 60_000, "premium": 0.001}
+    assert compare_existing([correction], path)["overlap_count"] == 0

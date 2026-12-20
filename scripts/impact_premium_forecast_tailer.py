@@ -53,8 +53,8 @@ def choose_minute_rows(candidates: dict[str, dict[int, list[dict]]], asof_ms: in
             invalidations = [row for row in available if row.get("reconstruction_invalidated")]
             if invalidations:
                 latest_invalid = max(int(row.get("written_ms") or 0) for row in invalidations)
-                latest_valid = max((int(row.get("written_ms") or 0) for row in valid), default=-1)
-                if latest_invalid >= latest_valid:
+                valid = [row for row in valid if int(row.get("written_ms") or 0) > latest_invalid]
+                if not valid:
                     continue
             if valid:
                 rows[symbol][minute_ms] = max(valid, key=minute_row_score)
