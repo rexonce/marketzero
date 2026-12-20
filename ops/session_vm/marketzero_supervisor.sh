@@ -117,6 +117,11 @@ if ! pgrep -f binance_samevenue_forward_freeze_loop.sh >/dev/null 2>&1; then
   setsid /home/ubuntu/binance_samevenue_forward_freeze_loop.sh >/tmp/marketzero_samevenue_forward_freeze_loop.log 2>&1 < /dev/null &
 fi
 
+# Public leverage-bracket snapshots drive exact impact-margin-notional reconstruction.
+if ! pgrep -f '[b]inance_leverage_bracket_loop.sh' >/dev/null 2>&1; then
+  setsid /home/ubuntu/binance_leverage_bracket_loop.sh >/tmp/binance_leverage_bracket_loop.log 2>&1 < /dev/null &
+fi
+
 # Research-only impact-premium funding forecast freezer.
 if ! pgrep -f impact_funding_forecast_loop.sh >/dev/null 2>&1; then
   setsid /home/ubuntu/impact_funding_forecast_loop.sh >/tmp/marketzero_impact_forecast_loop.log 2>&1 < /dev/null &
