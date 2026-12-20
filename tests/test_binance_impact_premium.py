@@ -398,3 +398,47 @@ def test_iter_jsonl_directory_ignores_zip_backups(tmp_path):
     with zipfile.ZipFile(tmp_path / "backup.jsonl.zip", "w") as archive:
         archive.writestr("backup.jsonl", '{"event":"depthUpdate"}\n')
     assert list(iter_jsonl([tmp_path])) == [{"event": "depthUpdate", "symbol": "NVDAUSDT"}]
+
+
+def test_imn_snapshot_respects_cutoff_and_configured_fallback(tmp_path):
+    from scripts.freeze_binance_impact_funding_forecast import load_latest_imn_map
+
+    path = tmp_path / "snapshots.jsonl"
+    rows = [
+        {
+            "event_type": "binance_leverage_bracket_snapshot_v0_1",
+            "captured_ms": 1_000,
+            "sha256": "old",
+            "symbols": {"NVDAUSDT": {"imn_usd": 4_000.0}},
+        },
+        {
+            "event_type": "binance_leverage_bracket_snapshot_v0_1",
+            "captured_ms": 2_000,
+            "sha256": "new",
+            "symbols": {"NVDAUSDT": {"imn_usd": 10_000.0}, "SOXLUSDT": {"imn_usd": 10_000.0}},
+        },
+    ]
+    path.write_text("".join(json.dumps(row) + "\n" for row in rows))
+    imn, sha = load_latest_imn_map(path, {"NVDA"}, cutoff_ms=1_500)
+    assert imn == {"NVDA": 4_000.0}
+    assert sha == "old"
+    imn, sha = load_latest_imn_map(path, {"NVDA"}, cutoff_ms=2_500)
+    assert imn == {"NVDA": 10_000.0}
+    assert sha == "new"
+
+
+def test_freeze_partial_snapshot_uses_configured_fallback_for_missing_symbols(tmp_path):
+    from scripts.freeze_binance_impact_funding_forecast import freeze_forecasts
+
+    snapshot = tmp_path / "snapshot.jsonl"
+    snapshot.write_text(json.dumps({
+        "event_type": "binance_leverage_bracket_snapshot_v0_1",
+        "captured_ms": 0,
+        "sha256": "abc",
+        "symbols": {"NVDAUSDT": {"imn_usd": 10_000.0}},
+    }) + "\n")
+    empty = tmp_path / "empty.jsonl"
+    empty.write_text("")
+    row = freeze_forecasts([empty], [empty], ["NVDA", "SOXL"], 1_000, imn_usd=7_500.0, leverage_snapshot_path=snapshot)
+    assert row["imn_usd_by_symbol"] == {"NVDA": 10_000.0, "SOXL": 7_500.0}
+    assert row["imn_snapshot_usd_by_symbol"] == {"NVDA": 10_000.0}
