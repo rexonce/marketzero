@@ -48,8 +48,8 @@ ensure '^python scripts/binance_hl_liquidity_recorder.py --symbols AVGO' "$XVENU
 ensure '^python scripts/binance_execution_stream_recorder.py AMDUSDT' "$MARKPRICE" /tmp/marketzero_execution_stream.log scripts/binance_execution_stream_recorder.py AMDUSDT AVGOUSDT CRCLUSDT CRMUSDT EWYUSDT GOOGLUSDT INTCUSDT LITEUSDT MRVLUSDT MSTRUSDT MUUSDT NVDAUSDT QQQUSDT SKHYUSDT SNDKUSDT SOXLUSDT SOXSUSDT SPCXUSDT SPYUSDT TSLAUSDT MUUUSDT MVLLUSDT INTWUSDT SKUUUSDT SKDDUSDT AGPUUSDT DRAMUSDT SNXXUSDT KORUUSDT TQQQUSDT SQQQUSDT TMFUSDT UVXYUSDT --out-dir /home/ubuntu/repos/marketzero/artifacts/binance_execution_stream --quote-interval-secs 1 --mark-price
 ensure '^python scripts/binance_execution_stream_recorder.py NVDAUSDT MUUSDT' "$DEEP" /tmp/marketzero_depth_stream.log scripts/binance_execution_stream_recorder.py NVDAUSDT MUUSDT AMDUSDT TSLAUSDT SNDKUSDT CRCLUSDT CRMUSDT SPYUSDT EWYUSDT GOOGLUSDT INTCUSDT MRVLUSDT KORUUSDT MUUUSDT QQQUSDT SKHYUSDT SOXLUSDT SOXSUSDT SQQQUSDT TMFUSDT TQQQUSDT UVXYUSDT INTWUSDT MVLLUSDT SKUUUSDT SKDDUSDT SNXXUSDT --out-dir /home/ubuntu/repos/marketzero/artifacts/binance_execution_depth_stream --quote-interval-secs 1 --depth-levels 20 --depth-update-ms 500
 
-ensure '^python scripts/binance_spot_execution_recorder.py' "$SPOT" /tmp/marketzero_spot_execution.log scripts/binance_spot_execution_recorder.py --depth-symbols AMD,AVGO,CRCL,EWY,GOOGL,INTC,MRVL,MU,MSTR,NBIS,NVDA,QQQ,SNDK,SOXL,SPCX,TSLA,MUU,MVLL,INTW,SKUU,SKDD,AGPU,DRAM,SNXX,KORU,TQQQ,SQQQ,TMF,UVXY,SOXS --out-dir /home/ubuntu/repos/marketzero/artifacts/binance_spot_execution_stream --quote-interval-secs 1 --depth-interval-secs 30 --trade-interval-secs 10
-ensure '^python scripts/binance_spot_race_stream_recorder.py' "$SPOT" /tmp/marketzero_spot_race_stream.log scripts/binance_spot_race_stream_recorder.py MUU CRM SPY TQQQ SQQQ SOXL SOXS TMF KORU UVXY INTW MVLL SKUU SKDD SNXX AGPU DRAM AVGO EWY --out-dir /home/ubuntu/repos/marketzero/artifacts/binance_spot_race_stream --depth-levels 5 --depth-update-ms 100
+ensure '^python scripts/binance_spot_execution_recorder.py' "$SPOT" /tmp/marketzero_spot_execution.log scripts/binance_spot_execution_recorder.py --depth-symbols AMD,AVGO,CRCL,EWY,GOOGL,INTC,MRVL,MU,MSTR,NBIS,NVDA,QQQ,SMH,VST,STX,SNDK,SOXL,SPCX,TSLA,MUU,MVLL,INTW,SKUU,SKDD,AGPU,DRAM,SNXX,KORU,TQQQ,SQQQ,TMF,UVXY,SOXS --out-dir /home/ubuntu/repos/marketzero/artifacts/binance_spot_execution_stream --quote-interval-secs 1 --depth-interval-secs 30 --trade-interval-secs 10
+ensure '^python scripts/binance_spot_race_stream_recorder.py' "$SPOT" /tmp/marketzero_spot_race_stream.log scripts/binance_spot_race_stream_recorder.py MUU CRM SPY TQQQ SQQQ SOXL SOXS TMF KORU UVXY INTW MVLL SKUU SKDD SNXX AGPU DRAM AVGO EWY QQQ SMH VST STX --out-dir /home/ubuntu/repos/marketzero/artifacts/binance_spot_race_stream --depth-levels 5 --depth-update-ms 100
 
 # Point-in-time Nasdaq dividend-calendar capture for forward corporate-action shadows.
 if ! pgrep -f nasdaq_dividend_calendar_loop.sh >/dev/null 2>&1; then
@@ -207,7 +207,7 @@ if ! pgrep -f "muu_holder_snapshot_loop.sh" >/dev/null; then
 fi
 
 # High-frequency leveraged-bStock spot depth for post-snapshot race validation.
-if ! pgrep -f 'binance_spot_leveraged_depth1s' >/dev/null; then
+if ! pgrep -f '^python scripts/binance_spot_execution_recorder.py .*binance_spot_leveraged_depth1s' >/dev/null; then
   nohup /home/ubuntu/bstock_leveraged_depth1s_loop.sh >>/tmp/marketzero_spot_leveraged_depth1s.log 2>&1 &
 fi
 
