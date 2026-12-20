@@ -56,6 +56,14 @@ if ! pgrep -f nasdaq_dividend_calendar_loop.sh >/dev/null 2>&1; then
   setsid /home/ubuntu/nasdaq_dividend_calendar_loop.sh >/tmp/marketzero_nasdaq_calendar_loop.log 2>&1 < /dev/null &
 fi
 
+# Official issuer holdings snapshots used to validate leveraged-ETF financing and reset economics.
+if ! pgrep -f proshares_holdings_loop.sh >/dev/null 2>&1; then
+  setsid /home/ubuntu/proshares_holdings_loop.sh >/tmp/proshares_holdings_loop.log 2>&1 < /dev/null &
+fi
+if ! pgrep -f direxion_holdings_loop.sh >/dev/null 2>&1; then
+  setsid /home/ubuntu/direxion_holdings_loop.sh >/tmp/direxion_holdings_loop.log 2>&1 < /dev/null &
+fi
+
 # Point-in-time issuer/public distribution amount capture for leveraged ETFs.
 ensure '^python scripts/leveraged_distribution_event_recorder.py' "$XVENUE" /tmp/marketzero_distribution_events.log scripts/leveraged_distribution_event_recorder.py --out /home/ubuntu/repos/marketzero/artifacts/leveraged_distribution_event_calendar.jsonl --interval-secs 300 --loop
 ensure '^python scripts/tradr_distribution_notice_recorder.py' "$XVENUE" /tmp/marketzero_tradr_notice.log scripts/tradr_distribution_notice_recorder.py --out /home/ubuntu/repos/marketzero/artifacts/tradr_distribution_notice_snapshots.jsonl --interval-secs 300 --loop
