@@ -248,7 +248,7 @@ def summarize_symbol_forecast(frame: pd.DataFrame, symbol: str, cutoff_ms: int, 
 
 def load_latest_imn_map(path: Path, symbols: set[str], cutoff_ms: int | None = None) -> tuple[dict[str, float], str | None]:
     if not path.exists():
-        return {}, None
+        raise FileNotFoundError(f"leverage snapshot artifact is required but missing: {path}")
     latest = None
     with path.open("r", encoding="utf-8") as handle:
         for line in handle:
