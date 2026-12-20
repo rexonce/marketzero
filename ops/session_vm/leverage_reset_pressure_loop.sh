@@ -3,7 +3,7 @@ set -u
 mkdir -p /tmp/leverage_reset_marks
 while :; do
   day=$(date -u +%Y%m%d)
-  nowsec=$((10#$(date -u +%H))*3600 + 10#$(date -u +%M))*60 + 10#$(date -u +%S)
+  nowsec=$(( (10#$(date -u +%H))*3600 + (10#$(date -u +%M))*60 + 10#$(date -u +%S) ))
   for target in 20:30 20:45 20:55 21:05; do
     hh=${target%:*};mm=${target#*:};tsec=$((10#$hh*3600+10#$mm*60))
     mark=/tmp/leverage_reset_marks/${day}_${target//:/}
