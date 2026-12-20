@@ -21,9 +21,17 @@ PY
     BASES=$(python -c "import json;u=json.load(open('/home/ubuntu/repos/marketzero/artifacts/binance_carry_universe.json'));print(','.join(u['overlap_symbols']))")
     SYMBOLS=$(python -c "import json;u=json.load(open('/home/ubuntu/repos/marketzero/artifacts/binance_carry_universe.json'));print(' '.join(s+'USDT' for s in u['overlap_symbols']))")
     start=$(date -u -d "$yesterday - 3 days" +%F)
+    backfill_start="$yesterday"
+    lastdone=$(cat "$STATE" 2>/dev/null || true)
+    if [ -n "$lastdone" ]; then
+      next_missing=$(date -u -d "$lastdone + 1 day" +%F 2>/dev/null || echo "$yesterday")
+      if [[ "$next_missing" < "$yesterday" ]]; then
+        backfill_start="$next_missing"
+      fi
+    fi
     (
       cd "$WORKDIR" &&
-      python scripts/download_binance_equity_daily.py --out-dir "$ART/binance_equity_futures" --start "$yesterday" --end "$yesterday" --symbols "$BASES" --workers 4 &&
+      python scripts/download_binance_equity_daily.py --out-dir "$ART/binance_equity_futures" --start "$backfill_start" --end "$yesterday" --symbols "$BASES" --workers 4 &&
       python scripts/download_binance_premium_index.py $SYMBOLS --start "$start" --end "$yesterday" --premium-dir "$ART/binance_premium_index" --funding-dir "$ART/binance_equity_funding_reconstructed" --workers 3 --us-equity-tradfi &&
       python scripts/download_binance_bstock_candles.py --out-dir "$ART/binance_bstock_candles" --start 2026-06-01 --symbols "$BASES" --workers 2
     ) >>/tmp/marketzero_binance_archive_update.log 2>&1 && echo "$yesterday" > "$STATE"
