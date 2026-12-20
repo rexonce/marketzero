@@ -23,12 +23,22 @@ IMN_USD = 4000.0
 # Official IMN is 200 USDT divided by the initial-margin rate at maximum leverage.
 # Values below are point-in-time public-contract parameters; rows record the exact IMN used.
 IMN_USD_BY_SYMBOL = {
-    "MRVLUSDT": 2000.0,   # 10x
-    "MUUUSDT": 5000.0,    # 25x
+    # DefiLlama/Binance trading-parameter snapshot on 2026-12-20; IMN = 200 * max leverage.
+    "SKDDUSDT": 4000.0,   # 20x
+    "SKUUUSDT": 4000.0,   # 20x
+    "SOXLUSDT": 10000.0,  # 50x
     "SOXSUSDT": 5000.0,   # 25x
+    "TQQQUSDT": 4000.0,   # 20x
+    "SQQQUSDT": 4000.0,   # 20x
+    "INTCUSDT": 5000.0,   # 25x
     "INTWUSDT": 5000.0,   # 25x
+    "MRVLUSDT": 10000.0,  # 50x
+    "MVLLUSDT": 4000.0,   # 20x
+    "MUUUSDT": 5000.0,    # 25x
+    "MUUSDT": 10000.0,    # 50x
+    "SNDKUSDT": 15000.0,  # 75x
     "SNXXUSDT": 5000.0,   # 25x
-    "QQQUSDT": 5000.0,    # currently advertised at 25x despite a 10x launch notice
+    "QQQUSDT": 5000.0,    # 25x
     "SKHYUSDT": 10000.0,  # 50x
 }
 
@@ -221,6 +231,7 @@ def tail(symbols: set[str], depth_dir: Path, mark_dir: Path, output: Path, poll_
                         "mean_impact_ask": float(sum(row["ask"] for row in rows) / len(rows)),
                         "mean_index": float(sum(row["index"] for row in rows) / len(rows)),
                         "imn_usd": imn_usd,
+                        "imn_source": "defillama_binance_trading_parameters_snapshot_20261220",
                         "written_ms": now_ms,
                     })
                     written.add(key)
