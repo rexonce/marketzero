@@ -55,7 +55,13 @@ def weighted_bootstrap(rows,selected,block_seconds=600,samples=2000,seed=19):
 
 def main():
     base,amendments=read_freeze()
-    paths=[STREAM/'binance_execution_stream_20261216_21.jsonl',STREAM/'binance_execution_stream_20261216_22.jsonl']
+    paths=[]
+    for name in ('binance_execution_stream_20261216_21.jsonl','binance_execution_stream_20261216_22.jsonl'):
+        plain=STREAM/name
+        compressed=STREAM/(name+'.gz')
+        if plain.exists():paths.append(plain)
+        elif compressed.exists():paths.append(compressed)
+        else:paths.append(plain)
     missing=[str(p) for p in paths if not p.exists()]
     if missing:raise SystemExit('missing '+repr(missing))
     plain=sorted(materialize_plain_paths(paths),key=path_start_ms)

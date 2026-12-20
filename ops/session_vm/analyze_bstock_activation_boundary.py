@@ -3,8 +3,16 @@
 import json,gzip,hashlib,datetime as dt
 from pathlib import Path
 A=Path('/home/ubuntu/repos/marketzero/artifacts')
-SPOT=[A/'binance_spot_race_stream/binance_spot_race_stream_20261217_00.jsonl',A/'binance_spot_race_stream/binance_spot_race_stream_20261217_01.jsonl']
-FUT=[A/'binance_execution_depth_stream/binance_execution_stream_20261217_00.jsonl',A/'binance_execution_depth_stream/binance_execution_stream_20261217_01.jsonl']
+def tape_paths(directory,prefix,day,hours):
+    out=[]
+    for hour in hours:
+        plain=directory/f'{prefix}_{day}_{hour:02d}.jsonl'
+        compressed=directory/f'{prefix}_{day}_{hour:02d}.jsonl.gz'
+        if plain.exists():out.append(plain)
+        elif compressed.exists():out.append(compressed)
+    return out
+SPOT=tape_paths(A/'binance_spot_race_stream','binance_spot_race_stream','20261217',[0,1])
+FUT=tape_paths(A/'binance_execution_depth_stream','binance_execution_stream','20261217',[0,1])
 OUT=A/'bstock_activation_boundary_measurements.jsonl'
 TARGET=1797469200000
 SYMS=['CRM','MUU','SPY']
@@ -36,7 +44,9 @@ def scan():
     needles={s:[('"symbol":"'+s+'"').encode(),('"symbol": "'+s+'"').encode()] for s in SYMS}
     for p in SPOT:
       if not p.exists():continue
-      for b in open(p,'rb'):
+      opener=gzip.open if str(p).endswith('.gz') else open
+      with opener(p,'rb') as fh:
+       for b in fh:
         for s,ns in needles.items():
           if any(n in b for n in ns):
             try:r=json.loads(b)
@@ -48,7 +58,9 @@ def scan():
     fneedles={s:[('"symbol":"'+s+'USDT"').encode(),('"symbol": "'+s+'USDT"').encode()] for s in SYMS}
     for p in FUT:
       if not p.exists():continue
-      for b in open(p,'rb'):
+      opener=gzip.open if str(p).endswith('.gz') else open
+      with opener(p,'rb') as fh:
+       for b in fh:
         for s,ns in fneedles.items():
           if any(n in b for n in ns):
             try:r=json.loads(b)

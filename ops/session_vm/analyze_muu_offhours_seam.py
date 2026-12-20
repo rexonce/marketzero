@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Causal MUU off-hours segmentation seam check. Research only."""
-import json,hashlib,datetime as dt
+import json,gzip,hashlib,datetime as dt
 from pathlib import Path
 
 SPOT_DIR=Path('/home/ubuntu/repos/marketzero/artifacts/binance_spot_leveraged_depth1s')
@@ -21,15 +21,23 @@ def load_rows(center_ms,window_ms):
     spot=[];perp=[]
     for hour in hours:
         sp=SPOT_DIR/f'binance_spot_leveraged_stream_{day}_{hour:02d}.jsonl'
+        if not sp.exists() and (SPOT_DIR/f'binance_spot_leveraged_stream_{day}_{hour:02d}.jsonl.gz').exists():
+            sp=SPOT_DIR/f'binance_spot_leveraged_stream_{day}_{hour:02d}.jsonl.gz'
         if sp.exists():
-            for line in sp.open(errors='ignore'):
+            opener=gzip.open if str(sp).endswith('.gz') else open
+            with opener(sp,'rt',errors='ignore') as fh:
+             for line in fh:
                 try:r=json.loads(line)
                 except:continue
                 if r.get('symbol')=='MUU' and r.get('type')=='spot_depth20' and abs(int(r.get('recv_ms',0))-center_ms)<=window_ms:
                     spot.append(r)
         pp=PERP_DIR/f'binance_execution_stream_{day}_{hour:02d}.jsonl'
+        if not pp.exists() and (PERP_DIR/f'binance_execution_stream_{day}_{hour:02d}.jsonl.gz').exists():
+            pp=PERP_DIR/f'binance_execution_stream_{day}_{hour:02d}.jsonl.gz'
         if pp.exists():
-            for line in pp.open(errors='ignore'):
+            opener=gzip.open if str(pp).endswith('.gz') else open
+            with opener(pp,'rt',errors='ignore') as fh:
+             for line in fh:
                 try:r=json.loads(line)
                 except:continue
                 if r.get('symbol')=='MUUUSDT':
