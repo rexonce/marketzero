@@ -38,6 +38,15 @@ def base_symbol(symbol: str) -> str:
     return str(symbol).upper().removesuffix("USDT")
 
 
+def parse_iso_ms(value) -> int | None:
+    if not value:
+        return None
+    try:
+        return int(datetime.fromisoformat(str(value).replace("Z", "+00:00")).timestamp() * 1000)
+    except (TypeError, ValueError):
+        return None
+
+
 def hourly_mark_paths(mark_dir: Path, settlement_ms: int) -> list[Path]:
     settlement = datetime.fromtimestamp(settlement_ms / 1000, timezone.utc)
     current = (settlement - timedelta(hours=8)).replace(minute=0, second=0, microsecond=0)
@@ -66,15 +75,20 @@ def extract_actuals(mark_paths: list[Path], settlement_ms: int) -> dict[str, dic
                 symbol = base_symbol(row["symbol"])
                 exchange_ms = int(data["E"])
                 target = int(data["T"])
-                if data.get("r") in (None, ""):
-                    continue
-                rate = float(data["r"])
                 recv_ms = int(float(row.get("recv_unix")) * 1000)
             except (KeyError, TypeError, ValueError):
                 continue
             if target == int(settlement_ms) and exchange_ms < int(settlement_ms):
+                try:
+                    if data.get("r") in (None, ""):
+                        continue
+                    rate = float(data["r"])
+                except (TypeError, ValueError):
+                    continue
                 candidates[symbol].append((exchange_ms, recv_ms, rate))
             if target > int(settlement_ms) and exchange_ms >= int(settlement_ms):
+                # Rollover timing is independent evidence even when a venue update
+                # omits the next funding-rate field.
                 post_confirmation[symbol].append((exchange_ms, target))
     out = {}
     for symbol, rows in candidates.items():
@@ -114,8 +128,9 @@ def collect_forecasts(simple_path: Path, mature_path: Path, custom_path: Path, s
                 if int(item.get("next_funding_ms") or 0) != int(settlement_ms):
                     continue
                 observed_ms = int(item["observed_ms"])
-                minutes = (settlement_ms - observed_ms) / 60_000.0
-                if minutes < 0:
+                snap_frozen_ms = int(snap.get("frozen_ms") or parse_iso_ms(snap.get("frozen_utc")) or observed_ms)
+                minutes = (settlement_ms - snap_frozen_ms) / 60_000.0
+                if minutes <= 0:
                     continue
                 rows.append({
                     "epistemic_mode": "unknown_future_forecast",
@@ -123,8 +138,9 @@ def collect_forecasts(simple_path: Path, mature_path: Path, custom_path: Path, s
                     "model": "displayed_carry",
                     "symbol": base_symbol(item["symbol"]),
                     "forecast_bp": float(item["rate"]) * 10_000.0,
-                    "frozen_ms": observed_ms,
-                    "frozen_utc": iso_ms(observed_ms),
+                    "frozen_ms": snap_frozen_ms,
+                    "frozen_utc": iso_ms(snap_frozen_ms),
+                    "underlying_observed_ms": observed_ms,
                     "minutes_before_settlement": minutes,
                     "horizon_bucket": horizon_bucket(minutes),
                     "status": "frozen",

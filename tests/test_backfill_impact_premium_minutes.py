@@ -29,3 +29,22 @@ def test_imn_accepts_already_captured_snapshot_as_strict_point_in_time():
     assert proof["snapshot_captured_ms"] == 1_500
     assert proof["evidence_class"] == "point_in_time_capture"
     assert proof["strict_point_in_time_causal"] is True
+
+
+def test_later_effective_bracket_disqualifies_stale_point_in_time_capture():
+    strict = snapshot(1_500, 1_000, imn=5000.0)
+    retro = snapshot(3_000, 1_800, imn=7000.0)
+    proof = leverage_imn_evidence("SOXLUSDT", 2_000, [strict, retro])
+    assert proof is not None
+    assert proof["imn_usd"] == 7000.0
+    assert proof["evidence_class"] == "retrospective_unchanged_proof"
+    assert proof["strict_point_in_time_causal"] is False
+    assert proof["stale_point_in_time_capture_disqualified"] is True
+
+
+def test_matching_later_bracket_does_not_disqualify_strict_capture():
+    strict = snapshot(1_500, 1_000, imn=5000.0)
+    retro = snapshot(3_000, 1_000, imn=5000.0)
+    proof = leverage_imn_evidence("SOXLUSDT", 2_000, [strict, retro])
+    assert proof["evidence_class"] == "point_in_time_capture"
+    assert proof["strict_point_in_time_causal"] is True

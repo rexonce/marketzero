@@ -108,6 +108,19 @@ def leverage_imn_evidence(symbol: str, minute_end_ms: int, snapshots: list[dict]
         elif update_ms <= int(minute_end_ms):
             if retrospective_best is None or captured_ms > retrospective_best["snapshot_captured_ms"]:
                 retrospective_best = candidate
+    if strict_best is not None and retrospective_best is not None:
+        strict_is_stale = (
+            int(retrospective_best["bracket_update_ms"]) > int(strict_best["bracket_update_ms"])
+            or float(retrospective_best["imn_usd"]) != float(strict_best["imn_usd"])
+        )
+        if strict_is_stale:
+            return {
+                **retrospective_best,
+                "evidence_class": "retrospective_unchanged_proof",
+                "strict_point_in_time_causal": False,
+                "stale_point_in_time_capture_disqualified": True,
+                "disqualified_snapshot_captured_ms": strict_best["snapshot_captured_ms"],
+            }
     if strict_best is not None:
         return {
             **strict_best,
