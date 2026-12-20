@@ -34,14 +34,14 @@ def minute_rows(path: Path) -> dict[str, dict[int, dict]]:
             except json.JSONDecodeError:
                 continue
             event_type = row.get("event_type")
-            if event_type not in {"impact_premium_minute_v0_1", "impact_premium_minute_v0_3"}:
+            if event_type not in {"impact_premium_minute_v0_1", "impact_premium_minute_v0_4"}:
                 continue
             symbol = str(row.get("symbol"))
             minute_ms = int(row.get("minute_ms") or 0)
             old = rows[symbol].get(minute_ms)
-            version = 2 if event_type == "impact_premium_minute_v0_3" else 1
+            version = 2 if event_type == "impact_premium_minute_v0_4" else 1
             score = (version, int(row.get("sample_count") or 0), bool(row.get("backfill_complete_minute")), int(row.get("written_ms") or 0))
-            old_score = (-1, -1, False, -1) if old is None else (2 if old.get("event_type") == "impact_premium_minute_v0_3" else 1, int(old.get("sample_count") or 0), bool(old.get("backfill_complete_minute")), int(old.get("written_ms") or 0))
+            old_score = (-1, -1, False, -1) if old is None else (2 if old.get("event_type") == "impact_premium_minute_v0_4" else 1, int(old.get("sample_count") or 0), bool(old.get("backfill_complete_minute")), int(old.get("written_ms") or 0))
             if old is None or score > old_score:
                 rows[symbol][minute_ms] = row
     return rows
