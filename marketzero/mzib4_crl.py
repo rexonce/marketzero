@@ -498,11 +498,94 @@ def stratified_bootstrap_differences(values_a: dict[int, float], values_b: dict[
     return out
 
 
-def analyze(controller_rows: list[dict[str, Any]], schedule: list[str]) -> dict[str, Any]:
+def controller_selection_diagnostics(controller_rows: list[dict[str, Any]], schedule: list[str]) -> dict[str, Any]:
+    windows = {"all_episodes": lambda e: True, "final_quarter": lambda e: int(e) >= FINAL_QUARTER_START}
+    selections: dict[str, Any] = {}
+    exploration: dict[str, Any] = {}
+    for regime in REGIMES:
+        programs = {p for p, r in enumerate(schedule) if r == regime}
+        rows = [row for row in controller_rows if int(row["program"]) in programs]
+        exploration[regime] = {}
+        for cname in CONTROLLERS:
+            crows = [row for row in rows if row["controller"] == cname]
+            explored = sum(1 for row in crows if bool(row.get("explored")))
+            exploration[regime][cname] = {"episodes": len(crows), "explored": int(explored), "rate": float(explored / len(crows)) if crows else 0.0}
+    for window_name, include in windows.items():
+        selections[window_name] = {}
+        for regime in REGIMES:
+            programs = {p for p, r in enumerate(schedule) if r == regime}
+            selections[window_name][regime] = {}
+            for cname in CONTROLLERS:
+                counts = {pname: 0 for pname in POWER_NAMES.values()}
+                for row in controller_rows:
+                    if int(row["program"]) in programs and row["controller"] == cname and include(row["episode"]):
+                        counts[row["semantic_policy"]] += 1
+                selections[window_name][regime][cname] = counts
+    return {"selection_counts": selections, "exploration_counts": exploration}
+
+
+def reward_error_alignment_diagnostics(controller_rows: list[dict[str, Any]]) -> dict[str, Any]:
+    fixed = ["fixed_p0", "fixed_p05", "fixed_p1", "fixed_p2"]
+    grouped: dict[tuple[int, int, str], list[dict[str, Any]]] = {}
+    for row in controller_rows:
+        if row["controller"] in fixed:
+            grouped.setdefault((int(row["program"]), int(row["episode"]), str(row["regime"])), []).append(row)
+    out: dict[str, Any] = {}
+    for window_name, include in (("all_episodes", lambda e: True), ("final_quarter", lambda e: e >= FINAL_QUARTER_START)):
+        out[window_name] = {}
+        for regime in REGIMES:
+            correlations = []
+            agreements = []
+            for (_, episode, row_regime), rows in grouped.items():
+                if row_regime != regime or not include(episode) or len(rows) != len(fixed):
+                    continue
+                rows = sorted(rows, key=lambda r: fixed.index(r["controller"]))
+                errors = np.asarray([float(r["error"]) for r in rows], dtype=float)
+                rewards = np.asarray([float(r["reward"]) for r in rows], dtype=float)
+                if float(np.std(errors)) > 0.0 and float(np.std(rewards)) > 0.0:
+                    correlations.append(float(np.corrcoef(errors, -rewards)[0, 1]))
+                agreements.append(bool(int(np.argmin(errors)) == int(np.argmax(rewards))))
+            out[window_name][regime] = {
+                "episodes": len(agreements),
+                "correlation_mean": float(np.mean(correlations)) if correlations else None,
+                "correlation_median": float(np.median(correlations)) if correlations else None,
+                "finite_correlations": len(correlations),
+                "best_error_is_best_reward_rate": float(np.mean(agreements)) if agreements else 0.0,
+            }
+    return out
+
+
+def episode_integrity_diagnostics(episode_rows: list[dict[str, Any]] | None) -> dict[str, Any]:
+    if episode_rows is None:
+        return {"episode_rows_available": False}
+    scales = []
+    nonfinite = 0
+    fallbacks = 0
+    max_draws = 0
+    for row in episode_rows:
+        fallbacks += int(bool(row.get("coefficient_fallback")))
+        max_draws = max(max_draws, int(row.get("coefficient_draws", 0)))
+        for policy in row.get("policies", {}).values():
+            scale = float(policy.get("validation_signal_scale", float("nan")))
+            scales.append(scale)
+            nonfinite += int(not np.isfinite(scale) or not np.isfinite(float(policy.get("error", float("nan")))) or not np.isfinite(float(policy.get("reward", float("nan")))))
+    return {
+        "episode_rows_available": True,
+        "episode_rows": len(episode_rows),
+        "coefficient_fallbacks": int(fallbacks),
+        "max_coefficient_draws": int(max_draws),
+        "nonfinite_policy_metrics": int(nonfinite),
+        "min_validation_signal_scale": float(np.min(scales)) if scales else None,
+        "degenerate_validation_scales": int(sum(scale <= 1e-10 for scale in scales)),
+    }
+
+
+def analyze(controller_rows: list[dict[str, Any]], schedule: list[str], episode_rows: list[dict[str, Any]] | None = None) -> dict[str, Any]:
     final = program_error_table(controller_rows, True)
     cumulative = program_error_table(controller_rows, False)
     feedback = stratified_bootstrap_differences(final["fixed_p1"], final["meta_epsilon"], schedule)
     learning = stratified_bootstrap_differences(final["uniform_random"], final["meta_epsilon"], schedule)
+    simple_control = stratified_bootstrap_differences(final["sweep_then_greedy"], final["meta_epsilon"], schedule)
     if feedback["decision"] == "PASS" and learning["decision"] == "PASS":
         overall = "PASS"
     elif feedback["decision"] == "FAIL" or learning["decision"] == "FAIL":
@@ -534,6 +617,16 @@ def analyze(controller_rows: list[dict[str, Any]], schedule: list[str]) -> dict[
         "final_errors": {c: float(np.mean(list(final[c].values()))) for c in CONTROLLERS},
         "cumulative_errors": {c: float(np.mean(list(cumulative[c].values()))) for c in CONTROLLERS},
         "per_regime": per_regime,
+        "secondary": {
+            "sweep_then_greedy_minus_meta": simple_control,
+            "oracle_gaps": {
+                "meta_minus_oracle_best_fixed": float(np.mean([final["meta_epsilon"][p] - final["oracle_best_fixed"][p] for p in final["meta_epsilon"]])),
+                "meta_minus_oracle_per_episode": float(np.mean([final["meta_epsilon"][p] - final["oracle_per_episode"][p] for p in final["meta_epsilon"]])),
+            },
+            **controller_selection_diagnostics(controller_rows, schedule),
+            "reward_error_alignment": reward_error_alignment_diagnostics(controller_rows),
+            "episode_integrity": episode_integrity_diagnostics(episode_rows),
+        },
         "labels": labels,
         "margin": PRACTICAL_MARGIN,
         "bootstrap_draws": BOOTSTRAP_DRAWS,
@@ -716,7 +809,7 @@ def replay_evidence(root: str, phase: str, path: str, workers: int = 8) -> dict[
     ep_ok, ep_mismatch = replay_episode_rows(root, phase, episode_rows, workers)
     ctrl_ok, ctrl_mismatch = replay_controller_rows(root, phase, episode_rows, controller_rows)
     schedule = regime_schedule(root, phase)
-    analysis = analyze(controller_rows, schedule)
+    analysis = analyze(controller_rows, schedule, episode_rows)
     exact = ep_ok and ctrl_ok
     return {
         "replay_type": "mzib4_crl_replay",
@@ -749,7 +842,7 @@ def analyze_evidence(path: str, phase: str) -> dict[str, Any]:
     validate_evidence(rows, phase)
     _, _, episode_rows, controller_rows = split_evidence_rows(rows)
     schedule = schedule_from_episode_rows(episode_rows, program_count(phase))
-    return analyze(controller_rows, schedule)
+    return analyze(controller_rows, schedule, episode_rows)
 
 
 def require_pinned_openblas() -> None:
