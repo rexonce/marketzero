@@ -149,7 +149,7 @@ def load_written_minutes(path: Path) -> set[tuple[str, int]]:
                     row = json.loads(line)
                 except json.JSONDecodeError:
                     continue
-                if row.get("event_type") in {"impact_premium_minute_v0_1", "impact_premium_minute_v0_4"}:
+                if row.get("event_type") in {"impact_premium_minute_v0_1", "impact_premium_minute_v0_5"}:
                     written.add((str(row.get("event_type")), str(row.get("symbol")), int(row.get("minute_ms") or 0)))
     return written
 
@@ -203,7 +203,7 @@ def tail(symbols: set[str], depth_dir: Path, mark_dir: Path, output: Path, poll_
                     incomplete[symbol][minute_ms] += 1
                     continue
                 premium = (max(0.0, bid - index) - max(0.0, index - ask)) / index
-                samples[symbol][minute_ms].append({"premium": premium, "bid": bid, "ask": ask, "index": index})
+                samples[symbol][minute_ms].append({"premium": premium, "bid": bid, "ask": ask, "index": index, "imn_usd": imn_usd})
             pending_depth = keep
             output_rows = []
             current_minute_ms = (now_ms // 60_000) * 60_000
@@ -212,14 +212,14 @@ def tail(symbols: set[str], depth_dir: Path, mark_dir: Path, output: Path, poll_
                     minute_end_ms = minute_ms + 60_000
                     if minute_ms >= current_minute_ms or now_ms < minute_end_ms + 2_000:
                         continue
-                    key = ("impact_premium_minute_v0_4", symbol, minute_ms)
+                    key = ("impact_premium_minute_v0_5", symbol, minute_ms)
                     if key in written or minute_ms < started_ms:
                         samples[symbol].pop(minute_ms, None)
                         incomplete[symbol].pop(minute_ms, None)
                         continue
                     premiums = [row["premium"] for row in rows]
                     output_rows.append({
-                        "event_type": "impact_premium_minute_v0_4",
+                        "event_type": "impact_premium_minute_v0_5",
                         "research_only": True,
                         "symbol": symbol,
                         "minute_ms": int(minute_ms),
@@ -230,8 +230,8 @@ def tail(symbols: set[str], depth_dir: Path, mark_dir: Path, output: Path, poll_
                         "mean_impact_bid": float(sum(row["bid"] for row in rows) / len(rows)),
                         "mean_impact_ask": float(sum(row["ask"] for row in rows) / len(rows)),
                         "mean_index": float(sum(row["index"] for row in rows) / len(rows)),
-                        "imn_usd": imn_usd,
-                        "imn_source": "defillama_binance_trading_parameters_snapshot_20261220",
+                        "imn_usd": float(rows[0]["imn_usd"]) if len({float(row["imn_usd"]) for row in rows}) == 1 else None,
+                        "imn_source": "binance_public_leverage_brackets_snapshot_20261220",
                         "written_ms": now_ms,
                     })
                     written.add(key)
