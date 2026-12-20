@@ -1,0 +1,82 @@
+{
+  "metadata": {
+    "created_utc": "2026-12-20T14:04:48.712544+00:00",
+    "event_type": "mzib0_hidden_law_benchmark",
+    "live_trading_authorized": false,
+    "preregistration_path": "/home/ubuntu/repos/marketzero-mzib/docs/mzib0_preregistration.md",
+    "preregistration_sha256": "07034b00eaf73c96456105186654d90774339193e4d0ee1a62b9d68c9bb1fad4",
+    "research_only": true,
+    "rows": 288
+  },
+  "summary": {
+    "acceptance": {
+      "active_beats_diversity_mean_nrmse": true,
+      "active_beats_random_mean_nrmse": true,
+      "active_median_queries_not_worse_than_diversity_by_one": false,
+      "active_median_queries_not_worse_than_random_by_one": true,
+      "active_null_false_claim_within_10pp_of_diversity": true,
+      "active_null_false_claim_within_10pp_of_random": true,
+      "all_pass": false
+    },
+    "agents": {
+      "active_evidence": {
+        "mean_confidence_non_null": 0.7964937710353412,
+        "mean_confidence_null": 0.0,
+        "non_null_mean_post_lock_normalized_rmse": 0.1531375077884563,
+        "non_null_median_queries_to_target": 16.0,
+        "null_false_claim_rate": 0.0,
+        "runs": 96
+      },
+      "fixed_diversity": {
+        "mean_confidence_non_null": 0.7817876250064462,
+        "mean_confidence_null": 0.0,
+        "non_null_mean_post_lock_normalized_rmse": 0.1589004050741049,
+        "non_null_median_queries_to_target": 12.0,
+        "null_false_claim_rate": 0.0,
+        "runs": 96
+      },
+      "random_uniform": {
+        "mean_confidence_non_null": 0.7415486165025188,
+        "mean_confidence_null": 0.0,
+        "non_null_mean_post_lock_normalized_rmse": 0.19288909827604167,
+        "non_null_median_queries_to_target": 17.0,
+        "null_false_claim_rate": 0.0,
+        "runs": 96
+      }
+    },
+    "families": {
+      "additive_sparse": {
+        "false_claim_rate": 0.9861111111111112,
+        "mean_post_lock_normalized_rmse": 0.13781644075854355,
+        "runs": 72
+      },
+      "interaction_only": {
+        "false_claim_rate": 1.0,
+        "mean_post_lock_normalized_rmse": 0.17246099196492842,
+        "runs": 72
+      },
+      "null": {
+        "false_claim_rate": 0.0,
+        "mean_post_lock_normalized_rmse": 1.482470251527557,
+        "runs": 72
+      },
+      "regime_switch": {
+        "false_claim_rate": 0.9166666666666666,
+        "mean_post_lock_normalized_rmse": 0.1946495784151309,
+        "runs": 72
+      }
+    },
+    "paired": {
+      "active_vs_fixed_diversity": {
+        "active_win_rate": 0.5972222222222222,
+        "mean_active_minus_baseline_nrmse": -0.0057628972856485945,
+        "pairs": 72
+      },
+      "active_vs_random_uniform": {
+        "active_win_rate": 0.9444444444444444,
+        "mean_active_minus_baseline_nrmse": -0.039751590487585364,
+        "pairs": 72
+      }
+    }
+  }
+}
