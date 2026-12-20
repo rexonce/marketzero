@@ -18,15 +18,19 @@ def yahoo_minutes(symbol):
 def nearest_before(rows,target):
     ts=int(target.timestamp());candidates=[x for x in rows if x[0]<=ts]
     return candidates[-1] if candidates else None
-def merge_holdings(rows):
+def merge_holdings(rows,evaltime=None,max_symbol_age_hours=96):
     rows=sorted(rows,key=lambda x:x[0])
-    symbols={};provenance={}
+    symbols={};provenance={};stale={}
+    max_age=dt.timedelta(hours=max_symbol_age_hours)
     for t,r in rows:
         for symbol,item in (r.get('symbols') or {}).items():
             if not isinstance(item,dict) or item.get('error'):
                 continue
+            if evaltime is not None and t<=evaltime and evaltime-t>max_age:
+                stale[symbol]={'captured_utc':r.get('captured_utc'),'age_hours':(evaltime-t).total_seconds()/3600}
+                continue
             symbols[symbol]=item
-            provenance[symbol]={'captured_utc':r.get('captured_utc'),'csv_sha256':item.get('csv_sha256'),'snapshot_sha256':r.get('sha256')}
+            provenance[symbol]={'captured_utc':r.get('captured_utc'),'csv_sha256':item.get('csv_sha256'),'snapshot_sha256':r.get('sha256'),'age_hours_at_eval':(evaltime-t).total_seconds()/3600 if evaltime is not None and t<=evaltime else None}
     if not rows:
         raise ValueError('no holdings snapshots')
     newest=rows[-1][1]
@@ -36,6 +40,8 @@ def merge_holdings(rows):
         'symbols':symbols,
         'merged_snapshot_count':len(rows),
         'symbol_provenance':provenance,
+        'stale_symbol_exclusions':stale,
+        'max_symbol_age_hours':max_symbol_age_hours,
     }
     return merged
 
@@ -53,8 +59,8 @@ def latest_holdings(evaltime):
             if effective_t<=evaltime:rows.append((t,r))
     # no pre-close capture exists for the first day, so use latest as a documented same-day holdings approximation
     if not rows:
-        return merge_holdings(allrows),True
-    return merge_holdings(rows),False
+        return merge_holdings(allrows,evaltime),True
+    return merge_holdings(rows,evaltime),False
 def evaluate(eval_s):
     evaltime=parse(eval_s);hold,future=latest_holdings(evaltime)
     prior_close=(evaltime-dt.timedelta(days=1)).replace(hour=21,minute=0,second=0,microsecond=0)
@@ -76,7 +82,7 @@ def evaluate(eval_s):
         r=n[1]/b[1]-1;demand=sum(f['rebalance_coefficient']*f['net_assets_usd']*r for f in funds)
         out[und]={'coverage':'ok','funds':funds,'base_quote':{'time_utc':dt.datetime.fromtimestamp(b[0],dt.timezone.utc).isoformat().replace('+00:00','Z'),'close':b[1]},'eval_quote':{'time_utc':dt.datetime.fromtimestamp(n[0],dt.timezone.utc).isoformat().replace('+00:00','Z'),'close':n[1]},'reset_window_return_bp':r*1e4,'aggregate_aum_coefficient_usd':sum(f['aum_coefficient_usd'] for f in funds),'estimated_same_direction_rebalance_usd':demand,'estimated_abs_rebalance_usd':abs(demand),'direction':'buy' if demand>0 else 'sell' if demand<0 else 'flat','yahoo_regular_market_price':meta.get('regularMarketPrice')}
         time.sleep(.1)
-    row={'event_type':'leverage_reset_pressure_actual_underlying','research_only':True,'live_trading_authorized':False,'eval_utc':evaltime.isoformat().replace('+00:00','Z'),'prior_close_utc':prior_close.isoformat().replace('+00:00','Z'),'holdings_captured_utc':hold.get('captured_utc'),'retrospective_or_same_day_holdings_approximation':future,'causal_signal_eligible':not future,'holdings_sha256':hold.get('sha256'),'formula':'sum covered Direxion funds L(L-1)*net_assets*actual underlying common-stock return since prior regular close','correction':'replaces invalid use of tokenized leveraged-ETF quotes as if they were the underlying asset','underlyings':out}
+    row={'event_type':'leverage_reset_pressure_actual_underlying','research_only':True,'live_trading_authorized':False,'eval_utc':evaltime.isoformat().replace('+00:00','Z'),'prior_close_utc':prior_close.isoformat().replace('+00:00','Z'),'holdings_captured_utc':hold.get('captured_utc'),'retrospective_or_same_day_holdings_approximation':future,'causal_signal_eligible':not future,'holdings_sha256':hold.get('sha256'),'holdings_symbol_provenance':hold.get('symbol_provenance'),'stale_holdings_symbol_exclusions':hold.get('stale_symbol_exclusions'),'formula':'sum covered Direxion funds L(L-1)*net_assets*actual underlying common-stock return since prior regular close','correction':'replaces invalid use of tokenized leveraged-ETF quotes as if they were the underlying asset','underlyings':out}
     p=json.dumps(row,sort_keys=True,separators=(',',':'),allow_nan=False);row['sha256']=hashlib.sha256(p.encode()).hexdigest()
     OUT.parent.mkdir(parents=True,exist_ok=True)
     with OUT.open('a') as f:f.write(json.dumps(row,sort_keys=True,allow_nan=False)+'\n')
