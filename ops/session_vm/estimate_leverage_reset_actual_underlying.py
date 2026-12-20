@@ -3,7 +3,7 @@
 import json,hashlib,datetime as dt,time
 from pathlib import Path
 import requests
-HOLD=Path('/home/ubuntu/repos/marketzero/artifacts/leveraged_etf_official_holdings_snapshots.jsonl')
+HOLDINGS_PATHS=[Path('/home/ubuntu/repos/marketzero/artifacts/direxion_daily_holdings_snapshots.jsonl'),Path('/home/ubuntu/repos/marketzero/artifacts/leveraged_etf_official_holdings_snapshots.jsonl')]
 OUT=Path('/home/ubuntu/repos/marketzero/artifacts/leverage_reset_pressure_actual_underlying.jsonl')
 MAP={'MUU':'MU','MUD':'MU','AMUU':'AMD','AMDD':'AMD','MRVU':'MRVL','GGLL':'GOOGL','GGLS':'GOOGL','TSLL':'TSLA','TSLS':'TSLA','NVDU':'NVDA','NVDD':'NVDA','MSFU':'MSFT','MSFD':'MSFT','AVL':'AVGO'}
 def parse(s):return dt.datetime.fromisoformat(s.replace('Z','+00:00')).astimezone(dt.timezone.utc)
@@ -19,17 +19,16 @@ def nearest_before(rows,target):
     ts=int(target.timestamp());candidates=[x for x in rows if x[0]<=ts]
     return candidates[-1] if candidates else None
 def latest_holdings(evaltime):
-    rows=[]
-    for line in HOLD.open(errors='ignore'):
-        try:r=json.loads(line);t=parse(r['captured_utc'])
-        except:continue
-        if t<=evaltime:rows.append((t,r))
+    rows=[];allrows=[]
+    for path in HOLDINGS_PATHS:
+        if not path.exists():continue
+        for line in path.open(errors='ignore'):
+            try:r=json.loads(line);t=parse(r['captured_utc'])
+            except:continue
+            allrows.append((t,r))
+            if t<=evaltime:rows.append((t,r))
     # no pre-close capture exists for the first day, so use latest as a documented same-day holdings approximation
     if not rows:
-        allrows=[]
-        for line in HOLD.open(errors='ignore'):
-            try:r=json.loads(line);t=parse(r['captured_utc']);allrows.append((t,r))
-            except:pass
         return max(allrows,key=lambda x:x[0])[1],True
     return max(rows,key=lambda x:x[0])[1],False
 def evaluate(eval_s):
