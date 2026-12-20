@@ -81,6 +81,8 @@ def regression_scores(train_x: np.ndarray, train_y: np.ndarray, test_x: np.ndarr
 
 def temporal_block_bootstrap_delta(y: np.ndarray, pred_a: np.ndarray, pred_b: np.ndarray, end_ms: np.ndarray, seed: int, rounds: int = 500) -> dict:
     """Diagnostic bootstrap for delta Pearson IC, using sorted contiguous blocks."""
+    if len(y) < 20:
+        return {"mean_delta_pearson_ic": None, "p05": None, "p95": None, "rounds": 0, "insufficient_holdout": True}
     order = np.argsort(end_ms)
     y = y[order]
     a = pred_a[order]
@@ -102,6 +104,8 @@ def temporal_block_bootstrap_delta(y: np.ndarray, pred_a: np.ndarray, pred_b: np
             return float(np.corrcoef(x, y[idx])[0, 1])
         deltas.append(corr(a[idx]) - corr(b[idx]))
     arr = np.asarray(deltas)
+    if not len(arr):
+        return {"mean_delta_pearson_ic": None, "p05": None, "p95": None, "rounds": 0, "insufficient_holdout": True}
     return {"mean_delta_pearson_ic": float(arr.mean()), "p05": float(np.quantile(arr, 0.05)), "p95": float(np.quantile(arr, 0.95)), "rounds": int(len(arr))}
 
 
