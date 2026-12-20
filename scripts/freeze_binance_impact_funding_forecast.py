@@ -245,6 +245,28 @@ def summarize_symbol_forecast(frame: pd.DataFrame, symbol: str, cutoff_ms: int, 
     return out
 
 
+
+def load_latest_imn_map(path: Path, symbols: set[str]) -> tuple[dict[str, float], str | None]:
+    if not path.exists():
+        return {}, None
+    latest = None
+    with path.open("r", encoding="utf-8") as handle:
+        for line in handle:
+            try:
+                row = json.loads(line)
+            except json.JSONDecodeError:
+                continue
+            if row.get("event_type") == "binance_leverage_bracket_snapshot_v0_1":
+                latest = row
+    if latest is None:
+        return {}, None
+    out = {}
+    for symbol in symbols:
+        item = (latest.get("symbols") or {}).get(symbol + "USDT") or (latest.get("symbols") or {}).get(symbol)
+        if item and item.get("imn_usd"):
+            out[symbol] = float(item["imn_usd"])
+    return out, str(latest.get("sha256"))
+
 def freeze_forecasts(
     depth_paths: list[Path],
     mark_paths: list[Path],
@@ -252,19 +274,27 @@ def freeze_forecasts(
     cutoff_ms: int,
     imn_usd: float = DEFAULT_IMN_USD,
     tolerance_ms: int = 1_500,
+    leverage_snapshot_path: Path | None = None,
 ) -> dict:
     symbol_set = {symbol.upper().removesuffix("USDT") for symbol in symbols}
     depth = load_depth_rows(depth_paths, symbol_set)
     marks = load_mark_rows(mark_paths, symbol_set)
     depth = depth.loc[depth["recv_ms"] <= int(cutoff_ms)].copy() if not depth.empty else depth
     marks = marks.loc[marks["recv_ms"] <= int(cutoff_ms)].copy() if not marks.empty else marks
-    observations = build_impact_premium_observations(depth, marks, symbol_set, imn_usd=imn_usd, tolerance_ms=tolerance_ms) if not depth.empty and not marks.empty else {}
+    imn_map = {}
+    imn_source_sha256 = None
+    if leverage_snapshot_path is not None:
+        imn_map, imn_source_sha256 = load_latest_imn_map(leverage_snapshot_path, symbol_set)
+    effective_imn = imn_map if imn_map else imn_usd
+    observations = build_impact_premium_observations(depth, marks, symbol_set, imn_usd=effective_imn, tolerance_ms=tolerance_ms) if not depth.empty and not marks.empty else {}
     return {
         "event_type": "binance_impact_funding_forecast_freeze",
         "research_only": True,
         "cutoff_ms": int(cutoff_ms),
         "cutoff_utc": str(pd.to_datetime(int(cutoff_ms), unit="ms", utc=True)),
         "imn_usd": float(imn_usd),
+        "imn_usd_by_symbol": imn_map,
+        "imn_source_sha256": imn_source_sha256,
         "forecast_interval_ms": FUNDING_INTERVAL_MS,
         "forecast_note": "weighted forecasts assume future instantaneous premium equals the frozen recent-window estimate; mechanism forecasts coefficient-adjust off-hours samples, weight only the actually captured interval segment as observed, impute missing and future segments with coefficient-adjusted forms of that estimate, and apply the funding deadband once, while legacy impact forecasts average after-deadband values diagnostically; they are not validated alpha",
         "causality_note": "depth and mark rows after cutoff_ms are excluded before alignment, so no later-arriving mark can enter the freeze",
@@ -299,6 +329,7 @@ def main() -> int:
     parser.add_argument("--cutoff-ms", type=int, default=None)
     parser.add_argument("--imn-usd", type=float, default=DEFAULT_IMN_USD)
     parser.add_argument("--tolerance-ms", type=int, default=1_500)
+    parser.add_argument("--leverage-snapshot", type=Path, default=Path("/home/ubuntu/repos/marketzero/artifacts/binance_leverage_bracket_snapshots.jsonl"))
     parser.add_argument("--state-out", type=Path, required=True)
     args = parser.parse_args()
     cutoff_ms = int(args.cutoff_ms if args.cutoff_ms is not None else time.time() * 1000.0)

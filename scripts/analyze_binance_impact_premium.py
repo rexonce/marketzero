@@ -175,7 +175,7 @@ def build_impact_premium_observations(
     depth: pd.DataFrame,
     marks: pd.DataFrame,
     symbols: list[str] | set[str],
-    imn_usd: float = DEFAULT_IMN_USD,
+    imn_usd: float | dict[str, float] = DEFAULT_IMN_USD,
     tolerance_ms: int = 1_500,
 ) -> dict[str, pd.DataFrame]:
     """Align depth rows to the latest already-received mark and compute impact premia."""
@@ -195,8 +195,13 @@ def build_impact_premium_observations(
         ).dropna(subset=["index"])
         if merged.empty:
             continue
-        bid_values = merged["bids"].map(lambda levels: impact_price(levels, "bid", imn_usd))
-        ask_values = merged["asks"].map(lambda levels: impact_price(levels, "ask", imn_usd))
+        if isinstance(imn_usd, dict):
+            symbol_imn = float(imn_usd.get(symbol, imn_usd.get(symbol + "USDT", DEFAULT_IMN_USD)))
+        else:
+            symbol_imn = float(imn_usd)
+        bid_values = merged["bids"].map(lambda levels, imn=symbol_imn: impact_price(levels, "bid", imn))
+        ask_values = merged["asks"].map(lambda levels, imn=symbol_imn: impact_price(levels, "ask", imn))
+        merged["imn_usd"] = symbol_imn
         merged["impact_bid"] = [value[0] for value in bid_values]
         merged["impact_bid_coverage"] = [value[1] for value in bid_values]
         merged["impact_ask"] = [value[0] for value in ask_values]
