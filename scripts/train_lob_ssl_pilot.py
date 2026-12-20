@@ -161,6 +161,11 @@ def main() -> int:
     if not paths:
         raise ValueError("no input paths")
     input_hashes = {str(path): sha256_file(path) for path in paths}
+    repo_root = Path(__file__).resolve().parent.parent
+    preprocessing_hashes = {
+        "lob_ssl.py": sha256_file(repo_root / "marketzero" / "lob_ssl.py"),
+        "analyze_binance_deep_order_flow.py": sha256_file(repo_root / "scripts" / "analyze_binance_deep_order_flow.py"),
+    }
     config = {
         "window": args.window,
         "stride": args.stride,
@@ -180,6 +185,7 @@ def main() -> int:
         "split_purge_ms": max(args.max_future_delay_ms, args.split_purge_ms),
         "symbols": sorted(args.symbols),
         "input_hashes": input_hashes,
+        "preprocessing_source_sha256": preprocessing_hashes,
     }
     cache = args.cache
     if cache is None:
