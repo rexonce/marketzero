@@ -29,6 +29,7 @@ from marketzero.mzib02 import (
     canonical_digest,
     environment_metadata,
     episode_rows,
+    make_integrity_record,
     run_cell,
     provenance_metadata,
     root_text_commitment,
@@ -160,6 +161,8 @@ def main() -> int:
     for cell in cells:
         validate_records(cell.records)
         records.extend(cell.records)
+    records.append(make_integrity_record("development", checks, "development_integrity_fixture"))
+    validate_records(records)
     rows = episode_rows(cells)
     # Deliberately no efficacy analysis here: development data are correctness fixtures only.
     wall = time.perf_counter() - started
@@ -202,6 +205,9 @@ def main() -> int:
         "resource_checks": resource_checks,
         "all_integrity_checks_pass": bool(all(checks.values()) and all(resource_checks.values())),
         "development_cells": len(cells),
+        "blocks": int(args.blocks),
+        "budget": int(args.budget),
+        "validation_count": int(args.validation_count),
         "target_episode_rows": len(rows),
         "evidence_records": len(records),
         "wall_time_seconds": wall,

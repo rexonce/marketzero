@@ -681,6 +681,7 @@ def validate_required_record(record: dict[str, Any]) -> list[str]:
         "episode": ["record_type", "protocol_version", "phase", "block", "family", "role", "arm", "budget"],
         "donor_commitment": ["record_type", "protocol_version", "phase", "block", "family", "donor_coordinate_digest", "donor_outcome_digest"],
         "validation_reference": ["record_type", "protocol_version", "phase", "block", "family", "validation_count", "validation_digest", "stream_commitments"],
+        "integrity": ["record_type", "protocol_version", "phase", "integrity_scope", "checks", "all_integrity_checks_pass"],
     }
     kind = record.get("record_type")
     if kind not in required:
@@ -780,7 +781,18 @@ def exact_null_upper_bound(claims: int, total: int, alpha: float = 0.05) -> floa
     return float(beta.ppf(1.0 - alpha, claims + 1, total - claims))
 
 
-def analyze_validation_rows(rows: list[dict[str, Any]], blocks: int = VALIDATION_BLOCKS, bootstrap_draws: int = BOOTSTRAP_DRAWS) -> dict[str, Any]:
+def make_integrity_record(phase: str, checks: dict[str, bool], scope: str) -> dict[str, Any]:
+    return {
+        "record_type": "integrity",
+        "protocol_version": PROTOCOL_VERSION,
+        "phase": phase,
+        "integrity_scope": scope,
+        "checks": {str(key): bool(value) for key, value in sorted(checks.items())},
+        "all_integrity_checks_pass": bool(all(checks.values())),
+    }
+
+
+def analyze_validation_rows(rows: list[dict[str, Any]], blocks: int = VALIDATION_BLOCKS, bootstrap_draws: int = BOOTSTRAP_DRAWS, integrity_passed: bool = False) -> dict[str, Any]:
     validate_grid(rows, blocks)
     by_cell = {(int(r["block"]), r["family"], r["arm"]): float(r["final_noisy_nrmse"]) for r in rows}
     block_values: dict[str, np.ndarray] = {name: np.zeros(blocks, dtype=np.float64) for name in ("A", "B", "C", "F_minus_H")}
@@ -837,6 +849,7 @@ def analyze_validation_rows(rows: list[dict[str, Any]], blocks: int = VALIDATION
             and b_decision == "POSITIVE"
             and results["F_minus_H"]["lower"] > 0.0
             and null_upper <= 0.10
+            and integrity_passed
         ),
         "null_claims": null_claims,
         "null_total": len(null_rows),
