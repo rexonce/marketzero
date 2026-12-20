@@ -29,7 +29,7 @@ def normalize_combined_row(payload: dict, recv_unix: float) -> dict | None:
         return None
     event = data.get("e")
     symbol = data.get("s")
-    if event not in {"bookTicker", "aggTrade", "depthUpdate"} or not symbol:
+    if event not in {"bookTicker", "aggTrade", "depthUpdate", "markPriceUpdate"} or not symbol:
         return None
     return {
         "recv_unix": float(recv_unix),
@@ -50,6 +50,7 @@ def stream_url(
     endpoint: str,
     depth_levels: int | None = None,
     depth_update_ms: int = 500,
+    include_mark_price: bool = False,
 ) -> str:
     if endpoint == "public":
         streams = [f"{symbol.lower()}@bookTicker" for symbol in symbols]
@@ -62,14 +63,21 @@ def stream_url(
         return PUBLIC_STREAM_BASE + "/".join(streams)
     if endpoint == "market":
         streams = [f"{symbol.lower()}@aggTrade" for symbol in symbols]
+        if include_mark_price:
+            streams.extend(f"{symbol.lower()}@markPrice@1s" for symbol in symbols)
         return MARKET_STREAM_BASE + "/".join(streams)
     raise ValueError("endpoint must be 'public' or 'market'")
 
 
-def stream_urls(symbols: list[str], depth_levels: int | None = None, depth_update_ms: int = 500) -> dict[str, str]:
+def stream_urls(
+    symbols: list[str],
+    depth_levels: int | None = None,
+    depth_update_ms: int = 500,
+    include_mark_price: bool = False,
+) -> dict[str, str]:
     return {
         "public": stream_url(symbols, "public", depth_levels=depth_levels, depth_update_ms=depth_update_ms),
-        "market": stream_url(symbols, "market"),
+        "market": stream_url(symbols, "market", include_mark_price=include_mark_price),
     }
 
 
@@ -113,6 +121,7 @@ async def record_streams(
     reconnect_delay_secs: float = 5.0,
     depth_levels: int | None = None,
     depth_update_ms: int = 500,
+    include_mark_price: bool = False,
 ) -> None:
     writer = HourlyJsonlWriter(out_dir)
     last_quote = {}
@@ -151,7 +160,7 @@ async def record_streams(
                 await asyncio.sleep(float(reconnect_delay_secs))
 
     try:
-        urls = stream_urls(symbols, depth_levels=depth_levels, depth_update_ms=depth_update_ms)
+        urls = stream_urls(symbols, depth_levels=depth_levels, depth_update_ms=depth_update_ms, include_mark_price=include_mark_price)
         await asyncio.gather(*(consume(endpoint, url) for endpoint, url in urls.items()))
     finally:
         writer.close()
@@ -165,6 +174,7 @@ def main() -> int:
     parser.add_argument("--reconnect-delay-secs", type=float, default=5.0)
     parser.add_argument("--depth-levels", type=int, choices=[5, 10, 20], default=None)
     parser.add_argument("--depth-update-ms", type=int, choices=[100, 500], default=500)
+    parser.add_argument("--mark-price", action="store_true")
     args = parser.parse_args()
     asyncio.run(record_streams(
         [symbol.upper() for symbol in args.symbols],
@@ -173,6 +183,7 @@ def main() -> int:
         reconnect_delay_secs=args.reconnect_delay_secs,
         depth_levels=args.depth_levels,
         depth_update_ms=args.depth_update_ms,
+        include_mark_price=args.mark_price,
     ))
     return 0
 

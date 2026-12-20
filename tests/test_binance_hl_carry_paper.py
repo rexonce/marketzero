@@ -1984,3 +1984,17 @@ def test_margin_hardened_shadow_does_not_enter_above_impact_cap():
         {"NVDA": {"metadata_available": True}}, {}, {"NVDA": 0}, 8,
     )
     assert targets == {}
+
+
+def test_liquidity_recorder_defaults_overlap_symbols_to_xyz():
+    from scripts.binance_hl_liquidity_recorder import hl_coin_for_base
+
+    assert hl_coin_for_base("NVDA") == "xyz:NVDA"
+    assert hl_coin_for_base("AVGO") == "xyz:AVGO"
+
+
+def test_liquidity_recorder_combines_exit_costs():
+    from scripts.binance_hl_liquidity_recorder import combined_two_leg_cost
+
+    assert combined_two_leg_cost(1.0, 2.0) == 3.0
+    assert combined_two_leg_cost(None, 2.0) is None

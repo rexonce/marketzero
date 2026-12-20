@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import gzip
 import json
 import sys
 from pathlib import Path
@@ -15,11 +16,12 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from scripts.validate_binance_maker_execution import passive_side, summarize_markouts
 
 
-def load_stream_rows(paths: list[Path]) -> tuple[pd.DataFrame, pd.DataFrame]:
+def load_stream_rows(paths: list[Path], symbols: set[str] | None = None) -> tuple[pd.DataFrame, pd.DataFrame]:
     quotes = []
     trades = []
     for path in paths:
-        with open(path, encoding="utf-8") as handle:
+        handle_cm = gzip.open(path, "rt", encoding="utf-8") if str(path).endswith(".gz") else open(path, encoding="utf-8")
+        with handle_cm as handle:
             for line in handle:
                 try:
                     row = json.loads(line)
@@ -27,6 +29,8 @@ def load_stream_rows(paths: list[Path]) -> tuple[pd.DataFrame, pd.DataFrame]:
                     continue
                 data = row.get("data", {})
                 symbol = row.get("symbol") or data.get("s")
+                if symbols is not None and symbol not in symbols:
+                    continue
                 if row.get("event") == "bookTicker":
                     try:
                         event_ms = int(data.get("T", data.get("E")))

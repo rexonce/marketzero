@@ -120,6 +120,14 @@ def summarize_order_flow_predictability(observations: pd.DataFrame, feature_colu
                 corr = spearmanr(pair[feature], pair[horizon]).statistic
                 if not np.isfinite(corr):
                     continue
+                x = pair[feature].astype(float)
+                y = pair[horizon].astype(float)
+                xvar = float(x.var())
+                slope_bps = float((x.cov(y) / xvar) * 10_000.0) if xvar > 0.0 else 0.0
+                q20 = float(x.quantile(0.2))
+                q80 = float(x.quantile(0.8))
+                low = y[x <= q20].mean() * 10_000.0
+                high = y[x >= q80].mean() * 10_000.0
                 rows.append({
                     "symbol": str(symbol),
                     "feature": feature,
@@ -127,6 +135,10 @@ def summarize_order_flow_predictability(observations: pd.DataFrame, feature_colu
                     "observations": int(len(pair)),
                     "spearman_ic": float(corr),
                     "mean_abs_forward_bps": float(pair[horizon].abs().mean() * 10_000.0),
+                    "linear_slope_bps_per_unit": slope_bps,
+                    "bottom_quintile_mean_forward_bps": float(low) if np.isfinite(low) else 0.0,
+                    "top_quintile_mean_forward_bps": float(high) if np.isfinite(high) else 0.0,
+                    "top_minus_bottom_quintile_bps": float(high - low) if np.isfinite(high - low) else 0.0,
                 })
     return rows
 

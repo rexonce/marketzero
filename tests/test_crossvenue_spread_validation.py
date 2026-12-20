@@ -193,3 +193,61 @@ def test_zero_hour_censored_replay_is_excluded_from_spread_statistics():
     assert high_row["active_bars"] == 1
     assert pd.isna(high_row["realized_spread_annual"])
     assert result["summary"]["measured_spread_pair_count"] == 1
+
+
+def test_crossvenue_book_tops_and_basis_are_recorded():
+    from scripts.crossvenue_perp_recorder import _hl_book_cost, _okx_book_top, cross_basis_bps
+
+    okx_top = _okx_book_top({"bids": [["99.0", "1"]], "asks": [["101.0", "1"]]})
+    assert okx_top["mid"] == 100.0
+    hl = _hl_book_cost({"levels": [[{"px": "100.4", "sz": "1"}], [{"px": "100.6", "sz": "1"}]]}, "buy", 10.0)
+    assert hl["mid"] == 100.5
+    assert cross_basis_bps(okx_top["mid"], hl["mid"]) == pytest.approx(50.0)
+
+
+def test_processing_okx_funding_is_not_recorded_as_settled(monkeypatch):
+    import scripts.crossvenue_perp_recorder as rec
+
+    funding = {"fundingRate": "0.001", "settFundingRate": "0.002", "settState": "processing"}
+    captured = {}
+
+    class Resp:
+        def raise_for_status(self):
+            return None
+        def json(self):
+            return [{"universe": []}, []]
+
+    monkeypatch.setattr(rec, "_post", lambda payload: ([{"universe": []}, []] if payload.get("type") == "metaAndAssetCtxs" else {"levels": [[{"px": "99", "sz": "1"}], [{"px": "101", "sz": "1"}]]}))
+    monkeypatch.setattr(rec, "fetch_swap_instrument", lambda symbol: {"ctVal": "1"})
+    monkeypatch.setattr(rec, "fetch_position_tiers", lambda symbol, td_mode: [
+        {"tier": "1", "minSz": "0", "maxSz": "10", "imr": "0.02", "mmr": "0.0065", "maxLever": "50"},
+        {"tier": "2", "minSz": "10.01", "maxSz": "100", "imr": "0.025", "mmr": "0.01", "maxLever": "40"},
+    ])
+    monkeypatch.setattr(rec, "fetch_order_book_inst", lambda *args, **kwargs: {"bids": [["99", "1"]], "asks": [["101", "1"]]})
+    monkeypatch.setattr(rec, "fetch_funding_rate_snapshot", lambda symbol: funding)
+    monkeypatch.setattr(rec.time, "sleep", lambda _: None)
+    out = rec.collect_crossvenue_snapshot({"NVDAUSDT": "xyz:NVDA"}, 1.0, pause_secs=0.0)
+    assert out["assets"][0]["okx_settled_funding_8h"] is None
+    assert out["assets"][0]["okx_cross_tier_quantity"] == pytest.approx(0.01)
+    assert out["assets"][0]["okx_cross_margin_tier"] == "1"
+    assert out["assets"][0]["okx_cross_mmr"] == pytest.approx(0.0065)
+    funding["settState"] = "settled"
+    out = rec.collect_crossvenue_snapshot({"NVDAUSDT": "xyz:NVDA"}, 1.0, pause_secs=0.0)
+    assert out["assets"][0]["okx_settled_funding_8h"] == 0.002
+    oversized = rec.collect_crossvenue_snapshot({"NVDAUSDT": "xyz:NVDA"}, 20_000.0, pause_secs=0.0)
+    assert oversized["assets"][0]["okx_cross_margin_tier"] is None
+    assert oversized["assets"][0]["okx_cross_mmr"] is None
+    assert "exceeds" in oversized["assets"][0]["okx_cross_tier_error"]
+
+
+def test_latest_hyperliquid_funding_is_embedded(monkeypatch):
+    import scripts.crossvenue_perp_recorder as rec
+
+    monkeypatch.setattr(rec, "_post", lambda payload: [
+        {"time": 1000, "fundingRate": "0.00001", "premium": "0.0002"},
+        {"time": 2000, "fundingRate": "0.00002", "premium": "0.0003"},
+    ] if payload.get("type") == "fundingHistory" else None)
+    out = rec._latest_hl_funding("xyz:NVDA")
+    assert out["hl_last_settled_funding_1h"] == pytest.approx(0.00002)
+    assert out["hl_last_funding_time_ms"] == 2000
+    assert out["hl_last_funding_premium"] == pytest.approx(0.0003)
