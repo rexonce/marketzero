@@ -6,6 +6,7 @@ validation and does not change primary decisions; it computes secondary endpoint
 intervals that were preregistered but omitted from the frozen implementation.
 """
 import argparse
+import hashlib
 import json
 import os
 import sys
@@ -56,8 +57,11 @@ def intervals_for_columns(matrix: np.ndarray, names: list[str], strata: list[str
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--validation-root-file", type=Path, required=True, help="private root used only to compute the model-order commitment erratum; never printed")
+    parser.add_argument("--validation-root-commitment", required=True, help="published SHA256 commitment for the validation root")
     args = parser.parse_args()
     root = args.validation_root_file.read_text().strip()
+    if hashlib.sha256(root.encode()).hexdigest() != args.validation_root_commitment.lower():
+        raise PermissionError("validation root does not match the published commitment; refusing to write an irreversible erratum")
     evidence = Path("results/mzib2_fmd_validation/mzib2_fmd_validation_official_v1_evidence.jsonl.gz")
     rows = read_evidence(str(evidence))
     episodes = rows[1:]
