@@ -66,7 +66,9 @@ def extract_actuals(mark_paths: list[Path], settlement_ms: int) -> dict[str, dic
                 symbol = base_symbol(row["symbol"])
                 exchange_ms = int(data["E"])
                 target = int(data["T"])
-                rate = float(data.get("r") or 0.0)
+                if data.get("r") in (None, ""):
+                    continue
+                rate = float(data["r"])
                 recv_ms = int(float(row.get("recv_unix")) * 1000)
             except (KeyError, TypeError, ValueError):
                 continue
@@ -116,6 +118,7 @@ def collect_forecasts(simple_path: Path, mature_path: Path, custom_path: Path, s
                 if minutes < 0:
                     continue
                 rows.append({
+                    "epistemic_mode": "unknown_future_forecast",
                     "source": "simple_displayed",
                     "model": "displayed_carry",
                     "symbol": base_symbol(item["symbol"]),
@@ -144,6 +147,7 @@ def collect_forecasts(simple_path: Path, mature_path: Path, custom_path: Path, s
                     if value is None:
                         continue
                     rows.append({
+                        "epistemic_mode": "unknown_future_forecast",
                         "source": "mature_impact",
                         "model": str(model),
                         "symbol": base_symbol(symbol),
@@ -164,6 +168,7 @@ def collect_forecasts(simple_path: Path, mature_path: Path, custom_path: Path, s
         try:
             minutes = float(item.get("actual_horizon_minutes") or item.get("target_horizon_minutes"))
             rows.append({
+                "epistemic_mode": "unknown_future_forecast",
                 "source": "custom_minute_impact",
                 "model": str(item["model"]),
                 "symbol": base_symbol(item["symbol"]),
