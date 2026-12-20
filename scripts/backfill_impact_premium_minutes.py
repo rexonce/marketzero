@@ -24,6 +24,9 @@ from scripts.impact_premium_tailer import (
 from scripts.leveraged_decay_perp_paper import iso_ms
 
 
+BACKFILL_ALGORITHM_VERSION = "impact_premium_sample_imn_v0_6"
+
+
 def hourly_paths(directory: Path, start_hour: datetime, hours: int) -> list[Path]:
     paths = []
     for offset in range(hours):
@@ -59,11 +62,22 @@ def existing_minutes(path: Path) -> dict[tuple[str, int], dict]:
     return existing
 
 
+def reconstruction_signature(row: dict) -> str:
+    keys = (
+        "premium", "sample_count", "incomplete_count", "mean_impact_bid", "mean_impact_ask",
+        "mean_index", "imn_usd", "imn_provenance", "imn_strict_point_in_time_causal",
+        "epistemic_mode", "backfill_algorithm_version",
+    )
+    return json.dumps({key: row.get(key) for key in keys}, sort_keys=True, allow_nan=False)
+
+
 def needs_append(row: dict, existing: dict[tuple[str, int], dict]) -> bool:
     old = existing.get((row["symbol"], row["minute_ms"]))
     if old is None:
         return True
-    return bool(old.get("backfill_complete_minute")) and not old.get("imn_provenance")
+    if bool(old.get("backfill_complete_minute")) and not old.get("imn_provenance"):
+        return True
+    return reconstruction_signature(old) != reconstruction_signature(row)
 
 
 def load_leverage_snapshots(path: Path) -> list[dict]:
@@ -81,12 +95,12 @@ def load_leverage_snapshots(path: Path) -> list[dict]:
     return sorted(rows, key=lambda row: int(row.get("captured_ms") or 0))
 
 
-def leverage_imn_evidence(symbol: str, minute_end_ms: int, snapshots: list[dict]) -> dict | None:
+def leverage_imn_evidence(symbol: str, observation_ms: int, snapshots: list[dict]) -> dict | None:
     """Return explicitly namespaced IMN evidence for a historical minute.
 
     Point-in-time capture and retrospective unchanged proof are different
     epistemic objects.  The latter can reconstruct what the bracket probably was,
-    but it was not knowledge available to the agent at the minute boundary.
+    but it was not knowledge available to the agent at the sample time.
     """
     strict_best = None
     retrospective_best = None
@@ -102,10 +116,10 @@ def leverage_imn_evidence(symbol: str, minute_end_ms: int, snapshots: list[dict]
             "bracket_update_ms": update_ms,
             "snapshot_sha256": snapshot.get("sha256"),
         }
-        if captured_ms <= int(minute_end_ms):
+        if captured_ms <= int(observation_ms):
             if strict_best is None or captured_ms > strict_best["snapshot_captured_ms"]:
                 strict_best = candidate
-        elif update_ms <= int(minute_end_ms):
+        elif update_ms > 0 and update_ms <= int(observation_ms):
             if retrospective_best is None or captured_ms > retrospective_best["snapshot_captured_ms"]:
                 retrospective_best = candidate
     if strict_best is not None and retrospective_best is not None:
@@ -151,7 +165,6 @@ def build_minute_rows(depth_paths: list[Path], marks: dict[str, list[tuple[int, 
     stats = defaultdict(lambda: defaultdict(lambda: {"count": 0, "incomplete": 0, "premium": 0.0, "bid": 0.0, "ask": 0.0, "index": 0.0, "imn": set(), "imn_meta": set()}))
     scanned = 0
     mark_times = {symbol: [row[0] for row in rows] for symbol, rows in marks.items()}
-    leverage_cache = {}
     for path in depth_paths:
         with open_text(path) as handle:
             for line in handle:
@@ -170,10 +183,7 @@ def build_minute_rows(depth_paths: list[Path], marks: dict[str, list[tuple[int, 
                 if index is None:
                     item["incomplete"] += 1
                     continue
-                leverage_key = (symbol, minute_ms)
-                if leverage_key not in leverage_cache:
-                    leverage_cache[leverage_key] = leverage_imn_evidence(symbol, minute_ms + 60_000, leverage_snapshots or [])
-                leverage = leverage_cache[leverage_key]
+                leverage = leverage_imn_evidence(symbol, ms, leverage_snapshots or [])
                 if leverage is None:
                     item["incomplete"] += 1
                     continue
@@ -225,6 +235,7 @@ def build_minute_rows(depth_paths: list[Path], marks: dict[str, list[tuple[int, 
                 ],
                 "imn_strict_point_in_time_causal": bool(item["imn_meta"]) and all(meta[-1] for meta in item["imn_meta"]),
                 "epistemic_mode": "missing_past_reconstruction",
+                "backfill_algorithm_version": BACKFILL_ALGORITHM_VERSION,
                 "backfill_complete_minute": True,
                 "backfill_source": "immutable_depth20_mark_receipt_tapes",
                 "written_ms": int(now_ms),
