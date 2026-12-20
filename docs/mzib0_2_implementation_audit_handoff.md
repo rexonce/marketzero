@@ -1,5 +1,7 @@
 # MZIB-0.2 Implementation and Development Audit Handoff
 
+> **Post-validation note:** this handoff documents the pre-validation implementation and development seal. The official validation outcome is separately archived in `docs/mzib0_2_validation_analysis.md`; do not interpret the implementation-time negative statements below as a claim that validation remains unrun.
+
 **Status:** scientific freeze and controlled implementation complete; development-only integrity testing complete. **Official validation has not been run.** No validation root was generated, no validation seed material was accessed, no validation outcomes were inspected, and MZIB-1 implementation has not begun.
 
 This handoff supersedes the first archived v1.1 development bundle and the intermediate v1.2 `0a0f26b` and `bf1eb4d` bundles. Those artifacts remain immutable in git history and in `results/mzib02_development/`; they are not final candidates for validation.

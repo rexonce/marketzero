@@ -1,0 +1,105 @@
+{
+  "analysis": {
+    "arithmetic_identity_max_abs_error": 6.938893903907228e-18,
+    "bootstrap": {
+      "draws": 20000,
+      "matrix_sha256": "f797f41915af75c4b43663618004a3d8cceff6f35ee17498f71f2766538b8e53",
+      "quantile_method": "linear",
+      "quantiles": [
+        0.025,
+        0.975
+      ],
+      "seed": 2026122002,
+      "shape": [
+        20000,
+        144
+      ]
+    },
+    "contrasts": {
+      "A": {
+        "losses": 137,
+        "lower": -0.014835539188878671,
+        "mean": -0.013394783233826825,
+        "ties": 0,
+        "upper": -0.01196657225199724,
+        "wins": 7
+      },
+      "B": {
+        "losses": 72,
+        "lower": -0.001981430717411833,
+        "mean": -0.00012825309927055542,
+        "ties": 0,
+        "upper": 0.0016465870841370518,
+        "wins": 72
+      },
+      "C": {
+        "losses": 135,
+        "lower": -0.014740626481311237,
+        "mean": -0.01326653013455627,
+        "ties": 0,
+        "upper": -0.011795504677019474,
+        "wins": 9
+      },
+      "F_minus_H": {
+        "losses": 38,
+        "lower": 0.00620666690678875,
+        "mean": 0.008137042317376485,
+        "ties": 0,
+        "upper": 0.010051756049634618,
+        "wins": 106
+      }
+    },
+    "decisions": {
+      "A_committee_efficacy": "FAIL",
+      "B_episode_specific_feedback": "NOT_TESTED_CONFIRMATORILY",
+      "adoption": {
+        "cost_decision": "COST_DECISION_DEFERRED",
+        "null_claims": 0,
+        "null_exact_upper_95": 0.02058879229949585,
+        "null_total": 144,
+        "research_shortlist": false
+      }
+    },
+    "secondary_endpoints_descriptive": {
+      "fixed_diversity": {
+        "mean_noiseless_normalized_rmse_non_null": 0.12330915206750642,
+        "mean_noiseless_unnormalized_rmse_null": 0.45559783866950554,
+        "mean_postwarmup_noisy_nrmse_non_null": 0.2903425742199506,
+        "null_claim_rate": 0.0
+      },
+      "geometry_only": {
+        "mean_noiseless_normalized_rmse_non_null": 0.09364229672190191,
+        "mean_noiseless_unnormalized_rmse_null": 0.38444863633878046,
+        "mean_postwarmup_noisy_nrmse_non_null": 0.2594044992910823,
+        "null_claim_rate": 0.0
+      },
+      "ghost_replay": {
+        "mean_noiseless_normalized_rmse_non_null": 0.11216405526871319,
+        "mean_noiseless_unnormalized_rmse_null": 0.41801910031058104,
+        "mean_postwarmup_noisy_nrmse_non_null": 0.2821314814366255,
+        "null_claim_rate": 0.0
+      },
+      "hybrid_original": {
+        "mean_noiseless_normalized_rmse_non_null": 0.11272206887439003,
+        "mean_noiseless_unnormalized_rmse_null": 0.4216843766881662,
+        "mean_postwarmup_noisy_nrmse_non_null": 0.2827053326181797,
+        "null_claim_rate": 0.0
+      }
+    }
+  },
+  "created_utc": "2026-12-20T17:02:25.217445+00:00",
+  "event_type": "mzib02_official_validation_analysis",
+  "evidence": {
+    "compressed_bytes": 32444623,
+    "compressed_sha256": "19ce3e7fd3e7cfbbfd1f64292dde5372e73e3023fbddfebcaa4827953ca747fa",
+    "path": "results/mzib02_validation/mzib02_validation_official_v12_initial_evidence.jsonl.gz",
+    "raw_bytes": 113228838,
+    "raw_sha256": "1f6f0494a78a2430ee77d330fdb444e758ccd76ee17ea2921fc80943b8c071fc",
+    "within_validation_cap": true
+  },
+  "protocol_version": "MZIB02-SCIENCE-v1.2",
+  "research_only": true,
+  "resource_cap_enforcement": "unique temporary artifacts are serialized and closed, final wall/memory caps are checked, and only then artifacts are atomically hard-linked without overwrite into immutable final paths",
+  "rows": 2304,
+  "wall_time_seconds_at_payload_serialization": 474.1630932179978
+}
