@@ -359,7 +359,7 @@ def replay_path(world: HiddenLawWorld, context: CellContext, donor: PathResult, 
             "selector_time_seconds": 0.0,
         })
         steps.append(rec)
-    return PathResult(np.asarray(donor.x, copy=True), np.asarray(ys), steps, "target", "ghost_replay")
+    return PathResult(np.array(donor.x, dtype=float, copy=True), np.asarray(ys), steps, "target", "ghost_replay")
 
 
 @dataclass
