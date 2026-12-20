@@ -260,6 +260,20 @@ class ActiveEvidenceAgent(BaseAgent):
         return np.asarray(candidates[int(np.argmax(score))], dtype=float)
 
 
+class HybridDiversityActiveAgent(ActiveEvidenceAgent):
+    name = "hybrid_diversity_active"
+
+    def __init__(self, seed: int, input_dim: int = INPUT_DIM, budget: int = DEFAULT_BUDGET, coverage_queries: int = 12, candidate_count: int = 256, committee_size: int = 5):
+        super().__init__(seed, input_dim, initial_random=coverage_queries, candidate_count=candidate_count, committee_size=committee_size)
+        self.coverage_queries = int(coverage_queries)
+        self.diversity_sequence = FixedDiversityAgent(seed, input_dim, budget=budget).sequence
+
+    def choose(self, x_history: np.ndarray, y_history: np.ndarray) -> np.ndarray:
+        if len(x_history) < self.coverage_queries:
+            return np.asarray(self.diversity_sequence[len(x_history)], dtype=float)
+        return super().choose(x_history, y_history)
+
+
 def agent_by_name(name: str, seed: int, budget: int = DEFAULT_BUDGET) -> BaseAgent:
     if name == RandomUniformAgent.name:
         return RandomUniformAgent(seed)
@@ -267,6 +281,8 @@ def agent_by_name(name: str, seed: int, budget: int = DEFAULT_BUDGET) -> BaseAge
         return FixedDiversityAgent(seed, budget=budget)
     if name == ActiveEvidenceAgent.name:
         return ActiveEvidenceAgent(seed)
+    if name == HybridDiversityActiveAgent.name:
+        return HybridDiversityActiveAgent(seed, budget=budget)
     raise ValueError(f"unknown agent: {name}")
 
 
@@ -322,6 +338,18 @@ def run_episode(family: str, agent_name: str, seed: int, budget: int = DEFAULT_B
     }
 
 
+def paired_agent_comparison(rows: list[dict], numerator_agent: str, baseline_agent: str) -> dict:
+    numerator_rows = {(row["family"], row["seed"]): row for row in rows if row["agent"] == numerator_agent and row["family"] != "null"}
+    baseline_rows = {(row["family"], row["seed"]): row for row in rows if row["agent"] == baseline_agent and row["family"] != "null"}
+    shared = sorted(set(numerator_rows) & set(baseline_rows))
+    wins = [numerator_rows[key]["post_lock_normalized_rmse"] < baseline_rows[key]["post_lock_normalized_rmse"] for key in shared]
+    return {
+        "pairs": len(shared),
+        "active_win_rate": float(np.mean(wins)) if wins else None,
+        "mean_active_minus_baseline_nrmse": float(np.mean([numerator_rows[key]["post_lock_normalized_rmse"] - baseline_rows[key]["post_lock_normalized_rmse"] for key in shared])) if shared else None,
+    }
+
+
 def summarize_rows(rows: list[dict]) -> dict:
     families = sorted({row["family"] for row in rows})
     agents = sorted({row["agent"] for row in rows})
@@ -374,10 +402,43 @@ def summarize_rows(rows: list[dict]) -> dict:
     return summary
 
 
-def run_benchmark(seeds: list[int] | range, budget: int = DEFAULT_BUDGET, validation_count: int = 512) -> tuple[list[dict], dict]:
+def summarize_hybrid_rows(rows: list[dict]) -> dict:
+    summary = summarize_rows(rows)
+    hybrid = summary["agents"].get(HybridDiversityActiveAgent.name, {})
+    active = summary["agents"].get(ActiveEvidenceAgent.name, {})
+    diversity = summary["agents"].get(FixedDiversityAgent.name, {})
+    summary["paired"] = {
+        "hybrid_vs_fixed_diversity": paired_agent_comparison(rows, HybridDiversityActiveAgent.name, FixedDiversityAgent.name),
+        "hybrid_vs_active_evidence": paired_agent_comparison(rows, HybridDiversityActiveAgent.name, ActiveEvidenceAgent.name),
+        "active_vs_fixed_diversity_replication": paired_agent_comparison(rows, ActiveEvidenceAgent.name, FixedDiversityAgent.name),
+    }
+    summary["acceptance"] = {
+        "at_least_24_unique_seeds": bool(summary.get("unique_seed_count", 0) >= 24),
+        "hybrid_beats_diversity_mean_nrmse": bool(hybrid.get("non_null_mean_post_lock_normalized_rmse", 1e9) < diversity.get("non_null_mean_post_lock_normalized_rmse", -1e9)),
+        "hybrid_median_queries_not_worse_than_diversity": bool(hybrid.get("non_null_median_queries_to_target", 1e9) <= diversity.get("non_null_median_queries_to_target", -1e9)),
+        "hybrid_beats_active_mean_nrmse": bool(hybrid.get("non_null_mean_post_lock_normalized_rmse", 1e9) < active.get("non_null_mean_post_lock_normalized_rmse", -1e9)),
+        "hybrid_median_queries_not_worse_than_active": bool(hybrid.get("non_null_median_queries_to_target", 1e9) <= active.get("non_null_median_queries_to_target", -1e9)),
+        "hybrid_null_false_claim_within_10pp_of_active": bool(hybrid.get("null_false_claim_rate", 1e9) <= active.get("null_false_claim_rate", -1e9) + 0.10),
+        "hybrid_null_false_claim_within_10pp_of_diversity": bool(hybrid.get("null_false_claim_rate", 1e9) <= diversity.get("null_false_claim_rate", -1e9) + 0.10),
+    }
+    summary["acceptance"]["all_pass"] = bool(all(summary["acceptance"].values()))
+    return summary
+
+
+def run_benchmark(
+    seeds: list[int] | range,
+    budget: int = DEFAULT_BUDGET,
+    validation_count: int = 512,
+    agents: tuple[str, ...] = (RandomUniformAgent.name, FixedDiversityAgent.name, ActiveEvidenceAgent.name),
+    summary_mode: str = "mzib0",
+) -> tuple[list[dict], dict]:
     rows = []
     for seed in seeds:
         for family in WORLD_FAMILIES:
-            for agent in (RandomUniformAgent.name, FixedDiversityAgent.name, ActiveEvidenceAgent.name):
+            for agent in agents:
                 rows.append(run_episode(family, agent, int(seed), budget=budget, validation_count=validation_count))
+    if summary_mode == "hybrid":
+        return rows, summarize_hybrid_rows(rows)
+    if summary_mode != "mzib0":
+        raise ValueError(f"unknown summary mode: {summary_mode}")
     return rows, summarize_rows(rows)

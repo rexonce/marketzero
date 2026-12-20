@@ -115,3 +115,34 @@ def test_benchmark_writer_refuses_to_overwrite_frozen_artifacts(tmp_path):
     write_outputs(rows, summary, tmp_path, "frozen")
     with pytest.raises(FileExistsError, match="refusing to overwrite"):
         write_outputs(rows, summary, tmp_path, "frozen")
+
+
+def test_hybrid_agent_starts_with_fixed_diversity_sequence():
+    import numpy as np
+
+    from marketzero.mzib import FixedDiversityAgent, HybridDiversityActiveAgent
+
+    hybrid = HybridDiversityActiveAgent(4, budget=20)
+    diversity = FixedDiversityAgent(4, budget=20)
+    x_hist = np.empty((0, 4))
+    y_hist = np.array([])
+    first = hybrid.choose(x_hist, y_hist)
+    assert np.array_equal(first, diversity.sequence[0])
+
+
+def test_hybrid_summary_uses_frozen_comparisons():
+    rows = []
+    for agent, score, queries in (("hybrid_diversity_active", 0.3, 8), ("active_evidence", 0.4, 10), ("fixed_diversity", 0.35, 9)):
+        for family in ("additive_sparse", "null"):
+            rows.append({
+                "family": family, "agent": agent, "seed": 24,
+                "post_lock_normalized_rmse": score if family != "null" else 1.0,
+                "post_lock_prediction_score": 1.0 - score if family != "null" else 0.0,
+                "queries_to_target": queries, "confidence": 0.7 if family != "null" else 0.0,
+                "claimed_law": family != "null",
+            })
+    from marketzero.mzib import summarize_hybrid_rows
+    out = summarize_hybrid_rows(rows)
+    assert "hybrid_vs_fixed_diversity" in out["paired"]
+    assert out["acceptance"]["at_least_24_unique_seeds"] is False
+    assert "hybrid_beats_diversity_mean_nrmse" in out["acceptance"]

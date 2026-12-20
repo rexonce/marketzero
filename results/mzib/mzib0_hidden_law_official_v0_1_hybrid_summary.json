@@ -1,0 +1,92 @@
+{
+  "metadata": {
+    "created_utc": "2026-12-20T14:22:17.266369+00:00",
+    "event_type": "mzib0_hidden_law_benchmark",
+    "live_trading_authorized": false,
+    "preregistration_path": "docs/mzib0_1_preregistration.md",
+    "preregistration_sha256": "2180f369ea5ab4d52e07f4472d7ebcbf3964629ddfafafd19850e4d7af387455",
+    "research_only": true,
+    "rows": 288
+  },
+  "summary": {
+    "acceptance": {
+      "all_pass": true,
+      "at_least_24_unique_seeds": true,
+      "hybrid_beats_active_mean_nrmse": true,
+      "hybrid_beats_diversity_mean_nrmse": true,
+      "hybrid_median_queries_not_worse_than_active": true,
+      "hybrid_median_queries_not_worse_than_diversity": true,
+      "hybrid_null_false_claim_within_10pp_of_active": true,
+      "hybrid_null_false_claim_within_10pp_of_diversity": true
+    },
+    "agents": {
+      "active_evidence": {
+        "mean_confidence_non_null": 0.7939603352962501,
+        "mean_confidence_null": 0.0,
+        "non_null_mean_post_lock_normalized_rmse": 0.15999141125477537,
+        "non_null_mean_post_lock_prediction_score": 0.8400085887452247,
+        "non_null_median_queries_to_target": 17.0,
+        "null_false_claim_rate": 0.0,
+        "runs": 96
+      },
+      "fixed_diversity": {
+        "mean_confidence_non_null": 0.7712936286764508,
+        "mean_confidence_null": 0.0,
+        "non_null_mean_post_lock_normalized_rmse": 0.16069519584479422,
+        "non_null_mean_post_lock_prediction_score": 0.8393048041552058,
+        "non_null_median_queries_to_target": 13.0,
+        "null_false_claim_rate": 0.0,
+        "runs": 96
+      },
+      "hybrid_diversity_active": {
+        "mean_confidence_non_null": 0.7984260306911243,
+        "mean_confidence_null": 0.0,
+        "non_null_mean_post_lock_normalized_rmse": 0.15807149288057887,
+        "non_null_mean_post_lock_prediction_score": 0.8419285071194211,
+        "non_null_median_queries_to_target": 13.0,
+        "null_false_claim_rate": 0.0,
+        "runs": 96
+      }
+    },
+    "families": {
+      "additive_sparse": {
+        "false_claim_rate": 1.0,
+        "mean_post_lock_normalized_rmse": 0.12305220495690634,
+        "runs": 72
+      },
+      "interaction_only": {
+        "false_claim_rate": 1.0,
+        "mean_post_lock_normalized_rmse": 0.16912420573370385,
+        "runs": 72
+      },
+      "null": {
+        "false_claim_rate": 0.0,
+        "mean_post_lock_normalized_rmse": 1.3798532561203587,
+        "runs": 72
+      },
+      "regime_switch": {
+        "false_claim_rate": 0.9583333333333334,
+        "mean_post_lock_normalized_rmse": 0.18658168928953822,
+        "runs": 72
+      }
+    },
+    "paired": {
+      "active_vs_fixed_diversity_replication": {
+        "active_win_rate": 0.4583333333333333,
+        "mean_active_minus_baseline_nrmse": -0.0007037845900188472,
+        "pairs": 72
+      },
+      "hybrid_vs_active_evidence": {
+        "active_win_rate": 0.5277777777777778,
+        "mean_active_minus_baseline_nrmse": -0.0019199183741964974,
+        "pairs": 72
+      },
+      "hybrid_vs_fixed_diversity": {
+        "active_win_rate": 0.5277777777777778,
+        "mean_active_minus_baseline_nrmse": -0.002623702964215344,
+        "pairs": 72
+      }
+    },
+    "unique_seed_count": 24
+  }
+}
