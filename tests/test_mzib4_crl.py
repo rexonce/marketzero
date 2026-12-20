@@ -198,3 +198,22 @@ def test_feedback_inputs_do_not_affect_acquisition_or_noiseless_error(monkeypatc
     assert baseline["acquisition_digest"] == shifted["acquisition_digest"]
     assert baseline["error"] == pytest.approx(shifted["error"])
     assert baseline["reward"] != pytest.approx(shifted["reward"])
+
+
+def test_reward_alignment_counts_tied_top_reward_as_agreement():
+    rows = []
+    errors = [0.07, 0.08, 0.046727728588449424, 0.04672772858844936]
+    rewards = [-0.8, -0.7, -0.3, -0.3]
+    for controller, error, reward in zip(["fixed_p0", "fixed_p05", "fixed_p1", "fixed_p2"], errors, rewards):
+        rows.append({"controller": controller, "program": 0, "episode": 0, "regime": "correct_gaussian", "error": error, "reward": reward})
+    alignment = mz.reward_error_alignment_diagnostics(rows)
+    assert alignment["all_episodes"]["correct_gaussian"]["best_error_is_best_reward_rate"] == 1.0
+
+
+def test_missing_validation_scale_is_counted_without_nan_digest_failure():
+    diagnostic = mz.episode_integrity_diagnostics([
+        {"coefficient_fallback": False, "coefficient_draws": 1, "policies": {"p1": {"error": 1.0, "reward": -1.0}}}
+    ])
+    assert diagnostic["nonfinite_policy_metrics"] == 1
+    assert diagnostic["min_validation_signal_scale"] is None
+    mz.canonical_json(diagnostic)
