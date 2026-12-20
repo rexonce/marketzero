@@ -17,6 +17,9 @@ Funding evidence must never be scored as one undifferentiated stream:
 - Mark-price actual extraction no longer converts a missing funding-rate field to zero. Explicit zero remains valid evidence; missing evidence is skipped.
 - Forecast crosscheck rows are explicitly labelled `unknown_future_forecast` when they are frozen before the settlement.
 - Leverage/IMN evidence in impact-premium backfills is now namespaced as either `point_in_time_capture` or `retrospective_unchanged_proof`; retrospective proof is marked not strictly point-in-time causal, and minute rows are labelled `missing_past_reconstruction`.
+- Backfill leverage selection is per depth sample rather than per minute, so mid-minute bracket changes cannot contaminate earlier samples.
+- Append-only reconstruction rows carry `backfill_algorithm_version`. Corrected reruns append superseding rows only when the reconstruction signature changes.
+- If a scanned historical minute can no longer be reconstructed under current evidence rules, the backfill appends an explicit `reconstruction_invalidated` tombstone. Forecast selection ignores evidence written before the latest invalidation unless a later correction supersedes it; tombstones never invalidate live-recorded rows lacking backfill provenance.
 
 ## Remaining known limitations
 

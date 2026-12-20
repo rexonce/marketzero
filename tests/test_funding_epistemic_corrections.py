@@ -61,3 +61,55 @@ def test_mark_stream_explicit_zero_funding_rate_is_accepted(tmp_path):
     out = extract_actuals([path], 1797782400000)
     assert out["SOXL"]["actual_rate"] == 0.0
     assert out["SOXL"]["usable_exact_stream_evidence"] is True
+
+
+def test_missing_rate_on_rollover_still_confirms_target(tmp_path):
+    from scripts.evaluate_funding_forecast_crosscheck import extract_actuals
+
+    path = tmp_path / "binance_execution_stream_20261220_15.jsonl"
+    rows = [
+        {"event": "markPriceUpdate", "symbol": "SOXLUSDT", "recv_unix": 1797782000.0, "data": {"E": 1797782390000, "T": 1797782400000, "r": 0.001}},
+        {"event": "markPriceUpdate", "symbol": "SOXLUSDT", "recv_unix": 1797782410.0, "data": {"E": 1797782410000, "T": 1797811200000}},
+    ]
+    path.write_text("".join(json.dumps(row) + "\n" for row in rows))
+    out = extract_actuals([path], 1797782400000)
+    assert out["SOXL"]["usable_exact_stream_evidence"] is True
+    assert out["SOXL"]["first_post_target_ms"] == 1797811200000
+
+
+def test_post_settlement_simple_snapshot_is_not_unknown_future_forecast(tmp_path):
+    from scripts.evaluate_funding_forecast_crosscheck import collect_forecasts
+
+    settlement = 1797782400000
+    simple = tmp_path / "simple.jsonl"
+    mature = tmp_path / "mature.jsonl"
+    custom = tmp_path / "custom.jsonl"
+    mature.write_text("")
+    custom.write_text("")
+    simple.write_text(json.dumps({
+        "freeze_type": "funding_rate_forecast_v0_1",
+        "frozen_utc": "2026-12-20T16:00:01+00:00",
+        "rows": [{"symbol": "SOXLUSDT", "rate": 0.001, "next_funding_ms": settlement, "observed_ms": settlement - 60_000}],
+    }) + "\n")
+    assert collect_forecasts(simple, mature, custom, settlement) == []
+
+
+def test_pre_settlement_simple_snapshot_uses_snapshot_freeze_time(tmp_path):
+    from scripts.evaluate_funding_forecast_crosscheck import collect_forecasts
+
+    settlement = 1797782400000
+    simple = tmp_path / "simple.jsonl"
+    mature = tmp_path / "mature.jsonl"
+    custom = tmp_path / "custom.jsonl"
+    mature.write_text("")
+    custom.write_text("")
+    simple.write_text(json.dumps({
+        "freeze_type": "funding_rate_forecast_v0_1",
+        "frozen_utc": "2026-12-20T15:59:00+00:00",
+        "rows": [{"symbol": "SOXLUSDT", "rate": 0.001, "next_funding_ms": settlement, "observed_ms": settlement - 120_000}],
+    }) + "\n")
+    rows = collect_forecasts(simple, mature, custom, settlement)
+    assert len(rows) == 1
+    assert rows[0]["epistemic_mode"] == "unknown_future_forecast"
+    assert rows[0]["minutes_before_settlement"] == 1.0
+    assert rows[0]["underlying_observed_ms"] == settlement - 120_000
