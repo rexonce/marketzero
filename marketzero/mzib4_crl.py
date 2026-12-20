@@ -717,6 +717,7 @@ def replay_evidence(root: str, phase: str, path: str, workers: int = 8) -> dict[
     ctrl_ok, ctrl_mismatch = replay_controller_rows(root, phase, episode_rows, controller_rows)
     schedule = regime_schedule(root, phase)
     analysis = analyze(controller_rows, schedule)
+    exact = ep_ok and ctrl_ok
     return {
         "replay_type": "mzib4_crl_replay",
         "evidence_path": str(path),
@@ -726,7 +727,7 @@ def replay_evidence(root: str, phase: str, path: str, workers: int = 8) -> dict[
         "controllers_exact": ctrl_ok,
         "controller_mismatches": ctrl_mismatch,
         "analysis_sha256": canonical_digest(analysis),
-        "decision": analysis["decision"],
+        "decision": analysis["decision"] if exact else "INVALID",
     }
 
 
