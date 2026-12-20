@@ -27,9 +27,14 @@ def parse(sym,text):
         return any(x in desc for x in ('MNY MKT','MONEY MARKET','TREASURY','REPURCHASE','CASH'))
     def direct_equity_row(r):
         return bool((r.get('Security Ticker') or '').strip()) and not cashlike_row(r)
+    def derivative_row(r):
+        desc=(r.get('Security Description') or '').upper()
+        return any(x in desc for x in ('SWAP','FUTURE','E-MINI'))
     def economic_exposure(r):
+        if cashlike_row(r):
+            return 0.0
         derivative=expo(r)
-        if derivative:
+        if derivative and derivative_row(r):
             return derivative
         return mv(r) if direct_equity_row(r) else 0.0
     signed=sum(economic_exposure(r) for r in rows);gross=sum(abs(economic_exposure(r)) for r in rows);assets=sum(mv(r) for r in rows)
