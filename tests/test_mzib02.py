@@ -158,6 +158,12 @@ def test_malformed_and_duplicate_evidence_rejected():
     duplicate = cell.records + [dict(cell.records[-1])]
     with pytest.raises(ValueError, match="duplicate step"):
         validate_records(duplicate)
+    missing_reference = [record for record in cell.records if record.get("record_type") != "validation_reference"]
+    with pytest.raises(ValueError, match="validation_reference"):
+        validate_records(missing_reference)
+    missing_step = [record for record in cell.records if not (record.get("record_type") == "step" and record.get("arm") == "fixed_diversity" and record.get("query_index") == 0)]
+    with pytest.raises(ValueError, match="expected 16 steps"):
+        validate_records(missing_step)
 
 
 def synthetic_rows(errors):
