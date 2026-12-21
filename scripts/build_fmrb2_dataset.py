@@ -81,6 +81,13 @@ def build(
     download_cache: Path | None = None,
     force_rebuild: bool = False,
 ) -> dict:
+    canonical_exists = MANIFEST_PATH.exists() or (OUT_DIR.exists() and any(OUT_DIR.glob("*.csv")))
+    if canonical_exists and not force_rebuild:
+        raise FileExistsError(
+            "canonical FMRB-2 dataset already exists; refusing to overwrite immutable evidence. "
+            "Use --force-rebuild only after explicit provenance review."
+        )
+
     tmp = download_cache or _secure_default_cache()
     tmp.mkdir(parents=True, exist_ok=True)
     try:
@@ -89,13 +96,6 @@ def build(
             raise RuntimeError(f"download cache is not owned by current user: {tmp}")
     except (AttributeError, NotImplementedError):
         pass
-    canonical_exists = MANIFEST_PATH.exists() or (OUT_DIR.exists() and any(OUT_DIR.glob("*.csv")))
-    if canonical_exists and not force_rebuild:
-        raise FileExistsError(
-            "canonical FMRB-2 dataset already exists; refusing to overwrite immutable evidence. "
-            "Use --force-rebuild only after explicit provenance review."
-        )
-
     download_seconds: dict[str, float] = {}
     if not skip_download:
         with ThreadPoolExecutor(max_workers=n_jobs) as pool:
