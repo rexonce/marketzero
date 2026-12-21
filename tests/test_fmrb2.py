@@ -269,3 +269,18 @@ def test_fail_practical_and_fail_harm_taxonomy(monkeypatch):
     monkeypatch.setattr(fmrb2, "bootstrap_contrast", harm_boot)
     out = fmrb2.evaluate_policies(pd.DataFrame(columns=["asset", "month", "policy", "reward"]), b"root")
     assert out["decision"] == "FAIL-HARM"
+
+
+def test_power_replication_preserves_core_fmrb1_mechanism_constants():
+    from marketzero import fmrb1
+
+    assert fmrb2.ACTIONS == fmrb1.ACTIONS
+    assert fmrb2.MARGIN == fmrb1.MARGIN
+    assert fmrb2.TRAIN_BARS == fmrb1.TRAIN_BARS
+    assert fmrb2.CONTEXT_BARS == fmrb1.CONTEXT_BARS
+    assert fmrb2.RIDGE_ALPHA == fmrb1.RIDGE_ALPHA
+    assert fmrb2.CONTEXT_RIDGE_ALPHA == fmrb1.CONTEXT_RIDGE_ALPHA
+    assert fmrb2.ASSET_RESIDUAL_SHRINKAGE == fmrb1.ASSET_RESIDUAL_SHRINKAGE
+    assert fmrb2.BOOTSTRAP_REPLICATES == fmrb1.BOOTSTRAP_REPLICATES
+    assert len(fmrb2.VALIDATION_MONTHS) == 35
+    assert len(fmrb2.TRAIN_MONTHS) == 59
