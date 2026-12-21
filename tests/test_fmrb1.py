@@ -104,3 +104,20 @@ def test_month_block_bootstrap_duplicates_repeated_blocks():
     assert out["n"] == len(months)
     assert np.isfinite(out["mean"])
     assert out["conservative_interval"][0] <= out["conservative_interval"][1]
+
+
+def test_context_scaler_uses_only_development_contexts():
+    rows = []
+    for i in range(30):
+        asset = "BTCUSDT" if i < 15 else "ALGOUSDT"
+        offset = 0.0 if asset == "BTCUSDT" else 1000.0
+        rows.append({
+            "asset": asset,
+            "action": "simple_rev18",
+            "reward": 0.01,
+            **{f"ctx{k}": offset + i + k for k in range(1, 7)},
+        })
+    model = fmrb1.fit_context_action_model(pd.DataFrame(rows), "simple_rev18")
+    dev_values = np.array([[i + k for k in range(1, 7)] for i in range(15)])
+    np.testing.assert_allclose(model.mean, dev_values.mean(axis=0))
+    np.testing.assert_allclose(model.scale, dev_values.std(axis=0) + 1e-8)

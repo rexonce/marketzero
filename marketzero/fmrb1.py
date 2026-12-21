@@ -388,14 +388,23 @@ def fit_context_action_model(rows: pd.DataFrame, action: str) -> ContextActionMo
     X = sub[cols].to_numpy(dtype=float)
     y = sub.reward.to_numpy(dtype=float)
     ok = np.isfinite(X).all(axis=1) & np.isfinite(y)
+    sub = sub.loc[ok].copy()
     X, y = X[ok], y[ok]
     if len(y) == 0:
         return ContextActionModel(np.zeros(6), 0.0, np.zeros(6), np.ones(6), 0)
     intercept = float(np.mean(y))
     if len(y) < MIN_CONTEXT_OBS:
         return ContextActionModel(np.zeros(6), intercept, np.zeros(6), np.ones(6), len(y))
-    mean = X.mean(axis=0)
-    scale = X.std(axis=0) + 1e-8
+    # Feature scaling is anchored to the development programs. Validation
+    # outcomes may enter the regression memory after completion, but validation
+    # contexts must not move the coordinate system itself.
+    scaler_mask = sub.asset.isin(DEVELOPMENT_ASSETS).to_numpy()
+    if scaler_mask.sum() >= 2:
+        mean = X[scaler_mask].mean(axis=0)
+        scale = X[scaler_mask].std(axis=0) + 1e-8
+    else:
+        mean = np.zeros(6)
+        scale = np.ones(6)
     Z = np.clip((X - mean) / scale, -3.0, 3.0)
     model = Ridge(alpha=CONTEXT_RIDGE_ALPHA, fit_intercept=True)
     model.fit(Z, y)
