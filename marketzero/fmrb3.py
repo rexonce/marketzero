@@ -455,12 +455,16 @@ def pipeline_scaled_predictions(action: str, feats: dict[str, np.ndarray], ai: i
                                 start: int, stop_exclusive: int) -> np.ndarray:
     """Causal training-window z-scored pipeline predictions for combinations."""
     pred_pos = np.arange(start, stop_exclusive)
+    # Ridge labels at train_pos are fully realized before the episode. Simple
+    # deterministic signals have no forward label, so their scaling window can
+    # and must include the latest completed pre-episode bar.
     train_pos = np.arange(start - TRAIN_BARS - 1, start - 1)
+    signal_scale_pos = np.arange(start - TRAIN_BARS, start)
     if train_pos[0] < 0:
         return np.full(len(pred_pos), np.nan)
     if action == "simple_rev18":
         raw = -feats["ret18"][pred_pos, ai]
-        train = -feats["ret18"][train_pos, ai]
+        train = -feats["ret18"][signal_scale_pos, ai]
         ok = np.isfinite(train)
         if ok.sum() < 100:
             return np.full(len(pred_pos), np.nan)
@@ -469,7 +473,7 @@ def pipeline_scaled_predictions(action: str, feats: dict[str, np.ndarray], ai: i
         nscale = int(ok.sum())
     elif action == "simple_closepos":
         raw = -feats["close_pos"][pred_pos, ai]
-        train = -feats["close_pos"][train_pos, ai]
+        train = -feats["close_pos"][signal_scale_pos, ai]
         ok = np.isfinite(train)
         if ok.sum() < 100:
             return np.full(len(pred_pos), np.nan)

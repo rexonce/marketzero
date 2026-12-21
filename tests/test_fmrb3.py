@@ -23,6 +23,14 @@ def test_pipeline_training_cutoff(monkeypatch):
     assert captured["pred"].min() == 3000
 
 
+def test_simple_signal_scaling_includes_latest_preepisode_bar():
+    ret18 = np.zeros((3100, 1))
+    ret18[2999, 0] = -1000.0  # raw reversal signal is +1000 at the latest bar
+    out = fmrb3.pipeline_scaled_predictions("simple_rev18", {"ret18": ret18}, 0, 3000, 3001)
+    assert np.isfinite(out[0])
+    assert out[0] < 0.0
+
+
 def test_combination_requires_two_finite_components_and_averages_zscores():
     atomic = {
         "a": np.array([1.0, 2.0, np.nan, 1.0]),
