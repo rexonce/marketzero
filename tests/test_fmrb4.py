@@ -423,3 +423,13 @@ def test_validation_csv_writer_preserves_existing_scratch_file(tmp_path):
         mod.write_csv_lf_atomic(pd.DataFrame({"a": [1]}), tmp_path / "rows.csv")
     assert scratch.read_bytes() == b"preserve-me"
     assert not (tmp_path / "rows.csv").exists()
+
+
+def test_json_atomic_writer_preserves_existing_scratch_file(tmp_path):
+    out = tmp_path / "evaluation.json"
+    scratch = tmp_path / "evaluation.json.tmp"
+    scratch.write_bytes(b"preserve-me")
+    with pytest.raises(FileExistsError):
+        f.write_json_atomic(out, {"x": 1})
+    assert scratch.read_bytes() == b"preserve-me"
+    assert not out.exists()
