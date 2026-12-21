@@ -1,0 +1,19 @@
+{
+  "commitment_scheme": "SHA256 of the exact 32 raw private root bytes, without encoding or trailing newline",
+  "contamination_amendment_sha256": "bc9bc240cf3dabbc6088fd802ef5fd514df628c5057010159b13550b6574ae7b",
+  "created_utc": "2026-12-21T09:48:59.534421+00:00",
+  "data_manifest_sha256": "742620897327166ed7efb45f86177abd51fc234e399952366e5727c748ecd413",
+  "development_data_manifest_sha256": "986434ba7a918c0e4035ce9bfb61a4fc1a2f2a29d5d1cdd01a986e074d5196e2",
+  "event_type": "fmrb4_validation_root_commitment",
+  "implementation_freeze_commit_sha1": "63365e6bb7d892af56574a055340f69f4b4c8f14",
+  "implementation_freeze_sha256": "64a685fb8ef08571d317659f2ac420b295e457b699ceaf3417a51a1ab3c17a53",
+  "preregistration_sha256": "b81f2817c42ac2953f8382db741b186ffb39e841a3794020c3a07bb4d4f675fb",
+  "private_root_location": "outside repository; owner-only; not published or committed",
+  "protocol_version": "FMRB4-CONTRAST-SEL-v1.0",
+  "raw_close_gzip_sha256": "aa238f631aa65c0832b392cdeed77574771349aec5ccd18532af8302c91287dd",
+  "raw_close_manifest_sha256": "22f42d62f02079aa7b9c7066131562c1402734d6c1d79430066b357f88965114",
+  "raw_close_payload_sha256": "e65632ce32b0473e5ccc2318b6cba0bb0bbca67b7be1e8b3524151b2efb592dd",
+  "research_only": true,
+  "validation_outcome_generated": false,
+  "validation_root_commitment_sha256": "8e0041a4f5364550fba0ac6c782e46cfd8095dbe6ee426c9878563df17320516"
+}
