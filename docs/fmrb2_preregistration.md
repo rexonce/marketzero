@@ -130,6 +130,8 @@ Because the validation span has 35 months, the final non-overlapping calendar bl
 
 The bootstrap replicate count remains 10,000 and is seeded deterministically from the private validation root. The root is never printed, committed, or stored inside the repository.
 
+Scope of inference: the resampling envelope is a conservative dependence-sensitivity procedure for the realized panel of episode contrasts, not an exact finite-sample confidence procedure under every possible form of asset/time dependence. In particular, it does not re-simulate the adaptive controller's counterfactual learning trajectory: adaptive policy choices depend causally on prior outcomes, while the bootstrap treats realized policy rows as panel observations. Recent econometric work by Chiang, Hansen, and Sasaki on two-way clustering with serially correlated time effects also shows that arbitrary persistent common shocks can defeat standard two-way bootstrap/cluster methods. The joint bootstrap is therefore retained as a transparent conservative envelope, and residual inferential fragility must be reported rather than hidden.
+
 The oracle is diagnostic only. Realized episode-winner oracle headroom must not be interpreted as attainable causal headroom because winner's-curse noise selection is expected.
 
 ## 9. Frozen decision rules
