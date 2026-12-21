@@ -1,4 +1,12 @@
-"""Append exact funding settlement marks by following live mark-price tapes."""
+"""Append exact funding settlement marks by following live mark-price tapes.
+
+A settlement is emitted only after the observed tape time reaches the displayed
+funding boundary, and only when that boundary is still the active next-funding
+time in the latest pre-boundary tape row.  This intentionally does not infer
+settlement merely from a forward jump in next-funding time: stock-perp
+corporate-action feeds can oscillate between hourly and eight-hour schedules
+or cancel an interim hourly boundary before the boundary.
+"""
 from __future__ import annotations
 
 import argparse
@@ -39,6 +47,41 @@ def candidate_files(directory: Path) -> list[Path]:
         if path.exists() and path not in paths:
             paths.append(path)
     return paths
+
+
+def process_mark_observation(state: dict, observed: dict) -> list[dict]:
+    observations = state.setdefault("observations", {})
+    state.setdefault("latest", None)
+    boundary = int(observed["next_funding_ms"])
+    emitted = []
+    for due_boundary in sorted(list(observations)):
+        if due_boundary > int(observed["ms"]):
+            continue
+        final_observation = observations.pop(due_boundary)
+        latest_before = state.get("latest")
+        schedule_still_active = (
+            latest_before is not None
+            and int(latest_before["ms"]) < due_boundary
+            and int(latest_before["next_funding_ms"]) == due_boundary
+        )
+        if schedule_still_active and int(final_observation["ms"]) < due_boundary:
+            emitted.append({
+                "boundary_ms": due_boundary,
+                "ms": int(final_observation["ms"]),
+                "price": float(final_observation["price"]),
+                "rate": float(final_observation["rate"]),
+            })
+    if int(observed["ms"]) < boundary:
+        previous = observations.get(boundary)
+        if previous is None or int(observed["ms"]) > int(previous["ms"]):
+            observations[boundary] = observed
+    latest = state.get("latest")
+    if latest is None or int(observed["ms"]) >= int(latest["ms"]):
+        state["latest"] = observed
+    stale_boundaries = [key for key in observations if int(observed["ms"]) - int(key) > 86400000]
+    for stale_boundary in stale_boundaries:
+        observations.pop(stale_boundary, None)
+    return emitted
 
 
 def tail(symbol_set: set[str], mark_dir: Path, output: Path, poll_seconds: float) -> None:
@@ -89,21 +132,10 @@ def tail(symbol_set: set[str], mark_dir: Path, output: Path, poll_seconds: float
                     }
                 except (KeyError, TypeError, ValueError):
                     continue
-                old = last.get(symbol)
-                if int(observed["ms"]) >= int(observed["next_funding_ms"]):
-                    continue
-                if old and int(observed["next_funding_ms"]) < int(old["next_funding_ms"]):
-                    continue
-                if old and int(observed["next_funding_ms"]) == int(old["next_funding_ms"]) and int(observed["ms"]) <= int(old["ms"]):
-                    continue
-                if old and int(old["next_funding_ms"]) < int(observed["next_funding_ms"]) and int(old["ms"]) < int(old["next_funding_ms"]):
-                    events.setdefault(symbol, []).append({
-                        "boundary_ms": int(old["next_funding_ms"]),
-                        "ms": int(old["ms"]),
-                        "price": float(old["price"]),
-                        "rate": float(old["rate"]),
-                    })
-                last[symbol] = observed
+                state = last.setdefault(symbol, {})
+                emitted = process_mark_observation(state, observed)
+                if emitted:
+                    events.setdefault(symbol, []).extend(emitted)
             if events:
                 pending.append((events, detected))
             retrying = pending

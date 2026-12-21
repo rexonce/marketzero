@@ -184,10 +184,15 @@ def timestamp_missing_keys(rows: list[dict]) -> set[tuple[str, int]]:
         key = event_key(row)
         if key is None:
             continue
-        if row.get("event_type") == "bstock_multiplier_exact_precommitment" and row.get("block_unix") is None:
+        event_type = row.get("event_type")
+        if event_type == "bstock_multiplier_exact_precommitment_removed":
+            missing.discard(key)
+            confirmed.discard(key)
+        elif event_type == "bstock_multiplier_exact_precommitment" and row.get("block_unix") is None and key not in confirmed:
             missing.add(key)
-        elif row.get("event_type") == "bstock_multiplier_exact_precommitment_confirmed":
+        elif event_type == "bstock_multiplier_exact_precommitment_confirmed" and row.get("block_unix") is not None:
             confirmed.add(key)
+            missing.discard(key)
     return missing - confirmed
 
 
@@ -268,7 +273,7 @@ def scan_once(rpc_url: str, contracts: dict[str, str], out: Path, lookback_block
                     continue
                 if key not in seen:
                     new_rows.append(row)
-                elif key in missing_timestamps:
+                elif key in missing_timestamps and row.get("block_unix") is not None:
                     confirmations.append(confirmation_row(row))
                     missing_timestamps.discard(key)
             all_new_rows.extend(new_rows + confirmations)

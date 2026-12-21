@@ -58,6 +58,22 @@ def test_unconfirmed_legacy_checkpoint_is_rolled_back_once():
     assert coverage_checkpoint(legacy, confirmation_blocks=15) == 100
 
 
+def test_timestamp_missing_keys_ignores_timestampless_confirmation_rows():
+    from scripts.scan_bstock_multiplier_precommitments import timestamp_missing_keys
+    original = {"event_type": "bstock_multiplier_exact_precommitment", "transaction_hash": "0xabc", "log_index": 2, "block_unix": None}
+    bad_confirmation = {"event_type": "bstock_multiplier_exact_precommitment_confirmed", "transaction_hash": "0xabc", "log_index": 2, "block_unix": None}
+    assert timestamp_missing_keys([original, bad_confirmation]) == {("0xabc", 2)}
+
+
+def test_timestamp_missing_keys_retries_reinclusion_after_reorg_removal():
+    from scripts.scan_bstock_multiplier_precommitments import timestamp_missing_keys
+    original = {"event_type": "bstock_multiplier_exact_precommitment", "transaction_hash": "0xabc", "log_index": 2, "block_unix": None}
+    confirmation = {"event_type": "bstock_multiplier_exact_precommitment_confirmed", "transaction_hash": "0xabc", "log_index": 2, "block_unix": 123}
+    removal = {"event_type": "bstock_multiplier_exact_precommitment_removed", "transaction_hash": "0xabc", "log_index": 2}
+    reincluded = dict(original)
+    assert timestamp_missing_keys([original, confirmation, removal, reincluded]) == {("0xabc", 2)}
+
+
 def test_scan_once_backfills_missing_block_timestamp_without_overwrite(monkeypatch, tmp_path):
     import scripts.scan_bstock_multiplier_precommitments as scanner
 
