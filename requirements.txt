@@ -17,4 +17,4 @@ einops>=0.7
 pypdf>=4.0
 websockets>=12
 exchange-calendars>=4.5
-threadpoolctl>=3.0
+threadpoolctl>=3.5
