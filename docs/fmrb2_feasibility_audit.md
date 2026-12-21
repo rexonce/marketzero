@@ -46,8 +46,8 @@ The following rules were fixed as measurement/data-quality criteria, not as perf
 - maximum consecutive missing-bar run at most 12 four-hour bars;
 - strictly positive OHLC and nonnegative volume;
 - at least 90% expected bars in every validation episode month;
-- trailing 1,080 completed bars before 2024-01 must have median dollar volume of at least 100,000 USDT per four-hour bar (`log median dollar volume >= log(100000)`);
-- trailing one-bar log-return volatility over the same window must be at least `0.005` per four-hour bar.
+- trailing 1,080 causal panel-grid slots before 2024-01 must have median dollar volume of at least 100,000 USDT per four-hour bar (`log median dollar volume >= log(100000)`);
+- one-bar log-return volatility over adjacent valid closes in the same causal grid window must be at least `0.005` per four-hour bar.
 
 The liquidity and volatility floors exclude assets whose reversal measurements are dominated by illiquidity or near-constant prices. They are not profitability filters and were computed only from raw price/volume history before outcome generation.
 

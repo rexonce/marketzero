@@ -37,12 +37,17 @@ def audit_symbol(path: Path) -> dict:
         episode_min = min(episode_min, observed / expected_month)
 
     initial_end = pd.Timestamp("2024-01-01")
-    hist = df[df.index < initial_end].tail(1080)
+    initial_start = initial_end - pd.Timedelta(hours=4 * 1080)
+    initial_grid = pd.date_range(initial_start, initial_end, freq="4h", inclusive="left")
+    hist = df.reindex(initial_grid)
     close = hist.close.to_numpy(dtype=float)
     volume = hist.volume.to_numpy(dtype=float)
     dollar_volume = close * volume
-    finite_dv = np.isfinite(dollar_volume) & (dollar_volume > 0)
-    log_median_dv = float(np.log(np.median(dollar_volume[finite_dv]))) if finite_dv.any() else 0.0
+    if np.isfinite(dollar_volume).any():
+        median_dv = float(np.nanmedian(dollar_volume))
+        log_median_dv = float(np.log(median_dv)) if median_dv > 0 else float("-inf")
+    else:
+        log_median_dv = float("-inf")
     returns = np.log(close[1:] / close[:-1]) if len(close) > 1 else np.array([])
     return_vol = float(np.nanstd(returns)) if np.isfinite(returns).sum() > 10 else 0.0
 
