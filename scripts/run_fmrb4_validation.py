@@ -61,6 +61,14 @@ EXPECTED_VALIDATION_ASSETS = 421
 EXPECTED_EVALUATION_EPISODE_UPPER_BOUND = 421 * len(VALIDATION_MONTHS) - len(CONTAMINATED_VALIDATION_EPISODES)
 
 
+def write_csv_lf_atomic(df: pd.DataFrame, path: Path) -> None:
+    tmp = path.with_suffix(path.suffix + ".tmp")
+    payload = df.to_csv(index=False, lineterminator="\n").encode()
+    with open(tmp, "wb") as f:
+        f.write(payload)
+    os.replace(tmp, path)
+
+
 def acquire_output_lock(outdir: Path) -> tuple[int, Path]:
     outdir.mkdir(parents=True, exist_ok=True)
     lock_path = outdir / ".fmrb4_validation.lock"
@@ -218,8 +226,8 @@ def run(root_file: Path, jobs: int, outdir: Path = OUTDIR) -> dict:
 
         outcome_path = outdir / "outcome_matrix.csv"
         policy_path = outdir / "policy_rows.csv"
-        outcomes.to_csv(outcome_path, index=False, lineterminator="\n")
-        policy_rows.to_csv(policy_path, index=False, lineterminator="\n")
+        write_csv_lf_atomic(outcomes, outcome_path)
+        write_csv_lf_atomic(policy_rows, policy_path)
         oracle = oracle_diagnostics(outcomes, validation_assets)
         evaluated_keys = set(zip(policy_rows.asset.astype(str), policy_rows.month.astype(str)))
         evaluated_episode_count = len(evaluated_keys)

@@ -396,3 +396,16 @@ def test_rawclose_lock_write_failure_does_not_leave_stale_lock(tmp_path, monkeyp
     with pytest.raises(OSError):
         mod.acquire_build_lock()
     assert not (tmp_path / ".rawclose.lock").exists()
+
+
+def test_validation_csv_writer_is_atomic_lf_bytes(tmp_path):
+    import importlib.util
+    script = Path(__file__).resolve().parents[1] / "scripts" / "run_fmrb4_validation.py"
+    spec = importlib.util.spec_from_file_location("run_fmrb4_validation_test_csv", script)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    out = tmp_path / "rows.csv"
+    mod.write_csv_lf_atomic(pd.DataFrame({"a": [1], "b": ["x"]}), out)
+    raw = out.read_bytes()
+    assert raw == b"a,b\n1,x\n"
+    assert not (tmp_path / "rows.csv.tmp").exists()
