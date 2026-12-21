@@ -1,0 +1,24 @@
+{
+  "artifact_sha256": {
+    "evaluation.json": "cc0f50ea4dea9117278f831fe5f44b82029fc4ee1d94885e6ccac26e80923562",
+    "outcome_matrix.csv": "2cd64e4c3c7f9af190f006b944fb0f55396cbef01d859a3f40be3ece2524d100",
+    "policy_rows.csv": "aaa5086768547c084293108c571afba78f891d5479e1afb7f782458162176895"
+  },
+  "created_utc": "2026-12-21T06:49:47.272022+00:00",
+  "implementation_freeze_commit_sha1": "1bed1e6ce617bbaa521d8f339925c2594ba27b3d",
+  "note": "CSV/JSON artifacts in this directory created by the official run are immutable. This provenance file and descriptive diagnostics were generated after completion and do not alter them.",
+  "official_runtime_seconds": 401.679678440094,
+  "protocol": "FMRB3-COMBO-EB-v1.0",
+  "replay": {
+    "decision_equal": true,
+    "evaluation_allclose_1e12": true,
+    "evaluation_max_abs_diff": 4.7704895589362195e-18,
+    "policy_action_mismatches": 0,
+    "policy_keys_equal": true,
+    "policy_reward_allclose_1e12": true,
+    "policy_reward_max_abs_diff": 0.0,
+    "policy_shape_equal": true
+  },
+  "root_commitment_pr": "https://github.com/rexonce/marketzero/pull/81",
+  "validation_root_commitment_sha256": "1129f2643b6d8c53936fce248a3914952cfb2fd494b3f2ff7bd9851c50635ea8"
+}
