@@ -366,3 +366,16 @@ def test_rawclose_build_lock_rejects_concurrent_build(tmp_path, monkeypatch):
         mod.release_build_lock(fd, lock_path)
     fd2, lock_path2 = mod.acquire_build_lock()
     mod.release_build_lock(fd2, lock_path2)
+
+
+def test_rawclose_manifest_writer_uses_lf_bytes(tmp_path):
+    import importlib.util
+    script = Path(__file__).resolve().parents[1] / "scripts" / "build_fmrb4_raw_close_data.py"
+    spec = importlib.util.spec_from_file_location("build_fmrb4_raw_close_test_lf", script)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    out = tmp_path / "manifest.json"
+    mod.write_json_lf_atomic(out, {"b": 2, "a": 1})
+    raw = out.read_bytes()
+    assert b"\r" not in raw
+    assert raw.endswith(b"\n")

@@ -83,6 +83,15 @@ def fetch_raw_close(symbol: str, retries: int = 3) -> tuple[str, pd.Series]:
     raise RuntimeError(f"{symbol}: raw close download failed: {last_error}")
 
 
+def write_json_lf_atomic(path: Path, obj) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_suffix(path.suffix + ".tmp")
+    payload = (json.dumps(obj, indent=2, sort_keys=True) + "\n").encode()
+    with open(tmp, "wb") as f:
+        f.write(payload)
+    tmp.replace(path)
+
+
 def deterministic_gzip_write(path: Path, payload: bytes) -> str:
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_suffix(path.suffix + ".tmp")
@@ -135,9 +144,7 @@ def _main_impl(args: argparse.Namespace) -> int:
         "gzip_sha256": gzip_sha,
         "coverage": coverage,
     }
-    tmp = MANIFEST_PATH.with_suffix(".json.tmp")
-    tmp.write_text(json.dumps(manifest, indent=2, sort_keys=True) + "\n")
-    tmp.replace(MANIFEST_PATH)
+    write_json_lf_atomic(MANIFEST_PATH, manifest)
     print(json.dumps({"rows": len(wide), "symbols": len(symbols), "payload_sha256": payload_sha, "gzip_sha256": gzip_sha}, indent=2))
     return 0
 
