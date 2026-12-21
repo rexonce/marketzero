@@ -327,3 +327,25 @@ def test_future_dividend_back_adjustment_cannot_rewrite_liquidity_context():
     t = 100
     assert feats_before["dollarvol_med"][t, ai] == pytest.approx(feats_after["dollarvol_med"][t, ai], rel=1e-12)
     assert not np.allclose(panel.close[t, ai], panel2.close[t, ai])
+
+
+def test_placebo_permutation_preserves_contextual_training_sample():
+    rows = make_rows(n_months=3)
+    rows.loc[0, "ctx1"] = np.nan
+    long = f.build_contrast_long(rows)
+    out = f.permute_contexts_within_action(long, 123)
+    action = "lam0p0"
+    before = long[long.action == action]
+    after = out[out.action == action]
+
+    def eligible_keys(df):
+        ok = np.isfinite(df[f.CONTEXT_COLUMNS].to_numpy(float)).all(axis=1)
+        z = df.loc[ok]
+        return set(zip(z.asset, z.month, z.y.round(15)))
+
+    assert eligible_keys(before) == eligible_keys(after)
+    missing_before = before[~np.isfinite(before[f.CONTEXT_COLUMNS].to_numpy(float)).all(axis=1)]
+    first_missing = missing_before.iloc[0]
+    matching = after[(after.asset == first_missing.asset) & (after.month == first_missing.month) & (after.y == first_missing.y)]
+    assert len(matching) == 1
+    assert not np.isfinite(matching.iloc[0].ctx1)

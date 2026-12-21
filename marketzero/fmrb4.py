@@ -456,10 +456,18 @@ def permute_contexts_within_action(memory: pd.DataFrame, seed: int) -> pd.DataFr
     for action in out.action.unique():
         idx = np.where(out.action.to_numpy() == action)[0]
         if len(idx) > 1:
-            perm = rng.permutation(len(idx))
             original_positions = out.index[idx]
-            vals = out.loc[original_positions, CONTEXT_COLUMNS].to_numpy()[perm]
-            out.loc[original_positions, CONTEXT_COLUMNS] = vals
+            vals = out.loc[original_positions, CONTEXT_COLUMNS].to_numpy()
+            finite = np.isfinite(vals).all(axis=1)
+            # Rows with incomplete contexts are ineligible for contextual
+            # regression in both real and placebo memory. Permute only the
+            # eligible rows so the placebo changes context assignment without
+            # changing which rewards enter contextual training.
+            if finite.sum() > 1:
+                eligible_vals = vals[finite]
+                permuted = vals.copy()
+                permuted[finite] = eligible_vals[rng.permutation(len(eligible_vals))]
+                out.loc[original_positions, CONTEXT_COLUMNS] = permuted
     return out
 
 
