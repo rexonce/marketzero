@@ -158,6 +158,21 @@ def independent_stream_entropy(
     return [20261221, int(purpose_id), int(family_id), int(timing_id), int(cell), int(replicate), int(noise_channel_id)]
 
 
+def independent_stream_identifier(
+    *, purpose: str, family: str, timing: str, cell: int, replicate: int, noise_channel: str
+) -> str:
+    """Validator-side independent frozen stream identifier construction."""
+    purpose_ids = {"performance": 1, "integrity_fixture": 2, "history_metadata": 3}
+    family_ids = {"T": 1, "AT": 2, "N0": 3, "NSYM": 4}
+    timing_ids = {"not_applicable": 0, "target": 1, "slow": 2, "late": 3}
+    channel_ids = {"ordinary_epsilon": 1, "shared_audit_eta": 2, "placebo_R": 3, "policy_xi": 4, "integrity_corruption": 5}
+    return (
+        f"seed20261221/purpose{purpose_ids[purpose]}/family{family_ids[family]}"
+        f"/timing{timing_ids[timing]}/cell{int(cell)}/replicate{int(replicate)}"
+        f"/channel{channel_ids[noise_channel]}"
+    )
+
+
 def independent_generator(
     *, purpose: str, family: str, timing: str, cell: int, replicate: int, noise_channel: str
 ) -> np.random.Generator:

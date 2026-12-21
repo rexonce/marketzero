@@ -5,8 +5,9 @@ from pathlib import Path
 
 import pytest
 
+import artifacts
 import runner
-from statistical_rules import calibration_decision
+from statistical_rules import C_STAR, calibration_decision
 
 ROOT = Path(__file__).resolve().parents[1]
 FROZEN = ROOT / "prereg" / "dev_st_id_v2_preregistration.json"
@@ -125,3 +126,94 @@ def test_output_subdir_creation_failure_reaches_common_finalization(tmp_path, mo
     assert (output / "logs" / "run_status.json").exists()
     assert (output / "manifest" / "sha256_manifest.json").exists()
     assert result["artifact_validity"]["analysis_outputs_valid"] is False
+
+
+def _patch_controlled_success_path(monkeypatch):
+    def fake_generation(protocol, output_dir, failure_registry=None):
+        return {}
+
+    def passing_integrity(output_dir, failure_registry=None):
+        return {"all_pass": True, "records": []}
+
+    def fake_analysis(protocol, output_dir):
+        return {
+            "AT_TARGET_AUDIT1": {
+                "role": "confirmatory-test-fixture",
+                "references": {},
+                "contrasts": {
+                    "primary_informative_minus_placebo": {
+                        "mean": C_STAR,
+                        "ci_low": C_STAR - 0.01,
+                        "ci_high": C_STAR + 0.01,
+                        "n_blocks": 2,
+                        "direction": "INCONCLUSIVE",
+                        "magnitude": "NOT-ESTABLISHED",
+                    }
+                },
+            }
+        }
+
+    monkeypatch.setattr(runner, "generate_raw_evidence", fake_generation)
+    monkeypatch.setattr(runner, "run_integrity_controls", passing_integrity)
+    monkeypatch.setattr(runner, "analyze_performance_rows", fake_analysis)
+
+
+def test_manifest_failure_after_success_is_invalidated_everywhere(tmp_path, monkeypatch):
+    _patch_controlled_success_path(monkeypatch)
+    observed = {"saw_completed_status": False}
+
+    def broken_manifest(run_dir, manifest_path):
+        persisted = json.loads((Path(run_dir) / "logs" / "run_status.json").read_text(encoding="utf-8"))
+        observed["saw_completed_status"] = persisted["status"] == "COMPLETED"
+        raise OSError("injected manifest publication failure")
+
+    monkeypatch.setattr(artifacts, "write_hash_manifest", broken_manifest)
+    output = tmp_path / "run"
+    result = runner.run_all(FROZEN, output, LOCK)
+    assert observed["saw_completed_status"]
+    assert result["status"] == "INCONCLUSIVE-HARNESS"
+    assert result["artifact_validity"]["analysis_outputs_valid"] is False
+    assert result["artifact_validity"]["reason"] == "finalization_error"
+    persisted = json.loads((output / "logs" / "run_status.json").read_text(encoding="utf-8"))
+    assert persisted["status"] == "INCONCLUSIVE-HARNESS"
+    assert persisted["artifact_validity"]["analysis_outputs_valid"] is False
+    run_log = (output / "logs" / "run.log").read_text(encoding="utf-8")
+    assert "exit_status=INCONCLUSIVE-HARNESS" in run_log
+    assert "exit_status=COMPLETED" not in run_log
+    classification = json.loads((output / "analysis" / "classification.json").read_text(encoding="utf-8"))
+    assert classification["artifact_validity"]["analysis_outputs_valid"] is False
+    assert classification["direction"] is None
+    assert classification["magnitude"] is None
+    assert classification["structural_status"] is None
+
+
+def test_invalid_classification_fallback_can_never_complete(tmp_path, monkeypatch):
+    _patch_controlled_success_path(monkeypatch)
+    monkeypatch.setattr(runner, "classification_file_valid", lambda path: False)
+    output = tmp_path / "run"
+    result = runner.run_all(FROZEN, output, LOCK)
+    assert result["status"] == "INCONCLUSIVE-HARNESS"
+    assert result["artifact_validity"]["analysis_outputs_valid"] is False
+    persisted = json.loads((output / "logs" / "run_status.json").read_text(encoding="utf-8"))
+    assert persisted["status"] == "INCONCLUSIVE-HARNESS"
+    classification = json.loads((output / "analysis" / "classification.json").read_text(encoding="utf-8"))
+    assert classification["artifact_validity"]["reason"] == "missing_or_invalid_classification_fallback"
+    assert classification["direction"] is None
+    assert (output / "manifest" / "sha256_manifest.json").exists()
+
+
+def test_terminal_status_prioritizes_harness_over_calibration():
+    assert runner.terminal_status(["CALIBRATION-FAIL", "INCONCLUSIVE-HARNESS"], "CALIBRATION-FAIL") == "INCONCLUSIVE-HARNESS"
+    assert runner.terminal_status(["CALIBRATION-UNCERTAIN"], "CALIBRATION-UNCERTAIN") == "CALIBRATION-UNCERTAIN"
+
+
+def test_reserve_failure_other_than_file_exists_never_writes_output(tmp_path, monkeypatch):
+    def broken_reserve(output_dir):
+        raise PermissionError("injected reserve permission failure")
+
+    monkeypatch.setattr(runner, "reserve_exclusive_output_dir", broken_reserve)
+    output = tmp_path / "run"
+    result = runner.run_all(FROZEN, output, LOCK)
+    assert result["status"] == "INCONCLUSIVE-HARNESS"
+    assert result["artifact_validity"]["reason"] == "output_not_reserved"
+    assert not output.exists()

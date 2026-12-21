@@ -1,4 +1,4 @@
-# یادداشت پیاده‌سازی DEV-ST-ID-v2 — نسخهٔ R4
+# یادداشت پیاده‌سازی DEV-ST-ID-v2 — نسخهٔ R6
 
 شناسهٔ مجوز: `DEV-ST-ID-v2-AUTH-002`  
 پیش‌ثبت فریزشده: `e67bce8b09e77290755a5941e57bb94c428b9c40975166509ca63c7f35f01f36`  
@@ -6,7 +6,7 @@
 
 ## ۱. وضعیت اجرا
 
-این فضای کاری نسخهٔ اصلاحی R4 است. نسخه‌های R1، R2 و R3 در آرشیوهای مستقل و تاریخچهٔ مخزن حفظ شده‌اند و هیچ‌کدام بازنویسی نشده‌اند. در R4 طبق مجوز:
+این فضای کاری نسخهٔ اصلاحی R6 است. نسخه‌های R1، R2، R3، R4 و R5 در آرشیوهای مستقل و تاریخچهٔ مخزن حفظ شده‌اند و هیچ‌کدام بازنویسی نشده‌اند. در R6 طبق مجوز:
 
 - هیچ unit test یا pytest ای اجرا نشده است.
 - هیچ نمونهٔ تصادفی performance تولید نشده است.
@@ -19,13 +19,13 @@
 
 ## ۲. مبنای نسخه
 
-R4 بر پایهٔ R3 و کامیت ادغام‌شدهٔ مربوط به آن ساخته شده است. تغییرات عمدتاً در `src/artifacts.py`، `src/integrity.py`، `src/evaluator.py`، `src/runner.py` و کد تست هستند. نگاشت کامل به شناسه‌های ممیزی R3 در `audit_r3_to_r4_change_report_fa.md` آمده است؛ گزارش R2→R3 نیز برای حفظ lineage در بسته باقی مانده است.
+R6 بر پایهٔ R5 و کامیت ثبت‌شدهٔ مربوط به آن ساخته شده است. تغییرات اختصاصی R6 عمدتاً در `src/runner.py` و `tests/test_runner_failure_paths.py` هستند. نگاشت کامل به شناسه‌های ممیزی R5 در `audit_r5_to_r6_change_report_fa.md` آمده است؛ گزارش‌های قبلی نیز برای حفظ lineage در بسته باقی مانده‌اند.
 
-## ۳. اصلاحات کلیدی R4
+## ۳. اصلاحات کلیدی انباشته تا R6
 
-خلاصهٔ R4: مصرف `raw/episodes.jsonl` در analysis دیگر به ترتیب/پیوستگی رکوردها وابسته نیست؛ utilityها ابتدا با کلید کامل episode ذخیره و پس از احراز exact coverage مصرف می‌شوند. fixture تست audit بدون D12 اصلاح شد. رزرو output از ساخت زیرشاخه‌ها جدا شد و مسیرهای شکست پس از رزرو تا حد امکان به finalization مشترک می‌رسند. خروجی‌های JSON/CSV با write atomic منتشر می‌شوند و `artifact_validity` صراحت می‌کند که آیا مصنوعات تحلیلی قابل مصرف‌اند. کنترل RNG اکنون cell map، entropy ordering و بازسازی validator-side مستقل از helperهای generation را نیز شامل می‌شود.
+خلاصهٔ وضعیت انباشته: مصرف `raw/episodes.jsonl` در analysis دیگر به ترتیب/پیوستگی رکوردها وابسته نیست؛ utilityها ابتدا با کلید کامل episode ذخیره و پس از احراز exact coverage مصرف می‌شوند. fixture تست audit بدون D12 اصلاح شد. رزرو output از ساخت زیرشاخه‌ها جدا شد و مسیرهای شکست پس از رزرو تا حد امکان به finalization مشترک می‌رسند. خروجی‌های JSON/CSV با write atomic منتشر می‌شوند و `artifact_validity` صراحت می‌کند که آیا مصنوعات تحلیلی قابل مصرف‌اند. کنترل RNG اکنون cell map، entropy ordering و بازسازی validator-side مستقل از helperهای generation را نیز شامل می‌شود.
 
-فهرست اصلاحات زیرمجموعهٔ R3 که در R4 حفظ شده‌اند:
+فهرست اصلاحات ارثی R2 تا R4 که در R6 حفظ شده‌اند:
 
 1. مسیر geometric/no-audit دیگر audit delay را برای `timing=not_applicable` محاسبه نمی‌کند و action ممنوعهٔ `D12` در چنین مسیرهایی با خطای صریح متوقف می‌شود.
 2. visible packet باید action history را دقیقاً برای زمان‌های `0..t-1` پوشش دهد؛ gap، duplicate، truncation و missing feedback/audit مورد انتظار reject می‌شود.
@@ -42,6 +42,24 @@ R4 بر پایهٔ R3 و کامیت ادغام‌شدهٔ مربوط به آن �
 13. pytest default scope طوری محدود شده است که تست‌های `performance_noise` و `simulation` بدون مجوز صریح اجرا نشوند. negative runner tests مسیر generation را block می‌کنند.
 14. contradictionهای calibration test برطرف شده‌اند: overlap با مرز `[C*-delta_cal,C*+delta_cal]` و تماس دقیق با خارج هر دو `CALIBRATION-UNCERTAIN` هستند.
 
+
+## ۳.۱ اصلاحات اختصاصی R5 پس از ممیزی R4
+
+1. fixture تحلیل درهم‌ریخته حداقل دو بلوک مستقل دارد و معادل بودن نتیجهٔ تحلیل برای ورودی مرتب و درهم‌ریخته با مقدار دقیق contrast، تعداد بلوک و خروجی paired بررسی می‌شود.
+2. موفقیت نهایی فقط پس از اتمام موفق finalization و انتشار manifest معتبر است. در شکست finalization وضعیت بازگشتی هرگز `COMPLETED` نیست، run_status و classification تا حد امکان به حالت نامعتبر بازنویسی می‌شوند و CLI نمی‌تواند مسیر شکست finalization را موفق تلقی کند.
+3. `FileExistsError` فقط برای رزرو اولیهٔ مسیر خروجی مستقیماً re-raise می‌شود؛ شکست‌های post-reservation وارد finalization مشترک می‌شوند.
+4. شناسه‌های مورد انتظار provenance در evaluator و integrity fixture با `independent_stream_identifier` در validator ساخته می‌شوند، نه helper تولید.
+5. نمونهٔ کنترل ایستای entropy/stream-id از مؤلفه‌های متمایز `[20261221,1,4,3,7,6,5]` استفاده می‌کند تا جابه‌جایی ترتیب مؤلفه‌ها قابل‌تشخیص باشد و سازگاری generator/validator فقط در همان کنترل ایستا بررسی شود.
+
+
+## ۳.۲ اصلاحات اختصاصی R6 پس از ممیزی R5
+
+1. classification مفقود/نامعتبر پیش از ساخت وضعیت نهایی به شکست رسمی `INCONCLUSIVE-HARNESS` تبدیل می‌شود و دیگر نمی‌تواند با `COMPLETED` یا exit code صفر همراه شود.
+2. تعیین وضعیت پایانی با `terminal_status` از همهٔ علت‌های ثبت‌شده و با اولویت `LEAKAGE-INVALID`، `PROTOCOL-INVALID`، `INCONCLUSIVE-HARNESS`، سپس calibration انجام می‌شود.
+3. در شکست finalization فایل `run.log` نیز best-effort با وضعیت corrected بازنویسی می‌شود و classification نامعتبر با برچسب‌های تفسیری null منتشر می‌شود.
+4. تست منفی finalization اکنون مسیر موفق کنترل‌شده را بدون تولید دادهٔ واقعی فراهم می‌کند، `finalize_run` واقعی را حفظ می‌کند و شکست را در لایهٔ `write_hash_manifest` تزریق می‌کند؛ پیش از شکست اثبات می‌شود که run_status اولیه `COMPLETED` بوده است.
+5. پیش از رزرو موفق output هیچ marker روی مسیر خروجی نوشته نمی‌شود؛ شکست رزرو فقط در نتیجهٔ بازگشتی گزارش می‌شود.
+
 ## ۴. قراردادهای حفظ‌شده
 
 - RNG همچنان NumPy `2.2.6`، PCG64DXSM، public seed `20261221` و entropy order فریزشده است.
@@ -57,7 +75,7 @@ R4 بر پایهٔ R3 و کامیت ادغام‌شدهٔ مربوط به آن �
 
 ## ۶. محدودیت‌های صادقانه
 
-- صحت R4 هنوز توسط mentor audit تأیید نشده است.
+- صحت R6 هنوز توسط mentor audit تأیید نشده است.
 - compile/pyflakes evidence صحت runtime، correctness آماری یا readiness for execution را ثابت نمی‌کند.
 - هنوز هیچ اجرای تست، simulation، pilot یا evaluation مجاز نیست.
 - این پیاده‌سازی هیچ ادعایی دربارهٔ هوشمندی، انتقال دانش، profitability یا توانایی MarketZero ایجاد نمی‌کند.
