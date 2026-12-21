@@ -1095,9 +1095,9 @@ def classification_file_valid(
             return False
         if not isinstance(data["structural_status"], dict):
             return False
-        if data["direction"] not in {"POSITIVE", "NEGATIVE", "INCONCLUSIVE"}:
+        if not isinstance(data["direction"], str) or data["direction"] not in {"POSITIVE", "NEGATIVE", "INCONCLUSIVE"}:
             return False
-        if data["magnitude"] not in {"POSITIVE-PRACTICAL", "NEGATIVE-PRACTICAL", "EVIDENCE-OF-NEGLIGIBLE", "NOT-ESTABLISHED"}:
+        if not isinstance(data["magnitude"], str) or data["magnitude"] not in {"POSITIVE-PRACTICAL", "NEGATIVE-PRACTICAL", "EVIDENCE-OF-NEGLIGIBLE", "NOT-ESTABLISHED"}:
             return False
     else:
         if artifact_validity["analysis_outputs_valid"] is not False:

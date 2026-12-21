@@ -391,3 +391,29 @@ def test_classification_payload_comparison_is_type_sensitive(tmp_path):
         failure_causes=[],
         failure_registry=[],
     )
+
+
+@pytest.mark.parametrize("field,bad_value", [("direction", []), ("direction", {}), ("magnitude", []), ("magnitude", {})])
+def test_classification_validator_rejects_unhashable_label_types_without_exception(tmp_path, field, bad_value):
+    expected = {
+        "integrity": "PASS",
+        "identifiability": {"example": True},
+        "timing": {"target": "EARLY"},
+        "structural_status": {"example": "UNKNOWN"},
+        "direction": "INCONCLUSIVE",
+        "magnitude": "NOT-ESTABLISHED",
+        "failure_causes": [],
+        "failure_evidence": [],
+        "artifact_validity": {"analysis_outputs_valid": True, "reason": "fixture"},
+    }
+    malformed = json.loads(json.dumps(expected))
+    malformed[field] = bad_value
+    path = tmp_path / "classification.json"
+    runner.write_json(path, malformed)
+    assert runner.classification_file_valid(
+        path,
+        expected_payload=expected,
+        expected_status="COMPLETED",
+        failure_causes=[],
+        failure_registry=[],
+    ) is False

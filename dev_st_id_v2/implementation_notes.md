@@ -1,4 +1,4 @@
-# یادداشت پیاده‌سازی DEV-ST-ID-v2 — نسخهٔ R8
+# یادداشت پیاده‌سازی DEV-ST-ID-v2 — نسخهٔ R9
 
 شناسهٔ مجوز: `DEV-ST-ID-v2-AUTH-002`  
 پیش‌ثبت فریزشده: `e67bce8b09e77290755a5941e57bb94c428b9c40975166509ca63c7f35f01f36`  
@@ -6,7 +6,7 @@
 
 ## ۱. وضعیت اجرا
 
-این فضای کاری نسخهٔ اصلاحی R8 است. نسخه‌های R1، R2، R3، R4، R5، R6 و R7 در آرشیوهای مستقل و تاریخچهٔ مخزن حفظ شده‌اند و هیچ‌کدام بازنویسی نشده‌اند. در R8 طبق مجوز:
+این فضای کاری نسخهٔ اصلاحی R9 است. نسخه‌های R1، R2، R3، R4، R5، R6، R7 و R8 در آرشیوهای مستقل و تاریخچهٔ مخزن حفظ شده‌اند و هیچ‌کدام بازنویسی نشده‌اند. در R8 طبق مجوز:
 
 - هیچ unit test یا pytest ای اجرا نشده است.
 - هیچ نمونهٔ تصادفی performance تولید نشده است.
@@ -19,13 +19,13 @@
 
 ## ۲. مبنای نسخه
 
-R8 بر پایهٔ R7 و کامیت mergeشدهٔ مربوط به آن ساخته شده است. تغییرات اختصاصی R8 عمدتاً در `src/runner.py` و `tests/test_runner_failure_paths.py` هستند. نگاشت کامل به شناسه‌های ممیزی R7 در `audit_r7_to_r8_change_report_fa.md` آمده است؛ گزارش‌های قبلی نیز برای حفظ lineage در بسته باقی مانده‌اند.
+R9 بر پایهٔ R8 و کامیت pushشدهٔ مربوط به آن ساخته شده است. تغییرات اختصاصی R9 محدود به `src/runner.py` و `tests/test_runner_failure_paths.py` است. نگاشت کامل به شناسهٔ ممیزی R8 در `audit_r8_to_r9_change_report_fa.md` آمده است؛ گزارش‌های قبلی نیز برای حفظ lineage در بسته باقی مانده‌اند.
 
-## ۳. اصلاحات کلیدی انباشته تا R8
+## ۳. اصلاحات کلیدی انباشته تا R9
 
 خلاصهٔ وضعیت انباشته: مصرف `raw/episodes.jsonl` در analysis دیگر به ترتیب/پیوستگی رکوردها وابسته نیست؛ utilityها ابتدا با کلید کامل episode ذخیره و پس از احراز exact coverage مصرف می‌شوند. fixture تست audit بدون D12 اصلاح شد. رزرو output از ساخت زیرشاخه‌ها جدا شد و مسیرهای شکست پس از رزرو تا حد امکان به finalization مشترک می‌رسند. خروجی‌های JSON/CSV با write atomic منتشر می‌شوند و `artifact_validity` صراحت می‌کند که آیا مصنوعات تحلیلی قابل مصرف‌اند. کنترل RNG اکنون cell map، entropy ordering و بازسازی validator-side مستقل از helperهای generation را نیز شامل می‌شود.
 
-فهرست اصلاحات ارثی R2 تا R4 که در R8 حفظ شده‌اند:
+فهرست اصلاحات ارثی R2 تا R4 که در R9 حفظ شده‌اند:
 
 1. مسیر geometric/no-audit دیگر audit delay را برای `timing=not_applicable` محاسبه نمی‌کند و action ممنوعهٔ `D12` در چنین مسیرهایی با خطای صریح متوقف می‌شود.
 2. visible packet باید action history را دقیقاً برای زمان‌های `0..t-1` پوشش دهد؛ gap، duplicate، truncation و missing feedback/audit مورد انتظار reject می‌شود.
@@ -76,6 +76,11 @@ R8 بر پایهٔ R7 و کامیت mergeشدهٔ مربوط به آن ساخت�
 3. برای `COMPLETED` وجود payload، `integrity="PASS"`، `analysis_outputs_valid is True`، خالی بودن علت‌ها/شواهد و نوع معتبر برچسب‌های الزامی اجباری است؛ برای run نامعتبر artifact validity باید False و برچسب‌های تفسیری null باشند.
 4. امضای monkeypatch تست fallback به `lambda path, **kwargs: False` اصلاح شد و تست‌های مستقل برای ناسازگاری payload با terminal state و حساسیت نوعی اضافه شدند.
 
+
+## ۳.۵ اصلاح اختصاصی R9 پس از ممیزی R8
+
+پیش از membership در مجموعهٔ برچسب‌های مجاز، string بودن `direction` و `magnitude` کنترل شد تا JSON خوانا با list/dict در این فیلدها به `TypeError` تبدیل نشود و validator تصمیم کنترل‌شدهٔ `False` بدهد. یک تست پارامتری صرفاً نوشته شد که هر چهار حالت `direction=[]`، `direction={}`، `magnitude=[]` و `magnitude={}` را پوشش دهد؛ این تست اجرا نشده است.
+
 ## ۴. قراردادهای حفظ‌شده
 
 - RNG همچنان NumPy `2.2.6`، PCG64DXSM، public seed `20261221` و entropy order فریزشده است.
@@ -91,7 +96,7 @@ R8 بر پایهٔ R7 و کامیت mergeشدهٔ مربوط به آن ساخت�
 
 ## ۶. محدودیت‌های صادقانه
 
-- صحت R8 هنوز توسط mentor audit تأیید نشده است.
+- صحت R9 هنوز توسط mentor audit تأیید نشده است.
 - compile/pyflakes evidence صحت runtime، correctness آماری یا readiness for execution را ثابت نمی‌کند.
 - هنوز هیچ اجرای تست، simulation، pilot یا evaluation مجاز نیست.
 - این پیاده‌سازی هیچ ادعایی دربارهٔ هوشمندی، انتقال دانش، profitability یا توانایی MarketZero ایجاد نمی‌کند.
