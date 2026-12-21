@@ -55,9 +55,14 @@ def leverage_snapshot(symbols: set[str], timeout: float = 20.0) -> dict:
     return row
 
 
-def append_snapshot(path: Path, row: dict) -> bool:
+def append_snapshot(path: Path, row: dict, dedupe_unchanged: bool = False) -> bool:
+    """Append an observation snapshot.
+
+    Default is intentionally not semantic deduplication: unchanged rows are
+    still causal evidence that the public brackets were observed at that time.
+    """
     path.parent.mkdir(parents=True, exist_ok=True)
-    if path.exists():
+    if dedupe_unchanged and path.exists():
         with path.open("r", encoding="utf-8") as handle:
             for line in reversed(handle.read().splitlines()):
                 try:
@@ -80,9 +85,10 @@ def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--output", type=Path, default=Path("/home/ubuntu/repos/marketzero/artifacts/binance_leverage_bracket_snapshots.jsonl"))
     parser.add_argument("--symbols", nargs="*", default=sorted(DEFAULT_SYMBOLS))
+    parser.add_argument("--dedupe-unchanged", action="store_true", help="append only when contract parameters change")
     args = parser.parse_args()
     row = leverage_snapshot(set(args.symbols))
-    appended = append_snapshot(args.output, row)
+    appended = append_snapshot(args.output, row, dedupe_unchanged=args.dedupe_unchanged)
     print(json.dumps({"appended": appended, "sha256": row["sha256"], "symbols": len(row["symbols"]), "missing": row["missing_symbols"]}, sort_keys=True))
     return 0
 

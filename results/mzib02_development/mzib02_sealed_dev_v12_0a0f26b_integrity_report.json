@@ -1,0 +1,90 @@
+{
+  "all_integrity_checks_pass": true,
+  "blocks": 12,
+  "budget": 48,
+  "created_utc": "2026-12-20T16:27:56.456300+00:00",
+  "development_cells": 48,
+  "environment": {
+    "cpu_count": 8,
+    "git_revision": "0a0f26bb91f4833986db93998ae9dbac83ab15ef",
+    "machine": "devin-box",
+    "numpy_version": "2.2.6",
+    "platform": "Linux-6.8.0-1060-aws-x86_64-with-glibc2.35",
+    "python_version": "3.10.12 (main, Aug 31 2026, 10:18:17) [GCC 11.4.0]",
+    "scipy_version": "1.15.3",
+    "source_file_sha256": {
+      "docs/mzib0_2_preregistration.md": "566b03e1d8281845893adb7700daeff0c0db61a2ac498adadc4317bb2a7adfef",
+      "marketzero/mzib.py": "1e2bd249440fcb151f6221052c94f6ef9f891f18b199179b035b8d8a2689ca1c",
+      "marketzero/mzib02.py": "c0be20a6ac30110006bd4686535a39c31df00ae812705b7652007dd64ce788a8",
+      "scripts/check_mzib02_development.py": "fcfc0866a10a0e4d13a56612c89764631b7e30e8fbda00212d41bbb16dd8922a",
+      "scripts/run_mzib02_validation.py": "901e21057b8c59776fdef64688461cc0f1444b77e3a50ceef84102c60fbd27ff",
+      "tests/test_mzib02.py": "399081fd6618f771f784deeab04468c75ab1ccf48b235f395dae0870998d1764"
+    },
+    "thread_environment": {
+      "MKL_NUM_THREADS": null,
+      "NUMEXPR_NUM_THREADS": null,
+      "OMP_NUM_THREADS": null,
+      "OPENBLAS_NUM_THREADS": null,
+      "VECLIB_MAXIMUM_THREADS": null
+    }
+  },
+  "event_type": "mzib02_development_integrity_report",
+  "evidence": {
+    "compressed_bytes": 2704634,
+    "compressed_sha256": "cba96950db0117893b925dcf55c438c88511f1e819d5fafd5aa33d62668ca48a",
+    "path": "results/mzib02_development/mzib02_sealed_dev_v12_0a0f26b_evidence.jsonl.gz",
+    "raw_bytes": 9437688,
+    "raw_sha256": "9c2d351575f5cc3f520f289eeda17f74a4be8718265fff38f3e65e3040fad337",
+    "within_validation_cap": true
+  },
+  "evidence_records": 11857,
+  "integrity_checks": {
+    "arm_execution_order_invariance": true,
+    "candidate_pool_identity": true,
+    "cartesian_grid_accepts_complete_fixture": true,
+    "committee_stream_identity": true,
+    "deterministic_replay": true,
+    "donor_intervention_boundary": true,
+    "donor_intervention_replays_changed_donor": true,
+    "duplicate_evidence_rejected": true,
+    "duplicate_grid_rejected": true,
+    "evidence_schema_accepts_valid_records": true,
+    "ghost_matches_donor_coordinates": true,
+    "identical_twin_coordinates": true,
+    "identical_twin_score": true,
+    "malformed_evidence_rejected": true,
+    "missing_grid_rejected": true,
+    "shared_prefix": true,
+    "target_intervention_boundary": true,
+    "validation_information_isolation": true
+  },
+  "max_rss_bytes_current_process": 141807616,
+  "official_validation_authorized": false,
+  "projected_validation": {
+    "block_ratio_vs_12_block_development": 12.0,
+    "hard_evidence_cap_bytes": 104857600,
+    "hard_memory_cap_bytes": 8589934592,
+    "hard_wall_clock_cap_seconds": 10800,
+    "linear_compressed_evidence_projection_bytes": 32455608,
+    "linear_wall_time_projection_seconds_at_measured_rate": 449.72085998399416
+  },
+  "protocol_version": "MZIB02-SCIENCE-v1.2",
+  "query_accounting": {
+    "development_grid_queries": 11520,
+    "integrity_fixture_logical_queries": 560,
+    "integrity_fixture_preregistered_cap": 560,
+    "interpretation": "integrity probes are non-inferential correctness fixtures outside the experimental grid interaction count but inside wall/memory resource measurement",
+    "total_logical_evaluations": 12080
+  },
+  "research_only": true,
+  "resource_checks": {
+    "development_memory_within_8_gib_current_process": true,
+    "development_wall_within_30_minutes": true,
+    "integrity_fixture_queries_within_preregistered_cap": true,
+    "projected_validation_evidence_within_100_mib": true,
+    "projected_validation_wall_within_3_hours": true
+  },
+  "target_episode_rows": 192,
+  "validation_count": 512,
+  "wall_time_seconds": 37.47673833199951
+}

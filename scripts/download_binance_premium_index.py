@@ -10,6 +10,7 @@ import argparse
 import io
 import json
 import zipfile
+from datetime import timedelta
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 
@@ -95,6 +96,32 @@ def fetch_binance_rwa_symbols(timeout: float = 20.0) -> set[str]:
     }
 
 
+
+
+def us_equity_weekend_transition_times(start: pd.Timestamp, end: pd.Timestamp) -> list[pd.Timestamp]:
+    """UTC Friday-20:00-ET/Sunday-20:00-ET session transitions near an interval.
+
+    This is the exact transition schedule represented by ``us_equity_offhours_mask``;
+    it intentionally does not add holidays or intraweek closures because the mask
+    does not model them either.
+    """
+    ny = ZoneInfo("America/New_York")
+    start_ts = pd.Timestamp(start)
+    end_ts = pd.Timestamp(end)
+    start_ny = start_ts.tz_convert(ny) if start_ts.tzinfo is not None else start_ts.tz_localize("UTC").tz_convert(ny)
+    end_ny = end_ts.tz_convert(ny) if end_ts.tzinfo is not None else end_ts.tz_localize("UTC").tz_convert(ny)
+    first_date = (start_ny - pd.Timedelta(days=3)).date()
+    last_date = (end_ny + pd.Timedelta(days=3)).date()
+    transitions = []
+    day = first_date
+    while day <= last_date:
+        if day.weekday() in (4, 6):  # Friday open of off-hours, Sunday close
+            local = pd.Timestamp(day.year, day.month, day.day, 20, tz=ny)
+            transitions.append(local.tz_convert("UTC"))
+        day += timedelta(days=1)
+    return sorted(transitions)
+
+
 def us_equity_offhours_mask(index: pd.DatetimeIndex, effective_start: pd.Timestamp | None = None) -> pd.Series:
     """Approximate Binance's US-equity weekend Orderbook-EWMA off-hours window.
 
@@ -152,9 +179,13 @@ def reconstruct_funding_from_premium(
         if len(win) < 2 or coverage < float(min_coverage):
             continue
         x = win.to_numpy(dtype=float)
-        # Equal-count one-minute bins approximate the equally weighted underlying
-        # sample sequence; gaps are reported through coverage rather than hidden.
-        weights = np.arange(1, len(x) + 1, dtype=float)
+        # Preserve each minute's true position in the funding interval.  Renumbering
+        # only the surviving minutes would compress gaps and overweight later holes.
+        # Equal-count one-minute bins still approximate the underlying five-second
+        # sample sequence, so this correction is necessary but not sufficient for
+        # exact archival reproduction.
+        minute_positions = ((win.index - (end - step)).total_seconds() // 60).astype(float) + 1.0
+        weights = minute_positions.to_numpy(dtype=float)
         avg_premium = float(np.dot(x, weights) / weights.sum())
         raw_rate = avg_premium + float(np.clip(interest_rate - avg_premium, -clamp_width, clamp_width))
         rows.append({
@@ -164,6 +195,8 @@ def reconstruct_funding_from_premium(
             "average_premium_index": avg_premium,
             "coverage": float(coverage),
             "mean_samples_per_minute": float(counts.loc[win.index].mean()),
+            "epistemic_mode": "mechanism_reconstruction",
+            "weighting_scheme": "true_minute_positions_gap_preserving_v0_2",
             "reconstruction_note": "zero-interest TradFi scenario with weekend off-hours premium halved after 2026-12-03 03:30 UTC; excludes holidays, maintenance-margin funding cap/floor and any special dividend funding",
         })
     return pd.DataFrame(rows)

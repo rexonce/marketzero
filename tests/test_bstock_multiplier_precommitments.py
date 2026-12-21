@@ -1,3 +1,5 @@
+import json
+
 from scripts.scan_bstock_multiplier_precommitments import contracts_from_assets, coverage_checkpoint, covered_contract_symbols, data_words, seen_keys
 
 
@@ -70,3 +72,36 @@ def test_timestamp_missing_keys_retries_reinclusion_after_reorg_removal():
     removal = {"event_type": "bstock_multiplier_exact_precommitment_removed", "transaction_hash": "0xabc", "log_index": 2}
     reincluded = dict(original)
     assert timestamp_missing_keys([original, confirmation, removal, reincluded]) == {("0xabc", 2)}
+
+
+def test_scan_once_backfills_missing_block_timestamp_without_overwrite(monkeypatch, tmp_path):
+    import scripts.scan_bstock_multiplier_precommitments as scanner
+
+    out = tmp_path / "events.jsonl"
+    direct = {
+        "event_type": "bstock_multiplier_exact_precommitment",
+        "symbol": "AAA",
+        "transaction_hash": "0xabc",
+        "log_index": 2,
+        "block_number": 190,
+        "block_unix": None,
+    }
+    out.write_text(json.dumps(direct) + "\n")
+    contracts = {"AAA": "0x" + "a" * 40}
+    scanned = dict(direct, block_unix=1234, lead_seconds=3600)
+
+    monkeypatch.setattr(scanner, "rpc_batch", lambda *args, **kwargs: [{"result": hex(200)}])
+    monkeypatch.setattr(scanner, "scan_range_logs", lambda *args, **kwargs: ([("AAA", {"fake": "log"})], []))
+    monkeypatch.setattr(scanner, "event_rows", lambda *args, **kwargs: [scanned])
+
+    result = scanner.scan_once("rpc", contracts, out, lookback_blocks=10, confirmation_blocks=0)
+    rows = [json.loads(line) for line in out.read_text().splitlines()]
+    original = rows[0]
+    confirmations = [row for row in rows if row.get("event_type") == "bstock_multiplier_exact_precommitment_confirmed"]
+
+    assert result["new_events"] == 0
+    assert original["block_unix"] is None
+    assert len(confirmations) == 1
+    assert confirmations[0]["block_unix"] == 1234
+    assert confirmations[0]["lead_seconds"] == 3600
+    assert confirmations[0]["transaction_hash"] == "0xabc"

@@ -25,7 +25,8 @@ def sharpe(returns: np.ndarray, periods: int = 365, rf: float = 0.0) -> float:
 
 
 def max_drawdown(returns: np.ndarray) -> float:
-    eq = equity_curve(returns)
+    # A loss on the first bar is a drawdown from starting capital, too.
+    eq = np.r_[1.0, equity_curve(returns)]
     peak = np.maximum.accumulate(eq)
     return float((1.0 - eq / peak).max())
 
@@ -44,13 +45,12 @@ def hit_rate(returns: np.ndarray) -> float:
 
 
 def sortino(returns: np.ndarray, periods: int = 365, rf: float = 0.0) -> float:
-    """Mean/downside-deviation, annualized -- penalizes only harmful vol."""
+    """Annualized excess / downside RMS over ALL periods, target rf/period."""
     r = np.asarray(returns, dtype=np.float64)
     if len(r) < 2:
         return 0.0
     excess = r - rf / periods
-    downside = excess[excess < 0]
-    dd = downside.std(ddof=1) if len(downside) > 1 else 0.0
+    dd = np.sqrt(np.mean(np.minimum(excess, 0.0) ** 2))
     if dd < 1e-12:
         return 0.0
     return float(np.sqrt(periods) * excess.mean() / dd)

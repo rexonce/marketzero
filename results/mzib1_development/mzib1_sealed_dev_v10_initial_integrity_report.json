@@ -1,0 +1,83 @@
+{
+  "all_integrity_checks_pass": true,
+  "candidate_count": 256,
+  "committee_size": 5,
+  "created_utc": "2026-12-20T18:04:51.709335+00:00",
+  "development_fixture_oracle_policy_not_data_dependent": "fixed_diversity",
+  "efficacy_analysis_performed": false,
+  "environment": {
+    "cpu_count": 8,
+    "git_revision": "61e9e72742517cf5b838f7d294fce6dd6519d507",
+    "machine": "devin-box",
+    "numpy_version": "2.2.6",
+    "platform": "Linux-6.8.0-1060-aws-x86_64-with-glibc2.35",
+    "python_version": "3.10.12 (main, Aug 31 2026, 10:18:17) [GCC 11.4.0]",
+    "scipy_version": "1.15.3",
+    "source_file_sha256": {
+      "docs/mzib1_cross_episode_preregistration.md": "934ee415ea0cd2e7f684e35200ad2aa394251a18365f6d8cf037172220f0b5bb",
+      "marketzero/mzib.py": "1e2bd249440fcb151f6221052c94f6ef9f891f18b199179b035b8d8a2689ca1c",
+      "marketzero/mzib02.py": "c0be20a6ac30110006bd4686535a39c31df00ae812705b7652007dd64ce788a8",
+      "marketzero/mzib1.py": "f606eda982aa90cd8d2684f01936b1a0c870f650759f6aed1727820834e352b6",
+      "scripts/check_mzib1_development.py": "0c1fa7033aac1431bbd26b559149e7c4f833d3d86839de2c05a9aa5fa6b12946",
+      "scripts/run_mzib1_validation.py": "2a4081ef569a27a8b4cdb1bf1e5a47890f1442308302d988473e6f43ca3372a0",
+      "tests/test_mzib1.py": "73cd966d0641ca4cda7434024168f08bd4d8598fac2185c6b41cab7c4791f6d4"
+    }
+  },
+  "episodes_per_program": 96,
+  "epsilon": 0.1,
+  "event_type": "mzib1_development_integrity_report",
+  "evidence": {
+    "compressed_bytes": 3749308,
+    "compressed_sha256": "d9947e5a8a9f5f1f9f21dfb83a9b8bedba8588bc750c4afbd5f903e438b29d59",
+    "path": "results/mzib1_development/mzib1_sealed_dev_v10_initial_evidence.jsonl.gz",
+    "raw_bytes": 13814814,
+    "raw_sha256": "864c5515b4b6ad035ca3dd0cea158c0e06f9561cb173fb6e844be71fa1cab21d",
+    "within_validation_cap": true
+  },
+  "final_quarter_start": 72,
+  "integrity_checks": {
+    "chosen_reward_can_change_policy": true,
+    "compact_evidence_accepts_valid_records": true,
+    "controller_actions_do_not_mutate_low_level": true,
+    "controller_deterministic_replay": true,
+    "controller_execution_order_invariant": true,
+    "deterministic_low_level_replay": true,
+    "development_audit_step_rows_exact": true,
+    "development_controller_row_count_exact": true,
+    "development_policy_row_count_exact": true,
+    "duplicate_evidence_rejected": true,
+    "family_triplets_complete": true,
+    "fixed_label0_constant": true,
+    "low_level_arm_order_invariant": true,
+    "malformed_evidence_rejected": true,
+    "meta_initial_sweep_exact": true,
+    "permutation_varies_across_development_programs": true,
+    "policy_permutation_valid": true,
+    "preregistration_hash_matches": true,
+    "semantic_label_mapping_consistent": true,
+    "sweep_initial_sweep_exact": true,
+    "unchosen_reward_invisible": true,
+    "validation_information_isolation": true
+  },
+  "low_level_interactions": 82944,
+  "max_rss_bytes_current_process": 118976512,
+  "preregistration_sha256": "934ee415ea0cd2e7f684e35200ad2aa394251a18365f6d8cf037172220f0b5bb",
+  "programs": 6,
+  "projected_validation": {
+    "hard_memory_cap_bytes": 8589934592,
+    "hard_wall_clock_cap_seconds": 10800,
+    "interaction_ratio_vs_development": 10.666666666666666,
+    "linear_wall_time_projection_seconds_at_measured_rate": 3182.1711265599974
+  },
+  "protocol_version": "MZIB1-CRPL-SCIENCE-v1.0",
+  "query_budget": 48,
+  "research_only": true,
+  "resource_checks": {
+    "development_wall_under_30_minutes": true,
+    "evidence_within_validation_cap": true,
+    "memory_under_8gib": true
+  },
+  "validation_count": 512,
+  "wall_time_seconds": 298.3285431149998,
+  "warm_prefix": 12
+}

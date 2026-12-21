@@ -4,6 +4,7 @@ from __future__ import annotations
 import argparse
 import json
 import sys
+import time
 from datetime import timezone
 from pathlib import Path
 
@@ -25,6 +26,17 @@ from scripts.validate_binance_funding_forecast import (
     spot_volume_frame,
 )
 from scripts.validate_binance_samevenue_carry import LEVERAGED_OR_INVERSE_SYMBOLS
+from scripts.binance_live_basis_gate import evaluate_basis_gate, load_live_basis_quotes
+
+
+
+def utc_epoch_ms(ts: pd.Timestamp) -> int:
+    return int((as_naive_utc(ts) - pd.Timestamp("1970-01-01")).total_seconds() * 1000)
+
+
+def require_before_boundary(timestamp_ms: int, boundary: pd.Timestamp, label: str) -> None:
+    if int(timestamp_ms) >= utc_epoch_ms(boundary):
+        raise ValueError(f"{label} is not causally before decision boundary {boundary.isoformat()}")
 
 
 def train_funding_forecast_model(features: pd.DataFrame):
@@ -144,7 +156,7 @@ def main() -> int:
     root = Path(args.artifact_root)
     created = pd.Timestamp.utcnow().tz_localize(None)
     boundary = as_naive_utc(args.boundary) if args.boundary else next_decision_boundary(created)
-    data_end = as_naive_utc(args.data_end) if args.data_end else created.normalize()
+    data_end = as_naive_utc(args.data_end) if args.data_end else created.normalize() - pd.Timedelta(days=1)
     train_end = as_naive_utc(args.train_end)
     if boundary <= created:
         raise ValueError("decision boundary must be in the future")
@@ -153,6 +165,28 @@ def main() -> int:
     symbols = json.loads(Path(args.universe).read_text())["overlap_symbols"]
     train_features, current_features, _ = build_forecast_features(root, symbols, data_end, train_end)
     weights, selected, meta = select_forecast_gated_carry(train_features, current_features, root, data_end)
+    basis_gate = {"enabled": True, "symbols": {}, "error": "no funding-selected candidates"}
+    basis_weights = {}
+    basis_selected = []
+    if selected:
+        candidate_symbols = [str(row["symbol"]) for row in selected]
+        try:
+            asof_ms = int(time.time() * 1000)
+            require_before_boundary(asof_ms, boundary, "live basis signal timestamp")
+            live_quotes = load_live_basis_quotes(root, candidate_symbols, asof_ms, 3_600_000)
+            basis_gate = evaluate_basis_gate(live_quotes, candidate_symbols, asof_ms)
+            passed = {symbol for symbol, row in (basis_gate.get("symbols") or {}).items() if row.get("pass")}
+            basis_weights = {symbol: weight for symbol, weight in weights.items() if symbol in passed}
+            basis_selected = [row for row in selected if str(row["symbol"]) in passed]
+        except Exception as exc:  # noqa: BLE001 - optional gate must fail closed, not block the funding-only freeze
+            basis_gate = {"enabled": True, "symbols": {}, "error": str(exc)[:300]}
+            basis_weights = {}
+            basis_selected = []
+    basis_meta = {
+        "cash_weight": float(max(0.0, 1.0 - sum(basis_weights.values()))),
+        "basis_gate": basis_gate,
+        "comparison_note": "uses the same per-name weights as the funding-only portfolio; excluded weight remains cash so the incremental effect is entry selection rather than leverage scaling",
+    }
     record = {
         "decision_boundary": boundary.isoformat(),
         "created_utc": created.replace(tzinfo=timezone.utc).isoformat(),
@@ -163,17 +197,24 @@ def main() -> int:
             "feature_end": data_end.isoformat(),
             "train_end": train_end.isoformat(),
         },
-        "causal_note": "weekly ridge forecasts are trained only on completed pre-December targets; the frozen portfolio uses causal features ending before the immutable decision boundary and unallocated weight is cash",
+        "causal_note": "weekly ridge forecasts are trained only on completed pre-December targets; default features end at the last fully completed daily archive boundary (conservatively lagged one day because Binance publication is delayed), and unallocated weight is cash",
         "structural_break_note": "Binance off-hours funding-coefficient rules changed in December, so this is a distribution-shift stress test rather than a validated production model",
         "corporate_action_note": "leveraged/inverse ETF-like tickers are excluded, but ordinary equity corporate actions, trading pauses, liquidation, rounding, exact depth, and margin risk remain unresolved",
+        "live_basis_note": "the parallel basis-gated portfolio uses synchronized receive-time top-of-book evidence captured before freeze; it is a fixed entry-timing rule and missing live evidence fails closed",
         "portfolios": {
             "funding_forecast_financing_gated_static": {
                 "weights": weights,
                 "selection": selected,
                 "gate": meta,
-            }
+            },
+            "funding_forecast_basis_gated_static": {
+                "weights": basis_weights,
+                "selection": basis_selected,
+                "gate": basis_meta,
+            },
         },
     }
+    require_before_boundary(int(time.time() * 1000), boundary, "immutable decision write time")
     path = Path(args.decisions)
     if path.exists():
         for line in path.read_text().splitlines():
@@ -188,7 +229,14 @@ def main() -> int:
     path.parent.mkdir(parents=True, exist_ok=True)
     with path.open("a", encoding="utf-8") as fh:
         fh.write(json.dumps(record, separators=(",", ":")) + "\n")
-    print(json.dumps({"boundary": record["decision_boundary"], "weights": weights, "cash_weight": meta["cash_weight"], "selected": [x["symbol"] for x in selected]}, indent=2))
+    print(json.dumps({
+        "boundary": record["decision_boundary"],
+        "weights": weights,
+        "cash_weight": meta["cash_weight"],
+        "selected": [x["symbol"] for x in selected],
+        "basis_gated_weights": basis_weights,
+        "basis_gated_selected": [x["symbol"] for x in basis_selected],
+    }, indent=2))
     return 0
 
 

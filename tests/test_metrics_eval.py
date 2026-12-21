@@ -19,6 +19,14 @@ def test_metrics_on_known_sequences():
     assert M.max_drawdown(r2) == pytest.approx(0.5)
 
 
+def test_drawdown_counts_initial_loss_and_sortino_uses_all_periods():
+    r = np.array([-0.10, 0.0, 0.0])
+    assert M.max_drawdown(r) == pytest.approx(1.0 - np.exp(-0.10))
+    excess = r
+    expected_dd = np.sqrt(np.mean(np.minimum(excess, 0.0) ** 2))
+    assert M.sortino(r) == pytest.approx(np.sqrt(365) * excess.mean() / expected_dd)
+
+
 def test_summary_keys():
     s = M.summary(np.random.default_rng(0).normal(0.001, 0.02, 300))
     assert {"total_return", "cagr", "sharpe", "max_drawdown", "hit_rate"} <= set(s)

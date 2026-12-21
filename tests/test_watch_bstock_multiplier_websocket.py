@@ -1,5 +1,5 @@
 from scripts.scan_bstock_multiplier_precommitments import MULTIPLIER_TOPIC
-from scripts.watch_bstock_multiplier_websocket import log_symbol, removal_row, subscription_params
+from scripts.watch_bstock_multiplier_websocket import direct_event_row, log_symbol, removal_row, subscription_params
 
 
 def test_subscription_params_covers_all_contracts_and_multiplier_topic():
@@ -26,6 +26,31 @@ def test_removal_row_preserves_log_key():
     assert row["symbol"] == "AAA"
     assert row["transaction_hash"] == "0xabc"
     assert row["log_index"] == 2
+
+
+def test_direct_event_row_decodes_multiplier_without_archive_scan():
+    contracts = {"AAA": "0x" + "a" * 40}
+    old_multiplier = 1_000_000_000_000_000_000
+    new_multiplier = 1_001_000_000_000_000_000
+    effective_unix = 1_797_815_100
+    data = "0x" + f"{old_multiplier:064x}{new_multiplier:064x}{effective_unix:064x}"
+    row = direct_event_row({
+        "address": "0x" + "a" * 40,
+        "transactionHash": "0xabc",
+        "logIndex": "0x2",
+        "blockNumber": "0x10",
+        "data": data,
+    }, contracts)
+    assert row is not None
+    assert row["symbol"] == "AAA"
+    assert row["old_multiplier"] == 1.0
+    assert row["new_multiplier"] == 1.001
+    assert row["effective_at_unix"] == effective_unix
+    assert row["block_unix"] is None
+    assert row["lead_seconds"] is None
+    assert row["receipt_lead_seconds"] is not None
+    assert row["block_timestamp_missing"] is True
+    assert direct_event_row({"data": "0x", "transactionHash": "0xabc"}, contracts) is None
 
 
 def test_scan_current_survives_rpc_failure(monkeypatch, tmp_path):
