@@ -32,6 +32,7 @@ from marketzero.fmrb2 import (
 DATA_DIR = Path("data/fmrb2_crypto")
 MANIFEST = Path("data/fmrb2_data_manifest.json")
 OUTDIR = Path("artifacts/fmrb2_validation")
+COMMITMENT_PATH = Path("docs/fmrb2_validation_root_commitment.json")
 
 
 
@@ -56,6 +57,24 @@ def release_output_lock(fd: int, lock_path: Path) -> None:
         lock_path.unlink()
     except FileNotFoundError:
         pass
+
+
+def verify_published_root_commitment(root: bytes, commitment_path: Path = COMMITMENT_PATH) -> str:
+    if not commitment_path.exists():
+        raise RuntimeError(
+            f"published validation-root commitment is missing: {commitment_path}; "
+            "official validation cannot run before the public commitment checkpoint"
+        )
+    commitment = json.loads(commitment_path.read_text())
+    if commitment.get("protocol_version") != PROTOCOL_VERSION:
+        raise RuntimeError("validation-root commitment protocol mismatch")
+    expected = commitment.get("validation_root_commitment_sha256")
+    if not isinstance(expected, str) or len(expected) != 64:
+        raise RuntimeError("validation-root commitment lacks a SHA256 digest")
+    actual = root_commitment(root)
+    if actual != expected.lower():
+        raise RuntimeError("supplied validation root does not match the published root commitment")
+    return actual
 
 
 def verify_manifest() -> tuple[dict, list[str]]:
@@ -88,6 +107,7 @@ def run(root_file: Path, jobs: int, outdir: Path = OUTDIR) -> dict:
         root = raw_root
     if len(root) != 32:
         raise ValueError("validation root must be exactly 32 bytes, or 64 hex characters encoding them")
+    published_commitment = verify_published_root_commitment(root)
     manifest, symbols = verify_manifest()
     lock_fd, lock_path = acquire_output_lock(outdir)
     try:
@@ -109,7 +129,7 @@ def run(root_file: Path, jobs: int, outdir: Path = OUTDIR) -> dict:
         policy_rows.to_csv(outdir / "policy_rows.csv", index=False)
         meta = {
             "protocol": PROTOCOL_VERSION,
-            "root_commitment_sha256": root_commitment(root),
+            "root_commitment_sha256": published_commitment,
             "elapsed_seconds": elapsed,
             "symbols": symbols,
             "validation_assets": validation_assets,
