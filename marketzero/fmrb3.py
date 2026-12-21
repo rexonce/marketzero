@@ -1063,5 +1063,8 @@ def sha256_file(path: Path) -> str:
 def write_json_atomic(path: Path, obj) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_suffix(path.suffix + f".tmp{os.getpid()}")
-    tmp.write_text(json.dumps(obj, indent=2, sort_keys=True))
+    # Evidence hashes are defined over LF bytes on every operating system.
+    # newline="" disables platform text-mode CRLF translation on Windows.
+    with open(tmp, "w", encoding="utf-8", newline="") as f:
+        f.write(json.dumps(obj, indent=2, sort_keys=True))
     os.replace(tmp, path)

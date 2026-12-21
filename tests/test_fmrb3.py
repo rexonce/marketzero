@@ -419,6 +419,14 @@ def _load_script_module(name, path):
     return module
 
 
+def test_write_json_atomic_preserves_lf_bytes(tmp_path):
+    path = tmp_path / "evidence.json"
+    fmrb3.write_json_atomic(path, {"a": [1, 2], "b": "x"})
+    data = path.read_bytes()
+    assert b"\r\n" not in data
+    assert b"\n" in data
+
+
 def test_official_validation_requires_matching_published_root(tmp_path):
     runner = _load_script_module("fmrb3_validation_runner", "scripts/run_fmrb3_validation.py")
     root = bytes(range(32))
