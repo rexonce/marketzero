@@ -13,6 +13,7 @@ import concurrent.futures
 import gzip
 import hashlib
 import json
+import os
 import sys
 import time
 import urllib.request
@@ -32,6 +33,28 @@ MANIFEST_PATH = OUT_DIR / "manifest.json"
 VALIDATION_ASSETS_PATH = ROOT / "data" / "fmrb4_design" / "validation_assets.json"
 PERIOD1 = int(datetime(2018, 1, 1, tzinfo=timezone.utc).timestamp())
 PERIOD2 = int(datetime(2026, 12, 19, tzinfo=timezone.utc).timestamp())
+LOCK_PATH = ROOT / "data" / ".fmrb4_rawclose_build.lock"
+
+
+def acquire_build_lock() -> tuple[int, Path]:
+    LOCK_PATH.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        fd = os.open(LOCK_PATH, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
+    except FileExistsError as exc:
+        raise FileExistsError(
+            f"FMRB-4 raw-close build lock already exists: {LOCK_PATH}; another build may be active, "
+            "or a crashed build requires manual provenance review"
+        ) from exc
+    os.write(fd, f"pid={os.getpid()}\n".encode())
+    return fd, LOCK_PATH
+
+
+def release_build_lock(fd: int, lock_path: Path) -> None:
+    os.close(fd)
+    try:
+        lock_path.unlink()
+    except FileNotFoundError:
+        pass
 
 
 def fetch_raw_close(symbol: str, retries: int = 3) -> tuple[str, pd.Series]:
@@ -71,12 +94,7 @@ def deterministic_gzip_write(path: Path, payload: bytes) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
-def main() -> int:
-    parser = argparse.ArgumentParser()
-    parser.add_argument("--force-rebuild", action="store_true")
-    parser.add_argument("--workers", type=int, default=8)
-    args = parser.parse_args()
-
+def _main_impl(args: argparse.Namespace) -> int:
     if OUT_PATH.exists() and not args.force_rebuild:
         raise SystemExit(f"refusing to overwrite immutable raw-close panel: {OUT_PATH}")
 
@@ -122,6 +140,18 @@ def main() -> int:
     tmp.replace(MANIFEST_PATH)
     print(json.dumps({"rows": len(wide), "symbols": len(symbols), "payload_sha256": payload_sha, "gzip_sha256": gzip_sha}, indent=2))
     return 0
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--force-rebuild", action="store_true")
+    parser.add_argument("--workers", type=int, default=8)
+    args = parser.parse_args()
+    fd, lock_path = acquire_build_lock()
+    try:
+        return _main_impl(args)
+    finally:
+        release_build_lock(fd, lock_path)
 
 
 if __name__ == "__main__":

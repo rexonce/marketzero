@@ -349,3 +349,20 @@ def test_placebo_permutation_preserves_contextual_training_sample():
     matching = after[(after.asset == first_missing.asset) & (after.month == first_missing.month) & (after.y == first_missing.y)]
     assert len(matching) == 1
     assert not np.isfinite(matching.iloc[0].ctx1)
+
+
+def test_rawclose_build_lock_rejects_concurrent_build(tmp_path, monkeypatch):
+    import importlib.util
+    script = Path(__file__).resolve().parents[1] / "scripts" / "build_fmrb4_raw_close_data.py"
+    spec = importlib.util.spec_from_file_location("build_fmrb4_raw_close_test", script)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    monkeypatch.setattr(mod, "LOCK_PATH", tmp_path / ".rawclose.lock")
+    fd, lock_path = mod.acquire_build_lock()
+    try:
+        with pytest.raises(FileExistsError):
+            mod.acquire_build_lock()
+    finally:
+        mod.release_build_lock(fd, lock_path)
+    fd2, lock_path2 = mod.acquire_build_lock()
+    mod.release_build_lock(fd2, lock_path2)
