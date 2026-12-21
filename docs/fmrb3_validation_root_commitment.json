@@ -1,0 +1,14 @@
+{
+  "commitment_scheme": "SHA256 of the exact 32 raw private root bytes, without encoding or trailing newline",
+  "created_utc": "2026-12-21T06:35:30.885411+00:00",
+  "data_manifest_sha256": "cecfe64571bd64ae1c1a703365702332a85f4564f752dc35d5a432340eb259d0",
+  "event_type": "fmrb3_validation_root_commitment",
+  "implementation_freeze_commit_sha1": "1bed1e6ce617bbaa521d8f339925c2594ba27b3d",
+  "implementation_freeze_sha256": "4c2fd3c5ea6487a299c8f62033d74fbe4141e9a4bf74a460a82c0a206378d874",
+  "preregistration_sha256": "8addc74df4a6738864f7f8e2baf08c498089220e3f3b39df14fc122cae985ecf",
+  "private_root_location": "outside repository; owner-only; not published or committed",
+  "protocol_version": "FMRB3-COMBO-EB-v1.0",
+  "research_only": true,
+  "validation_outcome_generated": false,
+  "validation_root_commitment_sha256": "1129f2643b6d8c53936fce248a3914952cfb2fd494b3f2ff7bd9851c50635ea8"
+}
