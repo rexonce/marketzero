@@ -446,3 +446,16 @@ def test_rawclose_manifest_writer_preserves_existing_scratch_file(tmp_path):
     with pytest.raises(FileExistsError):
         mod.write_json_lf_atomic(tmp_path / "manifest.json", {"x": 1})
     assert scratch.read_bytes() == b"preserve-me"
+
+
+def test_equity_manifest_writer_preserves_existing_scratch_file(tmp_path):
+    import importlib.util
+    script = Path(__file__).resolve().parents[1] / "scripts" / "build_fmrb4_equity_data.py"
+    spec = importlib.util.spec_from_file_location("build_fmrb4_equity_test_scratch", script)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    scratch = tmp_path / "manifest.json.tmp"
+    scratch.write_bytes(b"preserve-me")
+    with pytest.raises(FileExistsError):
+        mod.write_json_lf_atomic(tmp_path / "manifest.json", {"x": 1})
+    assert scratch.read_bytes() == b"preserve-me"
