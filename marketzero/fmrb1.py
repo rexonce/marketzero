@@ -519,6 +519,22 @@ def simulate_policies(rows: pd.DataFrame, validation_assets: list[str], root: by
     return pd.DataFrame(output)
 
 
+
+def oracle_diagnostics(rows: pd.DataFrame, validation_assets: list[str]) -> dict:
+    """Noncausal oracle diagnostics; never exposed to non-oracle controllers."""
+    months = {str(x) for x in VALIDATION_MONTHS}
+    sub = rows[(rows.asset.isin(validation_assets)) & (rows.month.astype(str).isin(months))].copy()
+    wide = sub.pivot_table(index=["asset", "month"], columns="action", values="reward", aggfunc="first")
+    episode_oracle = wide.max(axis=1, skipna=True)
+    action_means = wide.mean(axis=0, skipna=True)
+    return {
+        "episode_oracle_mean": float(episode_oracle.mean()),
+        "uniform_expectation": float(wide.mean(axis=1, skipna=True).mean()),
+        "action_means": {str(k): float(v) for k, v in action_means.items()},
+        "best_fixed_action": str(action_means.idxmax()) if len(action_means) else None,
+        "best_fixed_mean": float(action_means.max()) if len(action_means) else float("nan"),
+    }
+
 def root_commitment(root: bytes) -> str:
     return sha256(root).hexdigest()
 
@@ -540,28 +556,31 @@ def bootstrap_contrast(diff: pd.DataFrame, root: bytes, name: str, replicates: i
     rng = np.random.default_rng(seed)
     assets = np.array(sorted(diff.asset.unique()))
     months = np.array(sorted(diff.month.unique()))
-    # Non-overlapping contiguous 3-month blocks.
-    blocks = [months[i:i + 3] for i in range(0, len(months), 3)]
+    wide = diff.pivot_table(index="asset", columns="month", values="diff", aggfunc="first")
+    arr = wide.reindex(index=assets, columns=months).to_numpy(dtype=float)
 
-    asset_stats = []
-    for _ in range(replicates):
-        chosen = rng.choice(assets, size=len(assets), replace=True)
-        pieces = [diff[diff.asset == a] for a in chosen]
-        asset_stats.append(_mean_diff(pd.concat(pieces, ignore_index=True)))
+    # Vectorized asset-cluster bootstrap. Repeated assets are duplicated by
+    # integer indexing, exactly as required for sampling with replacement.
+    asset_ids = rng.integers(0, len(assets), size=(replicates, len(assets)))
+    asset_draws = np.take(arr, asset_ids.ravel(), axis=0).reshape(replicates, len(assets), arr.shape[1])
+    asset_stats = np.nanmean(asset_draws, axis=(1, 2))
 
-    month_stats = []
-    for _ in range(replicates):
-        ids = rng.integers(0, len(blocks), size=len(blocks))
-        pieces = []
-        for bi in ids:
-            # Concatenate repeated blocks explicitly: resampling with replacement
-            # must duplicate observations when a block is drawn more than once.
-            pieces.append(diff[diff.month.isin(blocks[bi])])
-        month_stats.append(_mean_diff(pd.concat(pieces, ignore_index=True)))
+    # Non-overlapping contiguous 3-month blocks. Repeated blocks are duplicated
+    # by integer indexing rather than collapsed by an isin membership test.
+    block_month_ids = [np.arange(i, min(i + 3, len(months))) for i in range(0, len(months), 3)]
+    max_len = max(len(x) for x in block_month_ids)
+    if not all(len(x) == max_len for x in block_month_ids):
+        raise ValueError("final partial month block is not supported by the frozen bootstrap geometry")
+    block_index = np.stack(block_month_ids)
+    nblocks = len(block_index)
+    block_ids = rng.integers(0, nblocks, size=(replicates, nblocks))
+    chosen_month_ids = block_index[block_ids].reshape(replicates, -1)
+    month_draws = np.take(arr, chosen_month_ids.ravel(), axis=1).reshape(arr.shape[0], replicates, chosen_month_ids.shape[1])
+    month_stats = np.nanmean(month_draws, axis=(0, 2))
 
     def interval(vals):
-        arr = np.array(vals, dtype=float)
-        return float(np.quantile(arr, 0.025)), float(np.quantile(arr, 0.975))
+        arrv = np.asarray(vals, dtype=float)
+        return float(np.quantile(arrv, 0.025)), float(np.quantile(arrv, 0.975))
 
     alo, ahi = interval(asset_stats)
     mlo, mhi = interval(month_stats)

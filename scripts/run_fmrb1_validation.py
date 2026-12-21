@@ -19,6 +19,7 @@ from marketzero.fmrb1 import (
     PROTOCOL_VERSION,
     compute_outcome_matrix,
     evaluate_policies,
+    oracle_diagnostics,
     load_panel,
     root_commitment,
     sha256_file,
@@ -72,6 +73,7 @@ def run(root_file: Path, jobs: int, outdir: Path = OUTDIR, bootstrap_replicates:
         "outcome_rows": int(len(outcomes)),
         "policy_rows": int(len(policy_rows)),
         "evaluation": evaluation,
+        "oracle_diagnostics": oracle_diagnostics(outcomes, validation_assets),
     }
     write_json_atomic(outdir / "evaluation.json", meta)
     return meta
