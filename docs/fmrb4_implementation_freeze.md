@@ -26,16 +26,16 @@ Implementation-hardening corrections before freeze include:
 - context-free contrast memory that retains valid reward rows even when contextual covariates are missing;
 - dividend-unadjusted raw close for dollar-volume liquidity context, while adjusted OHLC remains in use for returns, rewards, and price signals;
 - placebo context permutation restricted to context-complete rows so real and placebo regressions use identical reward samples;
-- serialized raw-close builds and LF-explicit raw-close manifest writing.
+- serialized raw-close builds, stale-lock cleanup after lock-write failure, and LF-explicit raw-close manifest writing.
 
 ## Frozen implementation hashes at authoring time
 
 - `marketzero/fmrb4.py`: `c8dfe05f56ea064a03afd96822a5ac0997c4d1ac1e7c9c7c7a80523290484128`
 - `scripts/build_fmrb4_equity_data.py`: `707cbbd06b7194f53e5e7aac41bc2b8426b5ef290bac110e4684607cc28fe418`
-- `scripts/build_fmrb4_raw_close_data.py`: `0e848e7beab5dbf1ed45596b037c8c45baaffb4d974356a91189e7515f95df4f`
+- `scripts/build_fmrb4_raw_close_data.py`: `11edcca208bda2111aac436a9ec886dd8b0f3ed4cf4af304187cc9012eeb294a`
 - `scripts/run_fmrb4_development.py`: `dff5615682c66350c71dc71eb3ecc17c7ef0793fce37cc69aa14420801c69a11`
 - `scripts/run_fmrb4_validation.py`: `919c91dcef5f8e7c820bb02d9e42c50367dfd41736758246ed5711249ba19021`
-- `tests/test_fmrb4.py`: `995c35fe50705b2e3c61707a159c603cde90c304ee687d3cefc32de520e13943`
+- `tests/test_fmrb4.py`: `6ac39451f040e30326aa1820b6a9278501f6df5b68828d089f565e4eb427376c`
 - `docs/fmrb4_preregistration.md`: `b81f2817c42ac2953f8382db741b186ffb39e841a3794020c3a07bb4d4f675fb`
 - `docs/fmrb4_contamination_amendment.md`: `bc9bc240cf3dabbc6088fd802ef5fd514df628c5057010159b13550b6574ae7b`
 - validation data manifest: `742620897327166ed7efb45f86177abd51fc234e399952366e5727c748ecd413`
@@ -93,7 +93,7 @@ Full repository test command:
 PYTHONPATH=. python -m pytest tests -q
 ```
 
-Result: exit code 0; 1,051 tests were collected and passed. Pytest emitted warnings from pre-existing unrelated tests but no failure or error.
+Result: exit code 0; 1,052 tests were collected and passed. Pytest emitted warnings from pre-existing unrelated tests but no failure or error.
 
 Targeted FMRB-4 tests cover:
 
@@ -121,7 +121,8 @@ Targeted FMRB-4 tests cover:
 - invariance of liquidity context to simulated future dividend back-adjustment;
 - preservation of identical contextual training samples under placebo permutation;
 - raw-close build-lock exclusion of concurrent builders;
-- LF-only raw-close manifest bytes.
+- LF-only raw-close manifest bytes;
+- stale-lock cleanup when raw-close lock creation fails.
 
 ## Explicit non-events and non-claims
 
