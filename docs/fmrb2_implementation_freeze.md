@@ -11,7 +11,7 @@ This freeze includes pre-outcome corrections from design review: initial liquidi
 
 Implementation review produced additional pre-outcome integrity corrections: placebo scaling now uses original unpermuted development contexts so validation contexts cannot move the coordinate system; official validation requires the published root commitment before touching data or outputs; the bootstrap replicate count is no longer operator-overridable; canonical CSV bytes are LF-explicit across operating systems; and dataset rebuilds are serialized by an atomic build lock, audit the full frozen cohort before writing, and refuse to overwrite existing canonical evidence by default. These are implementation-integrity corrections only, not changes to the scientific estimands or decision rules.
 
-A separate pre-outcome statistical audit of the already-burned FMRB-1 archive showed that one-dimensional asset/month bootstrap envelopes can understate joint asset/time dependence. Protocol v1.1 therefore adds a joint asset-by-month-block bootstrap to the conservative envelope before any validation root or FMRB-2 outcome existed. This makes acceptance harder and more conservative; it does not alter the controller, feedback, estimands, contrasts, margin, cohort, or decision hierarchy.
+A separate pre-outcome statistical audit of the already-burned FMRB-1 archive showed that one-dimensional asset/month bootstrap envelopes can understate joint asset/time dependence. Protocol v1.1 therefore adds a joint asset-by-month-block bootstrap to the conservative envelope before any validation root or FMRB-2 outcome existed. This makes acceptance harder and more conservative; it does not alter the controller, feedback, estimands, contrasts, margin, cohort, or decision hierarchy. The preregistration also explicitly scopes the resampler as a conservative dependence-sensitivity envelope rather than exact finite-sample inference, because adaptive policy trajectories are not re-simulated and arbitrarily persistent common shocks remain an econometric limitation.
 
 ## Frozen implementation hashes at authoring time
 
@@ -20,7 +20,7 @@ A separate pre-outcome statistical audit of the already-burned FMRB-1 archive sh
 - `scripts/build_fmrb2_dataset.py`: `6dd7b73e562d47c7ca50704cbd052351c06fcf2b6e636ed7c1c59b25862b3174`
 - `scripts/run_fmrb2_development.py`: `1da9833e144d81d319d547d7a8b25256a9779a82aebdffc920b0c6e6e37e9726`
 - `tests/test_fmrb2.py`: `606841f4ce048e8de8664b51bf662476cc2d9de2fe197ccdd40ffc31c203149d`
-- `docs/fmrb2_preregistration.md`: `164e4c3b8fda41518fef9ce82869a2bf715cced1606501b9d9d59bc844b3293c`
+- `docs/fmrb2_preregistration.md`: `11bde9465d1db28c103941cc4e9086bc761a34ad8785575ead1db30292cc551d`
 - `data/fmrb2_data_manifest.json`: `deb1039b2f75e9f357ede2c73e628be2452e4fec7d57af730663d60836c7de81`
 - development integrity JSON: `82b27ace51e3695a00bbe9e2b85a878d8b5d0cb519666aa076677ab005943fb9`
 - candidate universe audit CSV: `147bb5b9b8b8ad34893061213173e9fc579abbe247e1cf818fba0db7827e2432`
