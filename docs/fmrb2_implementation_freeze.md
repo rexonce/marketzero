@@ -9,14 +9,14 @@ The FMRB-2 implementation, canonical dataset manifest, development-only integrit
 
 This freeze includes pre-outcome corrections from design review: initial liquidity eligibility is measured on the regular causal grid with zero-volume bars included, and initial volatility uses only adjacent valid closes so returns across missing bars are not mislabeled as one-bar volatility. These corrections did not change the resulting 80-asset cohort and did not alter the action menu, causal estimands, margin, contrast hierarchy, or decision rules.
 
-Implementation review produced additional pre-outcome integrity corrections: placebo scaling now uses original unpermuted development contexts so validation contexts cannot move the coordinate system; official validation requires the published root commitment before touching data or outputs; the bootstrap replicate count is no longer operator-overridable; canonical CSV bytes are LF-explicit across operating systems; and dataset rebuilds audit the full frozen cohort before writing and refuse to overwrite existing canonical evidence by default. These are implementation-integrity corrections only, not changes to the scientific estimands or decision rules.
+Implementation review produced additional pre-outcome integrity corrections: placebo scaling now uses original unpermuted development contexts so validation contexts cannot move the coordinate system; official validation requires the published root commitment before touching data or outputs; the bootstrap replicate count is no longer operator-overridable; canonical CSV bytes are LF-explicit across operating systems; and dataset rebuilds are serialized by an atomic build lock, audit the full frozen cohort before writing, and refuse to overwrite existing canonical evidence by default. These are implementation-integrity corrections only, not changes to the scientific estimands or decision rules.
 
 ## Frozen implementation hashes at authoring time
 
 - `marketzero/fmrb2.py`: `fdc64dba10b8493e102e50bc238a53eaddb9102aeae758e75dae92758f128552`
 - `scripts/run_fmrb2_validation.py`: `ffa83c38afb6119075afd145fc3ab18130c9205c6e4ac305b76dbb1965ff0361`
-- `scripts/build_fmrb2_dataset.py`: `09ad87624c11ecadcca2cea5fc202b0e73e45d94801d0245ebc9622dab4a1213`
-- `tests/test_fmrb2.py`: `baceda81310af6841b627b5988b4c30b6c422998afe6323d5b3eb47fac1d7716`
+- `scripts/build_fmrb2_dataset.py`: `6dd7b73e562d47c7ca50704cbd052351c06fcf2b6e636ed7c1c59b25862b3174`
+- `tests/test_fmrb2.py`: `50f0d0fcd4fd25eb2b75377d227994a0e76deefa5c75e9257295f9350990266c`
 - `docs/fmrb2_preregistration.md`: `d921366d2b6f52fd4ece8c4e8b3f58ef00faed4704b3c6d7bb3ae672a205e04b`
 - `data/fmrb2_data_manifest.json`: `475a64b9b71be7fb80ec948354f7c5e31ea060d9cff9a01359990f39f4a7f398`
 - development integrity JSON: `bf31dcf948b75eade780e917a5fce39e59b52565d987a069bfc2cdf51cd3a6fd`
@@ -75,7 +75,7 @@ Targeted FMRB-2 tests cover:
 - placebo residual consistency inside the permuted-context world;
 - placebo scaler anchoring to original unpermuted development memory;
 - published-root commitment verification before official validation;
-- refusal to overwrite canonical dataset evidence before cache or output writes;
+- build-lock serialization plus refusal to overwrite canonical dataset evidence before cache or output writes;
 - preservation of missing bars rather than zero/flat-price imputation;
 - exact sparse-observation fallback in `within_recent6`;
 - deterministic per-episode oracle selection reporting;
