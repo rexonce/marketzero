@@ -1,0 +1,6485 @@
+{
+  "elapsed_seconds": 26.85220718383789,
+  "evaluation": {
+    "contrasts": {
+      "C1_transfer_minus_fixed_rev18": {
+        "asset_interval": [
+          -0.006985506564136266,
+          0.0034426810733080306
+        ],
+        "conservative_interval": [
+          -0.006985506564136266,
+          0.0034426810733080306
+        ],
+        "mean": -0.0019615560266839317,
+        "month_block_interval": [
+          -0.006422931356750136,
+          0.002560066013056267
+        ],
+        "n": 1050
+      },
+      "C2_transfer_minus_within_recent6": {
+        "asset_interval": [
+          -0.003067466254079936,
+          0.006464751835169202
+        ],
+        "conservative_interval": [
+          -0.003754139522731899,
+          0.007779845095188047
+        ],
+        "mean": 0.0017637853905616559,
+        "month_block_interval": [
+          -0.003754139522731899,
+          0.007779845095188047
+        ],
+        "n": 1050
+      },
+      "C3_transfer_minus_static_contextual": {
+        "asset_interval": [
+          -0.004531208203926428,
+          0.007442902758842737
+        ],
+        "conservative_interval": [
+          -0.004811901267257569,
+          0.008482738700047161
+        ],
+        "mean": 0.0014535906339210038,
+        "month_block_interval": [
+          -0.004811901267257569,
+          0.008482738700047161
+        ],
+        "n": 1050
+      },
+      "C4_transfer_minus_placebo": {
+        "asset_interval": [
+          -0.004312599162922637,
+          0.003137778967100398
+        ],
+        "conservative_interval": [
+          -0.004312599162922637,
+          0.0033456399618851827
+        ],
+        "mean": -0.0004213305228956625,
+        "month_block_interval": [
+          -0.0035307726350260957,
+          0.0033456399618851827
+        ],
+        "n": 1050
+      }
+    },
+    "decision": "INCONCLUSIVE",
+    "margin": 0.005
+  },
+  "oracle_diagnostics": {
+    "action_means": {
+      "all_ridge": 0.03370484294850766,
+      "marketrel_ridge": 0.03761061226195818,
+      "meanrev_ridge": 0.029011127917450755,
+      "micro_ridge": 0.01899030486990597,
+      "simple_closepos": 0.048295438636343516,
+      "simple_rev18": 0.05966955408014906
+    },
+    "best_fixed_action": "simple_rev18",
+    "best_fixed_mean": 0.05966955408014906,
+    "episode_oracle_mean": 0.12583133981722508,
+    "episode_selections": [
+      {
+        "asset": "ALGOUSDT",
+        "month": "2024-01",
+        "oracle_action": "simple_rev18",
+        "oracle_reward": 0.10854313167770242
+      },
+      {
+        "asset": "ALGOUSDT",
+        "month": "2024-02",
+        "oracle_action": "marketrel_ridge",
+        "oracle_reward": 0.12754309765402286
+      },
+      {
+        "asset": "ALGOUSDT",
+        "month": "2024-03",
+        "oracle_action": "marketrel_ridge",
+        "oracle_reward": 0.12385049846480423
+      },
+      {
+        "asset": "ALGOUSDT",
+        "month": "2024-04",
+        "oracle_action": "simple_closepos",
+        "oracle_reward": 0.1661668541946277
+      },
+      {
+        "asset": "ALGOUSDT",
+        "month": "2024-05",
+        "oracle_action": "meanrev_ridge",
+        "oracle_reward": 0.08944315984989197
+      },
+      {
+        "asset": "ALGOUSDT",
+        "month": "2024-06",
+        "oracle_action": "micro_ridge",
+        "oracle_reward": 0.05673634214215471
+      },
+      {
+        "asset": "ALGOUSDT",
+        "month": "2024-07",
+        "oracle_action": "marketrel_ridge",
+        "oracle_reward": -0.014362609453773548
+      },
+      {
+        "asset": "ALGOUSDT",
+        "month": "2024-08",
+        "oracle_action": "all_ridge",
+        "oracle_reward": 0.16574997157044846
+      },
+      {
+        "asset": "ALGOUSDT",
+        "month": "2024-09",
+        "oracle_action": "simple_rev18",
+        "oracle_reward": 0.1902014939426276
+      },
+      {
+        "asset": "ALGOUSDT",
+        "month": "2024-10",
+        "oracle_action": "all_ridge",
+        "oracle_reward": 0.10421325954285282
+      },
+      {
+        "asset": "ALGOUSDT",
+        "month": "2024-11",
+        "oracle_action": "simple_rev18",
+        "oracle_reward": 0.10171997035130508
+      },
+      {
+        "asset": "ALGOUSDT",
+        "month": "2024-12",
+        "oracle_action": "simple_closepos",
+        "oracle_reward": 0.16133012395284485
+      },
+      {
+        "asset": "ALGOUSDT",
+        "month": "2025-01",
+        "oracle_action": "simple_rev18",
+        "oracle_reward": 0.14505515333004815
+      },
+      {
+        "asset": "ALGOUSDT",
+        "month": "2025-02",
+        "oracle_action": "meanrev_ridge",
+        "oracle_reward": 0.17598967297762483
+      },
+      {
+        "asset": "ALGOUSDT",
+        "month": "2025-03",
+        "oracle_action": "all_ridge",
+        "oracle_reward": 0.09023729199044768
+      },
+      {
+        "asset": "ALGOUSDT",
+        "month": "2025-04",
+        "oracle_action": "marketrel_ridge",
+        "oracle_reward": 0.11896093570188103
+      },
+      {
+        "asset": "ALGOUSDT",
+        "month": "2025-05",
+        "oracle_action": "simple_closepos",
+        "oracle_reward": 0.06438257115215654
+      },
+      {
+        "asset": "ALGOUSDT",
+        "month": "2025-06",
+        "oracle_action": "simple_rev18",
+        "oracle_reward": 0.1384993618312305
+      },
+      {
+        "asset": "ALGOUSDT",
+        "month": "2025-07",
+        "oracle_action": "marketrel_ridge",
+        "oracle_reward": 0.08296501269853304
+      },
+      {
+        "asset": "ALGOUSDT",
+        "month": "2025-08",
+        "oracle_action": "simple_rev18",
+        "oracle_reward": 0.1984894431598499
+      },
+      {
+        "asset": "ALGOUSDT",
+        "month": "2025-09",
+        "oracle_action": "meanrev_ridge",
+        "oracle_reward": 0.22587198962191113
+      },
+      {
+        "asset": "ALGOUSDT",
+        "month": "2025-10",
+        "oracle_action": "meanrev_ridge",
+        "oracle_reward": 0.17058678594442972
+      },
+      {
+        "asset": "ALGOUSDT",
+        "month": "2025-11",
+        "oracle_action": "simple_closepos",
+        "oracle_reward": 0.21999583620608804
+      },
+      {
+        "asset": "ALGOUSDT",
+        "month": "2025-12",
+        "oracle_action": "micro_ridge",
+        "oracle_reward": 0.1493442250104242
+      },
+      {
+        "asset": "ALGOUSDT",
+        "month": "2026-01",
+        "oracle_action": "simple_rev18",
+        "oracle_reward": 0.0812223581577619
+      },
+      {
+        "asset": "ALGOUSDT",
+        "month": "2026-02",
+        "oracle_action": "all_ridge",
+        "oracle_reward": 0.16852010265183917
+      },
+      {
+        "asset": "ALGOUSDT",
+        "month": "2026-03",
+        "oracle_action": "meanrev_ridge",
+        "oracle_reward": 0.05182896781774763
+      },
+      {
+        "asset": "ALGOUSDT",
+        "month": "2026-04",
+        "oracle_action": "marketrel_ridge",
+        "oracle_reward": 0.1414035528215429
+      },
+      {
+        "asset": "ALGOUSDT",
+        "month": "2026-05",
+        "oracle_action": "simple_rev18",
+        "oracle_reward": 0.07353208748720672
+      },
+      {
+        "asset": "ALGOUSDT",
+        "month": "2026-06",
+        "oracle_action": "micro_ridge",
+        "oracle_reward": 0.1254514259410374
+      },
+      {
+        "asset": "AXSUSDT",
+        "month": "2024-01",
+        "oracle_action": "marketrel_ridge",
+        "oracle_reward": 0.0780277472423335
+      },
+      {
+        "asset": "AXSUSDT",
+        "month": "2024-02",
+        "oracle_action": "marketrel_ridge",
+        "oracle_reward": 0.2487426470929074
+      },
+      {
+        "asset": "AXSUSDT",
+        "month": "2024-03",
+        "oracle_action": "marketrel_ridge",
+        "oracle_reward": 0.11591296766612334
+      },
+      {
+        "asset": "AXSUSDT",
+        "month": "2024-04",
+        "oracle_action": "simple_closepos",
+        "oracle_reward": 0.10599250936329588
+      },
+      {
+        "asset": "AXSUSDT",
+        "month": "2024-05",
+        "oracle_action": "simple_rev18",
+        "oracle_reward": 0.17911375611235358
+      },
+      {
+        "asset": "AXSUSDT",
+        "month": "2024-06",
+        "oracle_action": "simple_rev18",
+        "oracle_reward": 0.08066034774967044
+      },
+      {
+        "asset": "AXSUSDT",
+        "month": "2024-07",
+        "oracle_action": "marketrel_ridge",
+        "oracle_reward": 0.013748531139835488
+      },
+      {
+        "asset": "AXSUSDT",
+        "month": "2024-08",
+        "oracle_action": "all_ridge",
+        "oracle_reward": 0.15440278988666087
+      },
+      {
+        "asset": "AXSUSDT",
+        "month": "2024-09",
+        "oracle_action": "marketrel_ridge",
+        "oracle_reward": 0.16793463477915174
+      },
+      {
+        "asset": "AXSUSDT",
+        "month": "2024-10",
+        "oracle_action": "marketrel_ridge",
+        "oracle_reward": 0.14605776884879268
+      },
+      {
+        "asset": "AXSUSDT",
+        "month": "2024-11",
+        "oracle_action": "marketrel_ridge",
+        "oracle_reward": 0.10915196786140229
+      },
+      {
+        "asset": "AXSUSDT",
+        "month": "2024-12",
+        "oracle_action": "micro_ridge",
+        "oracle_reward": 0.07680338122133354
+      },
+      {
+        "asset": "AXSUSDT",
+        "month": "2025-01",
+        "oracle_action": "simple_rev18",
+        "oracle_reward": 0.10982146241613283
+      },
+      {
+        "asset": "AXSUSDT",
+        "month": "2025-02",
+        "oracle_action": "simple_rev18",
+        "oracle_reward": 0.12398095375514032
+      },
+      {
+        "asset": "AXSUSDT",
+        "month": "2025-03",
+        "oracle_action": "marketrel_ridge",
+        "oracle_reward": 0.12087487206701793
+      },
+      {
+        "asset": "AXSUSDT",
+        "month": "2025-04",
+        "oracle_action": "marketrel_ridge",
+        "oracle_reward": 0.10450065909233568
+      },
+      {
+        "asset": "AXSUSDT",
+        "month": "2025-05",
+        "oracle_action": "simple_closepos",
+        "oracle_reward": 0.0918408057322024
+      },
+      {
+        "asset": "AXSUSDT",
+        "month": "2025-06",
+        "oracle_action": "simple_rev18",
+        "oracle_reward": 0.12427133680664532
+      },
+      {
+        "asset": "AXSUSDT",
+        "month": "2025-07",
+        "oracle_action": "simple_rev18",
+        "oracle_reward": 0.09532807702513173
+      },
+      {
+        "asset": "AXSUSDT",
+        "month": "2025-08",
+        "oracle_action": "simple_rev18",
+        "oracle_reward": 0.20037716538417802
+      },
+      {
+        "asset": "AXSUSDT",
+        "month": "2025-09",
+        "oracle_action": "micro_ridge",
+        "oracle_reward": 0.09681124850919588
+      },
+      {
+        "asset": "AXSUSDT",
+        "month": "2025-10",
+        "oracle_action": "marketrel_ridge",
+        "oracle_reward": 0.17116295818960614
+      },
+      {
+        "asset": "AXSUSDT",
+        "month": "2025-11",
+        "oracle_action": "all_ridge",
+        "oracle_reward": 0.0745653129119327
+      },
+      {
+        "asset": "AXSUSDT",
+        "month": "2025-12",
+        "oracle_action": "simple_rev18",
+        "oracle_reward": 0.11962882342299394
+      },
+      {
+        "asset": "AXSUSDT",
+        "month": "2026-01",
+        "oracle_action": "micro_ridge",
+        "oracle_reward": 0.08336492172396802
+      },
+      {
+        "asset": "AXSUSDT",
+        "month": "2026-02",
+        "oracle_action": "simple_rev18",
+        "oracle_reward": -0.01135766333082544
+      },
+      {
+        "asset": "AXSUSDT",
+        "month": "2026-03",
+        "oracle_action": "simple_closepos",
+        "oracle_reward": 0.07293944504357291
+      },
+      {
+        "asset": "AXSUSDT",
+        "month": "2026-04",
+        "oracle_action": "simple_rev18",
+        "oracle_reward": 0.13157491406955615
+      },
+      {
+        "asset": "AXSUSDT",
+        "month": "2026-05",
+        "oracle_action": "simple_rev18",
+        "oracle_reward": 0.054169795899179495
+      },
+      {
+        "asset": "AXSUSDT",
+        "month": "2026-06",
+        "oracle_action": "meanrev_ridge",
+        "oracle_reward": 0.08423200050216559
+      },
+      {
+        "asset": "BATUSDT",
+        "month": "2024-01",
+        "oracle_action": "marketrel_ridge",
+        "oracle_reward": 0.16074447519047802
+      },
+      {
+        "asset": "BATUSDT",
+        "month": "2024-02",
+        "oracle_action": "all_ridge",
+        "oracle_reward": 0.16811677505782668
+      },
+      {
+        "asset": "BATUSDT",
+        "month": "2024-03",
+        "oracle_action": "simple_closepos",
+        "oracle_reward": 0.06879382889200562
+      },
+      {
+        "asset": "BATUSDT",
+        "month": "2024-04",
+        "oracle_action": "marketrel_ridge",
+        "oracle_reward": 0.1211955725733894
+      },
+      {
+        "asset": "BATUSDT",
+        "month": "2024-05",
+        "oracle_action": "all_ridge",
+        "oracle_reward": 0.11455403510101968
+      },
+      {
+        "asset": "BATUSDT",
+        "month": "2024-06",
+        "oracle_action": "simple_rev18",
+        "oracle_reward": 0.03640074718094528
+      },
+      {
+        "asset": "BATUSDT",
+        "month": "2024-07",
+        "oracle_action": "marketrel_ridge",
+        "oracle_reward": 0.142577991736477
+      },
+      {
+        "asset": "BATUSDT",
+        "month": "2024-08",
+        "oracle_action": "all_ridge",
+        "oracle_reward": 0.1547382585952011
+      },
+      {
+        "asset": "BATUSDT",
+        "month": "2024-09",
+        "oracle_action": "meanrev_ridge",
+        "oracle_reward": 0.07698407716611219
+      },
+      {
+        "asset": "BATUSDT",
+        "month": "2024-10",
+        "oracle_action": "all_ridge",
+        "oracle_reward": 0.3193586293165536
+      },
+      {
+        "asset": "BATUSDT",
+        "month": "2024-11",
+        "oracle_action": "meanrev_ridge",
+        "oracle_reward": 0.11626807273031615
+      },
+      {
+        "asset": "BATUSDT",
+        "month": "2024-12",
+        "oracle_action": "simple_rev18",
+        "oracle_reward": 0.17298434479360147
+      },
+      {
+        "asset": "BATUSDT",
+        "month": "2025-01",
+        "oracle_action": "simple_closepos",
+        "oracle_reward": 0.15758310905575984
+      },
+      {
+        "asset": "BATUSDT",
+        "month": "2025-02",
+        "oracle_action": "all_ridge",
+        "oracle_reward": 0.21080214785575155
+      },
+      {
+        "asset": "BATUSDT",
+        "month": "2025-03",
+        "oracle_action": "micro_ridge",
+        "oracle_reward": 0.07857359463250067
+      },
+      {
+        "asset": "BATUSDT",
+        "month": "2025-04",
+        "oracle_action": "simple_closepos",
+        "oracle_reward": 0.1356707085830797
+      },
+      {
+        "asset": "BATUSDT",
+        "month": "2025-05",
+        "oracle_action": "marketrel_ridge",
+        "oracle_reward": 0.13926121071983627
+      },
+      {
+        "asset": "BATUSDT",
+        "month": "2025-06",
+        "oracle_action": "micro_ridge",
+        "oracle_reward": 0.20340426422279415
+      },
+      {
+        "asset": "BATUSDT",
+        "month": "2025-07",
+        "oracle_action": "marketrel_ridge",
+        "oracle_reward": 0.14123232629543991
+      },
+      {
+        "asset": "BATUSDT",
+        "month": "2025-08",
+        "oracle_action": "simple_rev18",
+        "oracle_reward": 0.09887987566809446
+      },
+      {
+        "asset": "BATUSDT",
+        "month": "2025-09",
+        "oracle_action": "meanrev_ridge",
+        "oracle_reward": 0.18267737953256752
+      },
+      {
+        "asset": "BATUSDT",
+        "month": "2025-10",
+        "oracle_action": "simple_rev18",
+        "oracle_reward": 0.10977034123534327
+      },
+      {
+        "asset": "BATUSDT",
+        "month": "2025-11",
+        "oracle_action": "simple_closepos",
+        "oracle_reward": 0.041355861277567935
+      },
+      {
+        "asset": "BATUSDT",
+        "month": "2025-12",
+        "oracle_action": "simple_rev18",
+        "oracle_reward": 0.02828361320647436
+      },
+      {
+        "asset": "BATUSDT",
+        "month": "2026-01",
+        "oracle_action": "simple_rev18",
+        "oracle_reward": 0.07252378605814791
+      },
+      {
+        "asset": "BATUSDT",
+        "month": "2026-02",
+        "oracle_action": "micro_ridge",
+        "oracle_reward": 0.1072072722025828
+      },
+      {
+        "asset": "BATUSDT",
+        "month": "2026-03",
+        "oracle_action": "meanrev_ridge",
+        "oracle_reward": 0.04697509571282363
+      },
+      {
+        "asset": "BATUSDT",
+        "month": "2026-04",
+        "oracle_action": "simple_closepos",
+        "oracle_reward": 0.15237200480302188
+      },
+      {
+        "asset": "BATUSDT",
+        "month": "2026-05",
+        "oracle_action": "marketrel_ridge",
+        "oracle_reward": 0.1566183996057769
+      },
+      {
+        "asset": "BATUSDT",
+        "month": "2026-06",
+        "oracle_action": "simple_closepos",
+        "oracle_reward": 0.08486940875349964
+      },
+      {
+        "asset": "BCHUSDT",
+        "month": "2024-01",
+        "oracle_action": "simple_rev18",
+        "oracle_reward": 0.16312497630870704
+      },
+      {
+        "asset": "BCHUSDT",
+        "month": "2024-02",
+        "oracle_action": "simple_rev18",
+        "oracle_reward": 0.1929347196276845
+      },
+      {
+        "asset": "BCHUSDT",
+        "month": "2024-03",
+        "oracle_action": "simple_closepos",
+        "oracle_reward": 0.1595447481141731
+      },
+      {
+        "asset": "BCHUSDT",
+        "month": "2024-04",
+        "oracle_action": "simple_rev18",
+        "oracle_reward": 0.1541836670642144
+      },
+      {
+        "asset": "BCHUSDT",
+        "month": "2024-05",
+        "oracle_action": "simple_closepos",
+        "oracle_reward": 0.12086355751468206
+      },
+      {
+        "asset": "BCHUSDT",
+        "month": "2024-06",
+        "oracle_action": "meanrev_ridge",
+        "oracle_reward": 0.06439436737597556
+      },
+      {
+        "asset": "BCHUSDT",
+        "month": "2024-07",
+        "oracle_action": "simple_rev18",
+        "oracle_reward": -0.005094575641560214
+      },
+      {
+        "asset": "BCHUSDT",
+        "month": "2024-08",
+        "oracle_action": "simple_closepos",
+        "oracle_reward": 0.10370830859574455
+      },
+      {
+        "asset": "BCHUSDT",
+        "month": "2024-09",
+        "oracle_action": "simple_rev18",
+        "oracle_reward": 0.07435816960642772
+      },
+      {
+        "asset": "BCHUSDT",
+        "month": "2024-10",
+        "oracle_action": "simple_rev18",
+        "oracle_reward": 0.07851294492248209
+      },
+      {
+        "asset": "BCHUSDT",
+        "month": "2024-11",
+        "oracle_action": "simple_rev18",
+        "oracle_reward": 0.21033833406565813
+      },
+      {
+        "asset": "BCHUSDT",
+        "month": "2024-12",
+        "oracle_action": "meanrev_ridge",
+        "oracle_reward": 0.11688146772298247
+      },
+      {
+        "asset": "BCHUSDT",
+        "month": "2025-01",
+        "oracle_action": "simple_rev18",
+        "oracle_reward": 0.14855009286986848
+      },
+      {
+        "asset": "BCHUSDT",
+        "month": "2025-02",
+        "oracle_action": "meanrev_ridge",
+        "oracle_reward": 0.0547553773691859
+      },
+      {
+        "asset": "BCHUSDT",
+        "month": "2025-03",
+        "oracle_action": "marketrel_ridge",
+        "oracle_reward": 0.23400742958947732
+      },
+      {
+        "asset": "BCHUSDT",
+        "month": "2025-04",
+        "oracle_action": "simple_rev18",
+        "oracle_reward": 0.1744021090954742
+      },
+      {
+        "asset": "BCHUSDT",
+        "month": "2025-05",
+        "oracle_action": "simple_rev18",
+        "oracle_reward": 0.24761949888177098
+      },
+      {
+        "asset": "BCHUSDT",
+        "month": "2025-06",
+        "oracle_action": "meanrev_ridge",
+        "oracle_reward": 0.05097189965057645
+      },
+      {
+        "asset": "BCHUSDT",
+        "month": "2025-07",
+        "oracle_action": "simple_closepos",
+        "oracle_reward": 0.04771047344679884
+      },
+      {
+        "asset": "BCHUSDT",
+        "month": "2025-08",
+        "oracle_action": "simple_closepos",
+        "oracle_reward": 0.11390584132519617
+      },
+      {
+        "asset": "BCHUSDT",
+        "month": "2025-09",
+        "oracle_action": "simple_closepos",
+        "oracle_reward": 0.07928989563843888
+      },
+      {
+        "asset": "BCHUSDT",
+        "month": "2025-10",
+        "oracle_action": "simple_closepos",
+        "oracle_reward": 0.06360170539567828
+      },
+      {
+        "asset": "BCHUSDT",
+        "month": "2025-11",
+        "oracle_action": "simple_rev18",
+        "oracle_reward": 0.08522168518402276
+      },
+      {
+        "asset": "BCHUSDT",
+        "month": "2025-12",
+        "oracle_action": "simple_closepos",
+        "oracle_reward": 0.09323376672605285
+      },
+      {
+        "asset": "BCHUSDT",
+        "month": "2026-01",
+        "oracle_action": "all_ridge",
+        "oracle_reward": 0.062298624009703964
+      },
+      {
+        "asset": "BCHUSDT",
+        "month": "2026-02",
+        "oracle_action": "marketrel_ridge",
+        "oracle_reward": 0.0685608129695858
+      },
+      {
+        "asset": "BCHUSDT",
+        "month": "2026-03",
+        "oracle_action": "simple_rev18",
+        "oracle_reward": 0.12454417952314167
+      },
+      {
+        "asset": "BCHUSDT",
+        "month": "2026-04",
+        "oracle_action": "simple_closepos",
+        "oracle_reward": 0.05641624108983316
+      },
+      {
+        "asset": "BCHUSDT",
+        "month": "2026-05",
+        "oracle_action": "simple_rev18",
+        "oracle_reward": 0.047928433342178084
+      },
+      {
+        "asset": "BCHUSDT",
+        "month": "2026-06",
+        "oracle_action": "meanrev_ridge",
+        "oracle_reward": 0.1425250559705396
+      },
+      {
+        "asset": "CELOUSDT",
+        "month": "2024-01",
+        "oracle_action": "marketrel_ridge",
+        "oracle_reward": 0.13606193851635648
+      },
+      {
+        "asset": "CELOUSDT",
+        "month": "2024-02",
+        "oracle_action": "simple_rev18",
+        "oracle_reward": 0.11199254626860461
+      },
+      {
+        "asset": "CELOUSDT",
+        "month": "2024-03",
+        "oracle_action": "all_ridge",
+        "oracle_reward": 0.09038702096205603
+      },
+      {
+        "asset": "CELOUSDT",
+        "month": "2024-04",
+        "oracle_action": "marketrel_ridge",
+        "oracle_reward": 0.14389554955746658
+      },
+      {
+        "asset": "CELOUSDT",
+        "month": "2024-05",
+        "oracle_action": "marketrel_ridge",
+        "oracle_reward": 0.08308631211857019
+      },
+      {
+        "asset": "CELOUSDT",
+        "month": "2024-06",
+        "oracle_action": "simple_rev18",
+        "oracle_reward": 0.076034147260059
+      },
+      {
+        "asset": "CELOUSDT",
+        "month": "2024-07",
+        "oracle_action": "all_ridge",
+        "oracle_reward": 0.12154201887722224
+      },
+      {
+        "asset": "CELOUSDT",
+        "month": "2024-08",
+        "oracle_action": "all_ridge",
+        "oracle_reward": 0.141871043554073
+      },
+      {
+        "asset": "CELOUSDT",
+        "month": "2024-09",
+        "oracle_action": "meanrev_ridge",
+        "oracle_reward": 0.06973406147343753
+      },
+      {
+        "asset": "CELOUSDT",
+        "month": "2024-10",
+        "oracle_action": "simple_rev18",
+        "oracle_reward": 0.1288029263485084
+      },
+      {
+        "asset": "CELOUSDT",
+        "month": "2024-11",
+        "oracle_action": "marketrel_ridge",
+        "oracle_reward": 0.06168058083819806
+      },
+      {
+        "asset": "CELOUSDT",
+        "month": "2024-12",
+        "oracle_action": "meanrev_ridge",
+        "oracle_reward": 0.13407566051324818
+      },
+      {
+        "asset": "CELOUSDT",
+        "month": "2025-01",
+        "oracle_action": "simple_closepos",
+        "oracle_reward": 0.039236571775141206
+      },
+      {
+        "asset": "CELOUSDT",
+        "month": "2025-02",
+        "oracle_action": "all_ridge",
+        "oracle_reward": 0.17347748564832474
+      },
+      {
+        "asset": "CELOUSDT",
+        "month": "2025-03",
+        "oracle_action": "marketrel_ridge",
+        "oracle_reward": 0.09647284030173231
+      },
+      {
+        "asset": "CELOUSDT",
+        "month": "2025-04",
+        "oracle_action": "marketrel_ridge",
+        "oracle_reward": 0.11618019375222313
+      },
+      {
+        "asset": "CELOUSDT",
+        "month": "2025-05",
+        "oracle_action": "simple_rev18",
+        "oracle_reward": -0.013866039952996475
+      },
+      {
+        "asset": "CELOUSDT",
+        "month": "2025-06",
+        "oracle_action": "all_ridge",
+        "oracle_reward": 0.17705312493461386
+      },
+      {
+        "asset": "CELOUSDT",
+        "month": "2025-07",
+        "oracle_action": "simple_closepos",
+        "oracle_reward": 0.0862903634672605
+      },
+      {
+        "asset": "CELOUSDT",
+        "month": "2025-08",
+        "oracle_action": "marketrel_ridge",
+        "oracle_reward": 0.17531935862931655
+      },
+      {
+        "asset": "CELOUSDT",
+        "month": "2025-09",
+        "oracle_action": "meanrev_ridge",
+        "oracle_reward": 0.18646663737367394
+      },
+      {
+        "asset": "CELOUSDT",
+        "month": "2025-10",
+        "oracle_action": "micro_ridge",
+        "oracle_reward": 0.027250672832720518
+      },
+      {
+        "asset": "CELOUSDT",
+        "month": "2025-11",
+        "oracle_action": "meanrev_ridge",
+        "oracle_reward": 0.17274496265143433
+      },
+      {
+        "asset": "CELOUSDT",
+        "month": "2025-12",
+        "oracle_action": "simple_rev18",
+        "oracle_reward": 0.10395928888215003
+      },
+      {
+        "asset": "CELOUSDT",
+        "month": "2026-01",
+        "oracle_action": "simple_rev18",
+        "oracle_reward": 0.0880937038019787
+      },
+      {
+        "asset": "CELOUSDT",
+        "month": "2026-02",
+        "oracle_action": "simple_closepos",
+        "oracle_reward": 0.06345597021795496
+      },
+      {
+        "asset": "CELOUSDT",
+        "month": "2026-03",
+        "oracle_action": "simple_rev18",
+        "oracle_reward": 0.040127478471823026
+      },
+      {
+        "asset": "CELOUSDT",
+        "month": "2026-04",
+        "oracle_action": "simple_closepos",
+        "oracle_reward": 0.13155955154933152
+      },
+      {
+        "asset": "CELOUSDT",
+        "month": "2026-05",
+        "oracle_action": "simple_closepos",
+        "oracle_reward": 0.1335971596969369
+      },
+      {
+        "asset": "CELOUSDT",
+        "month": "2026-06",
+        "oracle_action": "simple_rev18",
+        "oracle_reward": 0.19059904170066744
+      },
+      {
+        "asset": "CHZUSDT",
+        "month": "2024-01",
+        "oracle_action": "all_ridge",
+        "oracle_reward": 0.05071263409271825
+      },
+      {
+        "asset": "CHZUSDT",
+        "month": "2024-02",
+        "oracle_action": "meanrev_ridge",
+        "oracle_reward": 0.08956524560679736
+      },
+      {
+        "asset": "CHZUSDT",
+        "month": "2024-03",
+        "oracle_action": "meanrev_ridge",
+        "oracle_reward": 0.11973958530760775
+      },
+      {
+        "asset": "CHZUSDT",
+        "month": "2024-04",
+        "oracle_action": "simple_rev18",
+        "oracle_reward": 0.046663737367396894
+      },
+      {
+        "asset": "CHZUSDT",
+        "month": "2024-05",
+        "oracle_action": "meanrev_ridge",
+        "oracle_reward": 0.09081156893218606
+      },
+      {
+        "asset": "CHZUSDT",
+        "month": "2024-06",
+        "oracle_action": "micro_ridge",
+        "oracle_reward": 0.11909484652564183
+      },
+      {
+        "asset": "CHZUSDT",
+        "month": "2024-07",
+        "oracle_action": "simple_rev18",
+        "oracle_reward": 0.11153881873114066
+      },
+      {
+        "asset": "CHZUSDT",
+        "month": "2024-08",
+        "oracle_action": "simple_closepos",
+        "oracle_reward": 0.01872431484725991
+      },
+      {
+        "asset": "CHZUSDT",
+        "month": "2024-09",
+        "oracle_action": "simple_rev18",
+        "oracle_reward": 0.09215572117296157
+      },
+      {
+        "asset": "CHZUSDT",
+        "month": "2024-10",
+        "oracle_action": "marketrel_ridge",
+        "oracle_reward": 0.10613320192562829
+      },
+      {
+        "asset": "CHZUSDT",
+        "month": "2024-11",
+        "oracle_action": "simple_closepos",
+        "oracle_reward": -0.002191755025635334
+      },
+      {
+        "asset": "CHZUSDT",
+        "month": "2024-12",
+        "oracle_action": "simple_rev18",
+        "oracle_reward": 0.13217100581011756
+      },
+      {
+        "asset": "CHZUSDT",
+        "month": "2025-01",
+        "oracle_action": "simple_closepos",
+        "oracle_reward": 0.17316607660648853
+      },
+      {
+        "asset": "CHZUSDT",
+        "month": "2025-02",
+        "oracle_action": "simple_rev18",
+        "oracle_reward": 0.13917655599511014
+      },
+      {
+        "asset": "CHZUSDT",
+        "month": "2025-03",
+        "oracle_action": "micro_ridge",
+        "oracle_reward": 0.05552101891512832
+      },
+      {
+        "asset": "CHZUSDT",
+        "month": "2025-04",
+        "oracle_action": "all_ridge",
+        "oracle_reward": 0.12023518088422991
+      },
+      {
+        "asset": "CHZUSDT",
+        "month": "2025-05",
+        "oracle_action": "micro_ridge",
+        "oracle_reward": 0.07906068761608734
+      },
+      {
+        "asset": "CHZUSDT",
+        "month": "2025-06",
+        "oracle_action": "marketrel_ridge",
+        "oracle_reward": 0.20873558889377106
+      },
+      {
+        "asset": "CHZUSDT",
+        "month": "2025-07",
+        "oracle_action": "marketrel_ridge",
+        "oracle_reward": 0.14634964557825708
+      },
+      {
+        "asset": "CHZUSDT",
+        "month": "2025-08",
+        "oracle_action": "simple_closepos",
+        "oracle_reward": 0.14396257911120372
+      },
+      {
+        "asset": "CHZUSDT",
+        "month": "2025-09",
+        "oracle_action": "meanrev_ridge",
+        "oracle_reward": 0.19410583139790347
+      },
+      {
+        "asset": "CHZUSDT",
+        "month": "2025-10",
+        "oracle_action": "simple_closepos",
+        "oracle_reward": 0.1955879189454642
+      },
+      {
+        "asset": "CHZUSDT",
+        "month": "2025-11",
+        "oracle_action": "simple_rev18",
+        "oracle_reward": 0.031025463980080763
+      },
+      {
+        "asset": "CHZUSDT",
+        "month": "2025-12",
+        "oracle_action": "marketrel_ridge",
+        "oracle_reward": 0.006212804670027672
+      },
+      {
+        "asset": "CHZUSDT",
+        "month": "2026-01",
+        "oracle_action": "simple_closepos",
+        "oracle_reward": 0.09150145938364733
+      },
+      {
+        "asset": "CHZUSDT",
+        "month": "2026-02",
+        "oracle_action": "simple_rev18",
+        "oracle_reward": 0.15217671369824895
+      },
+      {
+        "asset": "CHZUSDT",
+        "month": "2026-03",
+        "oracle_action": "marketrel_ridge",
+        "oracle_reward": 0.11609302149274099
+      },
+      {
+        "asset": "CHZUSDT",
+        "month": "2026-04",
+        "oracle_action": "simple_closepos",
+        "oracle_reward": 0.15262276902475255
+      },
+      {
+        "asset": "CHZUSDT",
+        "month": "2026-05",
+        "oracle_action": "meanrev_ridge",
+        "oracle_reward": 0.004656760547363633
+      },
+      {
+        "asset": "CHZUSDT",
+        "month": "2026-06",
+        "oracle_action": "meanrev_ridge",
+        "oracle_reward": 0.08533676479819219
+      },
+      {
+        "asset": "COMPUSDT",
+        "month": "2024-01",
+        "oracle_action": "marketrel_ridge",
+        "oracle_reward": 0.12263371365755658
+      },
+      {
+        "asset": "COMPUSDT",
+        "month": "2024-02",
+        "oracle_action": "all_ridge",
+        "oracle_reward": 0.13889751588784183
+      },
+      {
+        "asset": "COMPUSDT",
+        "month": "2024-03",
+        "oracle_action": "simple_closepos",
+        "oracle_reward": 0.16034267086160495
+      },
+      {
+        "asset": "COMPUSDT",
+        "month": "2024-04",
+        "oracle_action": "simple_closepos",
+        "oracle_reward": 0.20384993618312305
+      },
+      {
+        "asset": "COMPUSDT",
+        "month": "2024-05",
+        "oracle_action": "simple_rev18",
+        "oracle_reward": 0.18654145028619082
+      },
+      {
+        "asset": "COMPUSDT",
+        "month": "2024-06",
+        "oracle_action": "meanrev_ridge",
+        "oracle_reward": 0.1939928441403553
+      },
+      {
+        "asset": "COMPUSDT",
+        "month": "2024-07",
+        "oracle_action": "simple_rev18",
+        "oracle_reward": 0.2083677646791251
+      },
+      {
+        "asset": "COMPUSDT",
+        "month": "2024-08",
+        "oracle_action": "simple_closepos",
+        "oracle_reward": 0.08807854137447406
+      },
+      {
+        "asset": "COMPUSDT",
+        "month": "2024-09",
+        "oracle_action": "marketrel_ridge",
+        "oracle_reward": 0.1890611595840395
+      },
+      {
+        "asset": "COMPUSDT",
+        "month": "2024-10",
+        "oracle_action": "marketrel_ridge",
+        "oracle_reward": 0.15116750691785755
+      },
+      {
+        "asset": "COMPUSDT",
+        "month": "2024-11",
+        "oracle_action": "meanrev_ridge",
+        "oracle_reward": 0.12621932082104073
+      },
+      {
+        "asset": "COMPUSDT",
+        "month": "2024-12",
+        "oracle_action": "simple_closepos",
+        "oracle_reward": 0.15072211060990864
+      },
+      {
+        "asset": "COMPUSDT",
+        "month": "2025-01",
+        "oracle_action": "all_ridge",
+        "oracle_reward": 0.09187672946438726
+      },
+      {
+        "asset": "COMPUSDT",
+        "month": "2025-02",
+        "oracle_action": "meanrev_ridge",
+        "oracle_reward": 0.11697517185937936
+      },
+      {
+        "asset": "COMPUSDT",
+        "month": "2025-03",
+        "oracle_action": "meanrev_ridge",
+        "oracle_reward": 0.1492854706038437
+      },
+      {
+        "asset": "COMPUSDT",
+        "month": "2025-04",
+        "oracle_action": "marketrel_ridge",
+        "oracle_reward": 0.20983826083317642
+      },
+      {
+        "asset": "COMPUSDT",
+        "month": "2025-05",
+        "oracle_action": "marketrel_ridge",
+        "oracle_reward": 0.09915848527349229
+      },
+      {
+        "asset": "COMPUSDT",
+        "month": "2025-06",
+        "oracle_action": "marketrel_ridge",
+        "oracle_reward": 0.13102755633670204
+      },
+      {
+        "asset": "COMPUSDT",
+        "month": "2025-07",
+        "oracle_action": "simple_rev18",
+        "oracle_reward": 0.10616731738751374
+      },
+      {
+        "asset": "COMPUSDT",
+        "month": "2025-08",
+        "oracle_action": "simple_closepos",
+        "oracle_reward": 0.11859482203100719
+      },
+      {
+        "asset": "COMPUSDT",
+        "month": "2025-09",
+        "oracle_action": "simple_rev18",
+        "oracle_reward": 0.19514782499529218
+      },
+      {
+        "asset": "COMPUSDT",
+        "month": "2025-10",
+        "oracle_action": "simple_rev18",
+        "oracle_reward": 0.1504378150941966
+      },
+      {
+        "asset": "COMPUSDT",
+        "month": "2025-11",
+        "oracle_action": "marketrel_ridge",
+        "oracle_reward": 0.24839620864980225
+      },
+      {
+        "asset": "COMPUSDT",
+        "month": "2025-12",
+        "oracle_action": "meanrev_ridge",
+        "oracle_reward": 0.10975891740267617
+      },
+      {
+        "asset": "COMPUSDT",
+        "month": "2026-01",
+        "oracle_action": "meanrev_ridge",
+        "oracle_reward": 0.29928926121071986
+      },
+      {
+        "asset": "COMPUSDT",
+        "month": "2026-02",
+        "oracle_action": "simple_rev18",
+        "oracle_reward": 0.025384686736681546
+      },
+      {
+        "asset": "COMPUSDT",
+        "month": "2026-03",
+        "oracle_action": "meanrev_ridge",
+        "oracle_reward": 0.2181304726886775
+      },
+      {
+        "asset": "COMPUSDT",
+        "month": "2026-04",
+        "oracle_action": "meanrev_ridge",
+        "oracle_reward": 0.13802021216496138
+      },
+      {
+        "asset": "COMPUSDT",
+        "month": "2026-05",
+        "oracle_action": "simple_rev18",
+        "oracle_reward": 0.10154656760547365
+      },
+      {
+        "asset": "COMPUSDT",
+        "month": "2026-06",
+        "oracle_action": "micro_ridge",
+        "oracle_reward": 0.12433201514866195
+      },
+      {
+        "asset": "CRVUSDT",
+        "month": "2024-01",
+        "oracle_action": "marketrel_ridge",
+        "oracle_reward": 0.08157006936810583
+      },
+      {
+        "asset": "CRVUSDT",
+        "month": "2024-02",
+        "oracle_action": "simple_rev18",
+        "oracle_reward": 0.18404865318382618
+      },
+      {
+        "asset": "CRVUSDT",
+        "month": "2024-03",
+        "oracle_action": "meanrev_ridge",
+        "oracle_reward": 0.12082938478450399
+      },
+      {
+        "asset": "CRVUSDT",
+        "month": "2024-04",
+        "oracle_action": "all_ridge",
+        "oracle_reward": 0.1925365639319566
+      },
+      {
+        "asset": "CRVUSDT",
+        "month": "2024-05",
+        "oracle_action": "simple_rev18",
+        "oracle_reward": 0.13127819263864143
+      },
+      {
+        "asset": "CRVUSDT",
+        "month": "2024-06",
+        "oracle_action": "all_ridge",
+        "oracle_reward": 0.241085514615111
+      },
+      {
+        "asset": "CRVUSDT",
+        "month": "2024-07",
+        "oracle_action": "simple_rev18",
+        "oracle_reward": 0.13571888859406392
+      },
+      {
+        "asset": "CRVUSDT",
+        "month": "2024-08",
+        "oracle_action": "simple_closepos",
+        "oracle_reward": 0.11671089041355522
+      },
+      {
+        "asset": "CRVUSDT",
+        "month": "2024-09",
+        "oracle_action": "simple_rev18",
+        "oracle_reward": 0.24001213566840332
+      },
+      {
+        "asset": "CRVUSDT",
+        "month": "2024-10",
+        "oracle_action": "micro_ridge",
+        "oracle_reward": 0.1403604867139229
+      },
+      {
+        "asset": "CRVUSDT",
+        "month": "2024-11",
+        "oracle_action": "simple_closepos",
+        "oracle_reward": 0.05571945682422112
+      },
+      {
+        "asset": "CRVUSDT",
+        "month": "2024-12",
+        "oracle_action": "all_ridge",
+        "oracle_reward": 0.19354459648989805
+      },
+      {
+        "asset": "CRVUSDT",
+        "month": "2025-01",
+        "oracle_action": "simple_closepos",
+        "oracle_reward": 0.10735567264319018
+      },
+      {
+        "asset": "CRVUSDT",
+        "month": "2025-02",
+        "oracle_action": "simple_rev18",
+        "oracle_reward": 0.12788450637451432
+      },
+      {
+        "asset": "CRVUSDT",
+        "month": "2025-03",
+        "oracle_action": "simple_rev18",
+        "oracle_reward": 0.07815476960444456
+      },
+      {
+        "asset": "CRVUSDT",
+        "month": "2025-04",
+        "oracle_action": "simple_rev18",
+        "oracle_reward": 0.12943318059129996
+      },
+      {
+        "asset": "CRVUSDT",
+        "month": "2025-05",
+        "oracle_action": "marketrel_ridge",
+        "oracle_reward": 0.12115537697585384
+      },
+      {
+        "asset": "CRVUSDT",
+        "month": "2025-06",
+        "oracle_action": "simple_rev18",
+        "oracle_reward": 0.15117904295608142
+      },
+      {
+        "asset": "CRVUSDT",
+        "month": "2025-07",
+        "oracle_action": "simple_rev18",
+        "oracle_reward": 0.10654827337856793
+      },
+      {
+        "asset": "CRVUSDT",
+        "month": "2025-08",
+        "oracle_action": "simple_rev18",
+        "oracle_reward": 0.16182858875706002
+      },
+      {
+        "asset": "CRVUSDT",
+        "month": "2025-09",
+        "oracle_action": "simple_rev18",
+        "oracle_reward": 0.08999644299374386
+      },
+      {
+        "asset": "CRVUSDT",
+        "month": "2025-10",
+        "oracle_action": "meanrev_ridge",
+        "oracle_reward": 0.0794226905727607
+      },
+      {
+        "asset": "CRVUSDT",
+        "month": "2025-11",
+        "oracle_action": "micro_ridge",
+        "oracle_reward": 0.1350323269097985
+      },
+      {
+        "asset": "CRVUSDT",
+        "month": "2025-12",
+        "oracle_action": "simple_closepos",
+        "oracle_reward": 0.0735368954332003
+      },
+      {
+        "asset": "CRVUSDT",
+        "month": "2026-01",
+        "oracle_action": "micro_ridge",
+        "oracle_reward": 0.28745309123990753
+      },
+      {
+        "asset": "CRVUSDT",
+        "month": "2026-02",
+        "oracle_action": "simple_rev18",
+        "oracle_reward": 0.09721005493316294
+      },
+      {
+        "asset": "CRVUSDT",
+        "month": "2026-03",
+        "oracle_action": "marketrel_ridge",
+        "oracle_reward": 0.1571585610856298
+      },
+      {
+        "asset": "CRVUSDT",
+        "month": "2026-04",
+        "oracle_action": "simple_rev18",
+        "oracle_reward": 0.2304144958466721
+      },
+      {
+        "asset": "CRVUSDT",
+        "month": "2026-05",
+        "oracle_action": "simple_closepos",
+        "oracle_reward": 0.03934939826403411
+      },
+      {
+        "asset": "CRVUSDT",
+        "month": "2026-06",
+        "oracle_action": "simple_closepos",
+        "oracle_reward": -0.002403075350590938
+      },
+      {
+        "asset": "DASHUSDT",
+        "month": "2024-01",
+        "oracle_action": "micro_ridge",
+        "oracle_reward": 0.1138167620636064
+      },
+      {
+        "asset": "DASHUSDT",
+        "month": "2024-02",
+        "oracle_action": "simple_rev18",
+        "oracle_reward": 0.143611720151485
+      },
+      {
+        "asset": "DASHUSDT",
+        "month": "2024-03",
+        "oracle_action": "simple_closepos",
+        "oracle_reward": 0.13969245844191444
+      },
+      {
+        "asset": "DASHUSDT",
+        "month": "2024-04",
+        "oracle_action": "all_ridge",
+        "oracle_reward": 0.13699286506392147
+      },
+      {
+        "asset": "DASHUSDT",
+        "month": "2024-05",
+        "oracle_action": "simple_rev18",
+        "oracle_reward": 0.14423448694135932
+      },
+      {
+        "asset": "DASHUSDT",
+        "month": "2024-06",
+        "oracle_action": "all_ridge",
+        "oracle_reward": 0.17264452953361367
+      },
+      {
+        "asset": "DASHUSDT",
+        "month": "2024-07",
+        "oracle_action": "marketrel_ridge",
+        "oracle_reward": 0.25168492475645354
+      },
+      {
+        "asset": "DASHUSDT",
+        "month": "2024-08",
+        "oracle_action": "marketrel_ridge",
+        "oracle_reward": 0.051830863121185705
+      },
+      {
+        "asset": "DASHUSDT",
+        "month": "2024-09",
+        "oracle_action": "simple_rev18",
+        "oracle_reward": 0.17223060329082393
+      },
+      {
+        "asset": "DASHUSDT",
+        "month": "2024-10",
+        "oracle_action": "all_ridge",
+        "oracle_reward": 0.14877752928243815
+      },
+      {
+        "asset": "DASHUSDT",
+        "month": "2024-11",
+        "oracle_action": "micro_ridge",
+        "oracle_reward": 0.0036783629401795238
+      },
+      {
+        "asset": "DASHUSDT",
+        "month": "2024-12",
+        "oracle_action": "simple_rev18",
+        "oracle_reward": 0.015008907926158978
+      },
+      {
+        "asset": "DASHUSDT",
+        "month": "2025-01",
+        "oracle_action": "micro_ridge",
+        "oracle_reward": 0.1853625715477048
+      },
+      {
+        "asset": "DASHUSDT",
+        "month": "2025-02",
+        "oracle_action": "micro_ridge",
+        "oracle_reward": 0.18026940954579654
+      },
+      {
+        "asset": "DASHUSDT",
+        "month": "2025-03",
+        "oracle_action": "simple_closepos",
+        "oracle_reward": 0.14001322926915066
+      },
+      {
+        "asset": "DASHUSDT",
+        "month": "2025-04",
+        "oracle_action": "marketrel_ridge",
+        "oracle_reward": 0.18595401000146466
+      },
+      {
+        "asset": "DASHUSDT",
+        "month": "2025-05",
+        "oracle_action": "marketrel_ridge",
+        "oracle_reward": 0.10608392403623822
+      },
+      {
+        "asset": "DASHUSDT",
+        "month": "2025-06",
+        "oracle_action": "all_ridge",
+        "oracle_reward": 0.1666687590232879
+      },
+      {
+        "asset": "DASHUSDT",
+        "month": "2025-07",
+        "oracle_action": "marketrel_ridge",
+        "oracle_reward": 0.07198551988173307
+      },
+      {
+        "asset": "DASHUSDT",
+        "month": "2025-08",
+        "oracle_action": "simple_rev18",
+        "oracle_reward": 0.12089192979796066
+      },
+      {
+        "asset": "DASHUSDT",
+        "month": "2025-09",
+        "oracle_action": "simple_closepos",
+        "oracle_reward": 0.1548829192641229
+      },
+      {
+        "asset": "DASHUSDT",
+        "month": "2025-10",
+        "oracle_action": "simple_rev18",
+        "oracle_reward": 0.07542928622872522
+      },
+      {
+        "asset": "DASHUSDT",
+        "month": "2025-11",
+        "oracle_action": "micro_ridge",
+        "oracle_reward": -0.0069780093319105315
+      },
+      {
+        "asset": "DASHUSDT",
+        "month": "2025-12",
+        "oracle_action": "simple_closepos",
+        "oracle_reward": 0.14848761821370182
+      },
+      {
+        "asset": "DASHUSDT",
+        "month": "2026-01",
+        "oracle_action": "micro_ridge",
+        "oracle_reward": 0.08170274060877146
+      },
+      {
+        "asset": "DASHUSDT",
+        "month": "2026-02",
+        "oracle_action": "simple_rev18",
+        "oracle_reward": 0.1021622847248704
+      },
+      {
+        "asset": "DASHUSDT",
+        "month": "2026-03",
+        "oracle_action": "simple_rev18",
+        "oracle_reward": 0.11139835487661576
+      },
+      {
+        "asset": "DASHUSDT",
+        "month": "2026-04",
+        "oracle_action": "simple_closepos",
+        "oracle_reward": 0.10808277362793714
+      },
+      {
+        "asset": "DASHUSDT",
+        "month": "2026-05",
+        "oracle_action": "all_ridge",
+        "oracle_reward": 0.16894924377392823
+      },
+      {
+        "asset": "DASHUSDT",
+        "month": "2026-06",
+        "oracle_action": "simple_rev18",
+        "oracle_reward": 0.2053166781746281
+      },
+      {
+        "asset": "DYDXUSDT",
+        "month": "2024-01",
+        "oracle_action": "marketrel_ridge",
+        "oracle_reward": 0.0793051817595997
+      },
+      {
+        "asset": "DYDXUSDT",
+        "month": "2024-02",
+        "oracle_action": "simple_rev18",
+        "oracle_reward": 0.2489326985922283
+      },
+      {
+        "asset": "DYDXUSDT",
+        "month": "2024-03",
+        "oracle_action": "all_ridge",
+        "oracle_reward": 0.13304082483605628
+      },
+      {
+        "asset": "DYDXUSDT",
+        "month": "2024-04",
+        "oracle_action": "marketrel_ridge",
+        "oracle_reward": 0.1848848157679995
+      },
+      {
+        "asset": "DYDXUSDT",
+        "month": "2024-05",
+        "oracle_action": "simple_rev18",
+        "oracle_reward": 0.17332739471589403
+      },
+      {
+        "asset": "DYDXUSDT",
+        "month": "2024-06",
+        "oracle_action": "micro_ridge",
+        "oracle_reward": 0.05017052706463289
+      },
+      {
+        "asset": "DYDXUSDT",
+        "month": "2024-07",
+        "oracle_action": "micro_ridge",
+        "oracle_reward": 0.2433001023463857
+      },
+      {
+        "asset": "DYDXUSDT",
+        "month": "2024-08",
+        "oracle_action": "simple_closepos",
+        "oracle_reward": 0.016038179282362893
+      },
+      {
+        "asset": "DYDXUSDT",
+        "month": "2024-09",
+        "oracle_action": "simple_rev18",
+        "oracle_reward": 0.1359070030689843
+      },
+      {
+        "asset": "DYDXUSDT",
+        "month": "2024-10",
+        "oracle_action": "meanrev_ridge",
+        "oracle_reward": 0.1587202911186081
+      },
+      {
+        "asset": "DYDXUSDT",
+        "month": "2024-11",
+        "oracle_action": "simple_closepos",
+        "oracle_reward": 0.15692883895131085
+      },
+      {
+        "asset": "DYDXUSDT",
+        "month": "2024-12",
+        "oracle_action": "simple_closepos",
+        "oracle_reward": 0.09651647801282215
+      },
+      {
+        "asset": "DYDXUSDT",
+        "month": "2025-01",
+        "oracle_action": "marketrel_ridge",
+        "oracle_reward": 0.10614267844281872
+      },
+      {
+        "asset": "DYDXUSDT",
+        "month": "2025-02",
+        "oracle_action": "marketrel_ridge",
+        "oracle_reward": 0.19847310542426339
+      },
+      {
+        "asset": "DYDXUSDT",
+        "month": "2025-03",
+        "oracle_action": "marketrel_ridge",
+        "oracle_reward": 0.13901103066600964
+      },
+      {
+        "asset": "DYDXUSDT",
+        "month": "2025-04",
+        "oracle_action": "simple_closepos",
+        "oracle_reward": 0.1331398599899017
+      },
+      {
+        "asset": "DYDXUSDT",
+        "month": "2025-05",
+        "oracle_action": "marketrel_ridge",
+        "oracle_reward": 0.11211288427277206
+      },
+      {
+        "asset": "DYDXUSDT",
+        "month": "2025-06",
+        "oracle_action": "simple_rev18",
+        "oracle_reward": 0.15667147908689558
+      },
+      {
+        "asset": "DYDXUSDT",
+        "month": "2025-07",
+        "oracle_action": "simple_closepos",
+        "oracle_reward": 0.12805996740078088
+      },
+      {
+        "asset": "DYDXUSDT",
+        "month": "2025-08",
+        "oracle_action": "meanrev_ridge",
+        "oracle_reward": 0.11769455289791897
+      },
+      {
+        "asset": "DYDXUSDT",
+        "month": "2025-09",
+        "oracle_action": "meanrev_ridge",
+        "oracle_reward": 0.13763103383340655
+      },
+      {
+        "asset": "DYDXUSDT",
+        "month": "2025-10",
+        "oracle_action": "all_ridge",
+        "oracle_reward": 0.15912588605435732
+      },
+      {
+        "asset": "DYDXUSDT",
+        "month": "2025-11",
+        "oracle_action": "marketrel_ridge",
+        "oracle_reward": 0.11031531814282426
+      },
+      {
+        "asset": "DYDXUSDT",
+        "month": "2025-12",
+        "oracle_action": "micro_ridge",
+        "oracle_reward": 0.036835222319093294
+      },
+      {
+        "asset": "DYDXUSDT",
+        "month": "2026-01",
+        "oracle_action": "simple_rev18",
+        "oracle_reward": 0.1144933853910011
+      },
+      {
+        "asset": "DYDXUSDT",
+        "month": "2026-02",
+        "oracle_action": "simple_rev18",
+        "oracle_reward": 0.12959279375843838
+      },
+      {
+        "asset": "DYDXUSDT",
+        "month": "2026-03",
+        "oracle_action": "meanrev_ridge",
+        "oracle_reward": 0.12416701413896365
+      },
+      {
+        "asset": "DYDXUSDT",
+        "month": "2026-04",
+        "oracle_action": "marketrel_ridge",
+        "oracle_reward": 0.06849957106689264
+      },
+      {
+        "asset": "DYDXUSDT",
+        "month": "2026-05",
+        "oracle_action": "marketrel_ridge",
+        "oracle_reward": 0.034776922785337935
+      },
+      {
+        "asset": "DYDXUSDT",
+        "month": "2026-06",
+        "oracle_action": "meanrev_ridge",
+        "oracle_reward": 0.15898562551001194
+      },
+      {
+        "asset": "ENJUSDT",
+        "month": "2024-01",
+        "oracle_action": "marketrel_ridge",
+        "oracle_reward": 0.08799325271976044
+      },
+      {
+        "asset": "ENJUSDT",
+        "month": "2024-02",
+        "oracle_action": "marketrel_ridge",
+        "oracle_reward": 0.16365288252499643
+      },
+      {
+        "asset": "ENJUSDT",
+        "month": "2024-03",
+        "oracle_action": "marketrel_ridge",
+        "oracle_reward": 0.07599029604639702
+      },
+      {
+        "asset": "ENJUSDT",
+        "month": "2024-04",
+        "oracle_action": "micro_ridge",
+        "oracle_reward": 0.0947063377482058
+      },
+      {
+        "asset": "ENJUSDT",
+        "month": "2024-05",
+        "oracle_action": "marketrel_ridge",
+        "oracle_reward": 0.0864182555627156
+      },
+      {
+        "asset": "ENJUSDT",
+        "month": "2024-06",
+        "oracle_action": "simple_rev18",
+        "oracle_reward": 0.09576507019856466
+      },
+      {
+        "asset": "ENJUSDT",
+        "month": "2024-07",
+        "oracle_action": "all_ridge",
+        "oracle_reward": 0.10593419506462985
+      },
+      {
+        "asset": "ENJUSDT",
+        "month": "2024-08",
+        "oracle_action": "meanrev_ridge",
+        "oracle_reward": 0.07373488495508132
+      },
+      {
+        "asset": "ENJUSDT",
+        "month": "2024-09",
+        "oracle_action": "simple_rev18",
+        "oracle_reward": 0.12775720293766868
+      },
+      {
+        "asset": "ENJUSDT",
+        "month": "2024-10",
+        "oracle_action": "meanrev_ridge",
+        "oracle_reward": 0.16202949092149654
+      },
+      {
+        "asset": "ENJUSDT",
+        "month": "2024-11",
+        "oracle_action": "marketrel_ridge",
+        "oracle_reward": 0.07725608352687631
+      },
+      {
+        "asset": "ENJUSDT",
+        "month": "2024-12",
+        "oracle_action": "simple_closepos",
+        "oracle_reward": 0.17788749478791557
+      },
+      {
+        "asset": "ENJUSDT",
+        "month": "2025-01",
+        "oracle_action": "simple_closepos",
+        "oracle_reward": 0.15767707599896777
+      },
+      {
+        "asset": "ENJUSDT",
+        "month": "2025-02",
+        "oracle_action": "simple_rev18",
+        "oracle_reward": 0.1857627258391994
+      },
+      {
+        "asset": "ENJUSDT",
+        "month": "2025-03",
+        "oracle_action": "marketrel_ridge",
+        "oracle_reward": 0.07301466964861075
+      },
+      {
+        "asset": "ENJUSDT",
+        "month": "2025-04",
+        "oracle_action": "simple_rev18",
+        "oracle_reward": 0.11384512376289416
+      },
+      {
+        "asset": "ENJUSDT",
+        "month": "2025-05",
+        "oracle_action": "marketrel_ridge",
+        "oracle_reward": 0.14942951366513782
+      },
+      {
+        "asset": "ENJUSDT",
+        "month": "2025-06",
+        "oracle_action": "simple_rev18",
+        "oracle_reward": 0.19775709714662654
+      },
+      {
+        "asset": "ENJUSDT",
+        "month": "2025-07",
+        "oracle_action": "marketrel_ridge",
+        "oracle_reward": 0.1339486751828968
+      },
+      {
+        "asset": "ENJUSDT",
+        "month": "2025-08",
+        "oracle_action": "simple_rev18",
+        "oracle_reward": 0.22770102318063293
+      },
+      {
+        "asset": "ENJUSDT",
+        "month": "2025-09",
+        "oracle_action": "meanrev_ridge",
+        "oracle_reward": 0.1669491348105371
+      },
+      {
+        "asset": "ENJUSDT",
+        "month": "2025-10",
+        "oracle_action": "simple_rev18",
+        "oracle_reward": 0.2842446118842601
+      },
+      {
+        "asset": "ENJUSDT",
+        "month": "2025-11",
+        "oracle_action": "meanrev_ridge",
+        "oracle_reward": 0.06898081308978302
+      },
+      {
+        "asset": "ENJUSDT",
+        "month": "2025-12",
+        "oracle_action": "simple_rev18",
+        "oracle_reward": 0.02108335544520678
+      },
+      {
+        "asset": "ENJUSDT",
+        "month": "2026-01",
+        "oracle_action": "simple_rev18",
+        "oracle_reward": 0.11456540692164816
+      },
+      {
+        "asset": "ENJUSDT",
+        "month": "2026-02",
+        "oracle_action": "simple_rev18",
+        "oracle_reward": 0.1301172161597146
+      },
+      {
+        "asset": "ENJUSDT",
+        "month": "2026-03",
+        "oracle_action": "simple_closepos",
+        "oracle_reward": 0.14373683941424542
+      },
+      {
+        "asset": "ENJUSDT",
+        "month": "2026-04",
+        "oracle_action": "simple_closepos",
+        "oracle_reward": 0.15806193274222902
+      },
+      {
+        "asset": "ENJUSDT",
+        "month": "2026-05",
+        "oracle_action": "simple_closepos",
+        "oracle_reward": 0.1898829602190048
+      },
+      {
+        "asset": "ENJUSDT",
+        "month": "2026-06",
+        "oracle_action": "marketrel_ridge",
+        "oracle_reward": 0.12721946728600422
+      },
+      {
+        "asset": "ENSUSDT",
+        "month": "2024-01",
+        "oracle_action": "simple_closepos",
+        "oracle_reward": 0.04890640991622759
+      },
+      {
+        "asset": "ENSUSDT",
+        "month": "2024-02",
+        "oracle_action": "simple_rev18",
+        "oracle_reward": 0.08773194394871392
+      },
+      {
+        "asset": "ENSUSDT",
+        "month": "2024-03",
+        "oracle_action": "meanrev_ridge",
+        "oracle_reward": 0.1548747204427429
+      },
+      {
+        "asset": "ENSUSDT",
+        "month": "2024-04",
+        "oracle_action": "micro_ridge",
+        "oracle_reward": 0.15447868934781245
+      },
+      {
+        "asset": "ENSUSDT",
+        "month": "2024-05",
+        "oracle_action": "micro_ridge",
+        "oracle_reward": 0.18040445775368638
+      },
+      {
+        "asset": "ENSUSDT",
+        "month": "2024-06",
+        "oracle_action": "micro_ridge",
+        "oracle_reward": 0.06449270813717489
+      },
+      {
+        "asset": "ENSUSDT",
+        "month": "2024-07",
+        "oracle_action": "simple_closepos",
+        "oracle_reward": 0.18686856721566258
+      },
+      {
+        "asset": "ENSUSDT",
+        "month": "2024-08",
+        "oracle_action": "micro_ridge",
+        "oracle_reward": 0.06474167014138964
+      },
+      {
+        "asset": "ENSUSDT",
+        "month": "2024-09",
+        "oracle_action": "simple_closepos",
+        "oracle_reward": 0.12228490005864455
+      },
+      {
+        "asset": "ENSUSDT",
+        "month": "2024-10",
+        "oracle_action": "simple_rev18",
+        "oracle_reward": 0.06618589136120694
+      },
+      {
+        "asset": "ENSUSDT",
+        "month": "2024-11",
+        "oracle_action": "simple_rev18",
+        "oracle_reward": 0.09737618479693678
+      },
+      {
+        "asset": "ENSUSDT",
+        "month": "2024-12",
+        "oracle_action": "simple_closepos",
+        "oracle_reward": 0.18396229097165634
+      },
+      {
+        "asset": "ENSUSDT",
+        "month": "2025-01",
+        "oracle_action": "simple_closepos",
+        "oracle_reward": 0.13595870889974845
+      },
+      {
+        "asset": "ENSUSDT",
+        "month": "2025-02",
+        "oracle_action": "simple_closepos",
+        "oracle_reward": 0.12851585674341817
+      },
+      {
+        "asset": "ENSUSDT",
+        "month": "2025-03",
+        "oracle_action": "simple_rev18",
+        "oracle_reward": 0.0739490542435844
+      },
+      {
+        "asset": "ENSUSDT",
+        "month": "2025-04",
+        "oracle_action": "meanrev_ridge",
+        "oracle_reward": 0.05031071495825748
+      },
+      {
+        "asset": "ENSUSDT",
+        "month": "2025-05",
+        "oracle_action": "simple_closepos",
+        "oracle_reward": 0.10137793363498242
+      },
+      {
+        "asset": "ENSUSDT",
+        "month": "2025-06",
+        "oracle_action": "simple_closepos",
+        "oracle_reward": 0.18553755538489242
+      },
+      {
+        "asset": "ENSUSDT",
+        "month": "2025-07",
+        "oracle_action": "micro_ridge",
+        "oracle_reward": 0.16645691975285243
+      },
+      {
+        "asset": "ENSUSDT",
+        "month": "2025-08",
+        "oracle_action": "simple_closepos",
+        "oracle_reward": 0.16103329230833552
+      },
+      {
+        "asset": "ENSUSDT",
+        "month": "2025-09",
+        "oracle_action": "meanrev_ridge",
+        "oracle_reward": 0.09432134412989349
+      },
+      {
+        "asset": "ENSUSDT",
+        "month": "2025-10",
+        "oracle_action": "simple_rev18",
+        "oracle_reward": 0.11744626814753042
+      },
+      {
+        "asset": "ENSUSDT",
+        "month": "2025-11",
+        "oracle_action": "meanrev_ridge",
+        "oracle_reward": 0.2346975498503965
+      },
+      {
+        "asset": "ENSUSDT",
+        "month": "2025-12",
+        "oracle_action": "marketrel_ridge",
+        "oracle_reward": 0.0923960426064213
+      },
+      {
+        "asset": "ENSUSDT",
+        "month": "2026-01",
+        "oracle_action": "all_ridge",
+        "oracle_reward": 0.17313596906864792
+      },
+      {
+        "asset": "ENSUSDT",
+        "month": "2026-02",
+        "oracle_action": "simple_rev18",
+        "oracle_reward": 0.008193600875016433
+      },
+      {
+        "asset": "ENSUSDT",
+        "month": "2026-03",
+        "oracle_action": "all_ridge",
+        "oracle_reward": 0.2003790606876161
+      },
+      {
+        "asset": "ENSUSDT",
+        "month": "2026-04",
+        "oracle_action": "marketrel_ridge",
+        "oracle_reward": 0.21070031176113657
+      },
+      {
+        "asset": "ENSUSDT",
+        "month": "2026-05",
+        "oracle_action": "simple_rev18",
+        "oracle_reward": 0.0357066706343241
+      },
+      {
+        "asset": "ENSUSDT",
+        "month": "2026-06",
+        "oracle_action": "simple_closepos",
+        "oracle_reward": 0.15691871239929508
+      },
+      {
+        "asset": "FETUSDT",
+        "month": "2024-01",
+        "oracle_action": "simple_closepos",
+        "oracle_reward": 0.17845798112277778
+      },
+      {
+        "asset": "FETUSDT",
+        "month": "2024-02",
+        "oracle_action": "meanrev_ridge",
+        "oracle_reward": 0.10815320932086721
+      },
+      {
+        "asset": "FETUSDT",
+        "month": "2024-03",
+        "oracle_action": "meanrev_ridge",
+        "oracle_reward": 0.11423751942686027
+      },
+      {
+        "asset": "FETUSDT",
+        "month": "2024-04",
+        "oracle_action": "marketrel_ridge",
+        "oracle_reward": 0.1018308120436047
+      },
+      {
+        "asset": "FETUSDT",
+        "month": "2024-05",
+        "oracle_action": "simple_closepos",
+        "oracle_reward": 0.17449403666183902
+      },
+      {
+        "asset": "FETUSDT",
+        "month": "2024-06",
+        "oracle_action": "simple_rev18",
+        "oracle_reward": 0.0914234302094449
+      },
+      {
+        "asset": "FETUSDT",
+        "month": "2024-07",
+        "oracle_action": "simple_closepos",
+        "oracle_reward": 0.12184816811729891
+      },
+      {
+        "asset": "FETUSDT",
+        "month": "2024-08",
+        "oracle_action": "simple_closepos",
+        "oracle_reward": 0.0667850287593233
+      },
+      {
+        "asset": "FETUSDT",
+        "month": "2024-09",
+        "oracle_action": "marketrel_ridge",
+        "oracle_reward": 0.1705500805557299
+      },
+      {
+        "asset": "FETUSDT",
+        "month": "2024-10",
+        "oracle_action": "micro_ridge",
+        "oracle_reward": 0.15762480573139762
+      },
+      {
+        "asset": "FETUSDT",
+        "month": "2024-11",
+        "oracle_action": "simple_closepos",
+        "oracle_reward": 0.1157859056618817
+      },
+      {
+        "asset": "FETUSDT",
+        "month": "2024-12",
+        "oracle_action": "simple_closepos",
+        "oracle_reward": 0.22693911047649637
+      },
+      {
+        "asset": "FETUSDT",
+        "month": "2025-01",
+        "oracle_action": "marketrel_ridge",
+        "oracle_reward": 0.010128501573101854
+      },
+      {
+        "asset": "FETUSDT",
+        "month": "2025-02",
+        "oracle_action": "micro_ridge",
+        "oracle_reward": 0.112633596833871
+      },
+      {
+        "asset": "FETUSDT",
+        "month": "2025-03",
+        "oracle_action": "simple_closepos",
+        "oracle_reward": 0.05041451387847035
+      },
+      {
+        "asset": "FETUSDT",
+        "month": "2025-04",
+        "oracle_action": "simple_rev18",
+        "oracle_reward": 0.08343590245220234
+      },
+      {
+        "asset": "FETUSDT",
+        "month": "2025-05",
+        "oracle_action": "all_ridge",
+        "oracle_reward": 0.1095731776657443
+      },
+      {
+        "asset": "FETUSDT",
+        "month": "2025-06",
+        "oracle_action": "simple_rev18",
+        "oracle_reward": 0.12432998782772599
+      },
+      {
+        "asset": "FETUSDT",
+        "month": "2025-07",
+        "oracle_action": "simple_rev18",
+        "oracle_reward": 0.1960817017473346
+      },
+      {
+        "asset": "FETUSDT",
+        "month": "2025-08",
+        "oracle_action": "simple_closepos",
+        "oracle_reward": 0.16365462805488137
+      },
+      {
+        "asset": "FETUSDT",
+        "month": "2025-09",
+        "oracle_action": "all_ridge",
+        "oracle_reward": 0.19576925491180716
+      },
+      {
+        "asset": "FETUSDT",
+        "month": "2025-10",
+        "oracle_action": "micro_ridge",
+        "oracle_reward": 0.058238884045335663
+      },
+      {
+        "asset": "FETUSDT",
+        "month": "2025-11",
+        "oracle_action": "simple_rev18",
+        "oracle_reward": 0.033931747327014414
+      },
+      {
+        "asset": "FETUSDT",
+        "month": "2025-12",
+        "oracle_action": "meanrev_ridge",
+        "oracle_reward": 0.13304272013949434
+      },
+      {
+        "asset": "FETUSDT",
+        "month": "2026-01",
+        "oracle_action": "simple_closepos",
+        "oracle_reward": 0.2209203593495319
+      },
+      {
+        "asset": "FETUSDT",
+        "month": "2026-02",
+        "oracle_action": "simple_rev18",
+        "oracle_reward": 0.11574234217175337
+      },
+      {
+        "asset": "FETUSDT",
+        "month": "2026-03",
+        "oracle_action": "meanrev_ridge",
+        "oracle_reward": 0.1344111292217884
+      },
+      {
+        "asset": "FETUSDT",
+        "month": "2026-04",
+        "oracle_action": "simple_rev18",
+        "oracle_reward": 0.09195488879124558
+      },
+      {
+        "asset": "FETUSDT",
+        "month": "2026-05",
+        "oracle_action": "simple_closepos",
+        "oracle_reward": 0.18384072999543877
+      },
+      {
+        "asset": "FETUSDT",
+        "month": "2026-06",
+        "oracle_action": "simple_closepos",
+        "oracle_reward": 0.1036072770109138
+      },
+      {
+        "asset": "FILUSDT",
+        "month": "2024-01",
+        "oracle_action": "marketrel_ridge",
+        "oracle_reward": 0.08312990409764605
+      },
+      {
+        "asset": "FILUSDT",
+        "month": "2024-02",
+        "oracle_action": "simple_closepos",
+        "oracle_reward": 0.06948004691027251
+      },
+      {
+        "asset": "FILUSDT",
+        "month": "2024-03",
+        "oracle_action": "simple_rev18",
+        "oracle_reward": 0.13398468594822033
+      },
+      {
+        "asset": "FILUSDT",
+        "month": "2024-04",
+        "oracle_action": "simple_closepos",
+        "oracle_reward": 0.08804218190948465
+      },
+      {
+        "asset": "FILUSDT",
+        "month": "2024-05",
+        "oracle_action": "simple_rev18",
+        "oracle_reward": 0.12877171485716302
+      },
+      {
+        "asset": "FILUSDT",
+        "month": "2024-06",
+        "oracle_action": "simple_closepos",
+        "oracle_reward": 0.19148211635708495
+      },
+      {
+        "asset": "FILUSDT",
+        "month": "2024-07",
+        "oracle_action": "marketrel_ridge",
+        "oracle_reward": 0.12358515598347296
+      },
+      {
+        "asset": "FILUSDT",
+        "month": "2024-08",
+        "oracle_action": "all_ridge",
+        "oracle_reward": 0.05365414502861909
+      },
+      {
+        "asset": "FILUSDT",
+        "month": "2024-09",
+        "oracle_action": "simple_closepos",
+        "oracle_reward": 0.09901868474462788
+      },
+      {
+        "asset": "FILUSDT",
+        "month": "2024-10",
+        "oracle_action": "meanrev_ridge",
+        "oracle_reward": 0.1482657973541564
+      },
+      {
+        "asset": "FILUSDT",
+        "month": "2024-11",
+        "oracle_action": "marketrel_ridge",
+        "oracle_reward": 0.10062770698637875
+      },
+      {
+        "asset": "FILUSDT",
+        "month": "2024-12",
+        "oracle_action": "simple_rev18",
+        "oracle_reward": 0.06248057313975968
+      },
+      {
+        "asset": "FILUSDT",
+        "month": "2025-01",
+        "oracle_action": "simple_rev18",
+        "oracle_reward": 0.02789886660854403
+      },
+      {
+        "asset": "FILUSDT",
+        "month": "2025-02",
+        "oracle_action": "simple_rev18",
+        "oracle_reward": 0.13675832500231894
+      },
+      {
+        "asset": "FILUSDT",
+        "month": "2025-03",
+        "oracle_action": "all_ridge",
+        "oracle_reward": 0.03646753345210569
+      },
+      {
+        "asset": "FILUSDT",
+        "month": "2025-04",
+        "oracle_action": "all_ridge",
+        "oracle_reward": 0.1336471868265227
+      },
+      {
+        "asset": "FILUSDT",
+        "month": "2025-05",
+        "oracle_action": "simple_rev18",
+        "oracle_reward": 0.11531405177968994
+      },
+      {
+        "asset": "FILUSDT",
+        "month": "2025-06",
+        "oracle_action": "marketrel_ridge",
+        "oracle_reward": 0.21624924152072478
+      },
+      {
+        "asset": "FILUSDT",
+        "month": "2025-07",
+        "oracle_action": "simple_closepos",
+        "oracle_reward": 0.18328721428300673
+      },
+      {
+        "asset": "FILUSDT",
+        "month": "2025-08",
+        "oracle_action": "simple_rev18",
+        "oracle_reward": 0.1378624767825329
+      },
+      {
+        "asset": "FILUSDT",
+        "month": "2025-09",
+        "oracle_action": "all_ridge",
+        "oracle_reward": 0.20306321009352835
+      },
+      {
+        "asset": "FILUSDT",
+        "month": "2025-10",
+        "oracle_action": "all_ridge",
+        "oracle_reward": 0.12699670217201775
+      },
+      {
+        "asset": "FILUSDT",
+        "month": "2025-11",
+        "oracle_action": "micro_ridge",
+        "oracle_reward": 0.041462138806938255
+      },
+      {
+        "asset": "FILUSDT",
+        "month": "2025-12",
+        "oracle_action": "simple_rev18",
+        "oracle_reward": 0.0884045335658239
+      },
+      {
+        "asset": "FILUSDT",
+        "month": "2026-01",
+        "oracle_action": "simple_closepos",
+        "oracle_reward": 0.15780595675489134
+      },
+      {
+        "asset": "FILUSDT",
+        "month": "2026-02",
+        "oracle_action": "simple_rev18",
+        "oracle_reward": 0.09258382498161259
+      },
+      {
+        "asset": "FILUSDT",
+        "month": "2026-03",
+        "oracle_action": "simple_closepos",
+        "oracle_reward": 0.07773558586033155
+      },
+      {
+        "asset": "FILUSDT",
+        "month": "2026-04",
+        "oracle_action": "simple_rev18",
+        "oracle_reward": 0.12789536537536816
+      },
+      {
+        "asset": "FILUSDT",
+        "month": "2026-05",
+        "oracle_action": "simple_rev18",
+        "oracle_reward": 0.05173614697715354
+      },
+      {
+        "asset": "FILUSDT",
+        "month": "2026-06",
+        "oracle_action": "micro_ridge",
+        "oracle_reward": 0.0868390768522587
+      },
+      {
+        "asset": "FLOWUSDT",
+        "month": "2024-01",
+        "oracle_action": "simple_rev18",
+        "oracle_reward": 0.12012622720897616
+      },
+      {
+        "asset": "FLOWUSDT",
+        "month": "2024-02",
+        "oracle_action": "meanrev_ridge",
+        "oracle_reward": 0.18753911120793954
+      },
+      {
+        "asset": "FLOWUSDT",
+        "month": "2024-03",
+        "oracle_action": "simple_closepos",
+        "oracle_reward": 0.1379130290578267
+      },
+      {
+        "asset": "FLOWUSDT",
+        "month": "2024-04",
+        "oracle_action": "simple_closepos",
+        "oracle_reward": 0.13981290068919394
+      },
+      {
+        "asset": "FLOWUSDT",
+        "month": "2024-05",
+        "oracle_action": "simple_rev18",
+        "oracle_reward": 0.07499919449464686
+      },
+      {
+        "asset": "FLOWUSDT",
+        "month": "2024-06",
+        "oracle_action": "marketrel_ridge",
+        "oracle_reward": 0.08038206431904253
+      },
+      {
+        "asset": "FLOWUSDT",
+        "month": "2024-07",
+        "oracle_action": "marketrel_ridge",
+        "oracle_reward": 0.14050263447177894
+      },
+      {
+        "asset": "FLOWUSDT",
+        "month": "2024-08",
+        "oracle_action": "marketrel_ridge",
+        "oracle_reward": 0.07764489594784127
+      },
+      {
+        "asset": "FLOWUSDT",
+        "month": "2024-09",
+        "oracle_action": "all_ridge",
+        "oracle_reward": 0.1303747410708681
+      },
+      {
+        "asset": "FLOWUSDT",
+        "month": "2024-10",
+        "oracle_action": "marketrel_ridge",
+        "oracle_reward": 0.15914104848186195
+      },
+      {
+        "asset": "FLOWUSDT",
+        "month": "2024-11",
+        "oracle_action": "marketrel_ridge",
+        "oracle_reward": 0.12952315192601427
+      },
+      {
+        "asset": "FLOWUSDT",
+        "month": "2024-12",
+        "oracle_action": "simple_rev18",
+        "oracle_reward": 0.11931503733747774
+      },
+      {
+        "asset": "FLOWUSDT",
+        "month": "2025-01",
+        "oracle_action": "simple_closepos",
+        "oracle_reward": 0.05997138038642806
+      },
+      {
+        "asset": "FLOWUSDT",
+        "month": "2025-02",
+        "oracle_action": "simple_rev18",
+        "oracle_reward": 0.10911667514808436
+      },
+      {
+        "asset": "FLOWUSDT",
+        "month": "2025-03",
+        "oracle_action": "marketrel_ridge",
+        "oracle_reward": 0.06885258329858611
+      },
+      {
+        "asset": "FLOWUSDT",
+        "month": "2025-04",
+        "oracle_action": "all_ridge",
+        "oracle_reward": 0.16771075262067664
+      },
+      {
+        "asset": "FLOWUSDT",
+        "month": "2025-05",
+        "oracle_action": "all_ridge",
+        "oracle_reward": 0.17999886281793717
+      },
+      {
+        "asset": "FLOWUSDT",
+        "month": "2025-06",
+        "oracle_action": "marketrel_ridge",
+        "oracle_reward": 0.17501935429874665
+      },
+      {
+        "asset": "FLOWUSDT",
+        "month": "2025-07",
+        "oracle_action": "marketrel_ridge",
+        "oracle_reward": 0.19654675713581746
+      },
+      {
+        "asset": "FLOWUSDT",
+        "month": "2025-08",
+        "oracle_action": "simple_rev18",
+        "oracle_reward": 0.09770511160348141
+      },
+      {
+        "asset": "FLOWUSDT",
+        "month": "2025-09",
+        "oracle_action": "marketrel_ridge",
+        "oracle_reward": 0.1734940263218463
+      },
+      {
+        "asset": "FLOWUSDT",
+        "month": "2025-10",
+        "oracle_action": "meanrev_ridge",
+        "oracle_reward": 0.15125090026913313
+      },
+      {
+        "asset": "FLOWUSDT",
+        "month": "2025-11",
+        "oracle_action": "simple_closepos",
+        "oracle_reward": 0.1071139009204313
+      },
+      {
+        "asset": "FLOWUSDT",
+        "month": "2025-12",
+        "oracle_action": "simple_closepos",
+        "oracle_reward": 0.21198206690587348
+      },
+      {
+        "asset": "FLOWUSDT",
+        "month": "2026-01",
+        "oracle_action": "simple_closepos",
+        "oracle_reward": 0.3058401270745357
+      },
+      {
+        "asset": "FLOWUSDT",
+        "month": "2026-02",
+        "oracle_action": "meanrev_ridge",
+        "oracle_reward": 0.0714259948261824
+      },
+      {
+        "asset": "FLOWUSDT",
+        "month": "2026-03",
+        "oracle_action": "micro_ridge",
+        "oracle_reward": 0.05490504529775218
+      },
+      {
+        "asset": "FLOWUSDT",
+        "month": "2026-04",
+        "oracle_action": "simple_rev18",
+        "oracle_reward": 0.1415416483585462
+      },
+      {
+        "asset": "FLOWUSDT",
+        "month": "2026-05",
+        "oracle_action": "simple_rev18",
+        "oracle_reward": 0.1624597248019408
+      },
+      {
+        "asset": "FLOWUSDT",
+        "month": "2026-06",
+        "oracle_action": "micro_ridge",
+        "oracle_reward": 0.1098717385391166
+      },
+      {
+        "asset": "GALAUSDT",
+        "month": "2024-01",
+        "oracle_action": "simple_rev18",
+        "oracle_reward": 0.1151719040218339
+      },
+      {
+        "asset": "GALAUSDT",
+        "month": "2024-02",
+        "oracle_action": "marketrel_ridge",
+        "oracle_reward": 0.17111588042515913
+      },
+      {
+        "asset": "GALAUSDT",
+        "month": "2024-03",
+        "oracle_action": "marketrel_ridge",
+        "oracle_reward": 0.1324949774458891
+      },
+      {
+        "asset": "GALAUSDT",
+        "month": "2024-04",
+        "oracle_action": "meanrev_ridge",
+        "oracle_reward": 0.0902789111376143
+      },
+      {
+        "asset": "GALAUSDT",
+        "month": "2024-05",
+        "oracle_action": "simple_rev18",
+        "oracle_reward": 0.13316781016640764
+      },
+      {
+        "asset": "GALAUSDT",
+        "month": "2024-06",
+        "oracle_action": "simple_closepos",
+        "oracle_reward": 0.12004268407507375
+      },
+      {
+        "asset": "GALAUSDT",
+        "month": "2024-07",
+        "oracle_action": "meanrev_ridge",
+        "oracle_reward": 0.11715249611462795
+      },
+      {
+        "asset": "GALAUSDT",
+        "month": "2024-08",
+        "oracle_action": "marketrel_ridge",
+        "oracle_reward": 0.16270611424889125
+      },
+      {
+        "asset": "GALAUSDT",
+        "month": "2024-09",
+        "oracle_action": "meanrev_ridge",
+        "oracle_reward": 0.19155524867658447
+      },
+      {
+        "asset": "GALAUSDT",
+        "month": "2024-10",
+        "oracle_action": "simple_closepos",
+        "oracle_reward": 0.09988926673932623
+      },
+      {
+        "asset": "GALAUSDT",
+        "month": "2024-11",
+        "oracle_action": "all_ridge",
+        "oracle_reward": 0.15938735798129433
+      },
+      {
+        "asset": "GALAUSDT",
+        "month": "2024-12",
+        "oracle_action": "meanrev_ridge",
+        "oracle_reward": 0.057198362457829506
+      },
+      {
+        "asset": "GALAUSDT",
+        "month": "2025-01",
+        "oracle_action": "simple_closepos",
+        "oracle_reward": 0.08535878094082863
+      },
+      {
+        "asset": "GALAUSDT",
+        "month": "2025-02",
+        "oracle_action": "simple_rev18",
+        "oracle_reward": 0.16563173137374135
+      },
+      {
+        "asset": "GALAUSDT",
+        "month": "2025-03",
+        "oracle_action": "marketrel_ridge",
+        "oracle_reward": 0.056942496493688634
+      },
+      {
+        "asset": "GALAUSDT",
+        "month": "2025-04",
+        "oracle_action": "simple_closepos",
+        "oracle_reward": 0.13740296696168894
+      },
+      {
+        "asset": "GALAUSDT",
+        "month": "2025-05",
+        "oracle_action": "simple_closepos",
+        "oracle_reward": 0.056092479479783165
+      },
+      {
+        "asset": "GALAUSDT",
+        "month": "2025-06",
+        "oracle_action": "simple_rev18",
+        "oracle_reward": 0.21751302491996735
+      },
+      {
+        "asset": "GALAUSDT",
+        "month": "2025-07",
+        "oracle_action": "micro_ridge",
+        "oracle_reward": 0.08995110117129752
+      },
+      {
+        "asset": "GALAUSDT",
+        "month": "2025-08",
+        "oracle_action": "simple_rev18",
+        "oracle_reward": 0.13530192183768622
+      },
+      {
+        "asset": "GALAUSDT",
+        "month": "2025-09",
+        "oracle_action": "marketrel_ridge",
+        "oracle_reward": 0.08024396878203921
+      },
+      {
+        "asset": "GALAUSDT",
+        "month": "2025-10",
+        "oracle_action": "meanrev_ridge",
+        "oracle_reward": 0.10400477616466396
+      },
+      {
+        "asset": "GALAUSDT",
+        "month": "2025-11",
+        "oracle_action": "meanrev_ridge",
+        "oracle_reward": 0.14113154646077877
+      },
+      {
+        "asset": "GALAUSDT",
+        "month": "2025-12",
+        "oracle_action": "marketrel_ridge",
+        "oracle_reward": 0.11862893749289263
+      },
+      {
+        "asset": "GALAUSDT",
+        "month": "2026-01",
+        "oracle_action": "simple_closepos",
+        "oracle_reward": 0.08612900872255047
+      },
+      {
+        "asset": "GALAUSDT",
+        "month": "2026-02",
+        "oracle_action": "all_ridge",
+        "oracle_reward": 0.13890978799715545
+      },
+      {
+        "asset": "GALAUSDT",
+        "month": "2026-03",
+        "oracle_action": "simple_closepos",
+        "oracle_reward": 0.19564554115682295
+      },
+      {
+        "asset": "GALAUSDT",
+        "month": "2026-04",
+        "oracle_action": "marketrel_ridge",
+        "oracle_reward": 0.14467390622057621
+      },
+      {
+        "asset": "GALAUSDT",
+        "month": "2026-05",
+        "oracle_action": "simple_closepos",
+        "oracle_reward": 0.06741691323241873
+      },
+      {
+        "asset": "GALAUSDT",
+        "month": "2026-06",
+        "oracle_action": "simple_rev18",
+        "oracle_reward": 0.16141331725789776
+      },
+      {
+        "asset": "GRTUSDT",
+        "month": "2024-01",
+        "oracle_action": "simple_rev18",
+        "oracle_reward": 0.062131866746845024
+      },
+      {
+        "asset": "GRTUSDT",
+        "month": "2024-02",
+        "oracle_action": "simple_rev18",
+        "oracle_reward": 0.1456628857234241
+      },
+      {
+        "asset": "GRTUSDT",
+        "month": "2024-03",
+        "oracle_action": "simple_closepos",
+        "oracle_reward": 0.08701717144914901
+      },
+      {
+        "asset": "GRTUSDT",
+        "month": "2024-04",
+        "oracle_action": "simple_closepos",
+        "oracle_reward": 0.07449421175393428
+      },
+      {
+        "asset": "GRTUSDT",
+        "month": "2024-05",
+        "oracle_action": "micro_ridge",
+        "oracle_reward": 0.1346442515446723
+      },
+      {
+        "asset": "GRTUSDT",
+        "month": "2024-06",
+        "oracle_action": "all_ridge",
+        "oracle_reward": 0.21029230221999037
+      },
+      {
+        "asset": "GRTUSDT",
+        "month": "2024-07",
+        "oracle_action": "simple_rev18",
+        "oracle_reward": 0.09353132936583149
+      },
+      {
+        "asset": "GRTUSDT",
+        "month": "2024-08",
+        "oracle_action": "simple_closepos",
+        "oracle_reward": 0.0618675304209105
+      },
+      {
+        "asset": "GRTUSDT",
+        "month": "2024-09",
+        "oracle_action": "simple_closepos",
+        "oracle_reward": 0.059637644164496684
+      },
+      {
+        "asset": "GRTUSDT",
+        "month": "2024-10",
+        "oracle_action": "meanrev_ridge",
+        "oracle_reward": 0.11483074940297941
+      },
+      {
+        "asset": "GRTUSDT",
+        "month": "2024-11",
+        "oracle_action": "meanrev_ridge",
+        "oracle_reward": 0.2306948716339213
+      },
+      {
+        "asset": "GRTUSDT",
+        "month": "2024-12",
+        "oracle_action": "simple_closepos",
+        "oracle_reward": 0.12571358174443728
+      },
+      {
+        "asset": "GRTUSDT",
+        "month": "2025-01",
+        "oracle_action": "simple_closepos",
+        "oracle_reward": 0.0609937653934596
+      },
+      {
+        "asset": "GRTUSDT",
+        "month": "2025-02",
+        "oracle_action": "simple_rev18",
+        "oracle_reward": 0.06411359724612738
+      },
+      {
+        "asset": "GRTUSDT",
+        "month": "2025-03",
+        "oracle_action": "micro_ridge",
+        "oracle_reward": 0.015649520488230168
+      },
+      {
+        "asset": "GRTUSDT",
+        "month": "2025-04",
+        "oracle_action": "all_ridge",
+        "oracle_reward": 0.0705793735484276
+      },
+      {
+        "asset": "GRTUSDT",
+        "month": "2025-05",
+        "oracle_action": "all_ridge",
+        "oracle_reward": 0.1226318183541185
+      },
+      {
+        "asset": "GRTUSDT",
+        "month": "2025-06",
+        "oracle_action": "simple_rev18",
+        "oracle_reward": 0.14309320564373607
+      },
+      {
+        "asset": "GRTUSDT",
+        "month": "2025-07",
+        "oracle_action": "simple_rev18",
+        "oracle_reward": 0.1379231918441419
+      },
+      {
+        "asset": "GRTUSDT",
+        "month": "2025-08",
+        "oracle_action": "simple_rev18",
+        "oracle_reward": 0.24169698773444606
+      },
+      {
+        "asset": "GRTUSDT",
+        "month": "2025-09",
+        "oracle_action": "simple_closepos",
+        "oracle_reward": 0.23230208633577906
+      },
+      {
+        "asset": "GRTUSDT",
+        "month": "2025-10",
+        "oracle_action": "simple_rev18",
+        "oracle_reward": 0.2335601379780903
+      },
+      {
+        "asset": "GRTUSDT",
+        "month": "2025-11",
+        "oracle_action": "all_ridge",
+        "oracle_reward": 0.06599083547799887
+      },
+      {
+        "asset": "GRTUSDT",
+        "month": "2025-12",
+        "oracle_action": "simple_rev18",
+        "oracle_reward": 0.1075982714832645
+      },
+      {
+        "asset": "GRTUSDT",
+        "month": "2026-01",
+        "oracle_action": "micro_ridge",
+        "oracle_reward": 0.09700921117470908
+      },
+      {
+        "asset": "GRTUSDT",
+        "month": "2026-02",
+        "oracle_action": "marketrel_ridge",
+        "oracle_reward": 0.22773815535881764
+      },
+      {
+        "asset": "GRTUSDT",
+        "month": "2026-03",
+        "oracle_action": "marketrel_ridge",
+        "oracle_reward": 0.23052386187028545
+      },
+      {
+        "asset": "GRTUSDT",
+        "month": "2026-04",
+        "oracle_action": "marketrel_ridge",
+        "oracle_reward": 0.22713368066453243
+      },
+      {
+        "asset": "GRTUSDT",
+        "month": "2026-05",
+        "oracle_action": "meanrev_ridge",
+        "oracle_reward": 0.0845096850005686
+      },
+      {
+        "asset": "GRTUSDT",
+        "month": "2026-06",
+        "oracle_action": "all_ridge",
+        "oracle_reward": 0.14370305274831044
+      },
+      {
+        "asset": "HBARUSDT",
+        "month": "2024-01",
+        "oracle_action": "marketrel_ridge",
+        "oracle_reward": -0.009395019142564727
+      },
+      {
+        "asset": "HBARUSDT",
+        "month": "2024-02",
+        "oracle_action": "simple_closepos",
+        "oracle_reward": -0.0005782734886369741
+      },
+      {
+        "asset": "HBARUSDT",
+        "month": "2024-03",
+        "oracle_action": "simple_rev18",
+        "oracle_reward": 0.08696220764944468
+      },
+      {
+        "asset": "HBARUSDT",
+        "month": "2024-04",
+        "oracle_action": "all_ridge",
+        "oracle_reward": 0.1204423241897349
+      },
+      {
+        "asset": "HBARUSDT",
+        "month": "2024-05",
+        "oracle_action": "simple_rev18",
+        "oracle_reward": 0.11851343629268457
+      },
+      {
+        "asset": "HBARUSDT",
+        "month": "2024-06",
+        "oracle_action": "simple_rev18",
+        "oracle_reward": 0.12022239810039614
+      },
+      {
+        "asset": "HBARUSDT",
+        "month": "2024-07",
+        "oracle_action": "marketrel_ridge",
+        "oracle_reward": 0.08788711572722795
+      },
+      {
+        "asset": "HBARUSDT",
+        "month": "2024-08",
+        "oracle_action": "marketrel_ridge",
+        "oracle_reward": 0.07733596148743413
+      },
+      {
+        "asset": "HBARUSDT",
+        "month": "2024-09",
+        "oracle_action": "all_ridge",
+        "oracle_reward": 0.11891071914297074
+      },
+      {
+        "asset": "HBARUSDT",
+        "month": "2024-10",
+        "oracle_action": "marketrel_ridge",
+        "oracle_reward": 0.10398392782684508
+      },
+      {
+        "asset": "HBARUSDT",
+        "month": "2024-11",
+        "oracle_action": "simple_closepos",
+        "oracle_reward": 0.25720452201115457
+      },
+      {
+        "asset": "HBARUSDT",
+        "month": "2024-12",
+        "oracle_action": "simple_closepos",
+        "oracle_reward": 0.16466775330730452
+      },
+      {
+        "asset": "HBARUSDT",
+        "month": "2025-01",
+        "oracle_action": "simple_rev18",
+        "oracle_reward": 0.10411659906751071
+      },
+      {
+        "asset": "HBARUSDT",
+        "month": "2025-02",
+        "oracle_action": "simple_rev18",
+        "oracle_reward": 0.08730301874735899
+      },
+      {
+        "asset": "HBARUSDT",
+        "month": "2025-03",
+        "oracle_action": "marketrel_ridge",
+        "oracle_reward": 0.07684318259353322
+      },
+      {
+        "asset": "HBARUSDT",
+        "month": "2025-04",
+        "oracle_action": "simple_rev18",
+        "oracle_reward": 0.15907559684472622
+      },
+      {
+        "asset": "HBARUSDT",
+        "month": "2025-05",
+        "oracle_action": "meanrev_ridge",
+        "oracle_reward": 0.19844585118077404
+      },
+      {
+        "asset": "HBARUSDT",
+        "month": "2025-06",
+        "oracle_action": "simple_rev18",
+        "oracle_reward": 0.1827840897202519
+      },
+      {
+        "asset": "HBARUSDT",
+        "month": "2025-07",
+        "oracle_action": "simple_rev18",
+        "oracle_reward": 0.06174330010234639
+      },
+      {
+        "asset": "HBARUSDT",
+        "month": "2025-08",
+        "oracle_action": "simple_rev18",
+        "oracle_reward": 0.16705394033584775
+      },
+      {
+        "asset": "HBARUSDT",
+        "month": "2025-09",
+        "oracle_action": "marketrel_ridge",
+        "oracle_reward": 0.07481011863662043
+      },
+      {
+        "asset": "HBARUSDT",
+        "month": "2025-10",
+        "oracle_action": "simple_rev18",
+        "oracle_reward": 0.07843144687464464
+      },
+      {
+        "asset": "HBARUSDT",
+        "month": "2025-11",
+        "oracle_action": "simple_closepos",
+        "oracle_reward": 0.1679534659887431
+      },
+      {
+        "asset": "HBARUSDT",
+        "month": "2025-12",
+        "oracle_action": "simple_closepos",
+        "oracle_reward": 0.17717296539175922
+      },
+      {
+        "asset": "HBARUSDT",
+        "month": "2026-01",
+        "oracle_action": "simple_closepos",
+        "oracle_reward": 0.1088074750767598
+      },
+      {
+        "asset": "HBARUSDT",
+        "month": "2026-02",
+        "oracle_action": "meanrev_ridge",
+        "oracle_reward": 0.20321920702484877
+      },
+      {
+        "asset": "HBARUSDT",
+        "month": "2026-03",
+        "oracle_action": "meanrev_ridge",
+        "oracle_reward": 0.14997915166218112
+      },
+      {
+        "asset": "HBARUSDT",
+        "month": "2026-04",
+        "oracle_action": "simple_closepos",
+        "oracle_reward": 0.12191436084488981
+      },
+      {
+        "asset": "HBARUSDT",
+        "month": "2026-05",
+        "oracle_action": "marketrel_ridge",
+        "oracle_reward": 0.10818581554906942
+      },
+      {
+        "asset": "HBARUSDT",
+        "month": "2026-06",
+        "oracle_action": "simple_closepos",
+        "oracle_reward": 0.14195802732617746
+      },
+      {
+        "asset": "ICPUSDT",
+        "month": "2024-01",
+        "oracle_action": "simple_rev18",
+        "oracle_reward": 0.09171373336871236
+      },
+      {
+        "asset": "ICPUSDT",
+        "month": "2024-02",
+        "oracle_action": "simple_closepos",
+        "oracle_reward": 0.12709346361904408
+      },
+      {
+        "asset": "ICPUSDT",
+        "month": "2024-03",
+        "oracle_action": "meanrev_ridge",
+        "oracle_reward": 0.050894583222773966
+      },
+      {
+        "asset": "ICPUSDT",
+        "month": "2024-04",
+        "oracle_action": "all_ridge",
+        "oracle_reward": 0.2586571255204737
+      },
+      {
+        "asset": "ICPUSDT",
+        "month": "2024-05",
+        "oracle_action": "simple_closepos",
+        "oracle_reward": 0.16212236078996248
+      },
+      {
+        "asset": "ICPUSDT",
+        "month": "2024-06",
+        "oracle_action": "simple_closepos",
+        "oracle_reward": 0.14053522482371894
+      },
+      {
+        "asset": "ICPUSDT",
+        "month": "2024-07",
+        "oracle_action": "meanrev_ridge",
+        "oracle_reward": 0.025886054357302606
+      },
+      {
+        "asset": "ICPUSDT",
+        "month": "2024-08",
+        "oracle_action": "simple_closepos",
+        "oracle_reward": 0.09700641418371042
+      },
+      {
+        "asset": "ICPUSDT",
+        "month": "2024-09",
+        "oracle_action": "simple_closepos",
+        "oracle_reward": 0.074240997635637
+      },
+      {
+        "asset": "ICPUSDT",
+        "month": "2024-10",
+        "oracle_action": "simple_rev18",
+        "oracle_reward": 0.10710359728592549
+      },
+      {
+        "asset": "ICPUSDT",
+        "month": "2024-11",
+        "oracle_action": "simple_rev18",
+        "oracle_reward": 0.05677400456133743
+      },
+      {
+        "asset": "ICPUSDT",
+        "month": "2024-12",
+        "oracle_action": "meanrev_ridge",
+        "oracle_reward": 0.07678063758007657
+      },
+      {
+        "asset": "ICPUSDT",
+        "month": "2025-01",
+        "oracle_action": "simple_closepos",
+        "oracle_reward": 0.206950077707441
+      },
+      {
+        "asset": "ICPUSDT",
+        "month": "2025-02",
+        "oracle_action": "simple_rev18",
+        "oracle_reward": 0.11124996135096417
+      },
+      {
+        "asset": "ICPUSDT",
+        "month": "2025-03",
+        "oracle_action": "all_ridge",
+        "oracle_reward": 0.056112353587809416
+      },
+      {
+        "asset": "ICPUSDT",
+        "month": "2025-04",
+        "oracle_action": "simple_closepos",
+        "oracle_reward": 0.15576130395664636
+      },
+      {
+        "asset": "ICPUSDT",
+        "month": "2025-05",
+        "oracle_action": "marketrel_ridge",
+        "oracle_reward": 0.16262840680792998
+      },
+      {
+        "asset": "ICPUSDT",
+        "month": "2025-06",
+        "oracle_action": "marketrel_ridge",
+        "oracle_reward": 0.05424853011947356
+      },
+      {
+        "asset": "ICPUSDT",
+        "month": "2025-07",
+        "oracle_action": "simple_rev18",
+        "oracle_reward": 0.11873128387854898
+      },
+      {
+        "asset": "ICPUSDT",
+        "month": "2025-08",
+        "oracle_action": "simple_rev18",
+        "oracle_reward": 0.08656419392744778
+      },
+      {
+        "asset": "ICPUSDT",
+        "month": "2025-09",
+        "oracle_action": "simple_rev18",
+        "oracle_reward": 0.16001297261105182
+      },
+      {
+        "asset": "ICPUSDT",
+        "month": "2025-10",
+        "oracle_action": "marketrel_ridge",
+        "oracle_reward": 0.19899738448125548
+      },
+      {
+        "asset": "ICPUSDT",
+        "month": "2025-11",
+        "oracle_action": "all_ridge",
+        "oracle_reward": -0.058579708325486986
+      },
+      {
+        "asset": "ICPUSDT",
+        "month": "2025-12",
+        "oracle_action": "meanrev_ridge",
+        "oracle_reward": 0.14036806792767523
+      },
+      {
+        "asset": "ICPUSDT",
+        "month": "2026-01",
+        "oracle_action": "simple_closepos",
+        "oracle_reward": 0.09296273833440735
+      },
+      {
+        "asset": "ICPUSDT",
+        "month": "2026-02",
+        "oracle_action": "all_ridge",
+        "oracle_reward": 0.1681413421006524
+      },
+      {
+        "asset": "ICPUSDT",
+        "month": "2026-03",
+        "oracle_action": "marketrel_ridge",
+        "oracle_reward": 0.1369337780978735
+      },
+      {
+        "asset": "ICPUSDT",
+        "month": "2026-04",
+        "oracle_action": "meanrev_ridge",
+        "oracle_reward": 0.10518067499424602
+      },
+      {
+        "asset": "ICPUSDT",
+        "month": "2026-05",
+        "oracle_action": "marketrel_ridge",
+        "oracle_reward": 0.04728213486979266
+      },
+      {
+        "asset": "ICPUSDT",
+        "month": "2026-06",
+        "oracle_action": "simple_closepos",
+        "oracle_reward": 0.0702341714446623
+      },
+      {
+        "asset": "INJUSDT",
+        "month": "2024-01",
+        "oracle_action": "meanrev_ridge",
+        "oracle_reward": 0.15734051021568554
+      },
+      {
+        "asset": "INJUSDT",
+        "month": "2024-02",
+        "oracle_action": "micro_ridge",
+        "oracle_reward": 0.1834993579967645
+      },
+      {
+        "asset": "INJUSDT",
+        "month": "2024-03",
+        "oracle_action": "simple_closepos",
+        "oracle_reward": 0.06607027785148403
+      },
+      {
+        "asset": "INJUSDT",
+        "month": "2024-04",
+        "oracle_action": "marketrel_ridge",
+        "oracle_reward": 0.14184294771200803
+      },
+      {
+        "asset": "INJUSDT",
+        "month": "2024-05",
+        "oracle_action": "meanrev_ridge",
+        "oracle_reward": 0.04052537811303591
+      },
+      {
+        "asset": "INJUSDT",
+        "month": "2024-06",
+        "oracle_action": "simple_closepos",
+        "oracle_reward": 0.024370749242317902
+      },
+      {
+        "asset": "INJUSDT",
+        "month": "2024-07",
+        "oracle_action": "simple_closepos",
+        "oracle_reward": 0.0012973364327897423
+      },
+      {
+        "asset": "INJUSDT",
+        "month": "2024-08",
+        "oracle_action": "simple_closepos",
+        "oracle_reward": 0.14210152491607492
+      },
+      {
+        "asset": "INJUSDT",
+        "month": "2024-09",
+        "oracle_action": "meanrev_ridge",
+        "oracle_reward": 0.19783441089699327
+      },
+      {
+        "asset": "INJUSDT",
+        "month": "2024-10",
+        "oracle_action": "simple_closepos",
+        "oracle_reward": 0.15527470304136495
+      },
+      {
+        "asset": "INJUSDT",
+        "month": "2024-11",
+        "oracle_action": "marketrel_ridge",
+        "oracle_reward": 0.09738455422342183
+      },
+      {
+        "asset": "INJUSDT",
+        "month": "2024-12",
+        "oracle_action": "meanrev_ridge",
+        "oracle_reward": 0.13359614874341383
+      },
+      {
+        "asset": "INJUSDT",
+        "month": "2025-01",
+        "oracle_action": "all_ridge",
+        "oracle_reward": 0.08136916720366931
+      },
+      {
+        "asset": "INJUSDT",
+        "month": "2025-02",
+        "oracle_action": "marketrel_ridge",
+        "oracle_reward": 0.15592309357189238
+      },
+      {
+        "asset": "INJUSDT",
+        "month": "2025-03",
+        "oracle_action": "micro_ridge",
+        "oracle_reward": 0.0946135476289754
+      },
+      {
+        "asset": "INJUSDT",
+        "month": "2025-04",
+        "oracle_action": "simple_closepos",
+        "oracle_reward": 0.2198598217652153
+      },
+      {
+        "asset": "INJUSDT",
+        "month": "2025-05",
+        "oracle_action": "all_ridge",
+        "oracle_reward": 0.057001250900269126
+      },
+      {
+        "asset": "INJUSDT",
+        "month": "2025-06",
+        "oracle_action": "simple_rev18",
+        "oracle_reward": 0.13310108174837318
+      },
+      {
+        "asset": "INJUSDT",
+        "month": "2025-07",
+        "oracle_action": "simple_rev18",
+        "oracle_reward": 0.1275235965278041
+      },
+      {
+        "asset": "INJUSDT",
+        "month": "2025-08",
+        "oracle_action": "simple_rev18",
+        "oracle_reward": 0.17115348167241576
+      },
+      {
+        "asset": "INJUSDT",
+        "month": "2025-09",
+        "oracle_action": "all_ridge",
+        "oracle_reward": 0.08268574895905259
+      },
+      {
+        "asset": "INJUSDT",
+        "month": "2025-10",
+        "oracle_action": "meanrev_ridge",
+        "oracle_reward": 0.13809749440885488
+      },
+      {
+        "asset": "INJUSDT",
+        "month": "2025-11",
+        "oracle_action": "marketrel_ridge",
+        "oracle_reward": 0.14026949553281862
+      },
+      {
+        "asset": "INJUSDT",
+        "month": "2025-12",
+        "oracle_action": "simple_rev18",
+        "oracle_reward": 0.14103622921622694
+      },
+      {
+        "asset": "INJUSDT",
+        "month": "2026-01",
+        "oracle_action": "simple_closepos",
+        "oracle_reward": 0.1089498293277976
+      },
+      {
+        "asset": "INJUSDT",
+        "month": "2026-02",
+        "oracle_action": "simple_closepos",
+        "oracle_reward": 0.07791387964174921
+      },
+      {
+        "asset": "INJUSDT",
+        "month": "2026-03",
+        "oracle_action": "simple_closepos",
+        "oracle_reward": 0.1572109798929701
+      },
+      {
+        "asset": "INJUSDT",
+        "month": "2026-04",
+        "oracle_action": "simple_rev18",
+        "oracle_reward": 0.07125311238047412
+      },
+      {
+        "asset": "INJUSDT",
+        "month": "2026-05",
+        "oracle_action": "marketrel_ridge",
+        "oracle_reward": 0.2387532693984307
+      },
+      {
+        "asset": "INJUSDT",
+        "month": "2026-06",
+        "oracle_action": "simple_closepos",
+        "oracle_reward": 0.1317556964409014
+      },
+      {
+        "asset": "IOTAUSDT",
+        "month": "2024-01",
+        "oracle_action": "simple_rev18",
+        "oracle_reward": 0.11401197831772868
+      },
+      {
+        "asset": "IOTAUSDT",
+        "month": "2024-02",
+        "oracle_action": "micro_ridge",
+        "oracle_reward": 0.14769319198446215
+      },
+      {
+        "asset": "IOTAUSDT",
+        "month": "2024-03",
+        "oracle_action": "simple_closepos",
+        "oracle_reward": 0.13410029945794322
+      },
+      {
+        "asset": "IOTAUSDT",
+        "month": "2024-04",
+        "oracle_action": "marketrel_ridge",
+        "oracle_reward": 0.08706923608059758
+      },
+      {
+        "asset": "IOTAUSDT",
+        "month": "2024-05",
+        "oracle_action": "all_ridge",
+        "oracle_reward": 0.11541071225503204
+      },
+      {
+        "asset": "IOTAUSDT",
+        "month": "2024-06",
+        "oracle_action": "simple_rev18",
+        "oracle_reward": 0.06445713807461344
+      },
+      {
+        "asset": "IOTAUSDT",
+        "month": "2024-07",
+        "oracle_action": "meanrev_ridge",
+        "oracle_reward": 0.1844338728630454
+      },
+      {
+        "asset": "IOTAUSDT",
+        "month": "2024-08",
+        "oracle_action": "meanrev_ridge",
+        "oracle_reward": 0.1597153254236003
+      },
+      {
+        "asset": "IOTAUSDT",
+        "month": "2024-09",
+        "oracle_action": "simple_rev18",
+        "oracle_reward": 0.00825225451425941
+      },
+      {
+        "asset": "IOTAUSDT",
+        "month": "2024-10",
+        "oracle_action": "marketrel_ridge",
+        "oracle_reward": 0.1825063492665176
+      },
+      {
+        "asset": "IOTAUSDT",
+        "month": "2024-11",
+        "oracle_action": "meanrev_ridge",
+        "oracle_reward": 0.1721988575732848
+      },
+      {
+        "asset": "IOTAUSDT",
+        "month": "2024-12",
+        "oracle_action": "simple_closepos",
+        "oracle_reward": 0.0642659794293216
+      },
+      {
+        "asset": "IOTAUSDT",
+        "month": "2025-01",
+        "oracle_action": "micro_ridge",
+        "oracle_reward": 0.11487434138205527
+      },
+      {
+        "asset": "IOTAUSDT",
+        "month": "2025-02",
+        "oracle_action": "simple_rev18",
+        "oracle_reward": 0.06596102115905883
+      },
+      {
+        "asset": "IOTAUSDT",
+        "month": "2025-03",
+        "oracle_action": "simple_rev18",
+        "oracle_reward": 0.1114229938213108
+      },
+      {
+        "asset": "IOTAUSDT",
+        "month": "2025-04",
+        "oracle_action": "simple_closepos",
+        "oracle_reward": 0.214341572881628
+      },
+      {
+        "asset": "IOTAUSDT",
+        "month": "2025-05",
+        "oracle_action": "simple_closepos",
+        "oracle_reward": 0.14781864582342963
+      },
+      {
+        "asset": "IOTAUSDT",
+        "month": "2025-06",
+        "oracle_action": "simple_rev18",
+        "oracle_reward": 0.2019040445253489
+      },
+      {
+        "asset": "IOTAUSDT",
+        "month": "2025-07",
+        "oracle_action": "micro_ridge",
+        "oracle_reward": 0.09658276790114098
+      },
+      {
+        "asset": "IOTAUSDT",
+        "month": "2025-08",
+        "oracle_action": "simple_rev18",
+        "oracle_reward": 0.17111376137836035
+      },
+      {
+        "asset": "IOTAUSDT",
+        "month": "2025-09",
+        "oracle_action": "simple_closepos",
+        "oracle_reward": 0.15337480757000876
+      },
+      {
+        "asset": "IOTAUSDT",
+        "month": "2025-10",
+        "oracle_action": "meanrev_ridge",
+        "oracle_reward": 0.13518062241764908
+      },
+      {
+        "asset": "IOTAUSDT",
+        "month": "2025-11",
+        "oracle_action": "simple_closepos",
+        "oracle_reward": 0.2566488659150931
+      },
+      {
+        "asset": "IOTAUSDT",
+        "month": "2025-12",
+        "oracle_action": "meanrev_ridge",
+        "oracle_reward": 0.13241347939805165
+      },
+      {
+        "asset": "IOTAUSDT",
+        "month": "2026-01",
+        "oracle_action": "simple_closepos",
+        "oracle_reward": 0.11582867790356702
+      },
+      {
+        "asset": "IOTAUSDT",
+        "month": "2026-02",
+        "oracle_action": "simple_closepos",
+        "oracle_reward": 0.18551431979197958
+      },
+      {
+        "asset": "IOTAUSDT",
+        "month": "2026-03",
+        "oracle_action": "simple_closepos",
+        "oracle_reward": 0.12936200412964155
+      },
+      {
+        "asset": "IOTAUSDT",
+        "month": "2026-04",
+        "oracle_action": "micro_ridge",
+        "oracle_reward": 0.004504843805578223
+      },
+      {
+        "asset": "IOTAUSDT",
+        "month": "2026-05",
+        "oracle_action": "simple_rev18",
+        "oracle_reward": 0.04617071441871774
+      },
+      {
+        "asset": "IOTAUSDT",
+        "month": "2026-06",
+        "oracle_action": "simple_closepos",
+        "oracle_reward": 0.07166950200366017
+      },
+      {
+        "asset": "KAVAUSDT",
+        "month": "2024-01",
+        "oracle_action": "all_ridge",
+        "oracle_reward": 0.07435275387589554
+      },
+      {
+        "asset": "KAVAUSDT",
+        "month": "2024-02",
+        "oracle_action": "marketrel_ridge",
+        "oracle_reward": 0.29494138533636804
+      },
+      {
+        "asset": "KAVAUSDT",
+        "month": "2024-03",
+        "oracle_action": "meanrev_ridge",
+        "oracle_reward": 0.09090254349721393
+      },
+      {
+        "asset": "KAVAUSDT",
+        "month": "2024-04",
+        "oracle_action": "marketrel_ridge",
+        "oracle_reward": 0.05546000460318457
+      },
+      {
+        "asset": "KAVAUSDT",
+        "month": "2024-05",
+        "oracle_action": "all_ridge",
+        "oracle_reward": 0.08890110306660097
+      },
+      {
+        "asset": "KAVAUSDT",
+        "month": "2024-06",
+        "oracle_action": "all_ridge",
+        "oracle_reward": 0.07283702634276987
+      },
+      {
+        "asset": "KAVAUSDT",
+        "month": "2024-07",
+        "oracle_action": "simple_rev18",
+        "oracle_reward": 0.13878928016375422
+      },
+      {
+        "asset": "KAVAUSDT",
+        "month": "2024-08",
+        "oracle_action": "marketrel_ridge",
+        "oracle_reward": 0.19053295932678824
+      },
+      {
+        "asset": "KAVAUSDT",
+        "month": "2024-09",
+        "oracle_action": "all_ridge",
+        "oracle_reward": 0.10979432134412989
+      },
+      {
+        "asset": "KAVAUSDT",
+        "month": "2024-10",
+        "oracle_action": "all_ridge",
+        "oracle_reward": 0.2869205109738069
+      },
+      {
+        "asset": "KAVAUSDT",
+        "month": "2024-11",
+        "oracle_action": "all_ridge",
+        "oracle_reward": 0.23082250538781826
+      },
+      {
+        "asset": "KAVAUSDT",
+        "month": "2024-12",
+        "oracle_action": "micro_ridge",
+        "oracle_reward": 0.06728327205185551
+      },
+      {
+        "asset": "KAVAUSDT",
+        "month": "2025-01",
+        "oracle_action": "simple_closepos",
+        "oracle_reward": 0.15382282703460828
+      },
+      {
+        "asset": "KAVAUSDT",
+        "month": "2025-02",
+        "oracle_action": "simple_closepos",
+        "oracle_reward": 0.1373846163757316
+      },
+      {
+        "asset": "KAVAUSDT",
+        "month": "2025-03",
+        "oracle_action": "simple_rev18",
+        "oracle_reward": 0.07802395663545734
+      },
+      {
+        "asset": "KAVAUSDT",
+        "month": "2025-04",
+        "oracle_action": "simple_closepos",
+        "oracle_reward": 0.06396965244369948
+      },
+      {
+        "asset": "KAVAUSDT",
+        "month": "2025-05",
+        "oracle_action": "simple_rev18",
+        "oracle_reward": 0.14656002425988401
+      },
+      {
+        "asset": "KAVAUSDT",
+        "month": "2025-06",
+        "oracle_action": "simple_closepos",
+        "oracle_reward": 0.1730358002217898
+      },
+      {
+        "asset": "KAVAUSDT",
+        "month": "2025-07",
+        "oracle_action": "micro_ridge",
+        "oracle_reward": 0.20431371062507106
+      },
+      {
+        "asset": "KAVAUSDT",
+        "month": "2025-08",
+        "oracle_action": "micro_ridge",
+        "oracle_reward": 0.16946097570220992
+      },
+      {
+        "asset": "KAVAUSDT",
+        "month": "2025-09",
+        "oracle_action": "simple_closepos",
+        "oracle_reward": 0.16036210494337133
+      },
+      {
+        "asset": "KAVAUSDT",
+        "month": "2025-10",
+        "oracle_action": "meanrev_ridge",
+        "oracle_reward": 0.14819377582350934
+      },
+      {
+        "asset": "KAVAUSDT",
+        "month": "2025-11",
+        "oracle_action": "simple_closepos",
+        "oracle_reward": 0.08952789560390516
+      },
+      {
+        "asset": "KAVAUSDT",
+        "month": "2025-12",
+        "oracle_action": "simple_closepos",
+        "oracle_reward": -0.012970625849569989
+      },
+      {
+        "asset": "KAVAUSDT",
+        "month": "2026-01",
+        "oracle_action": "meanrev_ridge",
+        "oracle_reward": 0.12231151207308291
+      },
+      {
+        "asset": "KAVAUSDT",
+        "month": "2026-02",
+        "oracle_action": "simple_rev18",
+        "oracle_reward": 0.11390386181166069
+      },
+      {
+        "asset": "KAVAUSDT",
+        "month": "2026-03",
+        "oracle_action": "micro_ridge",
+        "oracle_reward": 0.3116314771994997
+      },
+      {
+        "asset": "KAVAUSDT",
+        "month": "2026-04",
+        "oracle_action": "simple_closepos",
+        "oracle_reward": 0.24964351287932235
+      },
+      {
+        "asset": "KAVAUSDT",
+        "month": "2026-05",
+        "oracle_action": "simple_rev18",
+        "oracle_reward": 0.10053258026610062
+      },
+      {
+        "asset": "KAVAUSDT",
+        "month": "2026-06",
+        "oracle_action": "all_ridge",
+        "oracle_reward": 0.13752432364572217
+      },
+      {
+        "asset": "KSMUSDT",
+        "month": "2024-01",
+        "oracle_action": "all_ridge",
+        "oracle_reward": 0.10414881922595809
+      },
+      {
+        "asset": "KSMUSDT",
+        "month": "2024-02",
+        "oracle_action": "simple_rev18",
+        "oracle_reward": 0.16054020979831365
+      },
+      {
+        "asset": "KSMUSDT",
+        "month": "2024-03",
+        "oracle_action": "micro_ridge",
+        "oracle_reward": 0.034998673287593346
+      },
+      {
+        "asset": "KSMUSDT",
+        "month": "2024-04",
+        "oracle_action": "all_ridge",
+        "oracle_reward": 0.1602703324754671
+      },
+      {
+        "asset": "KSMUSDT",
+        "month": "2024-05",
+        "oracle_action": "simple_rev18",
+        "oracle_reward": 0.21534816724157538
+      },
+      {
+        "asset": "KSMUSDT",
+        "month": "2024-06",
+        "oracle_action": "simple_closepos",
+        "oracle_reward": 0.07085888848518912
+      },
+      {
+        "asset": "KSMUSDT",
+        "month": "2024-07",
+        "oracle_action": "meanrev_ridge",
+        "oracle_reward": 0.04569955649899549
+      },
+      {
+        "asset": "KSMUSDT",
+        "month": "2024-08",
+        "oracle_action": "meanrev_ridge",
+        "oracle_reward": 0.23689776733254994
+      },
+      {
+        "asset": "KSMUSDT",
+        "month": "2024-09",
+        "oracle_action": "simple_rev18",
+        "oracle_reward": 0.18140636777687905
+      },
+      {
+        "asset": "KSMUSDT",
+        "month": "2024-10",
+        "oracle_action": "all_ridge",
+        "oracle_reward": 0.1005231037489102
+      },
+      {
+        "asset": "KSMUSDT",
+        "month": "2024-11",
+        "oracle_action": "simple_rev18",
+        "oracle_reward": 0.08034858661310233
+      },
+      {
+        "asset": "KSMUSDT",
+        "month": "2024-12",
+        "oracle_action": "simple_closepos",
+        "oracle_reward": 0.20072874762718995
+      },
+      {
+        "asset": "KSMUSDT",
+        "month": "2025-01",
+        "oracle_action": "simple_rev18",
+        "oracle_reward": 0.09938123051687488
+      },
+      {
+        "asset": "KSMUSDT",
+        "month": "2025-02",
+        "oracle_action": "simple_rev18",
+        "oracle_reward": 0.11616104032967484
+      },
+      {
+        "asset": "KSMUSDT",
+        "month": "2025-03",
+        "oracle_action": "simple_closepos",
+        "oracle_reward": 0.10870996996893739
+      },
+      {
+        "asset": "KSMUSDT",
+        "month": "2025-04",
+        "oracle_action": "marketrel_ridge",
+        "oracle_reward": 0.1285878685163099
+      },
+      {
+        "asset": "KSMUSDT",
+        "month": "2025-05",
+        "oracle_action": "meanrev_ridge",
+        "oracle_reward": 0.07531367271900231
+      },
+      {
+        "asset": "KSMUSDT",
+        "month": "2025-06",
+        "oracle_action": "simple_rev18",
+        "oracle_reward": 0.20928378632854183
+      },
+      {
+        "asset": "KSMUSDT",
+        "month": "2025-07",
+        "oracle_action": "simple_rev18",
+        "oracle_reward": 0.03688070960160722
+      },
+      {
+        "asset": "KSMUSDT",
+        "month": "2025-08",
+        "oracle_action": "simple_rev18",
+        "oracle_reward": 0.16014950167694325
+      },
+      {
+        "asset": "KSMUSDT",
+        "month": "2025-09",
+        "oracle_action": "simple_rev18",
+        "oracle_reward": 0.15681375933714142
+      },
+      {
+        "asset": "KSMUSDT",
+        "month": "2025-10",
+        "oracle_action": "simple_rev18",
+        "oracle_reward": 0.21717523975588493
+      },
+      {
+        "asset": "KSMUSDT",
+        "month": "2025-11",
+        "oracle_action": "marketrel_ridge",
+        "oracle_reward": 0.1672169564580587
+      },
+      {
+        "asset": "KSMUSDT",
+        "month": "2025-12",
+        "oracle_action": "simple_rev18",
+        "oracle_reward": 0.09267293255187517
+      },
+      {
+        "asset": "KSMUSDT",
+        "month": "2026-01",
+        "oracle_action": "simple_rev18",
+        "oracle_reward": 0.167154391418066
+      },
+      {
+        "asset": "KSMUSDT",
+        "month": "2026-02",
+        "oracle_action": "simple_rev18",
+        "oracle_reward": 0.01298359143589657
+      },
+      {
+        "asset": "KSMUSDT",
+        "month": "2026-03",
+        "oracle_action": "simple_rev18",
+        "oracle_reward": 0.16796676770244742
+      },
+      {
+        "asset": "KSMUSDT",
+        "month": "2026-04",
+        "oracle_action": "simple_closepos",
+        "oracle_reward": 0.16280324128306634
+      },
+      {
+        "asset": "KSMUSDT",
+        "month": "2026-05",
+        "oracle_action": "simple_closepos",
+        "oracle_reward": 0.09935435215354983
+      },
+      {
+        "asset": "KSMUSDT",
+        "month": "2026-06",
+        "oracle_action": "simple_closepos",
+        "oracle_reward": 0.11452632464539043
+      },
+      {
+        "asset": "MANAUSDT",
+        "month": "2024-01",
+        "oracle_action": "simple_rev18",
+        "oracle_reward": 0.07364770099692962
+      },
+      {
+        "asset": "MANAUSDT",
+        "month": "2024-02",
+        "oracle_action": "marketrel_ridge",
+        "oracle_reward": 0.15462775400846426
+      },
+      {
+        "asset": "MANAUSDT",
+        "month": "2024-03",
+        "oracle_action": "simple_rev18",
+        "oracle_reward": 0.06373336871233085
+      },
+      {
+        "asset": "MANAUSDT",
+        "month": "2024-04",
+        "oracle_action": "marketrel_ridge",
+        "oracle_reward": 0.1852028539744314
+      },
+      {
+        "asset": "MANAUSDT",
+        "month": "2024-05",
+        "oracle_action": "simple_rev18",
+        "oracle_reward": 0.12568906190925427
+      },
+      {
+        "asset": "MANAUSDT",
+        "month": "2024-06",
+        "oracle_action": "micro_ridge",
+        "oracle_reward": 0.18102651015839138
+      },
+      {
+        "asset": "MANAUSDT",
+        "month": "2024-07",
+        "oracle_action": "meanrev_ridge",
+        "oracle_reward": 0.12681285773852394
+      },
+      {
+        "asset": "MANAUSDT",
+        "month": "2024-08",
+        "oracle_action": "all_ridge",
+        "oracle_reward": 0.1528391645502445
+      },
+      {
+        "asset": "MANAUSDT",
+        "month": "2024-09",
+        "oracle_action": "simple_closepos",
+        "oracle_reward": 0.15352988592990924
+      },
+      {
+        "asset": "MANAUSDT",
+        "month": "2024-10",
+        "oracle_action": "meanrev_ridge",
+        "oracle_reward": 0.1919203214434631
+      },
+      {
+        "asset": "MANAUSDT",
+        "month": "2024-11",
+        "oracle_action": "marketrel_ridge",
+        "oracle_reward": 0.1755570899504111
+      },
+      {
+        "asset": "MANAUSDT",
+        "month": "2024-12",
+        "oracle_action": "simple_rev18",
+        "oracle_reward": 0.14763276600583755
+      },
+      {
+        "asset": "MANAUSDT",
+        "month": "2025-01",
+        "oracle_action": "simple_rev18",
+        "oracle_reward": 0.08872109127834062
+      },
+      {
+        "asset": "MANAUSDT",
+        "month": "2025-02",
+        "oracle_action": "simple_rev18",
+        "oracle_reward": 0.23564317148834865
+      },
+      {
+        "asset": "MANAUSDT",
+        "month": "2025-03",
+        "oracle_action": "simple_rev18",
+        "oracle_reward": 0.11693643152268679
+      },
+      {
+        "asset": "MANAUSDT",
+        "month": "2025-04",
+        "oracle_action": "marketrel_ridge",
+        "oracle_reward": 0.1741175485949825
+      },
+      {
+        "asset": "MANAUSDT",
+        "month": "2025-05",
+        "oracle_action": "marketrel_ridge",
+        "oracle_reward": 0.1303343315264774
+      },
+      {
+        "asset": "MANAUSDT",
+        "month": "2025-06",
+        "oracle_action": "simple_rev18",
+        "oracle_reward": 0.1891281149959199
+      },
+      {
+        "asset": "MANAUSDT",
+        "month": "2025-07",
+        "oracle_action": "marketrel_ridge",
+        "oracle_reward": 0.10785224214396724
+      },
+      {
+        "asset": "MANAUSDT",
+        "month": "2025-08",
+        "oracle_action": "simple_rev18",
+        "oracle_reward": 0.1759448087638831
+      },
+      {
+        "asset": "MANAUSDT",
+        "month": "2025-09",
+        "oracle_action": "meanrev_ridge",
+        "oracle_reward": 0.12284016487770176
+      },
+      {
+        "asset": "MANAUSDT",
+        "month": "2025-10",
+        "oracle_action": "meanrev_ridge",
+        "oracle_reward": 0.14950911640953718
+      },
+      {
+        "asset": "MANAUSDT",
+        "month": "2025-11",
+        "oracle_action": "simple_closepos",
+        "oracle_reward": 0.09627251703834361
+      },
+      {
+        "asset": "MANAUSDT",
+        "month": "2025-12",
+        "oracle_action": "all_ridge",
+        "oracle_reward": 0.1545335658238884
+      },
+      {
+        "asset": "MANAUSDT",
+        "month": "2026-01",
+        "oracle_action": "marketrel_ridge",
+        "oracle_reward": 0.09207952693226187
+      },
+      {
+        "asset": "MANAUSDT",
+        "month": "2026-02",
+        "oracle_action": "marketrel_ridge",
+        "oracle_reward": 0.15656209096437076
+      },
+      {
+        "asset": "MANAUSDT",
+        "month": "2026-03",
+        "oracle_action": "marketrel_ridge",
+        "oracle_reward": 0.16738751374094993
+      },
+      {
+        "asset": "MANAUSDT",
+        "month": "2026-04",
+        "oracle_action": "meanrev_ridge",
+        "oracle_reward": 0.14102692862971564
+      },
+      {
+        "asset": "MANAUSDT",
+        "month": "2026-05",
+        "oracle_action": "meanrev_ridge",
+        "oracle_reward": 0.10498275273871348
+      },
+      {
+        "asset": "MANAUSDT",
+        "month": "2026-06",
+        "oracle_action": "marketrel_ridge",
+        "oracle_reward": -0.008794174879166406
+      },
+      {
+        "asset": "NEARUSDT",
+        "month": "2024-01",
+        "oracle_action": "all_ridge",
+        "oracle_reward": 0.13857511087525115
+      },
+      {
+        "asset": "NEARUSDT",
+        "month": "2024-02",
+        "oracle_action": "micro_ridge",
+        "oracle_reward": 0.17268032874273984
+      },
+      {
+        "asset": "NEARUSDT",
+        "month": "2024-03",
+        "oracle_action": "marketrel_ridge",
+        "oracle_reward": 0.1264110534096509
+      },
+      {
+        "asset": "NEARUSDT",
+        "month": "2024-04",
+        "oracle_action": "micro_ridge",
+        "oracle_reward": 0.128644362145084
+      },
+      {
+        "asset": "NEARUSDT",
+        "month": "2024-05",
+        "oracle_action": "micro_ridge",
+        "oracle_reward": 0.22137712747810928
+      },
+      {
+        "asset": "NEARUSDT",
+        "month": "2024-06",
+        "oracle_action": "simple_rev18",
+        "oracle_reward": 0.07143933211976648
+      },
+      {
+        "asset": "NEARUSDT",
+        "month": "2024-07",
+        "oracle_action": "micro_ridge",
+        "oracle_reward": 0.03135210947272658
+      },
+      {
+        "asset": "NEARUSDT",
+        "month": "2024-08",
+        "oracle_action": "marketrel_ridge",
+        "oracle_reward": 0.15304954323187145
+      },
+      {
+        "asset": "NEARUSDT",
+        "month": "2024-09",
+        "oracle_action": "meanrev_ridge",
+        "oracle_reward": 0.10748435963425604
+      },
+      {
+        "asset": "NEARUSDT",
+        "month": "2024-10",
+        "oracle_action": "simple_rev18",
+        "oracle_reward": 0.08394298927258255
+      },
+      {
+        "asset": "NEARUSDT",
+        "month": "2024-11",
+        "oracle_action": "marketrel_ridge",
+        "oracle_reward": 0.17668068545602914
+      },
+      {
+        "asset": "NEARUSDT",
+        "month": "2024-12",
+        "oracle_action": "simple_closepos",
+        "oracle_reward": 0.1463401690610667
+      },
+      {
+        "asset": "NEARUSDT",
+        "month": "2025-01",
+        "oracle_action": "simple_closepos",
+        "oracle_reward": 0.08094082862666313
+      },
+      {
+        "asset": "NEARUSDT",
+        "month": "2025-02",
+        "oracle_action": "micro_ridge",
+        "oracle_reward": 0.08556896533954467
+      },
+      {
+        "asset": "NEARUSDT",
+        "month": "2025-03",
+        "oracle_action": "micro_ridge",
+        "oracle_reward": 0.12624805731397598
+      },
+      {
+        "asset": "NEARUSDT",
+        "month": "2025-04",
+        "oracle_action": "marketrel_ridge",
+        "oracle_reward": 0.0775866758730358
+      },
+      {
+        "asset": "NEARUSDT",
+        "month": "2025-05",
+        "oracle_action": "marketrel_ridge",
+        "oracle_reward": 0.022103028694894052
+      },
+      {
+        "asset": "NEARUSDT",
+        "month": "2025-06",
+        "oracle_action": "simple_rev18",
+        "oracle_reward": 0.1486723997238089
+      },
+      {
+        "asset": "NEARUSDT",
+        "month": "2025-07",
+        "oracle_action": "simple_rev18",
+        "oracle_reward": 0.1467533452105682
+      },
+      {
+        "asset": "NEARUSDT",
+        "month": "2025-08",
+        "oracle_action": "simple_closepos",
+        "oracle_reward": 0.08253394848661037
+      },
+      {
+        "asset": "NEARUSDT",
+        "month": "2025-09",
+        "oracle_action": "simple_closepos",
+        "oracle_reward": 0.08472488344258038
+      },
+      {
+        "asset": "NEARUSDT",
+        "month": "2025-10",
+        "oracle_action": "all_ridge",
+        "oracle_reward": 0.11162389598574732
+      },
+      {
+        "asset": "NEARUSDT",
+        "month": "2025-11",
+        "oracle_action": "micro_ridge",
+        "oracle_reward": 0.04974996338375913
+      },
+      {
+        "asset": "NEARUSDT",
+        "month": "2025-12",
+        "oracle_action": "simple_rev18",
+        "oracle_reward": 0.1803741328986771
+      },
+      {
+        "asset": "NEARUSDT",
+        "month": "2026-01",
+        "oracle_action": "simple_closepos",
+        "oracle_reward": 0.18857158831885024
+      },
+      {
+        "asset": "NEARUSDT",
+        "month": "2026-02",
+        "oracle_action": "simple_rev18",
+        "oracle_reward": 0.03157626227751039
+      },
+      {
+        "asset": "NEARUSDT",
+        "month": "2026-03",
+        "oracle_action": "simple_closepos",
+        "oracle_reward": 0.1991695661158887
+      },
+      {
+        "asset": "NEARUSDT",
+        "month": "2026-04",
+        "oracle_action": "simple_closepos",
+        "oracle_reward": 0.1248882544382813
+      },
+      {
+        "asset": "NEARUSDT",
+        "month": "2026-05",
+        "oracle_action": "micro_ridge",
+        "oracle_reward": 0.06334483150752436
+      },
+      {
+        "asset": "NEARUSDT",
+        "month": "2026-06",
+        "oracle_action": "simple_closepos",
+        "oracle_reward": 0.05594333898269621
+      },
+      {
+        "asset": "QTUMUSDT",
+        "month": "2024-01",
+        "oracle_action": "all_ridge",
+        "oracle_reward": 0.17767332549941245
+      },
+      {
+        "asset": "QTUMUSDT",
+        "month": "2024-02",
+        "oracle_action": "simple_closepos",
+        "oracle_reward": 0.18764395139149917
+      },
+      {
+        "asset": "QTUMUSDT",
+        "month": "2024-03",
+        "oracle_action": "micro_ridge",
+        "oracle_reward": 0.2077233615101778
+      },
+      {
+        "asset": "QTUMUSDT",
+        "month": "2024-04",
+        "oracle_action": "micro_ridge",
+        "oracle_reward": 0.13606385872408092
+      },
+      {
+        "asset": "QTUMUSDT",
+        "month": "2024-05",
+        "oracle_action": "all_ridge",
+        "oracle_reward": 0.2228687312838786
+      },
+      {
+        "asset": "QTUMUSDT",
+        "month": "2024-06",
+        "oracle_action": "simple_closepos",
+        "oracle_reward": 0.1344267303023462
+      },
+      {
+        "asset": "QTUMUSDT",
+        "month": "2024-07",
+        "oracle_action": "simple_closepos",
+        "oracle_reward": 0.13514581544661597
+      },
+      {
+        "asset": "QTUMUSDT",
+        "month": "2024-08",
+        "oracle_action": "marketrel_ridge",
+        "oracle_reward": 0.06590159584549488
+      },
+      {
+        "asset": "QTUMUSDT",
+        "month": "2024-09",
+        "oracle_action": "all_ridge",
+        "oracle_reward": 0.1939928441403553
+      },
+      {
+        "asset": "QTUMUSDT",
+        "month": "2024-10",
+        "oracle_action": "meanrev_ridge",
+        "oracle_reward": 0.11600394223115121
+      },
+      {
+        "asset": "QTUMUSDT",
+        "month": "2024-11",
+        "oracle_action": "marketrel_ridge",
+        "oracle_reward": 0.14025484903646976
+      },
+      {
+        "asset": "QTUMUSDT",
+        "month": "2024-12",
+        "oracle_action": "simple_rev18",
+        "oracle_reward": 0.1183692809218756
+      },
+      {
+        "asset": "QTUMUSDT",
+        "month": "2025-01",
+        "oracle_action": "simple_rev18",
+        "oracle_reward": 0.03287972404381942
+      },
+      {
+        "asset": "QTUMUSDT",
+        "month": "2025-02",
+        "oracle_action": "marketrel_ridge",
+        "oracle_reward": 0.13628680676512725
+      },
+      {
+        "asset": "QTUMUSDT",
+        "month": "2025-03",
+        "oracle_action": "micro_ridge",
+        "oracle_reward": 0.10347219589856338
+      },
+      {
+        "asset": "QTUMUSDT",
+        "month": "2025-04",
+        "oracle_action": "meanrev_ridge",
+        "oracle_reward": 0.2096980729395518
+      },
+      {
+        "asset": "QTUMUSDT",
+        "month": "2025-05",
+        "oracle_action": "all_ridge",
+        "oracle_reward": 0.09937644516887155
+      },
+      {
+        "asset": "QTUMUSDT",
+        "month": "2025-06",
+        "oracle_action": "marketrel_ridge",
+        "oracle_reward": 0.07477664093068022
+      },
+      {
+        "asset": "QTUMUSDT",
+        "month": "2025-07",
+        "oracle_action": "marketrel_ridge",
+        "oracle_reward": 0.11632045790531065
+      },
+      {
+        "asset": "QTUMUSDT",
+        "month": "2025-08",
+        "oracle_action": "simple_rev18",
+        "oracle_reward": 0.11087904173458171
+      },
+      {
+        "asset": "QTUMUSDT",
+        "month": "2025-09",
+        "oracle_action": "simple_closepos",
+        "oracle_reward": 0.1671136470515214
+      },
+      {
+        "asset": "QTUMUSDT",
+        "month": "2025-10",
+        "oracle_action": "simple_rev18",
+        "oracle_reward": 0.15162908515082874
+      },
+      {
+        "asset": "QTUMUSDT",
+        "month": "2025-11",
+        "oracle_action": "all_ridge",
+        "oracle_reward": 0.22957546084154584
+      },
+      {
+        "asset": "QTUMUSDT",
+        "month": "2025-12",
+        "oracle_action": "marketrel_ridge",
+        "oracle_reward": 0.007677874227663849
+      },
+      {
+        "asset": "QTUMUSDT",
+        "month": "2026-01",
+        "oracle_action": "simple_closepos",
+        "oracle_reward": 0.05579157549592582
+      },
+      {
+        "asset": "QTUMUSDT",
+        "month": "2026-02",
+        "oracle_action": "simple_rev18",
+        "oracle_reward": 0.11872097292641405
+      },
+      {
+        "asset": "QTUMUSDT",
+        "month": "2026-03",
+        "oracle_action": "marketrel_ridge",
+        "oracle_reward": 0.2227095257950798
+      },
+      {
+        "asset": "QTUMUSDT",
+        "month": "2026-04",
+        "oracle_action": "marketrel_ridge",
+        "oracle_reward": 0.2131609231477413
+      },
+      {
+        "asset": "QTUMUSDT",
+        "month": "2026-05",
+        "oracle_action": "marketrel_ridge",
+        "oracle_reward": 0.10897994768962513
+      },
+      {
+        "asset": "QTUMUSDT",
+        "month": "2026-06",
+        "oracle_action": "marketrel_ridge",
+        "oracle_reward": 0.1513087690665997
+      },
+      {
+        "asset": "SANDUSDT",
+        "month": "2024-01",
+        "oracle_action": "all_ridge",
+        "oracle_reward": 0.11604184829991283
+      },
+      {
+        "asset": "SANDUSDT",
+        "month": "2024-02",
+        "oracle_action": "all_ridge",
+        "oracle_reward": 0.11319884485771635
+      },
+      {
+        "asset": "SANDUSDT",
+        "month": "2024-03",
+        "oracle_action": "meanrev_ridge",
+        "oracle_reward": 0.04687653993404345
+      },
+      {
+        "asset": "SANDUSDT",
+        "month": "2024-04",
+        "oracle_action": "micro_ridge",
+        "oracle_reward": 0.09725482811290358
+      },
+      {
+        "asset": "SANDUSDT",
+        "month": "2024-05",
+        "oracle_action": "simple_rev18",
+        "oracle_reward": 0.20877525491831245
+      },
+      {
+        "asset": "SANDUSDT",
+        "month": "2024-06",
+        "oracle_action": "meanrev_ridge",
+        "oracle_reward": 0.14802586152783878
+      },
+      {
+        "asset": "SANDUSDT",
+        "month": "2024-07",
+        "oracle_action": "meanrev_ridge",
+        "oracle_reward": 0.25630188393161746
+      },
+      {
+        "asset": "SANDUSDT",
+        "month": "2024-08",
+        "oracle_action": "all_ridge",
+        "oracle_reward": 0.22068534172320992
+      },
+      {
+        "asset": "SANDUSDT",
+        "month": "2024-09",
+        "oracle_action": "simple_rev18",
+        "oracle_reward": 0.09915997068608196
+      },
+      {
+        "asset": "SANDUSDT",
+        "month": "2024-10",
+        "oracle_action": "meanrev_ridge",
+        "oracle_reward": 0.27892801637542175
+      },
+      {
+        "asset": "SANDUSDT",
+        "month": "2024-11",
+        "oracle_action": "all_ridge",
+        "oracle_reward": 0.19362668173163436
+      },
+      {
+        "asset": "SANDUSDT",
+        "month": "2024-12",
+        "oracle_action": "simple_closepos",
+        "oracle_reward": 0.12526439482961224
+      },
+      {
+        "asset": "SANDUSDT",
+        "month": "2025-01",
+        "oracle_action": "simple_rev18",
+        "oracle_reward": 0.07054698457223002
+      },
+      {
+        "asset": "SANDUSDT",
+        "month": "2025-02",
+        "oracle_action": "simple_rev18",
+        "oracle_reward": 0.13751069289991447
+      },
+      {
+        "asset": "SANDUSDT",
+        "month": "2025-03",
+        "oracle_action": "simple_rev18",
+        "oracle_reward": 0.09961525340206967
+      },
+      {
+        "asset": "SANDUSDT",
+        "month": "2025-04",
+        "oracle_action": "simple_closepos",
+        "oracle_reward": 0.15551022116209484
+      },
+      {
+        "asset": "SANDUSDT",
+        "month": "2025-05",
+        "oracle_action": "marketrel_ridge",
+        "oracle_reward": 0.1742125014214776
+      },
+      {
+        "asset": "SANDUSDT",
+        "month": "2025-06",
+        "oracle_action": "simple_rev18",
+        "oracle_reward": 0.212401397694223
+      },
+      {
+        "asset": "SANDUSDT",
+        "month": "2025-07",
+        "oracle_action": "marketrel_ridge",
+        "oracle_reward": 0.11176604374360337
+      },
+      {
+        "asset": "SANDUSDT",
+        "month": "2025-08",
+        "oracle_action": "simple_rev18",
+        "oracle_reward": 0.12948713088965544
+      },
+      {
+        "asset": "SANDUSDT",
+        "month": "2025-09",
+        "oracle_action": "all_ridge",
+        "oracle_reward": 0.07550478103487958
+      },
+      {
+        "asset": "SANDUSDT",
+        "month": "2025-10",
+        "oracle_action": "simple_rev18",
+        "oracle_reward": 0.14614691735858762
+      },
+      {
+        "asset": "SANDUSDT",
+        "month": "2025-11",
+        "oracle_action": "simple_closepos",
+        "oracle_reward": 0.15936040742451685
+      },
+      {
+        "asset": "SANDUSDT",
+        "month": "2025-12",
+        "oracle_action": "all_ridge",
+        "oracle_reward": 0.22686213562791405
+      },
+      {
+        "asset": "SANDUSDT",
+        "month": "2026-01",
+        "oracle_action": "simple_closepos",
+        "oracle_reward": -0.004418906247265155
+      },
+      {
+        "asset": "SANDUSDT",
+        "month": "2026-02",
+        "oracle_action": "micro_ridge",
+        "oracle_reward": 0.06598678718294908
+      },
+      {
+        "asset": "SANDUSDT",
+        "month": "2026-03",
+        "oracle_action": "simple_rev18",
+        "oracle_reward": 0.10214647954328104
+      },
+      {
+        "asset": "SANDUSDT",
+        "month": "2026-04",
+        "oracle_action": "meanrev_ridge",
+        "oracle_reward": 0.048797941121084674
+      },
+      {
+        "asset": "SANDUSDT",
+        "month": "2026-05",
+        "oracle_action": "simple_closepos",
+        "oracle_reward": 0.16337542859555476
+      },
+      {
+        "asset": "SANDUSDT",
+        "month": "2026-06",
+        "oracle_action": "simple_rev18",
+        "oracle_reward": 0.05596007783566631
+      },
+      {
+        "asset": "SNXUSDT",
+        "month": "2024-01",
+        "oracle_action": "simple_closepos",
+        "oracle_reward": 0.24126454645388729
+      },
+      {
+        "asset": "SNXUSDT",
+        "month": "2024-02",
+        "oracle_action": "meanrev_ridge",
+        "oracle_reward": 0.2138867385772096
+      },
+      {
+        "asset": "SNXUSDT",
+        "month": "2024-03",
+        "oracle_action": "meanrev_ridge",
+        "oracle_reward": 0.07124445623744362
+      },
+      {
+        "asset": "SNXUSDT",
+        "month": "2024-04",
+        "oracle_action": "marketrel_ridge",
+        "oracle_reward": 0.1256962316657251
+      },
+      {
+        "asset": "SNXUSDT",
+        "month": "2024-05",
+        "oracle_action": "meanrev_ridge",
+        "oracle_reward": 0.05858572457450439
+      },
+      {
+        "asset": "SNXUSDT",
+        "month": "2024-06",
+        "oracle_action": "simple_rev18",
+        "oracle_reward": 0.13011528884983156
+      },
+      {
+        "asset": "SNXUSDT",
+        "month": "2024-07",
+        "oracle_action": "marketrel_ridge",
+        "oracle_reward": 0.006390963193207234
+      },
+      {
+        "asset": "SNXUSDT",
+        "month": "2024-08",
+        "oracle_action": "marketrel_ridge",
+        "oracle_reward": -0.02697964444107502
+      },
+      {
+        "asset": "SNXUSDT",
+        "month": "2024-09",
+        "oracle_action": "marketrel_ridge",
+        "oracle_reward": 0.08751700039754777
+      },
+      {
+        "asset": "SNXUSDT",
+        "month": "2024-10",
+        "oracle_action": "marketrel_ridge",
+        "oracle_reward": 0.05750729691823662
+      },
+      {
+        "asset": "SNXUSDT",
+        "month": "2024-11",
+        "oracle_action": "micro_ridge",
+        "oracle_reward": 0.08450191450630845
+      },
+      {
+        "asset": "SNXUSDT",
+        "month": "2024-12",
+        "oracle_action": "simple_closepos",
+        "oracle_reward": 0.19435398314792332
+      },
+      {
+        "asset": "SNXUSDT",
+        "month": "2025-01",
+        "oracle_action": "simple_rev18",
+        "oracle_reward": 0.11107994389901822
+      },
+      {
+        "asset": "SNXUSDT",
+        "month": "2025-02",
+        "oracle_action": "meanrev_ridge",
+        "oracle_reward": 0.16772908571840828
+      },
+      {
+        "asset": "SNXUSDT",
+        "month": "2025-03",
+        "oracle_action": "marketrel_ridge",
+        "oracle_reward": 0.2660172093552178
+      },
+      {
+        "asset": "SNXUSDT",
+        "month": "2025-04",
+        "oracle_action": "simple_closepos",
+        "oracle_reward": 0.14477944693324243
+      },
+      {
+        "asset": "SNXUSDT",
+        "month": "2025-05",
+        "oracle_action": "marketrel_ridge",
+        "oracle_reward": 0.098256320836966
+      },
+      {
+        "asset": "SNXUSDT",
+        "month": "2025-06",
+        "oracle_action": "simple_rev18",
+        "oracle_reward": 0.11524491034251877
+      },
+      {
+        "asset": "SNXUSDT",
+        "month": "2025-07",
+        "oracle_action": "simple_rev18",
+        "oracle_reward": 0.030692558419205915
+      },
+      {
+        "asset": "SNXUSDT",
+        "month": "2025-08",
+        "oracle_action": "simple_rev18",
+        "oracle_reward": 0.17379940762264928
+      },
+      {
+        "asset": "SNXUSDT",
+        "month": "2025-09",
+        "oracle_action": "simple_rev18",
+        "oracle_reward": 0.05585665227315014
+      },
+      {
+        "asset": "SNXUSDT",
+        "month": "2025-10",
+        "oracle_action": "simple_rev18",
+        "oracle_reward": 0.12333876653652251
+      },
+      {
+        "asset": "SNXUSDT",
+        "month": "2025-11",
+        "oracle_action": "simple_rev18",
+        "oracle_reward": 0.1087712727505384
+      },
+      {
+        "asset": "SNXUSDT",
+        "month": "2025-12",
+        "oracle_action": "simple_rev18",
+        "oracle_reward": 0.08733854953178179
+      },
+      {
+        "asset": "SNXUSDT",
+        "month": "2026-01",
+        "oracle_action": "simple_rev18",
+        "oracle_reward": 0.15480357911386539
+      },
+      {
+        "asset": "SNXUSDT",
+        "month": "2026-02",
+        "oracle_action": "simple_closepos",
+        "oracle_reward": 0.01980427647059852
+      },
+      {
+        "asset": "SNXUSDT",
+        "month": "2026-03",
+        "oracle_action": "micro_ridge",
+        "oracle_reward": 0.057266593381600395
+      },
+      {
+        "asset": "SNXUSDT",
+        "month": "2026-04",
+        "oracle_action": "simple_closepos",
+        "oracle_reward": 0.15192307428672075
+      },
+      {
+        "asset": "SNXUSDT",
+        "month": "2026-05",
+        "oracle_action": "simple_rev18",
+        "oracle_reward": 0.17331387470808465
+      },
+      {
+        "asset": "SNXUSDT",
+        "month": "2026-06",
+        "oracle_action": "simple_rev18",
+        "oracle_reward": 0.07198185493403769
+      },
+      {
+        "asset": "STORJUSDT",
+        "month": "2024-01",
+        "oracle_action": "simple_rev18",
+        "oracle_reward": 0.0899833213297449
+      },
+      {
+        "asset": "STORJUSDT",
+        "month": "2024-02",
+        "oracle_action": "simple_closepos",
+        "oracle_reward": 0.15836852376339053
+      },
+      {
+        "asset": "STORJUSDT",
+        "month": "2024-03",
+        "oracle_action": "meanrev_ridge",
+        "oracle_reward": 0.09821462416132824
+      },
+      {
+        "asset": "STORJUSDT",
+        "month": "2024-04",
+        "oracle_action": "simple_closepos",
+        "oracle_reward": 0.18765728645268948
+      },
+      {
+        "asset": "STORJUSDT",
+        "month": "2024-05",
+        "oracle_action": "simple_rev18",
+        "oracle_reward": 0.13927447784390282
+      },
+      {
+        "asset": "STORJUSDT",
+        "month": "2024-06",
+        "oracle_action": "all_ridge",
+        "oracle_reward": 0.030276400309668782
+      },
+      {
+        "asset": "STORJUSDT",
+        "month": "2024-07",
+        "oracle_action": "meanrev_ridge",
+        "oracle_reward": 0.08333270156552065
+      },
+      {
+        "asset": "STORJUSDT",
+        "month": "2024-08",
+        "oracle_action": "meanrev_ridge",
+        "oracle_reward": 0.13689587202911188
+      },
+      {
+        "asset": "STORJUSDT",
+        "month": "2024-09",
+        "oracle_action": "simple_closepos",
+        "oracle_reward": 0.12102523542987005
+      },
+      {
+        "asset": "STORJUSDT",
+        "month": "2024-10",
+        "oracle_action": "simple_closepos",
+        "oracle_reward": 0.043336113111709186
+      },
+      {
+        "asset": "STORJUSDT",
+        "month": "2024-11",
+        "oracle_action": "meanrev_ridge",
+        "oracle_reward": 0.24116711652334022
+      },
+      {
+        "asset": "STORJUSDT",
+        "month": "2024-12",
+        "oracle_action": "marketrel_ridge",
+        "oracle_reward": 0.1508263522990031
+      },
+      {
+        "asset": "STORJUSDT",
+        "month": "2025-01",
+        "oracle_action": "simple_closepos",
+        "oracle_reward": 0.18828702475266293
+      },
+      {
+        "asset": "STORJUSDT",
+        "month": "2025-02",
+        "oracle_action": "meanrev_ridge",
+        "oracle_reward": 0.13919063765755926
+      },
+      {
+        "asset": "STORJUSDT",
+        "month": "2025-03",
+        "oracle_action": "all_ridge",
+        "oracle_reward": 0.10958644478981086
+      },
+      {
+        "asset": "STORJUSDT",
+        "month": "2025-04",
+        "oracle_action": "simple_rev18",
+        "oracle_reward": 0.11697110455506035
+      },
+      {
+        "asset": "STORJUSDT",
+        "month": "2025-05",
+        "oracle_action": "simple_closepos",
+        "oracle_reward": 0.1103369849512907
+      },
+      {
+        "asset": "STORJUSDT",
+        "month": "2025-06",
+        "oracle_action": "simple_rev18",
+        "oracle_reward": 0.1668989182516268
+      },
+      {
+        "asset": "STORJUSDT",
+        "month": "2025-07",
+        "oracle_action": "simple_closepos",
+        "oracle_reward": 0.1309921880220819
+      },
+      {
+        "asset": "STORJUSDT",
+        "month": "2025-08",
+        "oracle_action": "simple_rev18",
+        "oracle_reward": 0.0951812361080222
+      },
+      {
+        "asset": "STORJUSDT",
+        "month": "2025-09",
+        "oracle_action": "all_ridge",
+        "oracle_reward": 0.1950473918774716
+      },
+      {
+        "asset": "STORJUSDT",
+        "month": "2025-10",
+        "oracle_action": "simple_rev18",
+        "oracle_reward": 0.24520488230165652
+      },
+      {
+        "asset": "STORJUSDT",
+        "month": "2025-11",
+        "oracle_action": "all_ridge",
+        "oracle_reward": 0.2253342539702467
+      },
+      {
+        "asset": "STORJUSDT",
+        "month": "2025-12",
+        "oracle_action": "marketrel_ridge",
+        "oracle_reward": 0.14663394109396916
+      },
+      {
+        "asset": "STORJUSDT",
+        "month": "2026-01",
+        "oracle_action": "meanrev_ridge",
+        "oracle_reward": 0.187629354459649
+      },
+      {
+        "asset": "STORJUSDT",
+        "month": "2026-02",
+        "oracle_action": "simple_rev18",
+        "oracle_reward": 0.1624006719779031
+      },
+      {
+        "asset": "STORJUSDT",
+        "month": "2026-03",
+        "oracle_action": "marketrel_ridge",
+        "oracle_reward": 0.165928130093628
+      },
+      {
+        "asset": "STORJUSDT",
+        "month": "2026-04",
+        "oracle_action": "simple_closepos",
+        "oracle_reward": 0.19264459340879211
+      },
+      {
+        "asset": "STORJUSDT",
+        "month": "2026-05",
+        "oracle_action": "meanrev_ridge",
+        "oracle_reward": 0.18105454683294797
+      },
+      {
+        "asset": "STORJUSDT",
+        "month": "2026-06",
+        "oracle_action": "marketrel_ridge",
+        "oracle_reward": 0.17203774611344758
+      },
+      {
+        "asset": "THETAUSDT",
+        "month": "2024-01",
+        "oracle_action": "micro_ridge",
+        "oracle_reward": 0.048100905955043405
+      },
+      {
+        "asset": "THETAUSDT",
+        "month": "2024-02",
+        "oracle_action": "marketrel_ridge",
+        "oracle_reward": 0.13077397314247838
+      },
+      {
+        "asset": "THETAUSDT",
+        "month": "2024-03",
+        "oracle_action": "simple_closepos",
+        "oracle_reward": 0.1479947689625109
+      },
+      {
+        "asset": "THETAUSDT",
+        "month": "2024-04",
+        "oracle_action": "simple_closepos",
+        "oracle_reward": 0.14595136628345387
+      },
+      {
+        "asset": "THETAUSDT",
+        "month": "2024-05",
+        "oracle_action": "simple_closepos",
+        "oracle_reward": 0.08370998594165134
+      },
+      {
+        "asset": "THETAUSDT",
+        "month": "2024-06",
+        "oracle_action": "micro_ridge",
+        "oracle_reward": 0.09916305735149498
+      },
+      {
+        "asset": "THETAUSDT",
+        "month": "2024-07",
+        "oracle_action": "marketrel_ridge",
+        "oracle_reward": 0.12095257950797923
+      },
+      {
+        "asset": "THETAUSDT",
+        "month": "2024-08",
+        "oracle_action": "marketrel_ridge",
+        "oracle_reward": 0.11913687881429819
+      },
+      {
+        "asset": "THETAUSDT",
+        "month": "2024-09",
+        "oracle_action": "simple_closepos",
+        "oracle_reward": 0.27877958541113484
+      },
+      {
+        "asset": "THETAUSDT",
+        "month": "2024-10",
+        "oracle_action": "simple_closepos",
+        "oracle_reward": 0.07023655416826798
+      },
+      {
+        "asset": "THETAUSDT",
+        "month": "2024-11",
+        "oracle_action": "micro_ridge",
+        "oracle_reward": 0.035415228171489545
+      },
+      {
+        "asset": "THETAUSDT",
+        "month": "2024-12",
+        "oracle_action": "simple_rev18",
+        "oracle_reward": 0.14571661422993823
+      },
+      {
+        "asset": "THETAUSDT",
+        "month": "2025-01",
+        "oracle_action": "simple_rev18",
+        "oracle_reward": 0.13381227673908708
+      },
+      {
+        "asset": "THETAUSDT",
+        "month": "2025-02",
+        "oracle_action": "simple_rev18",
+        "oracle_reward": 0.07184345069122115
+      },
+      {
+        "asset": "THETAUSDT",
+        "month": "2025-03",
+        "oracle_action": "marketrel_ridge",
+        "oracle_reward": 0.22537811303589705
+      },
+      {
+        "asset": "THETAUSDT",
+        "month": "2025-04",
+        "oracle_action": "simple_rev18",
+        "oracle_reward": 0.12076454710940933
+      },
+      {
+        "asset": "THETAUSDT",
+        "month": "2025-05",
+        "oracle_action": "marketrel_ridge",
+        "oracle_reward": 0.024614305750350635
+      },
+      {
+        "asset": "THETAUSDT",
+        "month": "2025-06",
+        "oracle_action": "simple_rev18",
+        "oracle_reward": 0.16330634193291904
+      },
+      {
+        "asset": "THETAUSDT",
+        "month": "2025-07",
+        "oracle_action": "marketrel_ridge",
+        "oracle_reward": 0.060922633713657554
+      },
+      {
+        "asset": "THETAUSDT",
+        "month": "2025-08",
+        "oracle_action": "simple_closepos",
+        "oracle_reward": 0.17895174766329514
+      },
+      {
+        "asset": "THETAUSDT",
+        "month": "2025-09",
+        "oracle_action": "all_ridge",
+        "oracle_reward": 0.17949490511162725
+      },
+      {
+        "asset": "THETAUSDT",
+        "month": "2025-10",
+        "oracle_action": "simple_rev18",
+        "oracle_reward": 0.19216698405166688
+      },
+      {
+        "asset": "THETAUSDT",
+        "month": "2025-11",
+        "oracle_action": "simple_rev18",
+        "oracle_reward": 0.11933688825897788
+      },
+      {
+        "asset": "THETAUSDT",
+        "month": "2025-12",
+        "oracle_action": "simple_closepos",
+        "oracle_reward": 0.06989979295874868
+      },
+      {
+        "asset": "THETAUSDT",
+        "month": "2026-01",
+        "oracle_action": "micro_ridge",
+        "oracle_reward": 0.14247943595769683
+      },
+      {
+        "asset": "THETAUSDT",
+        "month": "2026-02",
+        "oracle_action": "simple_closepos",
+        "oracle_reward": 0.1452846975760653
+      },
+      {
+        "asset": "THETAUSDT",
+        "month": "2026-03",
+        "oracle_action": "simple_closepos",
+        "oracle_reward": 0.21136530536718082
+      },
+      {
+        "asset": "THETAUSDT",
+        "month": "2026-04",
+        "oracle_action": "marketrel_ridge",
+        "oracle_reward": 0.16836984495637436
+      },
+      {
+        "asset": "THETAUSDT",
+        "month": "2026-05",
+        "oracle_action": "simple_closepos",
+        "oracle_reward": 0.05193888340378381
+      },
+      {
+        "asset": "THETAUSDT",
+        "month": "2026-06",
+        "oracle_action": "meanrev_ridge",
+        "oracle_reward": 0.1058795221057477
+      },
+      {
+        "asset": "VETUSDT",
+        "month": "2024-01",
+        "oracle_action": "marketrel_ridge",
+        "oracle_reward": 0.12112694742428264
+      },
+      {
+        "asset": "VETUSDT",
+        "month": "2024-02",
+        "oracle_action": "simple_rev18",
+        "oracle_reward": 0.0550291798582494
+      },
+      {
+        "asset": "VETUSDT",
+        "month": "2024-03",
+        "oracle_action": "marketrel_ridge",
+        "oracle_reward": 0.13869261968841212
+      },
+      {
+        "asset": "VETUSDT",
+        "month": "2024-04",
+        "oracle_action": "all_ridge",
+        "oracle_reward": 0.08871592074153117
+      },
+      {
+        "asset": "VETUSDT",
+        "month": "2024-05",
+        "oracle_action": "simple_closepos",
+        "oracle_reward": 0.1262424312206044
+      },
+      {
+        "asset": "VETUSDT",
+        "month": "2024-06",
+        "oracle_action": "simple_closepos",
+        "oracle_reward": 0.08239809302518913
+      },
+      {
+        "asset": "VETUSDT",
+        "month": "2024-07",
+        "oracle_action": "marketrel_ridge",
+        "oracle_reward": 0.11916909897274555
+      },
+      {
+        "asset": "VETUSDT",
+        "month": "2024-08",
+        "oracle_action": "meanrev_ridge",
+        "oracle_reward": 0.10066904211364242
+      },
+      {
+        "asset": "VETUSDT",
+        "month": "2024-09",
+        "oracle_action": "meanrev_ridge",
+        "oracle_reward": 0.13830686502207437
+      },
+      {
+        "asset": "VETUSDT",
+        "month": "2024-10",
+        "oracle_action": "meanrev_ridge",
+        "oracle_reward": 0.0862817937151738
+      },
+      {
+        "asset": "VETUSDT",
+        "month": "2024-11",
+        "oracle_action": "simple_closepos",
+        "oracle_reward": 0.03872640278200412
+      },
+      {
+        "asset": "VETUSDT",
+        "month": "2024-12",
+        "oracle_action": "simple_closepos",
+        "oracle_reward": 0.16475287495387436
+      },
+      {
+        "asset": "VETUSDT",
+        "month": "2025-01",
+        "oracle_action": "simple_closepos",
+        "oracle_reward": 0.07681664834540011
+      },
+      {
+        "asset": "VETUSDT",
+        "month": "2025-02",
+        "oracle_action": "marketrel_ridge",
+        "oracle_reward": 0.1533542209900337
+      },
+      {
+        "asset": "VETUSDT",
+        "month": "2025-03",
+        "oracle_action": "marketrel_ridge",
+        "oracle_reward": 0.17704218945453168
+      },
+      {
+        "asset": "VETUSDT",
+        "month": "2025-04",
+        "oracle_action": "simple_rev18",
+        "oracle_reward": 0.0955725733894085
+      },
+      {
+        "asset": "VETUSDT",
+        "month": "2025-05",
+        "oracle_action": "marketrel_ridge",
+        "oracle_reward": 0.05814601417686972
+      },
+      {
+        "asset": "VETUSDT",
+        "month": "2025-06",
+        "oracle_action": "simple_rev18",
+        "oracle_reward": 0.23917310066327704
+      },
+      {
+        "asset": "VETUSDT",
+        "month": "2025-07",
+        "oracle_action": "all_ridge",
+        "oracle_reward": 0.08526591107236269
+      },
+      {
+        "asset": "VETUSDT",
+        "month": "2025-08",
+        "oracle_action": "meanrev_ridge",
+        "oracle_reward": 0.10886812478677836
+      },
+      {
+        "asset": "VETUSDT",
+        "month": "2025-09",
+        "oracle_action": "meanrev_ridge",
+        "oracle_reward": 0.173196911681627
+      },
+      {
+        "asset": "VETUSDT",
+        "month": "2025-10",
+        "oracle_action": "marketrel_ridge",
+        "oracle_reward": 0.1073727303741329
+      },
+      {
+        "asset": "VETUSDT",
+        "month": "2025-11",
+        "oracle_action": "marketrel_ridge",
+        "oracle_reward": 0.13653463896386497
+      },
+      {
+        "asset": "VETUSDT",
+        "month": "2025-12",
+        "oracle_action": "simple_rev18",
+        "oracle_reward": 0.08157958453982216
+      },
+      {
+        "asset": "VETUSDT",
+        "month": "2026-01",
+        "oracle_action": "simple_closepos",
+        "oracle_reward": 0.1423867591602259
+      },
+      {
+        "asset": "VETUSDT",
+        "month": "2026-02",
+        "oracle_action": "meanrev_ridge",
+        "oracle_reward": 0.14154049903635074
+      },
+      {
+        "asset": "VETUSDT",
+        "month": "2026-03",
+        "oracle_action": "meanrev_ridge",
+        "oracle_reward": 0.18155301163716314
+      },
+      {
+        "asset": "VETUSDT",
+        "month": "2026-04",
+        "oracle_action": "meanrev_ridge",
+        "oracle_reward": 0.10981524491034252
+      },
+      {
+        "asset": "VETUSDT",
+        "month": "2026-05",
+        "oracle_action": "all_ridge",
+        "oracle_reward": 0.0755088889731246
+      },
+      {
+        "asset": "VETUSDT",
+        "month": "2026-06",
+        "oracle_action": "simple_rev18",
+        "oracle_reward": 0.11153725440964157
+      },
+      {
+        "asset": "XTZUSDT",
+        "month": "2024-01",
+        "oracle_action": "all_ridge",
+        "oracle_reward": 0.07418975778022062
+      },
+      {
+        "asset": "XTZUSDT",
+        "month": "2024-02",
+        "oracle_action": "simple_rev18",
+        "oracle_reward": 0.14430471281364293
+      },
+      {
+        "asset": "XTZUSDT",
+        "month": "2024-03",
+        "oracle_action": "marketrel_ridge",
+        "oracle_reward": 0.15368826049050457
+      },
+      {
+        "asset": "XTZUSDT",
+        "month": "2024-04",
+        "oracle_action": "marketrel_ridge",
+        "oracle_reward": 0.10534806352394702
+      },
+      {
+        "asset": "XTZUSDT",
+        "month": "2024-05",
+        "oracle_action": "simple_rev18",
+        "oracle_reward": 0.1506113067223297
+      },
+      {
+        "asset": "XTZUSDT",
+        "month": "2024-06",
+        "oracle_action": "simple_rev18",
+        "oracle_reward": 0.13339150158816862
+      },
+      {
+        "asset": "XTZUSDT",
+        "month": "2024-07",
+        "oracle_action": "meanrev_ridge",
+        "oracle_reward": 0.10506614608998902
+      },
+      {
+        "asset": "XTZUSDT",
+        "month": "2024-08",
+        "oracle_action": "simple_closepos",
+        "oracle_reward": 0.20567492174622617
+      },
+      {
+        "asset": "XTZUSDT",
+        "month": "2024-09",
+        "oracle_action": "micro_ridge",
+        "oracle_reward": 0.21377398363777123
+      },
+      {
+        "asset": "XTZUSDT",
+        "month": "2024-10",
+        "oracle_action": "simple_closepos",
+        "oracle_reward": 0.16180422375632011
+      },
+      {
+        "asset": "XTZUSDT",
+        "month": "2024-11",
+        "oracle_action": "marketrel_ridge",
+        "oracle_reward": 0.16201117318435754
+      },
+      {
+        "asset": "XTZUSDT",
+        "month": "2024-12",
+        "oracle_action": "simple_rev18",
+        "oracle_reward": 0.11034646146848112
+      },
+      {
+        "asset": "XTZUSDT",
+        "month": "2025-01",
+        "oracle_action": "micro_ridge",
+        "oracle_reward": 0.0877752928243812
+      },
+      {
+        "asset": "XTZUSDT",
+        "month": "2025-02",
+        "oracle_action": "all_ridge",
+        "oracle_reward": 0.2795793954260155
+      },
+      {
+        "asset": "XTZUSDT",
+        "month": "2025-03",
+        "oracle_action": "marketrel_ridge",
+        "oracle_reward": 0.10728744171941929
+      },
+      {
+        "asset": "XTZUSDT",
+        "month": "2025-04",
+        "oracle_action": "simple_closepos",
+        "oracle_reward": 0.07585059650852147
+      },
+      {
+        "asset": "XTZUSDT",
+        "month": "2025-05",
+        "oracle_action": "marketrel_ridge",
+        "oracle_reward": 0.12486638110761535
+      },
+      {
+        "asset": "XTZUSDT",
+        "month": "2025-06",
+        "oracle_action": "all_ridge",
+        "oracle_reward": 0.1769443223903082
+      },
+      {
+        "asset": "XTZUSDT",
+        "month": "2025-07",
+        "oracle_action": "all_ridge",
+        "oracle_reward": 0.22034039649747925
+      },
+      {
+        "asset": "XTZUSDT",
+        "month": "2025-08",
+        "oracle_action": "simple_rev18",
+        "oracle_reward": 0.13285887570600055
+      },
+      {
+        "asset": "XTZUSDT",
+        "month": "2025-09",
+        "oracle_action": "simple_closepos",
+        "oracle_reward": 0.10267827018511971
+      },
+      {
+        "asset": "XTZUSDT",
+        "month": "2025-10",
+        "oracle_action": "simple_closepos",
+        "oracle_reward": 0.18862353048764985
+      },
+      {
+        "asset": "XTZUSDT",
+        "month": "2025-11",
+        "oracle_action": "simple_rev18",
+        "oracle_reward": 0.14863264494800493
+      },
+      {
+        "asset": "XTZUSDT",
+        "month": "2025-12",
+        "oracle_action": "simple_closepos",
+        "oracle_reward": 0.046265414184140555
+      },
+      {
+        "asset": "XTZUSDT",
+        "month": "2026-01",
+        "oracle_action": "marketrel_ridge",
+        "oracle_reward": 0.1172832720518555
+      },
+      {
+        "asset": "XTZUSDT",
+        "month": "2026-02",
+        "oracle_action": "simple_closepos",
+        "oracle_reward": 0.1387540823097845
+      },
+      {
+        "asset": "XTZUSDT",
+        "month": "2026-03",
+        "oracle_action": "all_ridge",
+        "oracle_reward": 0.10116182100754331
+      },
+      {
+        "asset": "XTZUSDT",
+        "month": "2026-04",
+        "oracle_action": "marketrel_ridge",
+        "oracle_reward": 0.1650053355093842
+      },
+      {
+        "asset": "XTZUSDT",
+        "month": "2026-05",
+        "oracle_action": "marketrel_ridge",
+        "oracle_reward": 0.1253079868086881
+      },
+      {
+        "asset": "XTZUSDT",
+        "month": "2026-06",
+        "oracle_action": "meanrev_ridge",
+        "oracle_reward": 0.14689598895235703
+      },
+      {
+        "asset": "YFIUSDT",
+        "month": "2024-01",
+        "oracle_action": "simple_rev18",
+        "oracle_reward": 0.08374019180470793
+      },
+      {
+        "asset": "YFIUSDT",
+        "month": "2024-02",
+        "oracle_action": "simple_rev18",
+        "oracle_reward": 0.1251720893149339
+      },
+      {
+        "asset": "YFIUSDT",
+        "month": "2024-03",
+        "oracle_action": "simple_closepos",
+        "oracle_reward": 0.0908551609112619
+      },
+      {
+        "asset": "YFIUSDT",
+        "month": "2024-04",
+        "oracle_action": "simple_rev18",
+        "oracle_reward": 0.21797334337664506
+      },
+      {
+        "asset": "YFIUSDT",
+        "month": "2024-05",
+        "oracle_action": "simple_rev18",
+        "oracle_reward": 0.10922065122626132
+      },
+      {
+        "asset": "YFIUSDT",
+        "month": "2024-06",
+        "oracle_action": "simple_rev18",
+        "oracle_reward": 0.06608499152595568
+      },
+      {
+        "asset": "YFIUSDT",
+        "month": "2024-07",
+        "oracle_action": "simple_rev18",
+        "oracle_reward": 0.03395057048633486
+      },
+      {
+        "asset": "YFIUSDT",
+        "month": "2024-08",
+        "oracle_action": "simple_rev18",
+        "oracle_reward": 0.06292407414427051
+      },
+      {
+        "asset": "YFIUSDT",
+        "month": "2024-09",
+        "oracle_action": "simple_closepos",
+        "oracle_reward": 0.1562155087728229
+      },
+      {
+        "asset": "YFIUSDT",
+        "month": "2024-10",
+        "oracle_action": "meanrev_ridge",
+        "oracle_reward": 0.10817254842500283
+      },
+      {
+        "asset": "YFIUSDT",
+        "month": "2024-11",
+        "oracle_action": "simple_closepos",
+        "oracle_reward": 0.2631347686899755
+      },
+      {
+        "asset": "YFIUSDT",
+        "month": "2024-12",
+        "oracle_action": "simple_rev18",
+        "oracle_reward": 0.023799325271976042
+      },
+      {
+        "asset": "YFIUSDT",
+        "month": "2025-01",
+        "oracle_action": "simple_rev18",
+        "oracle_reward": 0.17509002691330883
+      },
+      {
+        "asset": "YFIUSDT",
+        "month": "2025-02",
+        "oracle_action": "marketrel_ridge",
+        "oracle_reward": 0.2287533367000938
+      },
+      {
+        "asset": "YFIUSDT",
+        "month": "2025-03",
+        "oracle_action": "all_ridge",
+        "oracle_reward": 0.23769758538341992
+      },
+      {
+        "asset": "YFIUSDT",
+        "month": "2025-04",
+        "oracle_action": "micro_ridge",
+        "oracle_reward": 0.12423785910070512
+      },
+      {
+        "asset": "YFIUSDT",
+        "month": "2025-05",
+        "oracle_action": "meanrev_ridge",
+        "oracle_reward": 0.11745574466472082
+      },
+      {
+        "asset": "YFIUSDT",
+        "month": "2025-06",
+        "oracle_action": "marketrel_ridge",
+        "oracle_reward": 0.17898437009603918
+      },
+      {
+        "asset": "YFIUSDT",
+        "month": "2025-07",
+        "oracle_action": "marketrel_ridge",
+        "oracle_reward": 0.13476365566127138
+      },
+      {
+        "asset": "YFIUSDT",
+        "month": "2025-08",
+        "oracle_action": "marketrel_ridge",
+        "oracle_reward": 0.26857018308631214
+      },
+      {
+        "asset": "YFIUSDT",
+        "month": "2025-09",
+        "oracle_action": "meanrev_ridge",
+        "oracle_reward": 0.15176908752327747
+      },
+      {
+        "asset": "YFIUSDT",
+        "month": "2025-10",
+        "oracle_action": "simple_closepos",
+        "oracle_reward": 0.1722451764527501
+      },
+      {
+        "asset": "YFIUSDT",
+        "month": "2025-11",
+        "oracle_action": "micro_ridge",
+        "oracle_reward": 0.17855334463205907
+      },
+      {
+        "asset": "YFIUSDT",
+        "month": "2025-12",
+        "oracle_action": "simple_rev18",
+        "oracle_reward": -0.027912133732610592
+      },
+      {
+        "asset": "YFIUSDT",
+        "month": "2026-01",
+        "oracle_action": "micro_ridge",
+        "oracle_reward": 0.14555172283082524
+      },
+      {
+        "asset": "YFIUSDT",
+        "month": "2026-02",
+        "oracle_action": "meanrev_ridge",
+        "oracle_reward": 0.048553495418800954
+      },
+      {
+        "asset": "YFIUSDT",
+        "month": "2026-03",
+        "oracle_action": "marketrel_ridge",
+        "oracle_reward": 0.1143872483984686
+      },
+      {
+        "asset": "YFIUSDT",
+        "month": "2026-04",
+        "oracle_action": "marketrel_ridge",
+        "oracle_reward": 0.07841734145167702
+      },
+      {
+        "asset": "YFIUSDT",
+        "month": "2026-05",
+        "oracle_action": "simple_closepos",
+        "oracle_reward": 0.16300067336196258
+      },
+      {
+        "asset": "YFIUSDT",
+        "month": "2026-06",
+        "oracle_action": "simple_rev18",
+        "oracle_reward": 0.05812985165191555
+      },
+      {
+        "asset": "ZECUSDT",
+        "month": "2024-01",
+        "oracle_action": "micro_ridge",
+        "oracle_reward": 0.12128046700276715
+      },
+      {
+        "asset": "ZECUSDT",
+        "month": "2024-02",
+        "oracle_action": "all_ridge",
+        "oracle_reward": 0.13802837793363032
+      },
+      {
+        "asset": "ZECUSDT",
+        "month": "2024-03",
+        "oracle_action": "meanrev_ridge",
+        "oracle_reward": 0.11112543118153216
+      },
+      {
+        "asset": "ZECUSDT",
+        "month": "2024-04",
+        "oracle_action": "simple_rev18",
+        "oracle_reward": 0.1774402109095474
+      },
+      {
+        "asset": "ZECUSDT",
+        "month": "2024-05",
+        "oracle_action": "simple_rev18",
+        "oracle_reward": 0.18063577036305162
+      },
+      {
+        "asset": "ZECUSDT",
+        "month": "2024-06",
+        "oracle_action": "meanrev_ridge",
+        "oracle_reward": 0.10907455066641558
+      },
+      {
+        "asset": "ZECUSDT",
+        "month": "2024-07",
+        "oracle_action": "all_ridge",
+        "oracle_reward": 0.10510973806906487
+      },
+      {
+        "asset": "ZECUSDT",
+        "month": "2024-08",
+        "oracle_action": "all_ridge",
+        "oracle_reward": 0.15336605890603083
+      },
+      {
+        "asset": "ZECUSDT",
+        "month": "2024-09",
+        "oracle_action": "marketrel_ridge",
+        "oracle_reward": 0.1040591718452493
+      },
+      {
+        "asset": "ZECUSDT",
+        "month": "2024-10",
+        "oracle_action": "meanrev_ridge",
+        "oracle_reward": 0.17746863272809976
+      },
+      {
+        "asset": "ZECUSDT",
+        "month": "2024-11",
+        "oracle_action": "simple_rev18",
+        "oracle_reward": 0.10374531835205993
+      },
+      {
+        "asset": "ZECUSDT",
+        "month": "2024-12",
+        "oracle_action": "simple_closepos",
+        "oracle_reward": 0.13523369091391532
+      },
+      {
+        "asset": "ZECUSDT",
+        "month": "2025-01",
+        "oracle_action": "all_ridge",
+        "oracle_reward": 0.1528960236533869
+      },
+      {
+        "asset": "ZECUSDT",
+        "month": "2025-02",
+        "oracle_action": "marketrel_ridge",
+        "oracle_reward": 0.12125233182516207
+      },
+      {
+        "asset": "ZECUSDT",
+        "month": "2025-03",
+        "oracle_action": "meanrev_ridge",
+        "oracle_reward": 0.13591031424131003
+      },
+      {
+        "asset": "ZECUSDT",
+        "month": "2025-04",
+        "oracle_action": "marketrel_ridge",
+        "oracle_reward": 0.10066327704894021
+      },
+      {
+        "asset": "ZECUSDT",
+        "month": "2025-05",
+        "oracle_action": "meanrev_ridge",
+        "oracle_reward": 0.1521132633334597
+      },
+      {
+        "asset": "ZECUSDT",
+        "month": "2025-06",
+        "oracle_action": "marketrel_ridge",
+        "oracle_reward": 0.1364174669930743
+      },
+      {
+        "asset": "ZECUSDT",
+        "month": "2025-07",
+        "oracle_action": "micro_ridge",
+        "oracle_reward": 0.14445623744361472
+      },
+      {
+        "asset": "ZECUSDT",
+        "month": "2025-08",
+        "oracle_action": "marketrel_ridge",
+        "oracle_reward": 0.1678651302073462
+      },
+      {
+        "asset": "ZECUSDT",
+        "month": "2025-09",
+        "oracle_action": "simple_rev18",
+        "oracle_reward": 0.10086832799782394
+      },
+      {
+        "asset": "ZECUSDT",
+        "month": "2025-10",
+        "oracle_action": "simple_rev18",
+        "oracle_reward": 0.050879420795269324
+      },
+      {
+        "asset": "ZECUSDT",
+        "month": "2025-11",
+        "oracle_action": "marketrel_ridge",
+        "oracle_reward": 0.013353419956897454
+      },
+      {
+        "asset": "ZECUSDT",
+        "month": "2025-12",
+        "oracle_action": "simple_closepos",
+        "oracle_reward": 0.01875402751980592
+      },
+      {
+        "asset": "ZECUSDT",
+        "month": "2026-01",
+        "oracle_action": "micro_ridge",
+        "oracle_reward": 0.046863272809976875
+      },
+      {
+        "asset": "ZECUSDT",
+        "month": "2026-02",
+        "oracle_action": "marketrel_ridge",
+        "oracle_reward": 0.0859915281313449
+      },
+      {
+        "asset": "ZECUSDT",
+        "month": "2026-03",
+        "oracle_action": "simple_rev18",
+        "oracle_reward": 0.1024240930973049
+      },
+      {
+        "asset": "ZECUSDT",
+        "month": "2026-04",
+        "oracle_action": "meanrev_ridge",
+        "oracle_reward": 0.0679325424225305
+      },
+      {
+        "asset": "ZECUSDT",
+        "month": "2026-05",
+        "oracle_action": "all_ridge",
+        "oracle_reward": 0.029168719912057918
+      },
+      {
+        "asset": "ZECUSDT",
+        "month": "2026-06",
+        "oracle_action": "simple_closepos",
+        "oracle_reward": 0.10750109848722614
+      },
+      {
+        "asset": "ZRXUSDT",
+        "month": "2024-01",
+        "oracle_action": "micro_ridge",
+        "oracle_reward": 0.1317027406087715
+      },
+      {
+        "asset": "ZRXUSDT",
+        "month": "2024-02",
+        "oracle_action": "simple_rev18",
+        "oracle_reward": 0.10525144740440642
+      },
+      {
+        "asset": "ZRXUSDT",
+        "month": "2024-03",
+        "oracle_action": "micro_ridge",
+        "oracle_reward": 0.06658959099351806
+      },
+      {
+        "asset": "ZRXUSDT",
+        "month": "2024-04",
+        "oracle_action": "all_ridge",
+        "oracle_reward": 0.11405226706839915
+      },
+      {
+        "asset": "ZRXUSDT",
+        "month": "2024-05",
+        "oracle_action": "simple_rev18",
+        "oracle_reward": 0.1143872483984686
+      },
+      {
+        "asset": "ZRXUSDT",
+        "month": "2024-06",
+        "oracle_action": "simple_closepos",
+        "oracle_reward": 0.12534262339673174
+      },
+      {
+        "asset": "ZRXUSDT",
+        "month": "2024-07",
+        "oracle_action": "meanrev_ridge",
+        "oracle_reward": 0.10373185246958039
+      },
+      {
+        "asset": "ZRXUSDT",
+        "month": "2024-08",
+        "oracle_action": "marketrel_ridge",
+        "oracle_reward": 0.09628710056480043
+      },
+      {
+        "asset": "ZRXUSDT",
+        "month": "2024-09",
+        "oracle_action": "marketrel_ridge",
+        "oracle_reward": 0.0626828196597828
+      },
+      {
+        "asset": "ZRXUSDT",
+        "month": "2024-10",
+        "oracle_action": "micro_ridge",
+        "oracle_reward": 0.10706569121716387
+      },
+      {
+        "asset": "ZRXUSDT",
+        "month": "2024-11",
+        "oracle_action": "meanrev_ridge",
+        "oracle_reward": 0.13952880128889167
+      },
+      {
+        "asset": "ZRXUSDT",
+        "month": "2024-12",
+        "oracle_action": "simple_closepos",
+        "oracle_reward": 0.06263788332512035
+      },
+      {
+        "asset": "ZRXUSDT",
+        "month": "2025-01",
+        "oracle_action": "simple_rev18",
+        "oracle_reward": 0.09103331943444147
+      },
+      {
+        "asset": "ZRXUSDT",
+        "month": "2025-02",
+        "oracle_action": "simple_rev18",
+        "oracle_reward": 0.09800107186659385
+      },
+      {
+        "asset": "ZRXUSDT",
+        "month": "2025-03",
+        "oracle_action": "simple_rev18",
+        "oracle_reward": 0.0634964557825708
+      },
+      {
+        "asset": "ZRXUSDT",
+        "month": "2025-04",
+        "oracle_action": "micro_ridge",
+        "oracle_reward": 0.1902621722846442
+      },
+      {
+        "asset": "ZRXUSDT",
+        "month": "2025-05",
+        "oracle_action": "marketrel_ridge",
+        "oracle_reward": 0.11360448807854139
+      },
+      {
+        "asset": "ZRXUSDT",
+        "month": "2025-06",
+        "oracle_action": "simple_rev18",
+        "oracle_reward": 0.19000072709433222
+      },
+      {
+        "asset": "ZRXUSDT",
+        "month": "2025-07",
+        "oracle_action": "marketrel_ridge",
+        "oracle_reward": 0.08126492551457488
+      },
+      {
+        "asset": "ZRXUSDT",
+        "month": "2025-08",
+        "oracle_action": "simple_rev18",
+        "oracle_reward": 0.2212587758513837
+      },
+      {
+        "asset": "ZRXUSDT",
+        "month": "2025-09",
+        "oracle_action": "meanrev_ridge",
+        "oracle_reward": 0.15907141213148368
+      },
+      {
+        "asset": "ZRXUSDT",
+        "month": "2025-10",
+        "oracle_action": "meanrev_ridge",
+        "oracle_reward": 0.26457488343883856
+      },
+      {
+        "asset": "ZRXUSDT",
+        "month": "2025-11",
+        "oracle_action": "meanrev_ridge",
+        "oracle_reward": 0.16878413156738434
+      },
+      {
+        "asset": "ZRXUSDT",
+        "month": "2025-12",
+        "oracle_action": "meanrev_ridge",
+        "oracle_reward": 0.12704408475796977
+      },
+      {
+        "asset": "ZRXUSDT",
+        "month": "2026-01",
+        "oracle_action": "meanrev_ridge",
+        "oracle_reward": 0.15924718547439445
+      },
+      {
+        "asset": "ZRXUSDT",
+        "month": "2026-02",
+        "oracle_action": "simple_rev18",
+        "oracle_reward": 0.24291965311184727
+      },
+      {
+        "asset": "ZRXUSDT",
+        "month": "2026-03",
+        "oracle_action": "simple_rev18",
+        "oracle_reward": 0.13422577743231395
+      },
+      {
+        "asset": "ZRXUSDT",
+        "month": "2026-04",
+        "oracle_action": "micro_ridge",
+        "oracle_reward": 0.254323854957839
+      },
+      {
+        "asset": "ZRXUSDT",
+        "month": "2026-05",
+        "oracle_action": "simple_closepos",
+        "oracle_reward": 0.15392371819103973
+      },
+      {
+        "asset": "ZRXUSDT",
+        "month": "2026-06",
+        "oracle_action": "micro_ridge",
+        "oracle_reward": 0.15462515431130083
+      }
+    ],
+    "uniform_expectation": 0.03788031345238586
+  },
+  "outcome_rows": 12132,
+  "policy_rows": 8400,
+  "protocol": "FMRB1-CAX-SCIENCE-v1.1",
+  "root_commitment_sha256": "770a2ca2c9a764ba1ecea45e7871916f2e07b0035830d9cc7e34cb255c98036a",
+  "symbols": [
+    "BTCUSDT",
+    "ETHUSDT",
+    "BNBUSDT",
+    "XRPUSDT",
+    "ADAUSDT",
+    "SOLUSDT",
+    "DOGEUSDT",
+    "TRXUSDT",
+    "LINKUSDT",
+    "LTCUSDT",
+    "ATOMUSDT",
+    "ETCUSDT",
+    "XLMUSDT",
+    "NEOUSDT",
+    "AVAXUSDT",
+    "DOTUSDT",
+    "UNIUSDT",
+    "AAVEUSDT",
+    "ALGOUSDT",
+    "AXSUSDT",
+    "BATUSDT",
+    "BCHUSDT",
+    "CELOUSDT",
+    "CHZUSDT",
+    "COMPUSDT",
+    "CRVUSDT",
+    "DASHUSDT",
+    "DYDXUSDT",
+    "ENJUSDT",
+    "ENSUSDT",
+    "FETUSDT",
+    "FILUSDT",
+    "FLOWUSDT",
+    "GALAUSDT",
+    "GRTUSDT",
+    "HBARUSDT",
+    "ICPUSDT",
+    "INJUSDT",
+    "IOTAUSDT",
+    "KAVAUSDT",
+    "KSMUSDT",
+    "MANAUSDT",
+    "NEARUSDT",
+    "QTUMUSDT",
+    "SANDUSDT",
+    "SNXUSDT",
+    "STORJUSDT",
+    "THETAUSDT",
+    "VETUSDT",
+    "XTZUSDT",
+    "YFIUSDT",
+    "ZECUSDT",
+    "ZRXUSDT"
+  ],
+  "validation_assets": [
+    "ALGOUSDT",
+    "AXSUSDT",
+    "BATUSDT",
+    "BCHUSDT",
+    "CELOUSDT",
+    "CHZUSDT",
+    "COMPUSDT",
+    "CRVUSDT",
+    "DASHUSDT",
+    "DYDXUSDT",
+    "ENJUSDT",
+    "ENSUSDT",
+    "FETUSDT",
+    "FILUSDT",
+    "FLOWUSDT",
+    "GALAUSDT",
+    "GRTUSDT",
+    "HBARUSDT",
+    "ICPUSDT",
+    "INJUSDT",
+    "IOTAUSDT",
+    "KAVAUSDT",
+    "KSMUSDT",
+    "MANAUSDT",
+    "NEARUSDT",
+    "QTUMUSDT",
+    "SANDUSDT",
+    "SNXUSDT",
+    "STORJUSDT",
+    "THETAUSDT",
+    "VETUSDT",
+    "XTZUSDT",
+    "YFIUSDT",
+    "ZECUSDT",
+    "ZRXUSDT"
+  ]
+}
