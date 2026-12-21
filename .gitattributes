@@ -1,3 +1,7 @@
 # Validation evidence hashes are defined over LF bytes exactly as generated.
 artifacts/fmrb1_validation/*.csv text eol=lf
 artifacts/fmrb1_validation/*.json text eol=lf
+
+# FMRB-2 validation evidence hashes are likewise defined over LF bytes.
+artifacts/fmrb2_validation/*.csv text eol=lf
+artifacts/fmrb2_validation/*.json text eol=lf
