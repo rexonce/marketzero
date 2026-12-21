@@ -1,7 +1,11 @@
+import pytest
+
 from environment import HiddenState, WorldSpec
 from evaluator import deterministic_noiseless_noise
 from harness import simulate_episode
 from integrity import validate_visible_packet
+
+pytestmark = pytest.mark.simulation
 
 
 def test_noiseless_episode_has_horizon_actions_and_no_audit_leak():

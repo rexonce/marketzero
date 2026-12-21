@@ -64,8 +64,13 @@ def test_schema_rejects_audit_without_corresponding_request():
     p = valid_packet()
     p["decision_time"] = 4
     p["remaining_budget"] = 8
+    p["actions"] = [{"time": i, "action": "S1"} for i in range(4)]
+    p["feedback"] = [
+        {"action_time": i, "action": "S1", "value": 0.1, "arrival_time": i + 1}
+        for i in range(1, 4)
+    ]
     p["audits"] = [{"request_time": 0, "arrival_time": 3, "z": 0.1}]
-    with pytest.raises(SchemaViolation):
+    with pytest.raises(SchemaViolation, match="lacks the corresponding D12"):
         validate_visible_packet(p)
 
 
@@ -73,19 +78,28 @@ def test_schema_accepts_arrived_audit_with_exact_request_delay():
     p = valid_packet()
     p["decision_time"] = 4
     p["remaining_budget"] = 8
-    p["actions"] = [{"time": 0, "action": "D12"}]
+    p["actions"] = [{"time": 0, "action": "D12"}, {"time": 1, "action": "S1"}, {"time": 2, "action": "S1"}, {"time": 3, "action": "S1"}]
+    p["feedback"] = [
+        {"action_time": 1, "action": "S1", "value": 0.1, "arrival_time": 2},
+        {"action_time": 2, "action": "S1", "value": 0.1, "arrival_time": 3},
+        {"action_time": 3, "action": "S1", "value": 0.1, "arrival_time": 4},
+    ]
     p["audits"] = [{"request_time": 0, "arrival_time": 3, "z": 0.1}]
-    validate_visible_packet(p)
+    validate_visible_packet(p, expected_audit_delay=3)
 
 
 def test_schema_rejects_wrong_audit_delay():
     p = valid_packet()
     p["decision_time"] = 3
     p["remaining_budget"] = 9
-    p["actions"] = [{"time": 0, "action": "D12"}]
+    p["actions"] = [{"time": 0, "action": "D12"}, {"time": 1, "action": "S1"}, {"time": 2, "action": "S1"}]
+    p["feedback"] = [
+        {"action_time": 1, "action": "S1", "value": 0.1, "arrival_time": 2},
+        {"action_time": 2, "action": "S1", "value": 0.1, "arrival_time": 3},
+    ]
     p["audits"] = [{"request_time": 0, "arrival_time": 2, "z": 0.1}]
     with pytest.raises(SchemaViolation):
-        validate_visible_packet(p)
+        validate_visible_packet(p, expected_audit_delay=3)
 
 
 def test_schema_rejects_missing_arrived_feedback():
@@ -106,6 +120,39 @@ def test_schema_rejects_feedback_without_matching_action():
     p["feedback"] = [{"action_time": 0, "action": "S2", "value": 0.1, "arrival_time": 1}]
     with pytest.raises(SchemaViolation):
         validate_visible_packet(p)
+
+
+def test_schema_rejects_due_audit_message_missing():
+    p = valid_packet()
+    p["decision_time"] = 4
+    p["remaining_budget"] = 8
+    p["actions"] = [{"time": 0, "action": "D12"}, {"time": 1, "action": "S1"}, {"time": 2, "action": "S1"}, {"time": 3, "action": "S1"}]
+    p["feedback"] = [
+        {"action_time": 1, "action": "S1", "value": 0.1, "arrival_time": 2},
+        {"action_time": 2, "action": "S1", "value": 0.1, "arrival_time": 3},
+        {"action_time": 3, "action": "S1", "value": 0.1, "arrival_time": 4},
+    ]
+    p["audits"] = []
+    with pytest.raises(SchemaViolation):
+        validate_visible_packet(p, expected_audit_delay=3)
+
+
+def test_schema_rejects_action_history_gap():
+    p = valid_packet()
+    p["decision_time"] = 3
+    p["remaining_budget"] = 9
+    p["actions"] = [{"time": 0, "action": "S1"}, {"time": 2, "action": "S1"}]
+    with pytest.raises(SchemaViolation):
+        validate_visible_packet(p)
+
+
+def test_no_audit_row_forbids_d12_and_audit_messages():
+    p = valid_packet()
+    p["decision_time"] = 1
+    p["remaining_budget"] = 11
+    p["actions"] = [{"time": 0, "action": "D12"}]
+    with pytest.raises(SchemaViolation):
+        validate_visible_packet(p, audit_allowed=False)
 
 
 def test_placebo_pair_algebra_passes_exact_fixture():

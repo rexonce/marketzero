@@ -98,7 +98,9 @@ def simulate_episode(
             remaining_budget=HORIZON - t,
         )
         packet = history.visible_packet()
-        validate_visible_packet(packet, expected_audit_delay=audit_arrival_time(0, world.timing))
+        audit_allowed = world.audit_channel != "not_used" and world.timing != "not_applicable"
+        expected_delay = audit_arrival_time(0, world.timing) if audit_allowed else None
+        validate_visible_packet(packet, expected_audit_delay=expected_delay, audit_allowed=audit_allowed)
         visible_history.append(packet)
         policy_action = choose_action(policy_name, copy.deepcopy(packet))
         if policy_action not in ACTIONS:
@@ -123,6 +125,8 @@ def simulate_episode(
                 )
             )
         elif applied_action == "D12":
+            if not audit_allowed:
+                raise ValueError("audit request action is forbidden in a no-audit row")
             arrival = audit_arrival_time(t, world.timing)
             draw_index = audit_request_count
             z = make_audit_z(world, noise, draw_index)

@@ -29,8 +29,10 @@ def test_calibration_exact_boundaries_are_uncertain():
     assert calibration_decision(c_hat=c_star, ci_low=lower + eps, ci_high=upper - eps)["status"] == "CALIBRATION-PASS"
     assert calibration_decision(c_hat=c_star, ci_low=lower, ci_high=upper - eps)["status"] == "CALIBRATION-UNCERTAIN"
     assert calibration_decision(c_hat=c_star, ci_low=lower + eps, ci_high=upper)["status"] == "CALIBRATION-UNCERTAIN"
-    assert calibration_decision(c_hat=c_star, ci_low=lower - eps, ci_high=upper - eps)["status"] == "CALIBRATION-FAIL"
-    assert calibration_decision(c_hat=c_star, ci_low=lower + eps, ci_high=upper + eps)["status"] == "CALIBRATION-FAIL"
+    assert calibration_decision(c_hat=c_star, ci_low=lower - eps, ci_high=upper - eps)["status"] == "CALIBRATION-UNCERTAIN"
+    assert calibration_decision(c_hat=c_star, ci_low=lower + eps, ci_high=upper + eps)["status"] == "CALIBRATION-UNCERTAIN"
+    assert calibration_decision(c_hat=c_star, ci_low=lower - eps, ci_high=lower)["status"] == "CALIBRATION-UNCERTAIN"
+    assert calibration_decision(c_hat=c_star, ci_low=upper, ci_high=upper + eps)["status"] == "CALIBRATION-UNCERTAIN"
     assert calibration_decision(c_hat=c_star, ci_low=lower - eps, ci_high=lower - eps)["status"] == "CALIBRATION-FAIL"
     assert calibration_decision(c_hat=c_star, ci_low=upper + eps, ci_high=upper + 2 * eps)["status"] == "CALIBRATION-FAIL"
 

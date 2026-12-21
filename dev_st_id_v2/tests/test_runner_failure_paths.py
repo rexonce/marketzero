@@ -1,3 +1,4 @@
+import ast
 import json
 import shutil
 from pathlib import Path
@@ -10,6 +11,14 @@ from statistical_rules import calibration_decision
 ROOT = Path(__file__).resolve().parents[1]
 FROZEN = ROOT / "prereg" / "dev_st_id_v2_preregistration.json"
 LOCK = ROOT / "requirements.lock"
+
+
+@pytest.fixture(autouse=True)
+def block_accidental_generation(monkeypatch):
+    def forbidden(*args, **kwargs):
+        raise AssertionError("negative runner tests must never enter data generation")
+
+    monkeypatch.setattr(runner, "generate_raw_evidence", forbidden)
 
 
 def test_existing_output_path_is_never_overwritten(tmp_path):
@@ -37,10 +46,31 @@ def test_unapproved_preregistration_stops_before_output_creation(tmp_path):
     assert not output.exists()
 
 
-def test_output_gate_source_order_is_integrity_then_analysis():
-    source = Path(runner.__file__).read_text(encoding="utf-8")
-    assert source.index("integrity_label != \"PASS\"") < source.index("analyze_performance_rows")
-    assert source.index("write_json(output_dir / \"analysis\" / \"calibration.json\"") < source.index("write_contrast_summary")
+def _run_all_call_lines():
+    tree = ast.parse(Path(runner.__file__).read_text(encoding="utf-8"))
+    fn = next(node for node in tree.body if isinstance(node, ast.FunctionDef) and node.name == "run_all")
+    calls = []
+    for node in ast.walk(fn):
+        if isinstance(node, ast.Call):
+            name = None
+            if isinstance(node.func, ast.Name):
+                name = node.func.id
+            elif isinstance(node.func, ast.Attribute):
+                name = node.func.attr
+            if name:
+                calls.append((node.lineno, name))
+    return sorted(calls)
+
+
+def test_output_gate_ast_order_is_integrity_then_analysis_then_calibration_then_labels():
+    calls = _run_all_call_lines()
+    positions = {}
+    for wanted in ("generate_raw_evidence", "run_integrity_controls", "analyze_performance_rows", "write_json", "write_contrast_summary"):
+        positions[wanted] = [line for line, name in calls if name == wanted]
+    assert positions["generate_raw_evidence"][0] < positions["run_integrity_controls"][0]
+    assert positions["run_integrity_controls"][0] < positions["analyze_performance_rows"][0]
+    calibration_write = min(x for x in positions["write_json"] if x > positions["analyze_performance_rows"][0])
+    assert calibration_write < positions["write_contrast_summary"][0]
 
 
 def test_calibration_failure_is_not_a_confirmatory_label():
@@ -56,3 +86,29 @@ def test_failure_priority_prefers_protocol_over_harness():
 def test_failure_priority_prefers_leakage_over_all():
     causes = ["PROTOCOL-INVALID", "LEAKAGE-INVALID", "INCONCLUSIVE-HARNESS"]
     assert runner.failure_priority(causes) == "LEAKAGE-INVALID"
+
+
+def test_integrity_failure_stops_before_evaluation_and_reaches_common_finalization(tmp_path, monkeypatch):
+    def fake_generation(protocol, output_dir, failure_registry=None):
+        return {}
+
+    def failing_integrity(output_dir, failure_registry=None):
+        runner.record_failure(failure_registry, "INCONCLUSIVE-HARNESS", "fixture", {"type": "injected_control_failure"})
+        return {"all_pass": False, "records": [{"control_id": "schema_positive_control", "fixture_id": "fixture", "pass": False, "violation_causes": [], "details": {}, "details_digest": "x"}]}
+
+    def forbidden_analysis(*args, **kwargs):
+        raise AssertionError("evaluation analysis ran despite integrity STOP")
+
+    monkeypatch.setattr(runner, "generate_raw_evidence", fake_generation)
+    monkeypatch.setattr(runner, "run_integrity_controls", failing_integrity)
+    monkeypatch.setattr(runner, "analyze_performance_rows", forbidden_analysis)
+    output = tmp_path / "run"
+    result = runner.run_all(FROZEN, output, LOCK)
+    assert result["status"] == "INCONCLUSIVE-HARNESS"
+    assert (output / "logs" / "run_status.json").exists()
+    assert (output / "analysis" / "classification.json").exists()
+    assert not (output / "analysis" / "contrast_summary.json").exists()
+
+
+def test_simultaneous_failures_use_leakage_protocol_harness_priority():
+    assert runner.failure_priority(["INCONCLUSIVE-HARNESS", "PROTOCOL-INVALID", "LEAKAGE-INVALID"]) == "LEAKAGE-INVALID"
