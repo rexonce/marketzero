@@ -1,0 +1,1424 @@
+{
+  "created_utc": "2026-12-21T04:12:30.134182+00:00",
+  "download_seconds": {},
+  "excluded_validation_assets": {},
+  "files": {
+    "1INCHUSDT": {
+      "first": "2022-01-01 00:00:00",
+      "last": "2026-11-30 20:00:00",
+      "role": "validation",
+      "rows": 10770,
+      "sha256": "d6fad012ffdaf578f324ed601023ad90f99036d0e873fab93078d55caca5e0df"
+    },
+    "AAVEUSDT": {
+      "first": "2020-10-15 00:00:00",
+      "last": "2026-11-30 20:00:00",
+      "role": "development",
+      "rows": 13428,
+      "sha256": "beffcef8ca4a49393cdf4803070f0e0febe33e310af09e228be3ee7a9ddc04cd"
+    },
+    "ADAUSDT": {
+      "first": "2020-01-01 00:00:00",
+      "last": "2026-11-30 20:00:00",
+      "role": "development",
+      "rows": 15155,
+      "sha256": "54080db6cc3a1cb349006dc185bad49e4b2c3e3173f826bf71a6f9e8f50edb71"
+    },
+    "AGLDUSDT": {
+      "first": "2022-01-01 00:00:00",
+      "last": "2026-11-30 20:00:00",
+      "role": "validation",
+      "rows": 10770,
+      "sha256": "fef248793ba125f1060b3661bbb7be19707dea4cf5ee5d5f0661498b90ca689c"
+    },
+    "ALICEUSDT": {
+      "first": "2022-01-01 00:00:00",
+      "last": "2026-11-30 20:00:00",
+      "role": "validation",
+      "rows": 10770,
+      "sha256": "ba2c5f7e7928a0106deb1355b40ec38407b2b02cf6774d6d6a0ef10ca1ced200"
+    },
+    "AMPUSDT": {
+      "first": "2022-01-01 00:00:00",
+      "last": "2026-11-30 20:00:00",
+      "role": "validation",
+      "rows": 10770,
+      "sha256": "6de374e93194e19b39d4dd8e833b7251f077aca6867afddeb488cdd3dfb8a10c"
+    },
+    "ANKRUSDT": {
+      "first": "2022-01-01 00:00:00",
+      "last": "2026-11-30 20:00:00",
+      "role": "validation",
+      "rows": 10770,
+      "sha256": "7e79179ce716cdfd33d51e169fa6c06dfe2e0f5fff49dd026e1b406b5629560f"
+    },
+    "ARPAUSDT": {
+      "first": "2022-01-01 00:00:00",
+      "last": "2026-11-30 20:00:00",
+      "role": "validation",
+      "rows": 10770,
+      "sha256": "1b9de3af9750d8e6f70a6a653a48d4743a0caa98c97ead5f6733a1f285e6faf5"
+    },
+    "ARUSDT": {
+      "first": "2022-01-01 00:00:00",
+      "last": "2026-11-30 20:00:00",
+      "role": "validation",
+      "rows": 10770,
+      "sha256": "c235b3416e53129a5437341ae1efcfe34eb0597a009ba77ba403db84ec4325fc"
+    },
+    "ATOMUSDT": {
+      "first": "2020-01-01 00:00:00",
+      "last": "2026-11-30 20:00:00",
+      "role": "development",
+      "rows": 15155,
+      "sha256": "368f728137d2eda6230387260757af5743366fc6f85743993c2283b9db696515"
+    },
+    "AUCTIONUSDT": {
+      "first": "2022-01-01 00:00:00",
+      "last": "2026-11-30 20:00:00",
+      "role": "validation",
+      "rows": 10770,
+      "sha256": "c4e3da8f2b923985956ef9cfb5b8fddbf7a4e5a32fc8f4bfaf93ab9ae0188bbb"
+    },
+    "AUDIOUSDT": {
+      "first": "2022-01-01 00:00:00",
+      "last": "2026-11-30 20:00:00",
+      "role": "validation",
+      "rows": 10770,
+      "sha256": "8a3cb727dbc1d083fe8791cbdee7561434e9cd4becea6ce412810e07022a2533"
+    },
+    "AVAXUSDT": {
+      "first": "2020-09-22 04:00:00",
+      "last": "2026-11-30 20:00:00",
+      "role": "development",
+      "rows": 13565,
+      "sha256": "227678a6a4629ce4c1c2fb8b74fc55c4e9562a848e4cb2e11a11a3f670f16c22"
+    },
+    "BANDUSDT": {
+      "first": "2022-01-01 00:00:00",
+      "last": "2026-11-30 20:00:00",
+      "role": "validation",
+      "rows": 10770,
+      "sha256": "366bac8de5564f9f54c604303328146c9fd7a7624d61136da23a8db2ed29cfa8"
+    },
+    "BELUSDT": {
+      "first": "2022-01-01 00:00:00",
+      "last": "2026-11-30 20:00:00",
+      "role": "validation",
+      "rows": 10770,
+      "sha256": "006b70c42dfcdd3b82594b2410d250ebe5554d4837af2b67f41bc776decebd27"
+    },
+    "BICOUSDT": {
+      "first": "2022-01-01 00:00:00",
+      "last": "2026-11-30 20:00:00",
+      "role": "validation",
+      "rows": 10770,
+      "sha256": "0a5f57856c8ba7d5bb49eb77b4c98ef1efdcc67bac5c757e799de0dd2f05e1d2"
+    },
+    "BNBUSDT": {
+      "first": "2020-01-01 00:00:00",
+      "last": "2026-11-30 20:00:00",
+      "role": "development",
+      "rows": 15155,
+      "sha256": "12dddf7b5e2657be430829c4214ff777f5ae7723ffd351b58f468bd80fea85b8"
+    },
+    "BNTUSDT": {
+      "first": "2022-01-01 00:00:00",
+      "last": "2026-11-30 20:00:00",
+      "role": "validation",
+      "rows": 10770,
+      "sha256": "d8ae8a3aab157288282891fb08998a8c77adf6f1b31b09890924471256a7ea59"
+    },
+    "BTCUSDT": {
+      "first": "2020-01-01 00:00:00",
+      "last": "2026-11-30 20:00:00",
+      "role": "development",
+      "rows": 15155,
+      "sha256": "2e79497987a018d3f397c901392015d66c02cebe85f1185a41602ede2db6841f"
+    },
+    "C98USDT": {
+      "first": "2022-01-01 00:00:00",
+      "last": "2026-11-30 20:00:00",
+      "role": "validation",
+      "rows": 10770,
+      "sha256": "77c09ca07f80ae7e6a3e355ad30240cd2ce8a5e70c657ea222b225c86e73f743"
+    },
+    "CAKEUSDT": {
+      "first": "2022-01-01 00:00:00",
+      "last": "2026-11-30 20:00:00",
+      "role": "validation",
+      "rows": 10770,
+      "sha256": "a78fec696ae270fb6f28e03371a85b44801c3256ebcbc93719b9faeadb7a7e9e"
+    },
+    "CELRUSDT": {
+      "first": "2022-01-01 00:00:00",
+      "last": "2026-11-30 20:00:00",
+      "role": "validation",
+      "rows": 10770,
+      "sha256": "51d40f7a4647d4847dcb52b9f1331911b1d71a597aa08c273e819a56c9883b77"
+    },
+    "CFXUSDT": {
+      "first": "2022-01-01 00:00:00",
+      "last": "2026-11-30 20:00:00",
+      "role": "validation",
+      "rows": 10770,
+      "sha256": "5d3c69ddc24b397a90cc396337760b8b754ae54219fdcfc987b5bcabd5bc0a75"
+    },
+    "CHRUSDT": {
+      "first": "2022-01-01 00:00:00",
+      "last": "2026-11-30 20:00:00",
+      "role": "validation",
+      "rows": 10770,
+      "sha256": "78c28fcf58905e792ef2f150e291a951278b6fbbbdafd527257fffa7a2fec88f"
+    },
+    "CKBUSDT": {
+      "first": "2022-01-01 00:00:00",
+      "last": "2026-11-30 20:00:00",
+      "role": "validation",
+      "rows": 10770,
+      "sha256": "1a4b051aff68f0ac0234b92c4963ef05507059fef010df9b1a2c0e8ae618ad4b"
+    },
+    "COTIUSDT": {
+      "first": "2022-01-01 00:00:00",
+      "last": "2026-11-30 20:00:00",
+      "role": "validation",
+      "rows": 10770,
+      "sha256": "7c12dfe86063dc5eba29f191a676677cf9fa2d65a1f79ec090787e20fad6e5ff"
+    },
+    "CTKUSDT": {
+      "first": "2022-01-01 00:00:00",
+      "last": "2026-11-30 20:00:00",
+      "role": "validation",
+      "rows": 10770,
+      "sha256": "09a246ab0d03fa3a146063b2e63caf8a249717b54773cf29b145f30f7719bb6a"
+    },
+    "CTSIUSDT": {
+      "first": "2022-01-01 00:00:00",
+      "last": "2026-11-30 20:00:00",
+      "role": "validation",
+      "rows": 10770,
+      "sha256": "82b6d86af109f07c3d0813f65a0492e8a3ae10384f487b6d45cdcf2b884ccc65"
+    },
+    "CVXUSDT": {
+      "first": "2022-01-01 00:00:00",
+      "last": "2026-11-30 20:00:00",
+      "role": "validation",
+      "rows": 10770,
+      "sha256": "1bc2c34f01335274a244734ce5c485b86ae0824395131c98e24c8a07f2f2abb9"
+    },
+    "DODOUSDT": {
+      "first": "2022-01-01 00:00:00",
+      "last": "2026-11-30 20:00:00",
+      "role": "validation",
+      "rows": 10770,
+      "sha256": "c68994fc2627eab2e5ac2594fa56a83668ff94d3e6b54b5f3a660a6630da38ed"
+    },
+    "DOGEUSDT": {
+      "first": "2020-01-01 00:00:00",
+      "last": "2026-11-30 20:00:00",
+      "role": "development",
+      "rows": 15155,
+      "sha256": "c4ab8cb6db6b39d9a1a60a6e6ec4285d1fd318c672aa644c5d258aab7d89d853"
+    },
+    "DOTUSDT": {
+      "first": "2020-08-18 20:00:00",
+      "last": "2026-11-30 20:00:00",
+      "role": "development",
+      "rows": 13771,
+      "sha256": "e2048769660f79e0202bfe4637b248ee47bfddf7c7593ee3cd5c7bd7434dbec5"
+    },
+    "DUSKUSDT": {
+      "first": "2022-01-01 00:00:00",
+      "last": "2026-11-30 20:00:00",
+      "role": "validation",
+      "rows": 10770,
+      "sha256": "ab0701d16a1748f199a6750d561288f077d9805dd6e038a47ae5e2a77934b38d"
+    },
+    "EGLDUSDT": {
+      "first": "2022-01-01 00:00:00",
+      "last": "2026-11-30 20:00:00",
+      "role": "validation",
+      "rows": 10770,
+      "sha256": "ce444d38f2719c134788f5c7fffa52502b7bfb8818b24ac0d6ca37570c9a9705"
+    },
+    "ETCUSDT": {
+      "first": "2020-01-01 00:00:00",
+      "last": "2026-11-30 20:00:00",
+      "role": "development",
+      "rows": 15155,
+      "sha256": "0442f43db03cda2caf58866d95da64f610cf38822552363a5191ba4766776083"
+    },
+    "ETHUSDT": {
+      "first": "2020-01-01 00:00:00",
+      "last": "2026-11-30 20:00:00",
+      "role": "development",
+      "rows": 15155,
+      "sha256": "f6b5a588091473955a5dfd816b667fadff11c3be4395e6488a86b2c7f55aa9cb"
+    },
+    "FIDAUSDT": {
+      "first": "2022-01-01 00:00:00",
+      "last": "2026-11-30 20:00:00",
+      "role": "validation",
+      "rows": 10770,
+      "sha256": "b155305be4d11485f99a6e0c68688d2f3cd2a3cd50102ae177cae74aa29c3b3c"
+    },
+    "FLUXUSDT": {
+      "first": "2022-01-01 00:00:00",
+      "last": "2026-11-30 20:00:00",
+      "role": "validation",
+      "rows": 10770,
+      "sha256": "4b42c8e7955a911de7fb7390e1a8f466b9e649eeeaf39e742f3e40d56c2eba70"
+    },
+    "GTCUSDT": {
+      "first": "2022-01-01 00:00:00",
+      "last": "2026-11-30 20:00:00",
+      "role": "validation",
+      "rows": 10770,
+      "sha256": "cb89b7835c25bc1e99539af5fe1d4e65a4b00257c3e373f385f2d51912bcf6b1"
+    },
+    "HOTUSDT": {
+      "first": "2022-01-01 00:00:00",
+      "last": "2026-11-30 20:00:00",
+      "role": "validation",
+      "rows": 10770,
+      "sha256": "c29295ddf340994fdb9709007f65c78c81cc73a9171d5e24f1bdf21c07f17a0a"
+    },
+    "ILVUSDT": {
+      "first": "2022-01-01 00:00:00",
+      "last": "2026-11-30 20:00:00",
+      "role": "validation",
+      "rows": 10770,
+      "sha256": "9488f6377821f7935c7ae9ad754b3ebadcb45ea5aaf60d4c8079fd919d5dc23f"
+    },
+    "IOSTUSDT": {
+      "first": "2022-01-01 00:00:00",
+      "last": "2026-11-30 20:00:00",
+      "role": "validation",
+      "rows": 10770,
+      "sha256": "3ecc9b3f35250429293131b278357d268dbf68ee0a479e5093ea088484fdc04b"
+    },
+    "IOTXUSDT": {
+      "first": "2022-01-01 00:00:00",
+      "last": "2026-11-30 20:00:00",
+      "role": "validation",
+      "rows": 10770,
+      "sha256": "1546a01333fa359ec3106ae80dcb5689b3ed70090415e2fb5674aabf762d04b0"
+    },
+    "JASMYUSDT": {
+      "first": "2022-01-01 00:00:00",
+      "last": "2026-11-30 20:00:00",
+      "role": "validation",
+      "rows": 10770,
+      "sha256": "f456ca476655b0768b31b6b2840837599d6cbbcbe48c82eeae2aef8d2fb69054"
+    },
+    "JOEUSDT": {
+      "first": "2022-01-01 00:00:00",
+      "last": "2026-11-30 20:00:00",
+      "role": "validation",
+      "rows": 10770,
+      "sha256": "5ea5f3886f3066527619f7fb65c7248782130b93875ddc6631932fa57fa67b94"
+    },
+    "JSTUSDT": {
+      "first": "2022-01-01 00:00:00",
+      "last": "2026-11-30 20:00:00",
+      "role": "validation",
+      "rows": 10770,
+      "sha256": "7777ece31f55c1b75099f600f6632aec477ba3a781a25d99197440ceb601af5a"
+    },
+    "KNCUSDT": {
+      "first": "2022-01-01 00:00:00",
+      "last": "2026-11-30 20:00:00",
+      "role": "validation",
+      "rows": 10770,
+      "sha256": "6f483eb7d2fb9d538c39de34957a103f935c92bac61875c31a610bfe8dd72c18"
+    },
+    "LINKUSDT": {
+      "first": "2020-01-01 00:00:00",
+      "last": "2026-11-30 20:00:00",
+      "role": "development",
+      "rows": 15155,
+      "sha256": "56cd6855d1f5193996e95d637a89f888cb667c2adf4382bbd8ce3668c3b27fac"
+    },
+    "LPTUSDT": {
+      "first": "2022-01-01 00:00:00",
+      "last": "2026-11-30 20:00:00",
+      "role": "validation",
+      "rows": 10770,
+      "sha256": "6d03cbff68410db938c907b3b0a20786f5493dc78c08a4b5ae388e7668b3c4a0"
+    },
+    "LTCUSDT": {
+      "first": "2020-01-01 00:00:00",
+      "last": "2026-11-30 20:00:00",
+      "role": "development",
+      "rows": 15155,
+      "sha256": "a8f08b6a0ad3c28441077f64cc9d02f5709e00b5dd73b1e4ec0577793e36366c"
+    },
+    "MASKUSDT": {
+      "first": "2022-01-01 00:00:00",
+      "last": "2026-11-30 20:00:00",
+      "role": "validation",
+      "rows": 10770,
+      "sha256": "a51cf9fc519ae4ba68fd27785e56d7234160183e3c03bf4d8e65cf31e2dd61fc"
+    },
+    "MBLUSDT": {
+      "first": "2022-01-01 00:00:00",
+      "last": "2026-11-30 20:00:00",
+      "role": "validation",
+      "rows": 10770,
+      "sha256": "4f334254894f0ae0584283eb49d8be6753c53cc44be9bfaef62b5c28d7d14d34"
+    },
+    "MINAUSDT": {
+      "first": "2022-01-01 00:00:00",
+      "last": "2026-11-30 20:00:00",
+      "role": "validation",
+      "rows": 10770,
+      "sha256": "099ad3df1d1b3690006dad4ba1794bd48215a660661532f4ad49fefa84d204ad"
+    },
+    "MOVRUSDT": {
+      "first": "2022-01-01 00:00:00",
+      "last": "2026-11-30 20:00:00",
+      "role": "validation",
+      "rows": 10770,
+      "sha256": "efff54ec2038665589e0ef79e4ca61184f6891d8049cfd3c20e00fb4b3760731"
+    },
+    "MTLUSDT": {
+      "first": "2022-01-01 00:00:00",
+      "last": "2026-11-30 20:00:00",
+      "role": "validation",
+      "rows": 10770,
+      "sha256": "bb902877a96e0ebbe28b992adeb06f7cc889af9f536c10bb5963197caa6ab456"
+    },
+    "NEOUSDT": {
+      "first": "2020-01-01 00:00:00",
+      "last": "2026-11-30 20:00:00",
+      "role": "development",
+      "rows": 15155,
+      "sha256": "f46b1914509eb7647f78fc37a04b469fedd63e547860d3ab9dbe663911475923"
+    },
+    "NMRUSDT": {
+      "first": "2022-01-01 00:00:00",
+      "last": "2026-11-30 20:00:00",
+      "role": "validation",
+      "rows": 10770,
+      "sha256": "e8b703af2bb0a192b510f0ced26fe3bb6b40e78d7f4fb17509ebabbb7adde368"
+    },
+    "OGNUSDT": {
+      "first": "2022-01-01 00:00:00",
+      "last": "2026-11-30 20:00:00",
+      "role": "validation",
+      "rows": 10770,
+      "sha256": "4623c1263b34f37277db71bb29f0ff2a91884f624da891a07e0a6e57626899ed"
+    },
+    "OGUSDT": {
+      "first": "2022-01-01 00:00:00",
+      "last": "2026-11-30 20:00:00",
+      "role": "validation",
+      "rows": 10770,
+      "sha256": "ef3fb4225c274025753ee3c1d9ed58de12cc73d472fedbb689f0a61eb7f24bda"
+    },
+    "ONEUSDT": {
+      "first": "2022-01-01 00:00:00",
+      "last": "2026-11-30 20:00:00",
+      "role": "validation",
+      "rows": 10770,
+      "sha256": "47380c48d9c635b5ce994f8e22326c86c4b71a1801a3550d121fb5ddcae588ff"
+    },
+    "ONGUSDT": {
+      "first": "2022-01-01 00:00:00",
+      "last": "2026-11-30 20:00:00",
+      "role": "validation",
+      "rows": 10770,
+      "sha256": "8514c1557a541565a6da34b26f3907e6a43165dd84daa074d73264d69c2d561e"
+    },
+    "ONTUSDT": {
+      "first": "2022-01-01 00:00:00",
+      "last": "2026-11-30 20:00:00",
+      "role": "validation",
+      "rows": 10770,
+      "sha256": "9039e1616d9f4d0f9b60c6f8b1ca170224ce6c9bf0dbd1691e978dccfc8d6d60"
+    },
+    "PEOPLEUSDT": {
+      "first": "2022-01-01 00:00:00",
+      "last": "2026-11-30 20:00:00",
+      "role": "validation",
+      "rows": 10770,
+      "sha256": "5d8aa6686e0d77fa86311e7d9575f66e1d08d04f1979b1c4d9d6f8c96ccecc2a"
+    },
+    "PHAUSDT": {
+      "first": "2022-01-01 00:00:00",
+      "last": "2026-11-30 20:00:00",
+      "role": "validation",
+      "rows": 10770,
+      "sha256": "1d1c0962d738b3c9966ebd64fe705484b9e9ac9253d8ebf4ba1839d785f36c6a"
+    },
+    "POWRUSDT": {
+      "first": "2022-01-01 00:00:00",
+      "last": "2026-11-30 20:00:00",
+      "role": "validation",
+      "rows": 10770,
+      "sha256": "ce2cec9243d195ac415aef6c537b250554211088c3e293112cd63e62c661e728"
+    },
+    "QNTUSDT": {
+      "first": "2022-01-01 00:00:00",
+      "last": "2026-11-30 20:00:00",
+      "role": "validation",
+      "rows": 10770,
+      "sha256": "d4de799b10880dd4bce529f496b460a8237ee50af412e07b5dda34f704131a7f"
+    },
+    "RADUSDT": {
+      "first": "2022-01-01 00:00:00",
+      "last": "2026-11-30 20:00:00",
+      "role": "validation",
+      "rows": 10770,
+      "sha256": "9f5957adac585ff1109ac4b536cbac2df1db38faad056a7606172e4d3f424ca1"
+    },
+    "RAYUSDT": {
+      "first": "2022-01-01 00:00:00",
+      "last": "2026-11-30 20:00:00",
+      "role": "validation",
+      "rows": 10770,
+      "sha256": "cfaad96f9b115e1c72e22899b6e2347ce162c3381f8c798c3523fb13147da846"
+    },
+    "RIFUSDT": {
+      "first": "2022-01-01 00:00:00",
+      "last": "2026-11-30 20:00:00",
+      "role": "validation",
+      "rows": 10770,
+      "sha256": "ea6ad877fc30f519ac09e3c4e0f25a5b358cc1ce187bb78315f34a9c0b865d41"
+    },
+    "RLCUSDT": {
+      "first": "2022-01-01 00:00:00",
+      "last": "2026-11-30 20:00:00",
+      "role": "validation",
+      "rows": 10770,
+      "sha256": "10b3546ab7ce1c26d9f582b1300bd1e18b5adcba858c2da25e9db060da18c309"
+    },
+    "ROSEUSDT": {
+      "first": "2022-01-01 00:00:00",
+      "last": "2026-11-30 20:00:00",
+      "role": "validation",
+      "rows": 10770,
+      "sha256": "89f2dbfa651b5242959fecdb23c0bf8d5084e48be8cc497cf63a2b850e0ee3d9"
+    },
+    "RSRUSDT": {
+      "first": "2022-01-01 00:00:00",
+      "last": "2026-11-30 20:00:00",
+      "role": "validation",
+      "rows": 10770,
+      "sha256": "2976d8150ee7276a70b0caee0e97ea9fb22267cf7ef331cf13fa73accdb3a66a"
+    },
+    "RUNEUSDT": {
+      "first": "2022-01-01 00:00:00",
+      "last": "2026-11-30 20:00:00",
+      "role": "validation",
+      "rows": 10770,
+      "sha256": "f3c09487e76011d5ce9044e48eca2f391962c84c59ec4f2ba41787b987c55beb"
+    },
+    "RVNUSDT": {
+      "first": "2022-01-01 00:00:00",
+      "last": "2026-11-30 20:00:00",
+      "role": "validation",
+      "rows": 10770,
+      "sha256": "7c1ef285f144f704c7ae2945b00d7c3ec3b275fd9e583257c9ec11b59f76e848"
+    },
+    "SANTOSUSDT": {
+      "first": "2022-01-01 00:00:00",
+      "last": "2026-11-30 20:00:00",
+      "role": "validation",
+      "rows": 10770,
+      "sha256": "6dd5d14c1fe621bf363c9caaafe2673e3cd7a317b884a66c8db3d2cdd20d9442"
+    },
+    "SFPUSDT": {
+      "first": "2022-01-01 00:00:00",
+      "last": "2026-11-30 20:00:00",
+      "role": "validation",
+      "rows": 10770,
+      "sha256": "a4b6172aafad7e1341fd9fb96d7fceeb88d9df51995b17f8055726632263e626"
+    },
+    "SHIBUSDT": {
+      "first": "2022-01-01 00:00:00",
+      "last": "2026-11-30 20:00:00",
+      "role": "validation",
+      "rows": 10770,
+      "sha256": "a2a841962452a971e8832493c3a35019c85b0546d51e0e737003ea6359b01022"
+    },
+    "SKLUSDT": {
+      "first": "2022-01-01 00:00:00",
+      "last": "2026-11-30 20:00:00",
+      "role": "validation",
+      "rows": 10770,
+      "sha256": "719f05a6b7168ca296dc30ab835cc8baff6b96e47ab9181e760d1636d77896ea"
+    },
+    "SLPUSDT": {
+      "first": "2022-01-01 00:00:00",
+      "last": "2026-11-30 20:00:00",
+      "role": "validation",
+      "rows": 10770,
+      "sha256": "b728070ca561f7a05bc61481a2e7476e9567a0660748d0efced6afeb298a5f71"
+    },
+    "SOLUSDT": {
+      "first": "2020-08-11 04:00:00",
+      "last": "2026-11-30 20:00:00",
+      "role": "development",
+      "rows": 13817,
+      "sha256": "1417706045703c5ab1bb567dd7c2743d8bcd838f935c9308fdc291b3ecbbf1c5"
+    },
+    "SPELLUSDT": {
+      "first": "2022-01-01 00:00:00",
+      "last": "2026-11-30 20:00:00",
+      "role": "validation",
+      "rows": 10770,
+      "sha256": "112d8d15dfa84a4c6d6f38869da4a6232caa575cf32fb8b57b4103b9053c0194"
+    },
+    "STXUSDT": {
+      "first": "2022-01-01 00:00:00",
+      "last": "2026-11-30 20:00:00",
+      "role": "validation",
+      "rows": 10770,
+      "sha256": "d28305d071146a4c4a9fd718ecc92fa196cf327c641895c14faa1ce8d0c448a9"
+    },
+    "SUSHIUSDT": {
+      "first": "2022-01-01 00:00:00",
+      "last": "2026-11-30 20:00:00",
+      "role": "validation",
+      "rows": 10770,
+      "sha256": "f0e327db9ac2edd01ff04fd15b3e04bf37e326e0828cad7c617bf80a1737a20a"
+    },
+    "TLMUSDT": {
+      "first": "2022-01-01 00:00:00",
+      "last": "2026-11-30 20:00:00",
+      "role": "validation",
+      "rows": 10770,
+      "sha256": "5bf271886d3886e03e8a3a4588e68890b2ef0deb2c3cb33dde32392b138f0d91"
+    },
+    "TRBUSDT": {
+      "first": "2022-01-01 00:00:00",
+      "last": "2026-11-30 20:00:00",
+      "role": "validation",
+      "rows": 10770,
+      "sha256": "5571db6dd50362f7608c918a3aaa99e970424e1ca248d63d62a268159bdff9da"
+    },
+    "TRXUSDT": {
+      "first": "2020-01-01 00:00:00",
+      "last": "2026-11-30 20:00:00",
+      "role": "development",
+      "rows": 15155,
+      "sha256": "b5df9dc3bfbad2b55e1566967e8eea8b36ca17e4713e738e911775c19df9d32b"
+    },
+    "TWTUSDT": {
+      "first": "2022-01-01 00:00:00",
+      "last": "2026-11-30 20:00:00",
+      "role": "validation",
+      "rows": 10770,
+      "sha256": "1ab6569d18ed09206d487b98b5f62fa2fa63b9e35f0404bb50dff961d7ebfda1"
+    },
+    "UMAUSDT": {
+      "first": "2022-01-01 00:00:00",
+      "last": "2026-11-30 20:00:00",
+      "role": "validation",
+      "rows": 10770,
+      "sha256": "adcb7a5442c3b1637922db18a4399e9296f3f77badcd4d694898131dfa5955c3"
+    },
+    "UNIUSDT": {
+      "first": "2020-09-17 00:00:00",
+      "last": "2026-11-30 20:00:00",
+      "role": "development",
+      "rows": 13596,
+      "sha256": "b2461c5afc3e099680f8c00d5dd8401562d368b1a0a436e38efcb4f8da315bf0"
+    },
+    "WAXPUSDT": {
+      "first": "2022-01-01 00:00:00",
+      "last": "2026-11-30 20:00:00",
+      "role": "validation",
+      "rows": 10770,
+      "sha256": "439eabdf772cc0082072a0427cd928c1752e11eea385e00eb5ff7a2855a2b8d0"
+    },
+    "XECUSDT": {
+      "first": "2022-01-01 00:00:00",
+      "last": "2026-11-30 20:00:00",
+      "role": "validation",
+      "rows": 10770,
+      "sha256": "4a29fb9623895aa678051dab7b2948ea4fd65213702e77d283c70d37b4e701e6"
+    },
+    "XLMUSDT": {
+      "first": "2020-01-01 00:00:00",
+      "last": "2026-11-30 20:00:00",
+      "role": "development",
+      "rows": 15155,
+      "sha256": "bfce6ea8e4c25dd591779ea68e69cc803aaacf45817177781ce24b322a760765"
+    },
+    "XRPUSDT": {
+      "first": "2020-01-01 00:00:00",
+      "last": "2026-11-30 20:00:00",
+      "role": "development",
+      "rows": 15155,
+      "sha256": "4272d04d217747aa3902520a2430c033119dd4da533aa4b4780c034e9bb372ad"
+    },
+    "XVGUSDT": {
+      "first": "2022-01-01 00:00:00",
+      "last": "2026-11-30 20:00:00",
+      "role": "validation",
+      "rows": 10770,
+      "sha256": "7fb9d5e8adb496d2b99ef9941eaaf0eeb7995f7a97c1a15a18bd082724a5a90d"
+    },
+    "XVSUSDT": {
+      "first": "2022-01-01 00:00:00",
+      "last": "2026-11-30 20:00:00",
+      "role": "validation",
+      "rows": 10770,
+      "sha256": "af38a5d1efdc121ed742ae4f936428380b1782f3829de254fef0ff0c27132c17"
+    },
+    "YGGUSDT": {
+      "first": "2022-01-01 00:00:00",
+      "last": "2026-11-30 20:00:00",
+      "role": "validation",
+      "rows": 10770,
+      "sha256": "2ee8d3f03f1fb8a58477ad04e7b69b064d5cd6666dd5a8d9567ff813fbdc3144"
+    },
+    "ZENUSDT": {
+      "first": "2022-01-01 00:00:00",
+      "last": "2026-11-30 20:00:00",
+      "role": "validation",
+      "rows": 10770,
+      "sha256": "06731f0074126bad69ef27fe899f69e7834decc215095e6252a285cb64dcd193"
+    },
+    "ZILUSDT": {
+      "first": "2022-01-01 00:00:00",
+      "last": "2026-11-30 20:00:00",
+      "role": "validation",
+      "rows": 10770,
+      "sha256": "a24a2c6f0cca180ed6b53ce27fe36d1bfbe3f10854627fc04dd48c0e772034a1"
+    }
+  },
+  "grid_end_exclusive": "2026-12-01",
+  "grid_start": "2020-01-01",
+  "included_validation_assets": [
+    "1INCHUSDT",
+    "AGLDUSDT",
+    "ALICEUSDT",
+    "AMPUSDT",
+    "ANKRUSDT",
+    "ARPAUSDT",
+    "ARUSDT",
+    "AUCTIONUSDT",
+    "AUDIOUSDT",
+    "BANDUSDT",
+    "BELUSDT",
+    "BICOUSDT",
+    "BNTUSDT",
+    "C98USDT",
+    "CAKEUSDT",
+    "CELRUSDT",
+    "CFXUSDT",
+    "CHRUSDT",
+    "CKBUSDT",
+    "COTIUSDT",
+    "CTKUSDT",
+    "CTSIUSDT",
+    "CVXUSDT",
+    "DODOUSDT",
+    "DUSKUSDT",
+    "EGLDUSDT",
+    "FIDAUSDT",
+    "FLUXUSDT",
+    "GTCUSDT",
+    "HOTUSDT",
+    "ILVUSDT",
+    "IOSTUSDT",
+    "IOTXUSDT",
+    "JASMYUSDT",
+    "JOEUSDT",
+    "JSTUSDT",
+    "KNCUSDT",
+    "LPTUSDT",
+    "MASKUSDT",
+    "MBLUSDT",
+    "MINAUSDT",
+    "MOVRUSDT",
+    "MTLUSDT",
+    "NMRUSDT",
+    "OGNUSDT",
+    "OGUSDT",
+    "ONEUSDT",
+    "ONGUSDT",
+    "ONTUSDT",
+    "PEOPLEUSDT",
+    "PHAUSDT",
+    "POWRUSDT",
+    "QNTUSDT",
+    "RADUSDT",
+    "RAYUSDT",
+    "RIFUSDT",
+    "RLCUSDT",
+    "ROSEUSDT",
+    "RSRUSDT",
+    "RUNEUSDT",
+    "RVNUSDT",
+    "SANTOSUSDT",
+    "SFPUSDT",
+    "SHIBUSDT",
+    "SKLUSDT",
+    "SLPUSDT",
+    "SPELLUSDT",
+    "STXUSDT",
+    "SUSHIUSDT",
+    "TLMUSDT",
+    "TRBUSDT",
+    "TWTUSDT",
+    "UMAUSDT",
+    "WAXPUSDT",
+    "XECUSDT",
+    "XVGUSDT",
+    "XVSUSDT",
+    "YGGUSDT",
+    "ZENUSDT",
+    "ZILUSDT"
+  ],
+  "protocol": "FMRB2-CAX-POWER-v1.1",
+  "quality": {
+    "1INCHUSDT": {
+      "coverage": 0.9999071494893222,
+      "included": true,
+      "max_gap_bars": 1,
+      "min_episode_coverage": 1.0,
+      "reasons": [],
+      "rows": 10769
+    },
+    "AGLDUSDT": {
+      "coverage": 0.9999071494893222,
+      "included": true,
+      "max_gap_bars": 1,
+      "min_episode_coverage": 1.0,
+      "reasons": [],
+      "rows": 10769
+    },
+    "ALICEUSDT": {
+      "coverage": 0.9999071494893222,
+      "included": true,
+      "max_gap_bars": 1,
+      "min_episode_coverage": 1.0,
+      "reasons": [],
+      "rows": 10769
+    },
+    "AMPUSDT": {
+      "coverage": 0.9999071494893222,
+      "included": true,
+      "max_gap_bars": 1,
+      "min_episode_coverage": 1.0,
+      "reasons": [],
+      "rows": 10769
+    },
+    "ANKRUSDT": {
+      "coverage": 0.9999071494893222,
+      "included": true,
+      "max_gap_bars": 1,
+      "min_episode_coverage": 1.0,
+      "reasons": [],
+      "rows": 10769
+    },
+    "ARPAUSDT": {
+      "coverage": 0.9999071494893222,
+      "included": true,
+      "max_gap_bars": 1,
+      "min_episode_coverage": 1.0,
+      "reasons": [],
+      "rows": 10769
+    },
+    "ARUSDT": {
+      "coverage": 0.9999071494893222,
+      "included": true,
+      "max_gap_bars": 1,
+      "min_episode_coverage": 1.0,
+      "reasons": [],
+      "rows": 10769
+    },
+    "AUCTIONUSDT": {
+      "coverage": 0.9999071494893222,
+      "included": true,
+      "max_gap_bars": 1,
+      "min_episode_coverage": 1.0,
+      "reasons": [],
+      "rows": 10769
+    },
+    "AUDIOUSDT": {
+      "coverage": 0.9999071494893222,
+      "included": true,
+      "max_gap_bars": 1,
+      "min_episode_coverage": 1.0,
+      "reasons": [],
+      "rows": 10769
+    },
+    "BANDUSDT": {
+      "coverage": 0.9999071494893222,
+      "included": true,
+      "max_gap_bars": 1,
+      "min_episode_coverage": 1.0,
+      "reasons": [],
+      "rows": 10769
+    },
+    "BELUSDT": {
+      "coverage": 0.9999071494893222,
+      "included": true,
+      "max_gap_bars": 1,
+      "min_episode_coverage": 1.0,
+      "reasons": [],
+      "rows": 10769
+    },
+    "BICOUSDT": {
+      "coverage": 0.9999071494893222,
+      "included": true,
+      "max_gap_bars": 1,
+      "min_episode_coverage": 1.0,
+      "reasons": [],
+      "rows": 10769
+    },
+    "BNTUSDT": {
+      "coverage": 0.9999071494893222,
+      "included": true,
+      "max_gap_bars": 1,
+      "min_episode_coverage": 1.0,
+      "reasons": [],
+      "rows": 10769
+    },
+    "C98USDT": {
+      "coverage": 0.9999071494893222,
+      "included": true,
+      "max_gap_bars": 1,
+      "min_episode_coverage": 1.0,
+      "reasons": [],
+      "rows": 10769
+    },
+    "CAKEUSDT": {
+      "coverage": 0.9999071494893222,
+      "included": true,
+      "max_gap_bars": 1,
+      "min_episode_coverage": 1.0,
+      "reasons": [],
+      "rows": 10769
+    },
+    "CELRUSDT": {
+      "coverage": 0.9999071494893222,
+      "included": true,
+      "max_gap_bars": 1,
+      "min_episode_coverage": 1.0,
+      "reasons": [],
+      "rows": 10769
+    },
+    "CFXUSDT": {
+      "coverage": 0.9999071494893222,
+      "included": true,
+      "max_gap_bars": 1,
+      "min_episode_coverage": 1.0,
+      "reasons": [],
+      "rows": 10769
+    },
+    "CHRUSDT": {
+      "coverage": 0.9999071494893222,
+      "included": true,
+      "max_gap_bars": 1,
+      "min_episode_coverage": 1.0,
+      "reasons": [],
+      "rows": 10769
+    },
+    "CKBUSDT": {
+      "coverage": 0.9999071494893222,
+      "included": true,
+      "max_gap_bars": 1,
+      "min_episode_coverage": 1.0,
+      "reasons": [],
+      "rows": 10769
+    },
+    "COTIUSDT": {
+      "coverage": 0.9999071494893222,
+      "included": true,
+      "max_gap_bars": 1,
+      "min_episode_coverage": 1.0,
+      "reasons": [],
+      "rows": 10769
+    },
+    "CTKUSDT": {
+      "coverage": 0.9999071494893222,
+      "included": true,
+      "max_gap_bars": 1,
+      "min_episode_coverage": 1.0,
+      "reasons": [],
+      "rows": 10769
+    },
+    "CTSIUSDT": {
+      "coverage": 0.9999071494893222,
+      "included": true,
+      "max_gap_bars": 1,
+      "min_episode_coverage": 1.0,
+      "reasons": [],
+      "rows": 10769
+    },
+    "CVXUSDT": {
+      "coverage": 0.9999071494893222,
+      "included": true,
+      "max_gap_bars": 1,
+      "min_episode_coverage": 1.0,
+      "reasons": [],
+      "rows": 10769
+    },
+    "DODOUSDT": {
+      "coverage": 0.9999071494893222,
+      "included": true,
+      "max_gap_bars": 1,
+      "min_episode_coverage": 1.0,
+      "reasons": [],
+      "rows": 10769
+    },
+    "DUSKUSDT": {
+      "coverage": 0.9999071494893222,
+      "included": true,
+      "max_gap_bars": 1,
+      "min_episode_coverage": 1.0,
+      "reasons": [],
+      "rows": 10769
+    },
+    "EGLDUSDT": {
+      "coverage": 0.9999071494893222,
+      "included": true,
+      "max_gap_bars": 1,
+      "min_episode_coverage": 1.0,
+      "reasons": [],
+      "rows": 10769
+    },
+    "FIDAUSDT": {
+      "coverage": 0.9999071494893222,
+      "included": true,
+      "max_gap_bars": 1,
+      "min_episode_coverage": 1.0,
+      "reasons": [],
+      "rows": 10769
+    },
+    "FLUXUSDT": {
+      "coverage": 0.9999071494893222,
+      "included": true,
+      "max_gap_bars": 1,
+      "min_episode_coverage": 1.0,
+      "reasons": [],
+      "rows": 10769
+    },
+    "GTCUSDT": {
+      "coverage": 0.9999071494893222,
+      "included": true,
+      "max_gap_bars": 1,
+      "min_episode_coverage": 1.0,
+      "reasons": [],
+      "rows": 10769
+    },
+    "HOTUSDT": {
+      "coverage": 0.9999071494893222,
+      "included": true,
+      "max_gap_bars": 1,
+      "min_episode_coverage": 1.0,
+      "reasons": [],
+      "rows": 10769
+    },
+    "ILVUSDT": {
+      "coverage": 0.9999071494893222,
+      "included": true,
+      "max_gap_bars": 1,
+      "min_episode_coverage": 1.0,
+      "reasons": [],
+      "rows": 10769
+    },
+    "IOSTUSDT": {
+      "coverage": 0.9999071494893222,
+      "included": true,
+      "max_gap_bars": 1,
+      "min_episode_coverage": 1.0,
+      "reasons": [],
+      "rows": 10769
+    },
+    "IOTXUSDT": {
+      "coverage": 0.9999071494893222,
+      "included": true,
+      "max_gap_bars": 1,
+      "min_episode_coverage": 1.0,
+      "reasons": [],
+      "rows": 10769
+    },
+    "JASMYUSDT": {
+      "coverage": 0.9999071494893222,
+      "included": true,
+      "max_gap_bars": 1,
+      "min_episode_coverage": 1.0,
+      "reasons": [],
+      "rows": 10769
+    },
+    "JOEUSDT": {
+      "coverage": 0.9999071494893222,
+      "included": true,
+      "max_gap_bars": 1,
+      "min_episode_coverage": 1.0,
+      "reasons": [],
+      "rows": 10769
+    },
+    "JSTUSDT": {
+      "coverage": 0.9999071494893222,
+      "included": true,
+      "max_gap_bars": 1,
+      "min_episode_coverage": 1.0,
+      "reasons": [],
+      "rows": 10769
+    },
+    "KNCUSDT": {
+      "coverage": 0.9999071494893222,
+      "included": true,
+      "max_gap_bars": 1,
+      "min_episode_coverage": 1.0,
+      "reasons": [],
+      "rows": 10769
+    },
+    "LPTUSDT": {
+      "coverage": 0.9999071494893222,
+      "included": true,
+      "max_gap_bars": 1,
+      "min_episode_coverage": 1.0,
+      "reasons": [],
+      "rows": 10769
+    },
+    "MASKUSDT": {
+      "coverage": 0.9999071494893222,
+      "included": true,
+      "max_gap_bars": 1,
+      "min_episode_coverage": 1.0,
+      "reasons": [],
+      "rows": 10769
+    },
+    "MBLUSDT": {
+      "coverage": 0.9999071494893222,
+      "included": true,
+      "max_gap_bars": 1,
+      "min_episode_coverage": 1.0,
+      "reasons": [],
+      "rows": 10769
+    },
+    "MINAUSDT": {
+      "coverage": 0.9999071494893222,
+      "included": true,
+      "max_gap_bars": 1,
+      "min_episode_coverage": 1.0,
+      "reasons": [],
+      "rows": 10769
+    },
+    "MOVRUSDT": {
+      "coverage": 0.9999071494893222,
+      "included": true,
+      "max_gap_bars": 1,
+      "min_episode_coverage": 1.0,
+      "reasons": [],
+      "rows": 10769
+    },
+    "MTLUSDT": {
+      "coverage": 0.9999071494893222,
+      "included": true,
+      "max_gap_bars": 1,
+      "min_episode_coverage": 1.0,
+      "reasons": [],
+      "rows": 10769
+    },
+    "NMRUSDT": {
+      "coverage": 0.9999071494893222,
+      "included": true,
+      "max_gap_bars": 1,
+      "min_episode_coverage": 1.0,
+      "reasons": [],
+      "rows": 10769
+    },
+    "OGNUSDT": {
+      "coverage": 0.9999071494893222,
+      "included": true,
+      "max_gap_bars": 1,
+      "min_episode_coverage": 1.0,
+      "reasons": [],
+      "rows": 10769
+    },
+    "OGUSDT": {
+      "coverage": 0.9999071494893222,
+      "included": true,
+      "max_gap_bars": 1,
+      "min_episode_coverage": 1.0,
+      "reasons": [],
+      "rows": 10769
+    },
+    "ONEUSDT": {
+      "coverage": 0.9999071494893222,
+      "included": true,
+      "max_gap_bars": 1,
+      "min_episode_coverage": 1.0,
+      "reasons": [],
+      "rows": 10769
+    },
+    "ONGUSDT": {
+      "coverage": 0.9999071494893222,
+      "included": true,
+      "max_gap_bars": 1,
+      "min_episode_coverage": 1.0,
+      "reasons": [],
+      "rows": 10769
+    },
+    "ONTUSDT": {
+      "coverage": 0.9999071494893222,
+      "included": true,
+      "max_gap_bars": 1,
+      "min_episode_coverage": 1.0,
+      "reasons": [],
+      "rows": 10769
+    },
+    "PEOPLEUSDT": {
+      "coverage": 0.9999071494893222,
+      "included": true,
+      "max_gap_bars": 1,
+      "min_episode_coverage": 1.0,
+      "reasons": [],
+      "rows": 10769
+    },
+    "PHAUSDT": {
+      "coverage": 0.9999071494893222,
+      "included": true,
+      "max_gap_bars": 1,
+      "min_episode_coverage": 1.0,
+      "reasons": [],
+      "rows": 10769
+    },
+    "POWRUSDT": {
+      "coverage": 0.9999071494893222,
+      "included": true,
+      "max_gap_bars": 1,
+      "min_episode_coverage": 1.0,
+      "reasons": [],
+      "rows": 10769
+    },
+    "QNTUSDT": {
+      "coverage": 0.9999071494893222,
+      "included": true,
+      "max_gap_bars": 1,
+      "min_episode_coverage": 1.0,
+      "reasons": [],
+      "rows": 10769
+    },
+    "RADUSDT": {
+      "coverage": 0.9999071494893222,
+      "included": true,
+      "max_gap_bars": 1,
+      "min_episode_coverage": 1.0,
+      "reasons": [],
+      "rows": 10769
+    },
+    "RAYUSDT": {
+      "coverage": 0.9999071494893222,
+      "included": true,
+      "max_gap_bars": 1,
+      "min_episode_coverage": 1.0,
+      "reasons": [],
+      "rows": 10769
+    },
+    "RIFUSDT": {
+      "coverage": 0.9999071494893222,
+      "included": true,
+      "max_gap_bars": 1,
+      "min_episode_coverage": 1.0,
+      "reasons": [],
+      "rows": 10769
+    },
+    "RLCUSDT": {
+      "coverage": 0.9999071494893222,
+      "included": true,
+      "max_gap_bars": 1,
+      "min_episode_coverage": 1.0,
+      "reasons": [],
+      "rows": 10769
+    },
+    "ROSEUSDT": {
+      "coverage": 0.9999071494893222,
+      "included": true,
+      "max_gap_bars": 1,
+      "min_episode_coverage": 1.0,
+      "reasons": [],
+      "rows": 10769
+    },
+    "RSRUSDT": {
+      "coverage": 0.9999071494893222,
+      "included": true,
+      "max_gap_bars": 1,
+      "min_episode_coverage": 1.0,
+      "reasons": [],
+      "rows": 10769
+    },
+    "RUNEUSDT": {
+      "coverage": 0.9999071494893222,
+      "included": true,
+      "max_gap_bars": 1,
+      "min_episode_coverage": 1.0,
+      "reasons": [],
+      "rows": 10769
+    },
+    "RVNUSDT": {
+      "coverage": 0.9999071494893222,
+      "included": true,
+      "max_gap_bars": 1,
+      "min_episode_coverage": 1.0,
+      "reasons": [],
+      "rows": 10769
+    },
+    "SANTOSUSDT": {
+      "coverage": 0.9999071494893222,
+      "included": true,
+      "max_gap_bars": 1,
+      "min_episode_coverage": 1.0,
+      "reasons": [],
+      "rows": 10769
+    },
+    "SFPUSDT": {
+      "coverage": 0.9999071494893222,
+      "included": true,
+      "max_gap_bars": 1,
+      "min_episode_coverage": 1.0,
+      "reasons": [],
+      "rows": 10769
+    },
+    "SHIBUSDT": {
+      "coverage": 0.9999071494893222,
+      "included": true,
+      "max_gap_bars": 1,
+      "min_episode_coverage": 1.0,
+      "reasons": [],
+      "rows": 10769
+    },
+    "SKLUSDT": {
+      "coverage": 0.9999071494893222,
+      "included": true,
+      "max_gap_bars": 1,
+      "min_episode_coverage": 1.0,
+      "reasons": [],
+      "rows": 10769
+    },
+    "SLPUSDT": {
+      "coverage": 0.9999071494893222,
+      "included": true,
+      "max_gap_bars": 1,
+      "min_episode_coverage": 1.0,
+      "reasons": [],
+      "rows": 10769
+    },
+    "SPELLUSDT": {
+      "coverage": 0.9999071494893222,
+      "included": true,
+      "max_gap_bars": 1,
+      "min_episode_coverage": 1.0,
+      "reasons": [],
+      "rows": 10769
+    },
+    "STXUSDT": {
+      "coverage": 0.9999071494893222,
+      "included": true,
+      "max_gap_bars": 1,
+      "min_episode_coverage": 1.0,
+      "reasons": [],
+      "rows": 10769
+    },
+    "SUSHIUSDT": {
+      "coverage": 0.9999071494893222,
+      "included": true,
+      "max_gap_bars": 1,
+      "min_episode_coverage": 1.0,
+      "reasons": [],
+      "rows": 10769
+    },
+    "TLMUSDT": {
+      "coverage": 0.9999071494893222,
+      "included": true,
+      "max_gap_bars": 1,
+      "min_episode_coverage": 1.0,
+      "reasons": [],
+      "rows": 10769
+    },
+    "TRBUSDT": {
+      "coverage": 0.9999071494893222,
+      "included": true,
+      "max_gap_bars": 1,
+      "min_episode_coverage": 1.0,
+      "reasons": [],
+      "rows": 10769
+    },
+    "TWTUSDT": {
+      "coverage": 0.9999071494893222,
+      "included": true,
+      "max_gap_bars": 1,
+      "min_episode_coverage": 1.0,
+      "reasons": [],
+      "rows": 10769
+    },
+    "UMAUSDT": {
+      "coverage": 0.9999071494893222,
+      "included": true,
+      "max_gap_bars": 1,
+      "min_episode_coverage": 1.0,
+      "reasons": [],
+      "rows": 10769
+    },
+    "WAXPUSDT": {
+      "coverage": 0.9999071494893222,
+      "included": true,
+      "max_gap_bars": 1,
+      "min_episode_coverage": 1.0,
+      "reasons": [],
+      "rows": 10769
+    },
+    "XECUSDT": {
+      "coverage": 0.9999071494893222,
+      "included": true,
+      "max_gap_bars": 1,
+      "min_episode_coverage": 1.0,
+      "reasons": [],
+      "rows": 10769
+    },
+    "XVGUSDT": {
+      "coverage": 0.9999071494893222,
+      "included": true,
+      "max_gap_bars": 1,
+      "min_episode_coverage": 1.0,
+      "reasons": [],
+      "rows": 10769
+    },
+    "XVSUSDT": {
+      "coverage": 0.9999071494893222,
+      "included": true,
+      "max_gap_bars": 1,
+      "min_episode_coverage": 1.0,
+      "reasons": [],
+      "rows": 10769
+    },
+    "YGGUSDT": {
+      "coverage": 0.9999071494893222,
+      "included": true,
+      "max_gap_bars": 1,
+      "min_episode_coverage": 1.0,
+      "reasons": [],
+      "rows": 10769
+    },
+    "ZENUSDT": {
+      "coverage": 0.9999071494893222,
+      "included": true,
+      "max_gap_bars": 1,
+      "min_episode_coverage": 1.0,
+      "reasons": [],
+      "rows": 10769
+    },
+    "ZILUSDT": {
+      "coverage": 0.9999071494893222,
+      "included": true,
+      "max_gap_bars": 1,
+      "min_episode_coverage": 1.0,
+      "reasons": [],
+      "rows": 10769
+    }
+  },
+  "quality_window": [
+    "2022-01-01",
+    "2026-12-01"
+  ]
+}

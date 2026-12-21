@@ -1,3 +1,14 @@
 # Validation evidence hashes are defined over LF bytes exactly as generated.
 artifacts/fmrb1_validation/*.csv text eol=lf
 artifacts/fmrb1_validation/*.json text eol=lf
+
+# FMRB-2 validation evidence hashes are likewise defined over LF bytes.
+artifacts/fmrb2_validation/*.csv text eol=lf
+artifacts/fmrb2_validation/*.json text eol=lf
+
+# Canonical FMRB-2 input and integrity hashes are likewise LF-byte hashes;
+# they must remain stable on checkouts with core.autocrlf enabled.
+data/fmrb2_crypto/*.csv text eol=lf
+data/fmrb2_data_manifest.json text eol=lf
+data/fmrb2_design/candidate_universe_audit.csv text eol=lf
+artifacts/fmrb2_development_integrity.json text eol=lf
