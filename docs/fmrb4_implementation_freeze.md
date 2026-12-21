@@ -17,25 +17,26 @@ Implementation-hardening corrections before freeze include:
 
 - LF-explicit JSON evidence writing and `.gitattributes` protection for hash-critical text evidence;
 - exact 256-bit root parsing and published-commitment verification before validation;
-- immutable-output refusal, atomic LF-byte validation CSV/JSON evidence writes with pre-existing scratch preservation, canonical-build locking, deterministic gzip/manifest bytes, and development/reference data hash verification;
+- immutable-output refusal, preflight validation scratch-collision rejection before evidence publication, atomic LF-byte validation CSV/JSON evidence writes with pre-existing scratch preservation, canonical-build locking, deterministic gzip/manifest bytes, and development/reference data hash verification;
 - vectorized but memory-bounded joint asset/month-block bootstrap chunks;
 - missing-data-preserving close-position handling and NaN-safe action-selection fallbacks;
 - correction of the dataframe `diff` column/method collision;
 - fixed pre-2024 scaling coordinates applied at ridge prediction time;
 - pairwise-valid market variance for beta/correlation when asset histories are truncated;
 - context-free contrast memory that retains valid reward rows even when contextual covariates are missing;
+- root-derived deterministic tiebreak ordering for fixed, contrast, selective, and absolute action choices;
 - dividend-unadjusted raw close for dollar-volume liquidity context, while adjusted OHLC remains in use for returns, rewards, and price signals;
 - placebo context permutation restricted to context-complete rows so real and placebo regressions use identical reward samples;
 - serialized raw-close builds, stale-lock cleanup after lock-write failure, and LF-explicit raw-close manifest writing.
 
 ## Frozen implementation hashes at authoring time
 
-- `marketzero/fmrb4.py`: `81d08a487c4cb3203cadcd4926f61c0999d328bea6a833116b2bea84ba9f9f3b`
+- `marketzero/fmrb4.py`: `566d1eecaee40ac73aed105d610a45b3257577faacbdb405348c277e284888f4`
 - `scripts/build_fmrb4_equity_data.py`: `0b708e98dcdffbf19cd9280fa33e976417ebc8bdf02836ffa5d33469d7a09db8`
 - `scripts/build_fmrb4_raw_close_data.py`: `8253ba1db5e3149595ce34182128db31376e5eb9e31c843433d52ea829c34539`
 - `scripts/run_fmrb4_development.py`: `dff5615682c66350c71dc71eb3ecc17c7ef0793fce37cc69aa14420801c69a11`
-- `scripts/run_fmrb4_validation.py`: `0017f2c213c1dd5f919cf33f093b2eda04022ca71eacf5c68acfd14b87e7e1ef`
-- `tests/test_fmrb4.py`: `3105001e6f5a337c0fcaa009fa8fe8a383a44b1d6da2f316cf92f8237731a6dd`
+- `scripts/run_fmrb4_validation.py`: `1fe0adbf9144574ab00e0b203e48e047c71586c2ce401097927523f554ee75aa`
+- `tests/test_fmrb4.py`: `ba557ff211d391459040561cc4746e2e94b4291e00151aaf6d18daefa6dc19c5`
 - `docs/fmrb4_preregistration.md`: `b81f2817c42ac2953f8382db741b186ffb39e841a3794020c3a07bb4d4f675fb`
 - `docs/fmrb4_contamination_amendment.md`: `bc9bc240cf3dabbc6088fd802ef5fd514df628c5057010159b13550b6574ae7b`
 - validation data manifest: `742620897327166ed7efb45f86177abd51fc234e399952366e5727c748ecd413`
@@ -43,7 +44,7 @@ Implementation-hardening corrections before freeze include:
 - raw-close manifest: `22f42d62f02079aa7b9c7066131562c1402734d6c1d79430066b357f88965114`
 - raw-close gzip: `aa238f631aa65c0832b392cdeed77574771349aec5ccd18532af8302c91287dd`
 - raw-close decompressed payload: `e65632ce32b0473e5ccc2318b6cba0bb0bbca67b7be1e8b3524151b2efb592dd`
-- development integrity JSON: `3182bc6beb5838bd1549c0cc87ad73e2983ca9ed74e88cc70603ab94c6117f84`
+- development integrity JSON: `663720edf062797f47ccf641c3de3120c983b36b70f7f4b57ebfa7c1d997abcd`
 - validation assets JSON: `a897b21f50e559e14f5341b5d02e0b9813761a0e9f0a7c541850f4c1f496c8dc`
 - candidate quality audit CSV: `47892f87fef54f6ff122aa70548eeea5ab9e6382a9feb16ba7e44e3de642d84b`
 - cohort construction provenance JSON: `2db37bcec9060ca8ff2250ee7bd7a9c1797b1818d124d9934d87828ee5daa095`
@@ -78,10 +79,10 @@ The mechanical development test uses only public development equities. `SLB` and
 - outcome digest: `66291c8c516a03cf4cef5080290020c23d3b047666ff82f185328a6fa6ee6e0c`
 - policy digest: `0e7a499f9b3afbb11967156ee4e3a604c15b50b119024fc685d1d0fc01e44c48`
 - evaluation digest: `b1fbbcdfdba21a868124977905c4a837b3fb3ba9b169fc231e5868ef2320e0c7`
-- elapsed: 31.71 seconds with 4 worker processes
-- outcome computation: 4.81 seconds
-- policy simulation: 25.84 seconds
-- mechanical same-parallelism projection for all 44,745 computed development+validation episodes: about 45.30 seconds for outcome computation and about 243.43 seconds for policy simulation under linear memory scaling
+- elapsed: 30.15 seconds with 4 worker processes
+- outcome computation: 4.76 seconds
+- policy simulation: 24.36 seconds
+- mechanical same-parallelism projection for all 44,745 computed development+validation episodes: about 44.84 seconds for outcome computation and about 229.47 seconds for policy simulation under linear memory scaling
 
 The projection is only a feasibility screen, not a runtime guarantee. Official bootstrap evaluation adds additional memory-bound work, but the total remains far below the multi-hour resource budget.
 
@@ -93,7 +94,7 @@ Full repository test command:
 PYTHONPATH=. python -m pytest tests -q
 ```
 
-Result: exit code 0; 1,057 tests were collected and passed. Pytest emitted warnings from pre-existing unrelated tests but no failure or error.
+Result: exit code 0; 1,059 tests were collected and passed. Pytest emitted warnings from pre-existing unrelated tests but no failure or error.
 
 Targeted FMRB-4 tests cover:
 
@@ -125,7 +126,9 @@ Targeted FMRB-4 tests cover:
 - stale-lock cleanup when raw-close lock creation fails;
 - atomic LF-byte validation CSV writes;
 - preservation of pre-existing validation CSV/JSON scratch evidence;
-- preservation of pre-existing equity/raw-close build scratch evidence.
+- preflight rejection of validation scratch collisions before final evidence publication;
+- preservation of pre-existing equity/raw-close build scratch evidence;
+- root-derived deterministic tiebreak ordering.
 
 ## Explicit non-events and non-claims
 
