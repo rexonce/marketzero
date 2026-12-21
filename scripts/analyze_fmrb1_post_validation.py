@@ -111,8 +111,22 @@ def persistence_and_power(out: pd.DataFrame, pol: pd.DataFrame) -> dict:
     }
 
 
+def read_validation_root(root_file: Path) -> bytes:
+    raw_root = root_file.read_bytes()
+    if len(raw_root) == 64:
+        try:
+            root = bytes.fromhex(raw_root.decode("ascii"))
+        except (UnicodeDecodeError, ValueError):
+            root = raw_root
+    else:
+        root = raw_root
+    if len(root) != 32:
+        raise ValueError("validation root must be exactly 32 bytes, or 64 hex characters encoding them")
+    return root
+
+
 def score_validity(out: pd.DataFrame, pol: pd.DataFrame, root_file: Path) -> dict:
-    root = root_file.read_bytes()
+    root = read_validation_root(root_file)
     val_assets = sorted(pol.asset.unique())
     months = sorted(pol.month.unique())
 
