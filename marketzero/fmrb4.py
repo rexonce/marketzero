@@ -194,8 +194,14 @@ def compute_feature_matrices(panel: FMRB4Panel) -> dict[str, np.ndarray]:
     rmean = rdf.rolling(60, min_periods=CONTEXT_MIN_OBS).mean().to_numpy(float)
     rvar = rdf.rolling(60, min_periods=CONTEXT_MIN_OBS).var().to_numpy(float)
     cov = rdf.rolling(60, min_periods=CONTEXT_MIN_OBS).cov(mser).to_numpy(float)
-    beta = cov / (mvar[:, None] + 1e-12)
-    corr = cov / (np.sqrt(rvar) * np.sqrt(mvar[:, None]) + 1e-12)
+    # Pair the market variance with each asset's valid observations. Using the
+    # unmasked market variance would let pre-listing or missing-asset windows
+    # distort beta/correlation even though those rows cannot enter covariance.
+    mkt_mat = np.repeat(mkt[:, None], ret1.shape[1], axis=1)
+    mkt_paired = np.where(np.isfinite(ret1), mkt_mat, np.nan)
+    mpvar = pd.DataFrame(mkt_paired).rolling(60, min_periods=CONTEXT_MIN_OBS).var().to_numpy(float)
+    beta = cov / (mpvar + 1e-12)
+    corr = cov / (np.sqrt(rvar) * np.sqrt(mpvar) + 1e-12)
     feats["beta"] = beta
     feats["mktcorr"] = corr
     feats["volatility"] = np.sqrt(rvar)

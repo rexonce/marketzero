@@ -264,3 +264,22 @@ def test_ridge_prediction_applies_fixed_scaling_and_clipping():
     manual = float(np.r_[1.0, z] @ model.coef)
     assert pred == pytest.approx(manual, rel=1e-12)
     assert pred != pytest.approx(float(np.r_[1.0, raw_x] @ model.coef), rel=1e-12)
+
+
+def test_beta_uses_pairwise_market_variance_when_asset_history_is_missing():
+    panel = make_panel(days=220)
+    ai = panel.symbols.index("V0")
+    other = panel.symbols.index("V1")
+    panel.close[:100, ai] = np.nan
+    feats_a = f.compute_feature_matrices(panel)
+
+    panel2 = f.FMRB4Panel(
+        panel.symbols, panel.validation_symbols, panel.dates,
+        panel.open.copy(), panel.high.copy(), panel.low.copy(), panel.close.copy(), panel.volume.copy(), panel.validation_mask.copy(),
+    )
+    # Change the validation-universe market return only while V0 is missing.
+    panel2.close[:100, other] *= np.linspace(1.0, 1.5, 100)
+    feats_b = f.compute_feature_matrices(panel2)
+    t = 140
+    assert feats_a["beta"][t, ai] == pytest.approx(feats_b["beta"][t, ai], rel=1e-10, abs=1e-12)
+    assert feats_a["mktcorr"][t, ai] == pytest.approx(feats_b["mktcorr"][t, ai], rel=1e-10, abs=1e-12)
