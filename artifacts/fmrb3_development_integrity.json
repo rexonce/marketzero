@@ -1,0 +1,29 @@
+{
+  "development_episode_count": 354,
+  "development_only": true,
+  "elapsed_seconds": 52.11068797111511,
+  "evaluation_digest": "399fe746e27d8e1ff03137c58405f7cf2c37f2da952faae568326851a3574fbd",
+  "evaluation_replay_equal": true,
+  "nonnull_reward_fraction": 1.0,
+  "official_computed_episode_count": 3310,
+  "outcome_digest": "4c27d2566918d3351c9f1af93cf50f1d9941491aa556dab24eb05b0f95005193",
+  "outcome_rows": 3894,
+  "policy_digest": "ad6200f9a8d6b9f3377eb4e4aa5f42276e14ec29467046fde0888308247b5ae1",
+  "policy_rows": 1050,
+  "projected_official_compute_seconds_at_same_parallelism": 487.24965306325146,
+  "protocol": "FMRB3-COMBO-EB-v1.0",
+  "pseudo_validation": [
+    "NEOUSDT",
+    "AAVEUSDT"
+  ],
+  "replay_equal": true,
+  "seconds_per_asset": 8.685114661852518,
+  "symbols": [
+    "BTCUSDT",
+    "ETHUSDT",
+    "SOLUSDT",
+    "XRPUSDT",
+    "NEOUSDT",
+    "AAVEUSDT"
+  ]
+}
