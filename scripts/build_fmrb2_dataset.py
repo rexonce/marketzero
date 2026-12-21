@@ -56,7 +56,9 @@ def truncate_write(src: Path, dst: Path) -> tuple[int, str, str]:
     df = read_symbol_csv(src)
     df = df[(df.index >= pd.Timestamp(GRID_START)) & (df.index < pd.Timestamp(GRID_END))]
     dst.parent.mkdir(parents=True, exist_ok=True)
-    df.to_csv(dst)
+    # Hash canonical CSV bytes in the same LF representation enforced by
+    # .gitattributes, independent of the host operating system.
+    df.to_csv(dst, lineterminator="\n")
     return len(df), str(df.index[0]), str(df.index[-1])
 
 
