@@ -681,6 +681,45 @@ def implementation_source_digest() -> str:
     return canonical_digest(entries)
 
 
+def terminal_status(failure_causes: List[str], candidate_status: str) -> str:
+    """Frozen terminal priority across simultaneously recorded failure causes."""
+    for label in (
+        "LEAKAGE-INVALID",
+        "PROTOCOL-INVALID",
+        "INCONCLUSIVE-HARNESS",
+        "CALIBRATION-FAIL",
+        "CALIBRATION-UNCERTAIN",
+    ):
+        if label in failure_causes:
+            return label
+    if candidate_status != "RUNNING":
+        return candidate_status
+    return "INCONCLUSIVE-HARNESS"
+
+
+def write_run_log(output_dir: Path, *, started: str, ended: str, warnings: List[str], exit_status: str) -> None:
+    with open(output_dir / "logs" / "run.log", "w", encoding="utf-8", newline="\n") as f:
+        f.write(f"start_time={started}\nend_time={ended}\n")
+        f.write("versions=" + json.dumps({"python": platform.python_version(), "numpy": np.__version__}, sort_keys=True) + "\n")
+        f.write("warnings=" + json.dumps(warnings, ensure_ascii=False) + "\n")
+        f.write(f"exit_status={exit_status}\n")
+
+
+def invalid_classification_payload(exit_status: str, failure_causes: List[str], failure_registry: List[dict], reason: str) -> dict:
+    integrity = exit_status if exit_status in {"LEAKAGE-INVALID", "PROTOCOL-INVALID", "INCONCLUSIVE-HARNESS"} else "INCONCLUSIVE-HARNESS"
+    return {
+        "integrity": integrity,
+        "identifiability": None,
+        "timing": None,
+        "structural_status": None,
+        "direction": None,
+        "magnitude": None,
+        "failure_causes": failure_causes,
+        "failure_evidence": failure_registry,
+        "artifact_validity": {"analysis_outputs_valid": False, "reason": reason},
+    }
+
+
 def write_protocol_and_rng(protocol_path: Path, output_dir: Path, dependency_lock: Path) -> None:
     protocol_dir = output_dir / "protocol"
     shutil.copyfile(protocol_path, protocol_dir / "preregistration.json")
@@ -1124,38 +1163,38 @@ def run_all(protocol_path: str | Path, output_dir: str | Path, dependency_lock: 
         warnings.append(f"{type(exc).__name__}: {exc}")
 
     failure_causes = failure_labels(failure_registry)
-    integrity_labels = [x for x in failure_causes if x in {"LEAKAGE-INVALID", "PROTOCOL-INVALID", "INCONCLUSIVE-HARNESS"}]
-    if integrity_labels:
-        exit_status = failure_priority(integrity_labels)
+    exit_status = terminal_status(failure_causes, exit_status)
+
+    if not output_reserved:
+        return {
+            "status": exit_status,
+            "failure_causes": failure_causes,
+            "failure_evidence": failure_registry,
+            "artifact_validity": {"analysis_outputs_valid": False, "reason": "output_not_reserved"},
+            "warnings": warnings,
+        }
 
     finalization_error = None
     try:
-        if not output_reserved:
-            raise RuntimeError("output path was never successfully reserved")
         ensure_finalization_dirs(output_dir)
         classification_path = output_dir / "analysis" / "classification.json"
         if not classification_file_valid(classification_path):
+            record_failure(
+                failure_registry,
+                "INCONCLUSIVE-HARNESS",
+                "classification_validation",
+                {"reason": "missing_or_invalid_classification"},
+            )
+            failure_causes = failure_labels(failure_registry)
+            exit_status = terminal_status(failure_causes, exit_status)
             write_json(
                 classification_path,
-                {
-                    "integrity": exit_status if exit_status in {"LEAKAGE-INVALID", "PROTOCOL-INVALID", "INCONCLUSIVE-HARNESS"} else "INCONCLUSIVE-HARNESS",
-                    "identifiability": None,
-                    "timing": None,
-                    "structural_status": None,
-                    "direction": None,
-                    "magnitude": None,
-                    "failure_causes": failure_causes,
-                    "failure_evidence": failure_registry,
-                    "artifact_validity": {"analysis_outputs_valid": False, "reason": "missing_or_invalid_classification_fallback"},
-                },
+                invalid_classification_payload(
+                    exit_status, failure_causes, failure_registry, "missing_or_invalid_classification_fallback"
+                ),
             )
 
-        ended = utc_now()
-        with open(output_dir / "logs" / "run.log", "w", encoding="utf-8", newline="\n") as f:
-            f.write(f"start_time={started}\nend_time={ended}\n")
-            f.write("versions=" + json.dumps({"python": platform.python_version(), "numpy": np.__version__}, sort_keys=True) + "\n")
-            f.write("warnings=" + json.dumps(warnings, ensure_ascii=False) + "\n")
-            f.write(f"exit_status={exit_status}\n")
+        write_run_log(output_dir, started=started, ended=utc_now(), warnings=warnings, exit_status=exit_status)
         final_status = {
             "status": exit_status,
             "failure_causes": failure_causes,
@@ -1167,10 +1206,9 @@ def run_all(protocol_path: str | Path, output_dir: str | Path, dependency_lock: 
     except Exception as exc:
         finalization_error = f"{type(exc).__name__}: {exc}"
         warnings.append("finalization_error=" + finalization_error)
-        if exit_status == "COMPLETED":
-            exit_status = "INCONCLUSIVE-HARNESS"
         record_failure(failure_registry, "INCONCLUSIVE-HARNESS", "finalization", {"exception": type(exc).__name__, "message": str(exc)})
         failure_causes = failure_labels(failure_registry)
+        exit_status = terminal_status(failure_causes, exit_status)
         final_status = {
             "status": exit_status,
             "failure_causes": failure_causes,
@@ -1181,26 +1219,18 @@ def run_all(protocol_path: str | Path, output_dir: str | Path, dependency_lock: 
         }
         marker_errors = []
         try:
+            write_run_log(output_dir, started=started, ended=utc_now(), warnings=warnings, exit_status=exit_status)
+        except Exception as marker_exc:
+            marker_errors.append(f"run_log: {type(marker_exc).__name__}: {marker_exc}")
+        try:
             write_json(output_dir / "logs" / "run_status.json", final_status)
         except Exception as marker_exc:
             marker_errors.append(f"run_status: {type(marker_exc).__name__}: {marker_exc}")
         try:
-            classification_path = output_dir / "analysis" / "classification.json"
-            if classification_file_valid(classification_path):
-                classification = json.loads(classification_path.read_text(encoding="utf-8"))
-            else:
-                classification = {
-                    "integrity": "INCONCLUSIVE-HARNESS",
-                    "identifiability": None,
-                    "timing": None,
-                    "structural_status": None,
-                    "direction": None,
-                    "magnitude": None,
-                }
-            classification["failure_causes"] = failure_causes
-            classification["failure_evidence"] = failure_registry
-            classification["artifact_validity"] = {"analysis_outputs_valid": False, "reason": "finalization_error"}
-            write_json(classification_path, classification)
+            write_json(
+                output_dir / "analysis" / "classification.json",
+                invalid_classification_payload(exit_status, failure_causes, failure_registry, "finalization_error"),
+            )
         except Exception as marker_exc:
             marker_errors.append(f"classification: {type(marker_exc).__name__}: {marker_exc}")
         if marker_errors:

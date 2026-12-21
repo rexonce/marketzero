@@ -1,7 +1,7 @@
 {
   "authorization_id": "DEV-ST-ID-v2-AUTH-002",
   "authorization_scope": "implementation_only; no test execution, random sample generation, simulation, pilot, evaluation execution, implementation freeze, official validation, financial data, credentials, trading, or historical evidence modification",
-  "created_at_utc": "2026-12-21T16:18:00.402586Z",
+  "created_at_utc": "2026-12-21T16:31:54.706938Z",
   "execution_evidence": "none; no tests or experiment were executed",
   "files": [
     {
@@ -25,9 +25,14 @@
       "sha256": "254cce34ff2ce67a8287336577bb5772fe1855d81b925bfc0bf1467050be44c0"
     },
     {
-      "bytes": 9682,
+      "bytes": 5643,
+      "file_path": "audit_r5_to_r6_change_report_fa.md",
+      "sha256": "78f7053e1caff2bc8e5b8f38809edf477b655361f79a03f339c444adb1f1c9ea"
+    },
+    {
+      "bytes": 11074,
       "file_path": "implementation_notes.md",
-      "sha256": "fe9be70a2b4834faa2154336ae964d3263680afc0c34fe4fe2048406de245260"
+      "sha256": "27da98724c5f7959713ed3ffef5f40ce26da6581899dcd7d72d80eae3991ecf0"
     },
     {
       "bytes": 31267,
@@ -85,9 +90,9 @@
       "sha256": "3e6be5b633a275c7a20951bcec71f5dbb0ea85b61dcb1b9e642a63a3be25b0e9"
     },
     {
-      "bytes": 57199,
+      "bytes": 58065,
       "file_path": "src/runner.py",
-      "sha256": "f1be361bb54766a51034d24fc7ea977ccd4fbc346ae6c29a5fc68104645e25d5"
+      "sha256": "a1351a6f08319f8f9630bba18193d84c4c2687cf7dd29158eda4761f32b27ca9"
     },
     {
       "bytes": 2814,
@@ -150,9 +155,9 @@
       "sha256": "baffed64e2f24171e05c73f9373d08473a7f909503c383a48dbaa0d5ab4d9831"
     },
     {
-      "bytes": 6637,
+      "bytes": 10031,
       "file_path": "tests/test_runner_failure_paths.py",
-      "sha256": "eb183c3d880e942f1cc703ac50e604f6ab67929472a779d4af9ab5064e762b67"
+      "sha256": "755738f6063850bf1ddc09fd179832186552c679e5baf3f0813845adadd06048"
     },
     {
       "bytes": 659,
@@ -167,5 +172,5 @@
   ],
   "manifest_self_hash": "excluded",
   "owner_repository_instruction": "code revisions are versioned and pushed to the MarketZero repository before mentor audit, by direct owner instruction; this does not authorize execution",
-  "revision": "R5-response-to-static-audit-R4"
+  "revision": "R6-response-to-static-audit-R5"
 }
