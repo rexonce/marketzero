@@ -1,3 +1,5 @@
+import json
+
 import numpy as np
 import pandas as pd
 import pytest
@@ -312,3 +314,65 @@ def test_power_replication_preserves_core_fmrb1_mechanism_constants():
     assert fmrb2.BOOTSTRAP_REPLICATES == fmrb1.BOOTSTRAP_REPLICATES
     assert len(fmrb2.VALIDATION_MONTHS) == 35
     assert len(fmrb2.TRAIN_MONTHS) == 59
+
+
+def _load_script_module(name, path):
+    import importlib.util
+    spec = importlib.util.spec_from_file_location(name, path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def test_official_validation_requires_matching_published_root(tmp_path):
+    runner = _load_script_module("fmrb2_validation_runner", "scripts/run_fmrb2_validation.py")
+    root = bytes(range(32))
+    commitment = {
+        "protocol_version": fmrb2.PROTOCOL_VERSION,
+        "validation_root_commitment_sha256": fmrb2.root_commitment(root),
+    }
+    path = tmp_path / "commitment.json"
+    path.write_text(json.dumps(commitment))
+    assert runner.verify_published_root_commitment(root, path) == fmrb2.root_commitment(root)
+    with pytest.raises(RuntimeError, match="does not match"):
+        runner.verify_published_root_commitment(b"z" * 32, path)
+    with pytest.raises(RuntimeError, match="missing"):
+        runner.verify_published_root_commitment(root, tmp_path / "absent.json")
+
+
+def test_dataset_builder_refuses_to_overwrite_existing_canonical_dataset(tmp_path, monkeypatch):
+    builder = _load_script_module("fmrb2_dataset_builder", "scripts/build_fmrb2_dataset.py")
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(builder, "DEVELOPMENT_ASSETS", [])
+    monkeypatch.setattr(builder, "VALIDATION_CANDIDATES", ["XUSDT"])
+    monkeypatch.setattr(builder, "audit_candidate_quality", lambda df: (True, [], {}))
+    audit_dir = tmp_path / "data" / "fmrb2_design"
+    audit_dir.mkdir(parents=True)
+    (audit_dir / "candidate_universe_audit.csv").write_text("symbol,include\nXUSDT,1\n")
+    cache = tmp_path / "cache"
+    cache.mkdir()
+    pd.DataFrame({
+        "open": [1.0], "high": [1.1], "low": [0.9], "close": [1.05], "volume": [10.0],
+    }, index=pd.DatetimeIndex(["2022-01-01"], name="date")).to_csv(cache / "xusdt_4h.csv")
+
+    first = builder.build(skip_download=True, download_cache=cache)
+    manifest_path = tmp_path / "data" / "fmrb2_data_manifest.json"
+    before = manifest_path.read_bytes()
+    canonical_bytes = (tmp_path / "data" / "fmrb2_crypto" / "xusdt_4h.csv").read_bytes()
+    assert b"\r\n" not in canonical_bytes
+    assert first["included_validation_assets"] == ["XUSDT"]
+    with pytest.raises(FileExistsError, match="refusing to overwrite"):
+        builder.build(skip_download=True, download_cache=cache)
+    assert manifest_path.read_bytes() == before
+
+    download_called = []
+
+    def forbidden_download(symbol, tmp_dir):
+        download_called.append(symbol)
+        raise AssertionError("download must not start before immutable-overwrite refusal")
+
+    monkeypatch.setattr(builder, "download_candidate", forbidden_download)
+    with pytest.raises(FileExistsError, match="refusing to overwrite"):
+        builder.build(skip_download=False, download_cache=cache)
+    assert download_called == []
+    assert manifest_path.read_bytes() == before
