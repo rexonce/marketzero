@@ -47,6 +47,7 @@ from integrity import (
     independent_reconstruct_eta,
     independent_reconstruct_placebo_r,
     independent_stream_entropy,
+    independent_stream_identifier,
     run_schema_positive_control,
     validate_placebo_pair,
 )
@@ -204,22 +205,28 @@ def validate_rng_contract_constants() -> None:
     if actual_cell_ids != expected_cell_ids:
         raise ValueError("cell identifier maps differ from the frozen contract")
     entropy = independent_stream_entropy(
-        purpose_id=1, family_id=2, timing_id=1, cell=1, replicate=0, noise_channel_id=2
+        purpose_id=1, family_id=4, timing_id=3, cell=7, replicate=6, noise_channel_id=5
     )
-    if entropy != [20261221, 1, 2, 1, 1, 0, 2]:
+    if entropy != [20261221, 1, 4, 3, 7, 6, 5]:
         raise ValueError("independent validator entropy ordering differs from the frozen contract")
     seq = seed_sequence(
-        purpose="performance", family="AT", timing="target", cell=1, replicate=0,
-        noise_channel="shared_audit_eta",
+        purpose="performance", family="NSYM", timing="late", cell=7, replicate=6,
+        noise_channel="integrity_corruption",
     )
     if list(seq.entropy) != entropy:
         raise ValueError("SeedSequence component ordering differs from the frozen contract")
-    sample = stream_identifier(
-        purpose="performance", family="AT", timing="target", cell=1, replicate=0,
-        noise_channel="shared_audit_eta",
+    independent_sample = independent_stream_identifier(
+        purpose="performance", family="NSYM", timing="late", cell=7, replicate=6,
+        noise_channel="integrity_corruption",
     )
-    if sample != "seed20261221/purpose1/family2/timing1/cell1/replicate0/channel2":
-        raise ValueError("RNG stream identifier format differs from the frozen contract")
+    if independent_sample != "seed20261221/purpose1/family4/timing3/cell7/replicate6/channel5":
+        raise ValueError("independent stream identifier format differs from the frozen contract")
+    generated_sample = stream_identifier(
+        purpose="performance", family="NSYM", timing="late", cell=7, replicate=6,
+        noise_channel="integrity_corruption",
+    )
+    if generated_sample != independent_sample:
+        raise ValueError("generator and validator stream identifiers differ from the frozen contract")
 
 
 def expected_performance_episode_keys(row: dict) -> set:
@@ -363,11 +370,11 @@ def run_integrity_controls(output_dir: str | Path, failure_registry=None) -> dic
     zi_msg = zi_msgs[0] if len(zi_msgs) == 1 else None
     zp_msg = zp_msgs[0] if len(zp_msgs) == 1 else None
     expected_eta = {
-        "stream_id": stream_identifier(purpose="integrity_fixture", family="AT", timing="target", cell=1, replicate=0, noise_channel="shared_audit_eta"),
+        "stream_id": independent_stream_identifier(purpose="integrity_fixture", family="AT", timing="target", cell=1, replicate=0, noise_channel="shared_audit_eta"),
         "draw_index": 0,
     }
     expected_r = {
-        "stream_id": stream_identifier(purpose="integrity_fixture", family="AT", timing="target", cell=1, replicate=0, noise_channel="placebo_R"),
+        "stream_id": independent_stream_identifier(purpose="integrity_fixture", family="AT", timing="target", cell=1, replicate=0, noise_channel="placebo_R"),
         "draw_index": 0,
     }
     eta = independent_reconstruct_eta(family="AT", timing="target", cell=1, replicate=0, purpose="integrity_fixture")
@@ -1101,8 +1108,11 @@ def run_all(protocol_path: str | Path, output_dir: str | Path, dependency_lock: 
                 }
                 write_json(output_dir / "analysis" / "classification.json", classification)
                 exit_status = "COMPLETED"
-    except FileExistsError:
-        raise
+    except FileExistsError as exc:
+        if stage == "reserve_output":
+            raise
+        record_failure(failure_registry, "INCONCLUSIVE-HARNESS", stage, {"exception": type(exc).__name__, "message": str(exc)})
+        warnings.append(f"{type(exc).__name__}: {exc}")
     except LeakageViolation as exc:
         record_failure(failure_registry, "LEAKAGE-INVALID", stage, {"exception": type(exc).__name__, "message": str(exc)})
         warnings.append(f"{type(exc).__name__}: {exc}")
@@ -1157,6 +1167,10 @@ def run_all(protocol_path: str | Path, output_dir: str | Path, dependency_lock: 
     except Exception as exc:
         finalization_error = f"{type(exc).__name__}: {exc}"
         warnings.append("finalization_error=" + finalization_error)
+        if exit_status == "COMPLETED":
+            exit_status = "INCONCLUSIVE-HARNESS"
+        record_failure(failure_registry, "INCONCLUSIVE-HARNESS", "finalization", {"exception": type(exc).__name__, "message": str(exc)})
+        failure_causes = failure_labels(failure_registry)
         final_status = {
             "status": exit_status,
             "failure_causes": failure_causes,
@@ -1165,6 +1179,32 @@ def run_all(protocol_path: str | Path, output_dir: str | Path, dependency_lock: 
             "warnings": warnings,
             "finalization_error": finalization_error,
         }
+        marker_errors = []
+        try:
+            write_json(output_dir / "logs" / "run_status.json", final_status)
+        except Exception as marker_exc:
+            marker_errors.append(f"run_status: {type(marker_exc).__name__}: {marker_exc}")
+        try:
+            classification_path = output_dir / "analysis" / "classification.json"
+            if classification_file_valid(classification_path):
+                classification = json.loads(classification_path.read_text(encoding="utf-8"))
+            else:
+                classification = {
+                    "integrity": "INCONCLUSIVE-HARNESS",
+                    "identifiability": None,
+                    "timing": None,
+                    "structural_status": None,
+                    "direction": None,
+                    "magnitude": None,
+                }
+            classification["failure_causes"] = failure_causes
+            classification["failure_evidence"] = failure_registry
+            classification["artifact_validity"] = {"analysis_outputs_valid": False, "reason": "finalization_error"}
+            write_json(classification_path, classification)
+        except Exception as marker_exc:
+            marker_errors.append(f"classification: {type(marker_exc).__name__}: {marker_exc}")
+        if marker_errors:
+            final_status["status_marker_write_error"] = "; ".join(marker_errors)
     return final_status
 
 

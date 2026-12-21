@@ -19,6 +19,7 @@ from integrity import (
     compare_action_sequences,
     independent_reconstruct_eta,
     independent_reconstruct_placebo_r,
+    independent_stream_identifier,
     validate_placebo_pair,
 )
 from world_generator import cells_for_family, hidden_for_cell
@@ -27,7 +28,6 @@ from noise_oracle import (
     NoiseBundle,
     cell_id,
     draw_performance_noise,
-    stream_identifier,
 )
 
 
@@ -107,14 +107,14 @@ def placebo_provenance_record(
 ) -> dict:
     """Validate actual recorded message provenance against independently rebuilt IDs."""
     expected_eta = {
-        "stream_id": stream_identifier(
+        "stream_id": independent_stream_identifier(
             purpose="performance", family=family, timing=timing, cell=cid,
             replicate=block, noise_channel="shared_audit_eta",
         ),
         "draw_index": 0,
     }
     expected_r = {
-        "stream_id": stream_identifier(
+        "stream_id": independent_stream_identifier(
             purpose="performance", family=family, timing=timing, cell=cid,
             replicate=block, noise_channel="placebo_R",
         ),

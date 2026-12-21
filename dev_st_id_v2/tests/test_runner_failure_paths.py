@@ -125,3 +125,22 @@ def test_output_subdir_creation_failure_reaches_common_finalization(tmp_path, mo
     assert (output / "logs" / "run_status.json").exists()
     assert (output / "manifest" / "sha256_manifest.json").exists()
     assert result["artifact_validity"]["analysis_outputs_valid"] is False
+
+
+def test_finalization_failure_never_returns_completed_or_writes_success_status(tmp_path, monkeypatch):
+    def broken_finalize(output_dir, final_status):
+        raise OSError("injected manifest publication failure")
+
+    monkeypatch.setattr(runner, "finalize_run", broken_finalize)
+    output = tmp_path / "run"
+    result = runner.run_all(FROZEN, output, LOCK)
+    assert result["status"] != "COMPLETED"
+    assert result["artifact_validity"]["analysis_outputs_valid"] is False
+    assert result["artifact_validity"]["reason"] == "finalization_error"
+    assert "finalization_error" in result
+    persisted = json.loads((output / "logs" / "run_status.json").read_text(encoding="utf-8"))
+    assert persisted["status"] == result["status"]
+    assert persisted["artifact_validity"]["analysis_outputs_valid"] is False
+    classification = json.loads((output / "analysis" / "classification.json").read_text(encoding="utf-8"))
+    assert classification["artifact_validity"]["analysis_outputs_valid"] is False
+    assert classification["artifact_validity"]["reason"] == "finalization_error"
