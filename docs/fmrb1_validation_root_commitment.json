@@ -1,0 +1,14 @@
+{
+  "commitment_scheme": "SHA256 of the exact 32 raw private root bytes, without encoding or trailing newline",
+  "created_utc": "2026-12-21T03:31:18.661660+00:00",
+  "data_manifest_sha256": "1c9658a2948c10c0b5135e8ce00665f9cea4f472876f64f469531756cf35f8f8",
+  "event_type": "fmrb1_validation_root_commitment",
+  "implementation_freeze_commit_sha1": "7d4690382d2baafa2afbf11b48694c60cb22f6b9",
+  "implementation_freeze_sha256": "acf23c7a63453aee1f39f6f0473d08045ba5b5182e8ae2922ab92b5bc835e339",
+  "preregistration_sha256": "864aa57ff8c7f04cb3afdc750168afb547f82710bd00ed39796655e8c674bc98",
+  "private_root_location": "outside repository; owner-only; not published or committed",
+  "protocol_version": "FMRB1-CAX-SCIENCE-v1.1",
+  "research_only": true,
+  "validation_outcome_generated": false,
+  "validation_root_commitment_sha256": "770a2ca2c9a764ba1ecea45e7871916f2e07b0035830d9cc7e34cb255c98036a"
+}
