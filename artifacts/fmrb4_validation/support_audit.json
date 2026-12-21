@@ -1,0 +1,61 @@
+{
+  "all_nonempty": true,
+  "artifact_type": "fmrb4_validation_support_audit",
+  "contrasts": {
+    "C1": {
+      "key_sha256": "506cf3438e97b22138dd2a26ea5c5a1384e7574036934cbc189f25203430d08c",
+      "n": 14727,
+      "symmetric_difference_vs_C7": 0
+    },
+    "C2": {
+      "key_sha256": "506cf3438e97b22138dd2a26ea5c5a1384e7574036934cbc189f25203430d08c",
+      "n": 14727,
+      "symmetric_difference_vs_C7": 0
+    },
+    "C3": {
+      "key_sha256": "506cf3438e97b22138dd2a26ea5c5a1384e7574036934cbc189f25203430d08c",
+      "n": 14727,
+      "symmetric_difference_vs_C7": 0
+    },
+    "C4": {
+      "key_sha256": "506cf3438e97b22138dd2a26ea5c5a1384e7574036934cbc189f25203430d08c",
+      "n": 14727,
+      "symmetric_difference_vs_C7": 0
+    },
+    "C5": {
+      "key_sha256": "506cf3438e97b22138dd2a26ea5c5a1384e7574036934cbc189f25203430d08c",
+      "n": 14727,
+      "symmetric_difference_vs_C7": 0
+    },
+    "C6": {
+      "key_sha256": "506cf3438e97b22138dd2a26ea5c5a1384e7574036934cbc189f25203430d08c",
+      "n": 14727,
+      "symmetric_difference_vs_C7": 0
+    },
+    "C7": {
+      "key_sha256": "506cf3438e97b22138dd2a26ea5c5a1384e7574036934cbc189f25203430d08c",
+      "n": 14727,
+      "symmetric_difference_vs_C7": 0
+    },
+    "C8": {
+      "key_sha256": "506cf3438e97b22138dd2a26ea5c5a1384e7574036934cbc189f25203430d08c",
+      "n": 14727,
+      "symmetric_difference_vs_C7": 0
+    }
+  },
+  "duplicate_asset_month_policy_triples": 0,
+  "identical_support": true,
+  "intersection": 14727,
+  "nan_reward_rows": 0,
+  "nonnull_reward_rows": 147270,
+  "policy_rows": 147270,
+  "policy_table_keys": 14727,
+  "quarantined_rows_present": 0,
+  "read_only_audit_note": "The independent audit script completed with exit code 0; its built-in checks reject duplicates and quarantined rows. Key hashes cover sorted asset/month support only, not rewards or decisions.",
+  "source_review_zip_sha256": "dea554137daa604bcdaaff5160e94da0aafb3d41f862b8a07fe42acc51dba584",
+  "source_script_sha256": "d1f40dfe8b240fd6965bd9b1b478e393d630a95bb5d0dea9c984482b804f9177",
+  "union": 14727,
+  "unique_asset_month_policy_triples": 147270,
+  "validation_months_expected": 35,
+  "validation_months_missing_from_complete_support": []
+}
