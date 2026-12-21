@@ -334,6 +334,11 @@ _WORK_PANEL: FMRBPanel | None = None
 _WORK_FEATS: dict[str, np.ndarray] | None = None
 
 
+def _init_asset_worker(panel: FMRBPanel, feats: dict[str, np.ndarray]) -> None:
+    global _WORK_PANEL, _WORK_FEATS
+    _WORK_PANEL, _WORK_FEATS = panel, feats
+
+
 def _compute_asset_worker(symbol: str) -> list[dict]:
     assert _WORK_PANEL is not None and _WORK_FEATS is not None
     return compute_asset_rows(_WORK_PANEL, _WORK_FEATS, symbol)
@@ -344,12 +349,25 @@ def compute_outcome_matrix(panel: FMRBPanel, symbols: list[str], n_jobs: int = 1
     if n_jobs <= 1:
         all_rows = [row for sym in symbols for row in compute_asset_rows(panel, feats, sym)]
     else:
-        global _WORK_PANEL, _WORK_FEATS
-        _WORK_PANEL, _WORK_FEATS = panel, feats
+        import multiprocessing as mp
         from concurrent.futures import ProcessPoolExecutor
-        with ProcessPoolExecutor(max_workers=n_jobs) as pool:
-            pieces = list(pool.map(_compute_asset_worker, symbols, chunksize=1))
-        _WORK_PANEL = _WORK_FEATS = None
+        if mp.get_start_method() == "fork":
+            # Linux fast path: workers inherit the large read-only arrays without
+            # pickling hundreds of megabytes into every process.
+            global _WORK_PANEL, _WORK_FEATS
+            _WORK_PANEL, _WORK_FEATS = panel, feats
+            with ProcessPoolExecutor(max_workers=n_jobs) as pool:
+                pieces = list(pool.map(_compute_asset_worker, symbols, chunksize=1))
+            _WORK_PANEL = _WORK_FEATS = None
+        else:
+            # Spawn (Windows/macOS default) cannot see parent globals. Initialize
+            # them explicitly in each worker rather than crashing with None.
+            with ProcessPoolExecutor(
+                max_workers=n_jobs,
+                initializer=_init_asset_worker,
+                initargs=(panel, feats),
+            ) as pool:
+                pieces = list(pool.map(_compute_asset_worker, symbols, chunksize=1))
         all_rows = [row for piece in pieces for row in piece]
     return pd.DataFrame(all_rows)
 
