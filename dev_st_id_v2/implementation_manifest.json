@@ -1,0 +1,146 @@
+{
+  "authorization_id": "DEV-ST-ID-v2-AUTH-002",
+  "authorization_scope": "implementation_only; no test execution, random sample generation, simulation, pilot, evaluation execution, implementation freeze, official validation, financial data, credentials, trading, or historical evidence modification",
+  "created_at_utc": "2026-12-21T14:57:08.233257Z",
+  "execution_evidence": "none; no tests or experiment were executed",
+  "files": [
+    {
+      "bytes": 9208,
+      "file_path": "audit_r1_to_r2_change_report_fa.md",
+      "sha256": "094f7f2aa4aa8f8f26925c5b5494234e620c37122a0d5b9facb85712981398ab"
+    },
+    {
+      "bytes": 12362,
+      "file_path": "implementation_notes.md",
+      "sha256": "50837b683a24f1df3a18849c89f496b1824e84945f02b92e00191a708f591f4e"
+    },
+    {
+      "bytes": 31267,
+      "file_path": "prereg/dev_st_id_v2_preregistration.json",
+      "sha256": "e67bce8b09e77290755a5941e57bb94c428b9c40975166509ca63c7f35f01f36"
+    },
+    {
+      "bytes": 1668,
+      "file_path": "prereg/freeze_manifest.json",
+      "sha256": "643ea7a9fe8ebe4cf44dd0f9471a03f2e55d5c3a53fe4ddd123f831dc1b964d9"
+    },
+    {
+      "bytes": 141,
+      "file_path": "pytest.ini",
+      "sha256": "cbb5366988bc4dca58f616211571fbfd62f3908b829d19f8a0c52c1975191ad6"
+    },
+    {
+      "bytes": 43,
+      "file_path": "requirements.lock",
+      "sha256": "8c6cd3c569e4bc9c91fae6661047b241cebaa37435be85b62d0d10c660112c66"
+    },
+    {
+      "bytes": 4833,
+      "file_path": "src/artifacts.py",
+      "sha256": "9d1ad06e15d48e4981ca1aa236c25604366ea8638e3c4a31fef1179f6f22fcb9"
+    },
+    {
+      "bytes": 5650,
+      "file_path": "src/environment.py",
+      "sha256": "130bde5aca1fcc204433c008546151605fd7c33617e760825cfa817b93954d21"
+    },
+    {
+      "bytes": 12900,
+      "file_path": "src/evaluator.py",
+      "sha256": "df6dfab122eb8dabd50c06a9102139aeef7224bdcd03b1c7a0433952550be11e"
+    },
+    {
+      "bytes": 5779,
+      "file_path": "src/harness.py",
+      "sha256": "cd7a7bbe3230f4198fd6c01e3b9131a5e72f8a5bbae005f8f924831b8294e60d"
+    },
+    {
+      "bytes": 12406,
+      "file_path": "src/integrity.py",
+      "sha256": "82af07c0ff9daef67fba1dd1843c19e211bf0715ef6e14cee293c10245f28e3d"
+    },
+    {
+      "bytes": 8897,
+      "file_path": "src/noise_oracle.py",
+      "sha256": "2f22fb982b74add85cea0c6759c4d7980aef3edfbf243c71e02817f7cce89a38"
+    },
+    {
+      "bytes": 2703,
+      "file_path": "src/policies.py",
+      "sha256": "3e6be5b633a275c7a20951bcec71f5dbb0ea85b61dcb1b9e642a63a3be25b0e9"
+    },
+    {
+      "bytes": 36222,
+      "file_path": "src/runner.py",
+      "sha256": "371c825d75bfe346a6b42a928177b37f0ae0992683e4ba15bd1a4ea8490c3355"
+    },
+    {
+      "bytes": 2814,
+      "file_path": "src/statistical_rules.py",
+      "sha256": "6384149845809ef43b9f07e2432e9433b14ee60534724ab6bef8418fc3318187"
+    },
+    {
+      "bytes": 909,
+      "file_path": "src/world_generator.py",
+      "sha256": "a91c59d3bdc64101e414af3301efd4c530cfec24df7f4a3762e5a86225dcd9b9"
+    },
+    {
+      "bytes": 149,
+      "file_path": "tests/conftest.py",
+      "sha256": "91002c531bca713be4ef5f52ea74dc21974e3e81da9ae43efed6da57d8f8ae74"
+    },
+    {
+      "bytes": 1300,
+      "file_path": "tests/test_environment.py",
+      "sha256": "490116ad7f6bbe2ca9e8e8bc7b1ce140207d7cb0f4e07b690b1e05ab070cd51d"
+    },
+    {
+      "bytes": 1663,
+      "file_path": "tests/test_evaluator_provenance_performance.py",
+      "sha256": "ad5d44bcd4cd78474b5026991e43f9df31eda50d794c2775d7af13b38e06f4ae"
+    },
+    {
+      "bytes": 1475,
+      "file_path": "tests/test_harness.py",
+      "sha256": "900f228f24991f9ea8333deeb2deba328dedf1f23f85f8726e5f0f14f7cd4ccc"
+    },
+    {
+      "bytes": 4965,
+      "file_path": "tests/test_integrity.py",
+      "sha256": "9cdb93eff15598760d2ab519d183b89e9d196c4b0e5608d94c84b5099f0cae9c"
+    },
+    {
+      "bytes": 1314,
+      "file_path": "tests/test_noise_oracle_performance.py",
+      "sha256": "173418bb5d642636f86109a2376344ca1851a7f61d732b2c0596695b7da31638"
+    },
+    {
+      "bytes": 591,
+      "file_path": "tests/test_noise_oracle_static.py",
+      "sha256": "4473085475433fd69a76267137ddc62b753b3c5a5823ea3c217b72ef274c6e00"
+    },
+    {
+      "bytes": 1590,
+      "file_path": "tests/test_policies.py",
+      "sha256": "baffed64e2f24171e05c73f9373d08473a7f909503c383a48dbaa0d5ab4d9831"
+    },
+    {
+      "bytes": 2253,
+      "file_path": "tests/test_runner_failure_paths.py",
+      "sha256": "ade4479e8f40bd386e376b9dd31fcea3048a7232c88be93b6c327e43ffda8c26"
+    },
+    {
+      "bytes": 792,
+      "file_path": "tests/test_runner_static.py",
+      "sha256": "420a4f71df8fe7ea992aca8a4080482f092128616f70c3b85ad95b6f0f9eb5f0"
+    },
+    {
+      "bytes": 2274,
+      "file_path": "tests/test_statistical_rules.py",
+      "sha256": "c9f9ab96392bfd07026cd8527ad6bb38382dbb9e5b0b929584d6b269bd341cfa"
+    }
+  ],
+  "manifest_self_hash": "excluded",
+  "owner_repository_instruction": "code revisions are versioned and pushed to the MarketZero repository before mentor audit, by direct owner instruction; this does not authorize execution",
+  "revision": "R2-response-to-static-audit-R1"
+}
