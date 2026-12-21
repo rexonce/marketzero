@@ -1,0 +1,15 @@
+{
+  "commitment_scheme": "SHA256 of the exact 64 lowercase hexadecimal validation root characters, without trailing newline",
+  "development_manifest_sha256": "f2efbd71153badaf9296bec8e291ab7d2cc5cf95e3a7aa61518575070e74835a",
+  "event_type": "mzib5_xpt_validation_root_commitment",
+  "implementation_freeze_commit": "96fadb1ca673e638577e1f060daa197580480fe2",
+  "module_sha256": "9f05aaa7b06eeacdc1d76588f4be207e863d7d131e2ab6cdd045313552cbf480",
+  "preregistration_sha256": "c752d71d3dbfae6ca181d629e489497be35da52738df578717ad3124ca9c14d5",
+  "private_root_location": "outside repository; not published or committed",
+  "protocol_version": "MZIB5-XPT-SCIENCE-v1.0",
+  "public_commit_recording_method": "this file is committed and pushed before validation; the authoritative public recording timestamp is the git commit timestamp",
+  "research_only": true,
+  "root_generation_approximate_utc": "2026-12-21T01:02:45.354912+00:00",
+  "validation_outcome_generated": false,
+  "validation_root_commitment_sha256": "ebb710207ef9199663f664f8898f030e694cc34a48da08da820881282844d7a4"
+}
