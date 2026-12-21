@@ -1,0 +1,15 @@
+{
+  "action_mismatches": 0,
+  "artifact_type": "fmrb4_validation_replay_verification",
+  "decision_reference": "INCONCLUSIVE",
+  "decision_replay": "INCONCLUSIVE",
+  "evaluation_max_absdiff": 1.3877787807814457e-17,
+  "max_reward_absdiff": 0.0,
+  "notes": "Replay of frozen simulation/evaluation from archived outcome matrix. This is provenance verification, not a second validation or top-up.",
+  "row_counts": [
+    147270,
+    147270
+  ],
+  "same_shape": true,
+  "validation_root_commitment_sha256": "8e0041a4f5364550fba0ac6c782e46cfd8095dbe6ee426c9878563df17320516"
+}
