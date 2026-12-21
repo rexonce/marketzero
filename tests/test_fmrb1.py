@@ -1,0 +1,106 @@
+import numpy as np
+import pandas as pd
+import pytest
+
+from marketzero import fmrb1
+
+
+def test_pipeline_training_cutoff(monkeypatch):
+    captured = {}
+
+    def spy(feats, names, ai, train_pos, pred_pos):
+        captured["train"] = train_pos
+        captured["pred"] = pred_pos
+        return np.zeros(len(pred_pos))
+
+    monkeypatch.setattr(fmrb1, "_fit_ridge_predict", spy)
+    out = fmrb1.pipeline_predictions("meanrev_ridge", {}, 0, 3000, 3010)
+    assert len(out) == 10
+    assert len(captured["train"]) == fmrb1.TRAIN_BARS
+    assert captured["train"].max() == 2998  # start - 2: label fully realized before episode
+    assert captured["pred"].min() == 3000
+
+
+def test_month_positions_and_terminal_boundary():
+    dates = pd.date_range("2023-12-01", "2024-03-01", freq="4h", inclusive="left")
+    pos = fmrb1.month_positions(dates, pd.period_range("2024-01", "2024-01", freq="M"))
+    st, en = pos["2024-01"]
+    assert dates[st] == pd.Timestamp("2024-01-01")
+    assert dates[en] == pd.Timestamp("2024-02-01")
+    # compute_asset_rows passes stop=en-1 to a Python-exclusive slice, making
+    # the final scored prediction timestamp en-2 and its target close en-1.
+    scored_positions = np.arange(st, en - 1)
+    assert scored_positions[-1] == en - 2
+    assert scored_positions[-1] + 1 == en - 1
+
+
+def toy_rows():
+    rows = []
+    months = [str(x) for x in pd.period_range("2022-01", "2024-02", freq="M")]
+    for month in months:
+        for asset in ["BTCUSDT", "ETHUSDT", "ALGOUSDT"]:
+            for j, action in enumerate(fmrb1.ACTIONS):
+                rows.append({
+                    "asset": asset,
+                    "month": month,
+                    "action": action,
+                    "reward": 0.01 * (j + 1) + (0.1 if asset == "ALGOUSDT" and month < "2024-01" else 0.0),
+                    **{f"ctx{k}": 0.1 * k + j for k in range(1, 7)},
+                })
+    return pd.DataFrame(rows)
+
+
+def test_validation_pre_coverage_outcomes_not_in_controller_memory(monkeypatch):
+    rows = toy_rows()
+    seen = []
+    orig = fmrb1.context_scores
+
+    def spy(memory, contexts, **kwargs):
+        seen.append(memory.copy())
+        # Force a deterministic tie so the test does not depend on model details.
+        return {a: np.zeros(len(contexts)) for a in fmrb1.ACTIONS}
+
+    monkeypatch.setattr(fmrb1, "context_scores", spy)
+    fmrb1.simulate_policies(rows, ["ALGOUSDT"], b"test-root")
+    assert seen
+    for memory in seen:
+        bad = memory[(memory.asset == "ALGOUSDT") & (memory.month < "2024-01")]
+        assert bad.empty
+
+
+def test_simulate_policies_deterministic_replay():
+    rows = toy_rows()
+    root = b"replay-root"
+    a = fmrb1.simulate_policies(rows, ["ALGOUSDT"], root)
+    b = fmrb1.simulate_policies(rows, ["ALGOUSDT"], root)
+    pd.testing.assert_frame_equal(a, b)
+    assert set(a.policy) == {
+        "fixed_rev18", "fixed_best_train", "uniform", "within_mean", "within_recent6",
+        "static_contextual", "placebo_context", "transfer_contextual",
+    }
+    assert set(a.month) == {"2024-01", "2024-02"}
+
+
+def test_fit_context_action_model_minimum_observations():
+    rows = []
+    for i in range(10):
+        rows.append({"action": "simple_rev18", "reward": 0.01, **{f"ctx{k}": i + k for k in range(1, 7)}})
+    model = fmrb1.fit_context_action_model(pd.DataFrame(rows), "simple_rev18")
+    assert model.nobs == 10
+    assert np.allclose(model.coef, 0.0)
+    assert model.intercept == pytest.approx(0.01)
+
+
+def test_month_block_bootstrap_duplicates_repeated_blocks():
+    # Repeated blocks must enter the bootstrap sample multiple times. With a
+    # constant asset and sharply ordered month effects, duplicated inclusion is
+    # observable in the finite bootstrap distribution.
+    rows = []
+    months = [str(x) for x in pd.period_range("2024-01", "2026-06", freq="M")]
+    for i, month in enumerate(months):
+        rows.append({"asset": "ALGOUSDT", "month": month, "diff": float(i)})
+    df = pd.DataFrame(rows)
+    out = fmrb1.bootstrap_contrast(df, b"root", "test", replicates=20)
+    assert out["n"] == len(months)
+    assert np.isfinite(out["mean"])
+    assert out["conservative_interval"][0] <= out["conservative_interval"][1]

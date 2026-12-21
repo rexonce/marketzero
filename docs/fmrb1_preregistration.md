@@ -30,7 +30,7 @@ The public development cohort is the 18-asset crypto universe already inspected 
 
 BTCUSDT, ETHUSDT, BNBUSDT, XRPUSDT, ADAUSDT, SOLUSDT, DOGEUSDT, TRXUSDT, LINKUSDT, LTCUSDT, ATOMUSDT, ETCUSDT, XLMUSDT, NEOUSDT, AVAXUSDT, DOTUSDT, UNIUSDT, AAVEUSDT.
 
-These assets may be used for controller training, calibration, development integrity tests, and continuing causal experience during validation. They are not part of the scored validation cohort.
+These assets may be used for controller training, calibration, development integrity tests, and continuing causal experience during validation. They are not part of the scored validation cohort. Validation assets enter research coverage at 2024-01: their raw historical prices may train pipelines and context features, but their pre-2024 experiment outcomes are not computed or used as controller memory. This distinction is required for a meaningful unseen-program holdout.
 
 ### Validation candidates
 

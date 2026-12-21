@@ -93,13 +93,13 @@ This matches published crypto liquidity-provision research. BTC/ETH/TRX had weak
 
 ### Naive bandit pilot limitation
 
-A crude cold-start epsilon-greedy controller did not beat fixed reversal. Exploration cost was material, and uncontextual hierarchical pooling was insufficient. This is a useful falsification result: FMRB-1 must not assume adaptation wins. It also shows why the benchmark needs a contextual controller, strong fixed control, sweep control, and placebo control.
+A crude cold-start epsilon-greedy controller did not beat fixed reversal. Exploration cost was material, and uncontextual hierarchical pooling was insufficient. This is a useful falsification result: FMRB-1 must not assume adaptation wins. It motivated the complete-feedback amendment: because simple pipelines are cheap to evaluate after completion, artificial explore-exploit censorship is the wrong primary frame. The benchmark instead needs a contextual controller, strong fixed/local/static controls, and placebo control.
 
 ## 6. Chosen feasibility direction
 
 FMRB-1 is feasible if it is framed narrowly as cross-asset financial model-selection transfer:
 
-- program: one validation asset (the earlier asset×epoch framing was rejected because short epochs make sweep exploration cost dominate);
+- program: one validation asset (the earlier asset×epoch framing was rejected because short epochs fragment local adaptation and make any exploration control dominate);
 - episode: one monthly causal model-selection experiment;
 - action: a frozen forecasting pipeline;
 - outcome: forward mean rank IC for next-bar market-residual returns;
@@ -117,6 +117,14 @@ Equities daily data are rejected for FMRB-1. Crypto 4h data are selected because
 5. Validation cohort outcomes must not be inspected before the official frozen run; feasibility numbers above come only from the separate development cohort.
 6. A historically blinded validation run is still retrospective. A later true forward extension will be necessary even if FMRB-1 passes.
 
-## 8. Decision
+## 8. References consulted
+
+- Bailey, Borwein, López de Prado, and Zhu, “The Probability of Backtest Overfitting,” *Journal of Computational Finance*, DOI `10.21314/jcf.2016.322`.
+- Abdallah et al., “AutoForecast: Automatic Time-Series Forecasting Model Selection,” CIKM 2022, DOI `10.1145/3511808.3557241`.
+- “Up or down? Short-term reversal, momentum, and liquidity effects in cryptocurrency markets,” *International Review of Financial Analysis* (2021), DOI `10.1016/j.irfa.2021.101908`.
+- “Cryptocurrency return reversals,” *Applied Economics* (2020), DOI `10.1080/13504851.2020.1784831`.
+- “Trading Volume and Liquidity Provision in Cryptocurrency Markets,” CERGE-EI Working Paper 730.
+
+## 9. Decision
 
 Proceed to preregistration. Do not implement validation or compute validation-cohort outcomes before the preregistration, data-quality rule, controller equations, seeds/root commitment, and PASS/FAIL/INCONCLUSIVE rules are frozen.

@@ -1,0 +1,123 @@
+"""Build the immutable FMRB-1 canonical 4h dataset and quality manifest.
+
+This script only acquires/truncates raw OHLCV files and audits deterministic
+coverage rules. It does not compute prediction outcomes, factor performance,
+context-model performance, or any validation result.
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import shutil
+import time
+from concurrent.futures import ThreadPoolExecutor, as_completed
+from pathlib import Path
+
+import pandas as pd
+
+from marketzero.fmrb1 import (
+    DEVELOPMENT_ASSETS,
+    GRID_END,
+    GRID_START,
+    QUALITY_END,
+    QUALITY_START,
+    VALIDATION_CANDIDATES,
+    audit_candidate_quality,
+    cache_name,
+    read_symbol_csv,
+    sha256_file,
+    write_json_atomic,
+)
+from marketzero.intraday import load_intraday
+
+SOURCE_CACHE = Path("data/crypto")
+OUT_DIR = Path("data/fmrb1_crypto")
+MANIFEST_PATH = Path("data/fmrb1_data_manifest.json")
+
+
+def download_candidate(symbol: str, tmp_dir: Path) -> tuple[str, str, float]:
+    st = time.time()
+    path = tmp_dir / cache_name(symbol)
+    df, source = load_intraday(symbol, "4h", QUALITY_START, path, use_proxy=False, progress=False)
+    if len(df) == 0:
+        raise RuntimeError(f"{symbol}: no rows")
+    return symbol, str(path), time.time() - st
+
+
+def truncate_write(src: Path, dst: Path) -> tuple[int, str, str]:
+    df = read_symbol_csv(src)
+    df = df[(df.index >= pd.Timestamp(GRID_START)) & (df.index < pd.Timestamp(GRID_END))]
+    dst.parent.mkdir(parents=True, exist_ok=True)
+    df.to_csv(dst)
+    return len(df), str(df.index[0]), str(df.index[-1])
+
+
+def build(n_jobs: int = 4, skip_download: bool = False) -> dict:
+    tmp = Path("/tmp/fmrb1_download_cache")
+    tmp.mkdir(parents=True, exist_ok=True)
+    download_seconds: dict[str, float] = {}
+    if not skip_download:
+        with ThreadPoolExecutor(max_workers=n_jobs) as pool:
+            futures = {pool.submit(download_candidate, sym, tmp): sym for sym in VALIDATION_CANDIDATES}
+            for fut in as_completed(futures):
+                sym, _path, sec = fut.result()
+                download_seconds[sym] = sec
+                print(f"downloaded {sym} in {sec:.1f}s", flush=True)
+
+    entries: dict[str, dict] = {}
+    quality: dict[str, dict] = {}
+    included: list[str] = []
+    excluded: dict[str, list[str]] = {}
+
+    for sym in DEVELOPMENT_ASSETS:
+        src = SOURCE_CACHE / cache_name(sym)
+        dst = OUT_DIR / cache_name(sym)
+        rows, first, last = truncate_write(src, dst)
+        entries[sym] = {"sha256": sha256_file(dst), "rows": rows, "first": first, "last": last, "role": "development"}
+
+    for sym in VALIDATION_CANDIDATES:
+        src = tmp / cache_name(sym)
+        if not src.exists():
+            raise FileNotFoundError(f"missing downloaded cache for {sym}: {src}")
+        df = read_symbol_csv(src)
+        ok, reasons, stats = audit_candidate_quality(df)
+        quality[sym] = {"included": ok, "reasons": reasons, **stats}
+        if ok:
+            dst = OUT_DIR / cache_name(sym)
+            rows, first, last = truncate_write(src, dst)
+            entries[sym] = {"sha256": sha256_file(dst), "rows": rows, "first": first, "last": last, "role": "validation"}
+            included.append(sym)
+        else:
+            excluded[sym] = reasons
+
+    manifest = {
+        "protocol": "FMRB1-CAX-SCIENCE-v1.1",
+        "created_utc": pd.Timestamp.utcnow().isoformat(),
+        "grid_start": GRID_START,
+        "grid_end_exclusive": GRID_END,
+        "quality_window": [QUALITY_START, QUALITY_END],
+        "included_validation_assets": included,
+        "excluded_validation_assets": excluded,
+        "quality": quality,
+        "files": entries,
+        "download_seconds": download_seconds,
+    }
+    write_json_atomic(MANIFEST_PATH, manifest)
+    return manifest
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--jobs", type=int, default=4)
+    ap.add_argument("--skip-download", action="store_true")
+    args = ap.parse_args()
+    manifest = build(args.jobs, args.skip_download)
+    print(json.dumps({
+        "included": len(manifest["included_validation_assets"]),
+        "excluded": len(manifest["excluded_validation_assets"]),
+        "manifest": str(MANIFEST_PATH),
+    }, indent=2))
+
+
+if __name__ == "__main__":
+    main()

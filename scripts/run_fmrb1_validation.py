@@ -1,0 +1,96 @@
+"""Run the official frozen FMRB-1 validation once a private root exists.
+
+This script computes the blinded validation-cohort outcome matrix, replays all
+frozen policies, evaluates preregistered contrasts, and writes hashable output
+artifacts. It must not be run before the implementation freeze and public root
+commitment checkpoint.
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import time
+from pathlib import Path
+
+import pandas as pd
+
+from marketzero.fmrb1 import (
+    DEVELOPMENT_ASSETS,
+    PROTOCOL_VERSION,
+    compute_outcome_matrix,
+    evaluate_policies,
+    load_panel,
+    root_commitment,
+    sha256_file,
+    simulate_policies,
+    write_json_atomic,
+)
+
+DATA_DIR = Path("data/fmrb1_crypto")
+MANIFEST = Path("data/fmrb1_data_manifest.json")
+OUTDIR = Path("artifacts/fmrb1_validation")
+
+
+def verify_manifest() -> tuple[dict, list[str]]:
+    manifest = json.loads(MANIFEST.read_text())
+    if manifest.get("protocol") != PROTOCOL_VERSION:
+        raise RuntimeError(f"manifest protocol mismatch: {manifest.get('protocol')} != {PROTOCOL_VERSION}")
+    symbols = list(DEVELOPMENT_ASSETS) + list(manifest["included_validation_assets"])
+    for sym in symbols:
+        entry = manifest["files"].get(sym)
+        if not entry:
+            raise RuntimeError(f"manifest lacks file entry for {sym}")
+        path = DATA_DIR / f"{sym.lower()}_4h.csv"
+        digest = sha256_file(path)
+        if digest != entry["sha256"]:
+            raise RuntimeError(f"data hash mismatch for {sym}")
+    return manifest, symbols
+
+
+def run(root_file: Path, jobs: int, outdir: Path = OUTDIR, bootstrap_replicates: int = 10_000) -> dict:
+    root = root_file.read_bytes().strip()
+    if len(root) < 32:
+        raise ValueError("validation root must contain at least 32 bytes")
+    manifest, symbols = verify_manifest()
+    started = time.time()
+    panel = load_panel(DATA_DIR, symbols)
+    validation_assets = list(manifest["included_validation_assets"])
+    outcomes = compute_outcome_matrix(panel, symbols, n_jobs=jobs)
+    policy_rows = simulate_policies(outcomes, validation_assets, root)
+    evaluation = evaluate_policies(policy_rows, root, replicates=bootstrap_replicates)
+    elapsed = time.time() - started
+
+    outdir.mkdir(parents=True, exist_ok=True)
+    outcomes.to_csv(outdir / "outcome_matrix.csv", index=False)
+    policy_rows.to_csv(outdir / "policy_rows.csv", index=False)
+    meta = {
+        "protocol": PROTOCOL_VERSION,
+        "root_commitment_sha256": root_commitment(root),
+        "elapsed_seconds": elapsed,
+        "symbols": symbols,
+        "validation_assets": validation_assets,
+        "outcome_rows": int(len(outcomes)),
+        "policy_rows": int(len(policy_rows)),
+        "evaluation": evaluation,
+    }
+    write_json_atomic(outdir / "evaluation.json", meta)
+    return meta
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--root-file", required=True, type=Path)
+    ap.add_argument("--jobs", type=int, default=8)
+    ap.add_argument("--outdir", type=Path, default=OUTDIR)
+    ap.add_argument("--bootstrap-replicates", type=int, default=10_000)
+    args = ap.parse_args()
+    meta = run(args.root_file, args.jobs, args.outdir, args.bootstrap_replicates)
+    print(json.dumps({
+        "decision": meta["evaluation"]["decision"],
+        "elapsed_seconds": meta["elapsed_seconds"],
+        "outdir": str(args.outdir),
+    }, indent=2))
+
+
+if __name__ == "__main__":
+    main()
