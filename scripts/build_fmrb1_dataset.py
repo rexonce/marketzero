@@ -39,7 +39,12 @@ MANIFEST_PATH = Path("data/fmrb1_data_manifest.json")
 def download_candidate(symbol: str, tmp_dir: Path) -> tuple[str, str, float]:
     st = time.time()
     path = tmp_dir / cache_name(symbol)
-    df, source = load_intraday(symbol, "4h", QUALITY_START, path, use_proxy=False, progress=False)
+    # Sparse mode preserves real archive gaps instead of aborting or inventing
+    # long flat-price backfill; audit_candidate_quality is the deterministic
+    # inclusion rule that decides whether those gaps are acceptable.
+    df, source = load_intraday(
+        symbol, "4h", QUALITY_START, path, use_proxy=False, progress=False, allow_sparse=True,
+    )
     if len(df) == 0:
         raise RuntimeError(f"{symbol}: no rows")
     return symbol, str(path), time.time() - st
