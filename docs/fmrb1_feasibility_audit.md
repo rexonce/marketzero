@@ -104,7 +104,7 @@ FMRB-1 is feasible if it is framed narrowly as cross-asset financial model-selec
 - action: a frozen forecasting pipeline;
 - outcome: forward mean rank IC for next-bar market-residual returns;
 - validation assets: disjoint from the public development cohort and blinded until the frozen validation run;
-- controls: fixed simple reversal, uniform, within-program memory only, sweep-then-greedy, static contextual meta-model, contextual transfer, placebo/context scramble, oracle diagnostics.
+- controls: fixed simple reversal, uniform, within-program cumulative/recent memory, static contextual meta-model, contextual transfer, placebo/context scramble, oracle diagnostics. Because these simple pipelines are cheap to backtest after completion, the benchmark uses complete causal feedback rather than artificial bandit censorship; costly experiment allocation is deferred to a later benchmark.
 
 Equities daily data are rejected for FMRB-1. Crypto 4h data are selected because they provide more observations, more assets, continuous trading without overnight execution ambiguity, and literature-supported liquidity-dependent structure.
 

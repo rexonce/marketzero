@@ -1,8 +1,10 @@
 # FMRB-1 Preregistration Draft
 
-Protocol identifier: `FMRB1-CAX-SCIENCE-v1.0`  
+Protocol identifier: `FMRB1-CAX-SCIENCE-v1.1`  
 Draft date: 2026-12-21  
-Status: frozen for implementation. No validation outcome matrix has been computed.
+Status: frozen for implementation after a pre-implementation amendment. No validation outcome matrix has been computed.
+
+**Amendment v1.1 (before implementation or outcomes):** the initial bandit-style draft withheld unchosen-action outcomes and used epsilon exploration. That design was rejected as scientifically artificial for this action menu: simple causal pipelines can be backtested or paper-simulated exhaustively after each completed month at negligible cost. FMRB-1 therefore uses complete causal feedback for all actions and tests statistical model-selection transfer/generalization, not an artificially manufactured explore-exploit scarcity. Costly experiment selection remains a separate future benchmark question.
 
 ## 1. Scientific question
 
@@ -114,21 +116,21 @@ Selects the action with the highest mean realized reward in development-asset ep
 
 Selects uniformly among all six actions using the validation-root seed.
 
-### `within_epsilon`
+### `within_mean`
 
-For each validation asset independently, selects the action with the highest within-program empirical mean with probability `0.9` and a uniform random action with probability `0.1`. It has no cross-program memory. Cold-start ties are broken by the root-seeded random stream.
+For each validation asset independently, selects the action with the highest cumulative within-program empirical mean using complete causal feedback from all prior episodes. It has no cross-program memory. Cold-start ties are broken by the root-seeded deterministic tie stream.
 
-### `sweep_then_greedy`
+### `within_recent6`
 
-For each validation asset, evaluates the six actions once each in a fixed cyclic order during the first six episodes, then selects the within-program empirical mean argmax. This is an explicit exploration-cost control.
+For each validation asset independently, selects the action with the highest mean over up to the six most recent completed within-program episodes, requiring at least three observations and otherwise falling back to the cumulative within-program mean. This is a strong local-adaptation control because complete causal feedback is available.
 
 ### `static_contextual`
 
 Fits the contextual ridge scoring model defined below using only development-asset outcomes completed before 2024-01. It is then frozen: it may use current context features but no validation outcomes and no post-2024 outcomes. This control separates static cross-program structure from continual adaptation.
 
-### `transfer_epsilon`
+### `transfer_contextual`
 
-Maintains a causally expanding memory of all completed development and validation episodes. For each action \(a\), it fits ridge regression of realized reward on context:
+Maintains a causally expanding complete-feedback memory of all completed development and validation episodes and all actions. At every decision it may use only episodes completed before that decision. For each action \(a\), it fits ridge regression of realized reward on context:
 
 \[
 \hat w_a = \arg\min_w \sum_{(x,r)\in D_a} (r-x^\top w)^2 + 25\sum_{j>0} w_j^2,
@@ -148,11 +150,11 @@ The exploitation score is
 s_{ia}=x_i^\top\hat w_a+b_{ia}.
 \]
 
-The controller selects argmax with probability `0.9` and a uniform random action with probability `0.1`. Updates occur only after a monthly batch completes.
+The controller selects argmax. Updates occur only after a monthly batch completes. There is no epsilon exploration because withholding already-computable causal backtest outcomes would be artificial for this low-cost action menu.
 
 ### `placebo_context`
 
-Identical to `transfer_epsilon`, except nonintercept context vectors are permuted within the training memory using a separate root-derived placebo stream before every ridge fit. This preserves reward distributions and adaptation mechanics while destroying semantic context alignment. It is a mechanism control, not a claim that every aspect of dependence is perfectly preserved.
+Identical to `transfer_contextual`, except nonintercept context vectors are permuted within the training memory using a separate root-derived placebo stream before every ridge fit. This preserves reward distributions and adaptation mechanics while destroying semantic context alignment. It is a mechanism control, not a claim that every aspect of dependence is perfectly preserved.
 
 ### Oracle diagnostics
 
@@ -162,12 +164,12 @@ Noncausal oracle action means and per-episode oracle selections are reported onl
 
 Let \(R_{c,i,m}\) be the realized episode reward that controller \(c\) would receive for validation asset \(i\) in month \(m\) under its own causal action sequence. Primary paired contrasts are positive when transfer is better:
 
-1. `C1 = transfer_epsilon - fixed_rev18`;
-2. `C2 = transfer_epsilon - within_epsilon`;
-3. `C3 = transfer_epsilon - static_contextual`;
-4. `C4 = transfer_epsilon - placebo_context`.
+1. `C1 = transfer_contextual - fixed_rev18`;
+2. `C2 = transfer_contextual - within_recent6`;
+3. `C3 = transfer_contextual - static_contextual`;
+4. `C4 = transfer_contextual - placebo_context`.
 
-Because policies are replayed over the same episodes, contrasts are paired at the episode level. Exploration randomness is fixed across controllers where structurally possible by deriving all streams from one private validation root.
+Because policies are replayed over the same episodes, contrasts are paired at the episode level. Tie-breaking and bootstrap randomness are derived from one private validation root.
 
 ## 9. Statistical inference
 
@@ -209,7 +211,7 @@ Before computing any validation-cohort outcome matrix:
 5. development integrity tests must pass exactly;
 6. the official validation is run once under the frozen root.
 
-The private root seeds exploration streams, placebo permutations, and bootstrap indices. It is never committed. If a bug is discovered after outcome inspection, the contaminated run is archived as failed provenance and any correction is a separately labeled audit, not a silent replacement.
+The private root seeds deterministic tie-breaking, placebo permutations, and bootstrap indices. It is never committed. If a bug is discovered after outcome inspection, the contaminated run is archived as failed provenance and any correction is a separately labeled audit, not a silent replacement.
 
 ## 12. Required integrity tests
 
@@ -222,7 +224,7 @@ Before validation, the implementation must pass:
 5. monthly batch-order invariance tests;
 6. no validation-cohort outcome file exists before the commitment checkpoint;
 7. data-manifest and raw-archive hash verification;
-8. explicit audit that no unchosen-validation outcome is exposed to any non-oracle controller.
+8. explicit audit that completed prior outcomes for all actions are available only after their episode close, and no current/future validation outcome is exposed to any non-oracle controller.
 
 ## 13. Known limitations accepted in advance
 
@@ -232,3 +234,4 @@ Before validation, the implementation must pass:
 - Rank IC is not profitability and ignores costs/execution.
 - Liquidity/volume relationships may reflect compensation for liquidity provision, microstructure artifacts, or changing market composition.
 - The action menu is intentionally small and linear/simple; PASS would not imply superiority of rich ML or deep models.
+- FMRB-1 does not test costly experiment allocation. Because these pipelines are cheap to evaluate, complete causal feedback is the honest baseline; budgeted deep experiment selection must be tested separately.
