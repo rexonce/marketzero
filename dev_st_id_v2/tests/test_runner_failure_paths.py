@@ -202,7 +202,7 @@ def test_manifest_failure_after_success_is_invalidated_everywhere(tmp_path, monk
 
 def test_invalid_classification_fallback_can_never_complete(tmp_path, monkeypatch):
     _patch_controlled_success_path(monkeypatch)
-    monkeypatch.setattr(runner, "classification_file_valid", lambda path: False)
+    monkeypatch.setattr(runner, "classification_file_valid", lambda path, **kwargs: False)
     output = tmp_path / "run"
     result = runner.run_all(FROZEN, output, LOCK)
     assert result["status"] == "INCONCLUSIVE-HARNESS"
@@ -342,3 +342,78 @@ def test_placebo_provenance_cause_is_registered_before_io_failure(monkeypatch):
         failure["label"] == "PROTOCOL-INVALID" and failure["evidence"]["type"] == "placebo_provenance_failure"
         for failure in registry
     )
+
+
+def test_classification_validator_rejects_payload_inconsistent_with_terminal_state(tmp_path):
+    successful_payload = {
+        "integrity": "PASS",
+        "identifiability": {"example": True},
+        "timing": {"target": "EARLY"},
+        "structural_status": {"example": "UNKNOWN"},
+        "direction": "INCONCLUSIVE",
+        "magnitude": "NOT-ESTABLISHED",
+        "failure_causes": [],
+        "failure_evidence": [],
+        "artifact_validity": {"analysis_outputs_valid": True, "reason": "fixture"},
+    }
+    path = tmp_path / "classification.json"
+    runner.write_json(path, successful_payload)
+    assert not runner.classification_file_valid(
+        path,
+        expected_payload=successful_payload,
+        expected_status="INCONCLUSIVE-HARNESS",
+        failure_causes=["INCONCLUSIVE-HARNESS"],
+        failure_registry=[{"label": "INCONCLUSIVE-HARNESS", "location": "fixture", "evidence": {}}],
+    )
+
+
+def test_classification_payload_comparison_is_type_sensitive(tmp_path):
+    expected = {
+        "integrity": "PASS",
+        "identifiability": {"timing_fields": {"first_legal_information_time": 1}},
+        "timing": {"target": "EARLY"},
+        "structural_status": {"example": "UNKNOWN"},
+        "direction": "INCONCLUSIVE",
+        "magnitude": "NOT-ESTABLISHED",
+        "failure_causes": [],
+        "failure_evidence": [],
+        "artifact_validity": {"analysis_outputs_valid": True, "reason": "fixture"},
+    }
+    mutated = json.loads(json.dumps(expected))
+    mutated["identifiability"]["timing_fields"]["first_legal_information_time"] = True
+    path = tmp_path / "classification.json"
+    runner.write_json(path, mutated)
+    assert json.loads(path.read_text(encoding="utf-8")) == expected
+    assert not runner.classification_file_valid(
+        path,
+        expected_payload=expected,
+        expected_status="COMPLETED",
+        failure_causes=[],
+        failure_registry=[],
+    )
+
+
+@pytest.mark.parametrize("field,bad_value", [("direction", []), ("direction", {}), ("magnitude", []), ("magnitude", {})])
+def test_classification_validator_rejects_unhashable_label_types_without_exception(tmp_path, field, bad_value):
+    expected = {
+        "integrity": "PASS",
+        "identifiability": {"example": True},
+        "timing": {"target": "EARLY"},
+        "structural_status": {"example": "UNKNOWN"},
+        "direction": "INCONCLUSIVE",
+        "magnitude": "NOT-ESTABLISHED",
+        "failure_causes": [],
+        "failure_evidence": [],
+        "artifact_validity": {"analysis_outputs_valid": True, "reason": "fixture"},
+    }
+    malformed = json.loads(json.dumps(expected))
+    malformed[field] = bad_value
+    path = tmp_path / "classification.json"
+    runner.write_json(path, malformed)
+    assert runner.classification_file_valid(
+        path,
+        expected_payload=expected,
+        expected_status="COMPLETED",
+        failure_causes=[],
+        failure_registry=[],
+    ) is False

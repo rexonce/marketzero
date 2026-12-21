@@ -1041,6 +1041,21 @@ def ensure_finalization_dirs(output_dir: Path) -> None:
         (output_dir / subdir).mkdir(parents=True, exist_ok=True)
 
 
+def json_type_sensitive_equal(actual, expected) -> bool:
+    """Recursive equality for JSON-like values that does not collapse bool/int/float types."""
+    if type(actual) is not type(expected):
+        return False
+    if isinstance(expected, dict):
+        if set(actual.keys()) != set(expected.keys()):
+            return False
+        return all(json_type_sensitive_equal(actual[key], expected[key]) for key in expected)
+    if isinstance(expected, list):
+        if len(actual) != len(expected):
+            return False
+        return all(json_type_sensitive_equal(a, b) for a, b in zip(actual, expected))
+    return actual == expected
+
+
 def classification_file_valid(
     path: Path,
     *,
@@ -1049,7 +1064,7 @@ def classification_file_valid(
     failure_causes: List[str] | None = None,
     failure_registry: List[dict] | None = None,
 ) -> bool:
-    """Structural and semantic classification validation tied to runner state."""
+    """Structural, semantic and type-sensitive classification validation tied to runner state."""
     if not path.exists() or not path.is_file():
         return False
     try:
@@ -1062,22 +1077,48 @@ def classification_file_valid(
     if not isinstance(data["failure_causes"], list) or not isinstance(data["failure_evidence"], list):
         return False
     artifact_validity = data["artifact_validity"]
-    if not isinstance(artifact_validity, dict) or not isinstance(artifact_validity.get("analysis_outputs_valid"), bool):
+    if not isinstance(artifact_validity, dict) or type(artifact_validity.get("analysis_outputs_valid")) is not bool:
         return False
-
-    if expected_payload is not None:
-        return data == jsonable(expected_payload)
 
     if expected_status == "COMPLETED":
-        return False
-    if artifact_validity["analysis_outputs_valid"] is not False:
-        return False
-    for key in ("identifiability", "timing", "structural_status", "direction", "magnitude"):
-        if data[key] is not None:
+        if expected_payload is None:
             return False
-    if failure_causes is not None and data["failure_causes"] != list(failure_causes):
+        if data["integrity"] != "PASS":
+            return False
+        if artifact_validity["analysis_outputs_valid"] is not True:
+            return False
+        if data["failure_causes"] != [] or data["failure_evidence"] != []:
+            return False
+        if not isinstance(data["identifiability"], dict):
+            return False
+        if not isinstance(data["timing"], dict):
+            return False
+        if not isinstance(data["structural_status"], dict):
+            return False
+        if not isinstance(data["direction"], str) or data["direction"] not in {"POSITIVE", "NEGATIVE", "INCONCLUSIVE"}:
+            return False
+        if not isinstance(data["magnitude"], str) or data["magnitude"] not in {"POSITIVE-PRACTICAL", "NEGATIVE-PRACTICAL", "EVIDENCE-OF-NEGLIGIBLE", "NOT-ESTABLISHED"}:
+            return False
+    else:
+        if artifact_validity["analysis_outputs_valid"] is not False:
+            return False
+        for key in ("identifiability", "timing", "structural_status", "direction", "magnitude"):
+            if data[key] is not None:
+                return False
+        if not data["failure_causes"]:
+            return False
+        if expected_status in {"LEAKAGE-INVALID", "PROTOCOL-INVALID", "INCONCLUSIVE-HARNESS"}:
+            if data["integrity"] != expected_status:
+                return False
+        elif expected_status in {"CALIBRATION-FAIL", "CALIBRATION-UNCERTAIN"}:
+            if data["integrity"] != "PASS":
+                return False
+
+    if failure_causes is not None and not json_type_sensitive_equal(data["failure_causes"], list(failure_causes)):
         return False
-    if failure_registry is not None and data["failure_evidence"] != jsonable(failure_registry):
+    if failure_registry is not None and not json_type_sensitive_equal(data["failure_evidence"], jsonable(failure_registry)):
+        return False
+    if expected_payload is not None and not json_type_sensitive_equal(data, jsonable(expected_payload)):
         return False
     return True
 
