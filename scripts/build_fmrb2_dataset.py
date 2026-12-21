@@ -73,7 +73,12 @@ def _secure_default_cache() -> Path:
     return path
 
 
-def build(n_jobs: int = 4, skip_download: bool = False, download_cache: Path | None = None) -> dict:
+def build(
+    n_jobs: int = 4,
+    skip_download: bool = False,
+    download_cache: Path | None = None,
+    force_rebuild: bool = False,
+) -> dict:
     tmp = download_cache or _secure_default_cache()
     tmp.mkdir(parents=True, exist_ok=True)
     try:
@@ -103,12 +108,10 @@ def build(n_jobs: int = 4, skip_download: bool = False, download_cache: Path | N
     included: list[str] = []
     excluded: dict[str, list[str]] = {}
 
-    for sym in DEVELOPMENT_ASSETS:
-        src = SOURCE_CACHE / cache_name(sym)
-        dst = OUT_DIR / cache_name(sym)
-        rows, first, last = truncate_write(src, dst)
-        entries[sym] = {"sha256": sha256_file(dst), "rows": rows, "first": first, "last": last, "role": "development"}
-
+    # Audit the complete frozen validation cohort before touching canonical
+    # outputs. A single failed candidate must not leave a partially rebuilt
+    # dataset beside the old immutable manifest.
+    validation_sources: dict[str, Path] = {}
     for sym in VALIDATION_CANDIDATES:
         src = tmp / cache_name(sym)
         if not src.exists():
@@ -117,15 +120,32 @@ def build(n_jobs: int = 4, skip_download: bool = False, download_cache: Path | N
         ok, reasons, stats = audit_candidate_quality(df)
         quality[sym] = {"included": ok, "reasons": reasons, **stats}
         if ok:
-            dst = OUT_DIR / cache_name(sym)
-            rows, first, last = truncate_write(src, dst)
-            entries[sym] = {"sha256": sha256_file(dst), "rows": rows, "first": first, "last": last, "role": "validation"}
+            validation_sources[sym] = src
             included.append(sym)
         else:
             excluded[sym] = reasons
 
     if excluded:
         raise RuntimeError(f"frozen validation cohort failed quality audit; no substitution is permitted: {excluded}")
+
+    canonical_exists = MANIFEST_PATH.exists() or (OUT_DIR.exists() and any(OUT_DIR.glob("*.csv")))
+    if canonical_exists and not force_rebuild:
+        raise FileExistsError(
+            "canonical FMRB-2 dataset already exists; refusing to overwrite immutable evidence. "
+            "Use --force-rebuild only after explicit provenance review."
+        )
+
+    for sym in DEVELOPMENT_ASSETS:
+        src = SOURCE_CACHE / cache_name(sym)
+        dst = OUT_DIR / cache_name(sym)
+        rows, first, last = truncate_write(src, dst)
+        entries[sym] = {"sha256": sha256_file(dst), "rows": rows, "first": first, "last": last, "role": "development"}
+
+    for sym in VALIDATION_CANDIDATES:
+        src = validation_sources[sym]
+        dst = OUT_DIR / cache_name(sym)
+        rows, first, last = truncate_write(src, dst)
+        entries[sym] = {"sha256": sha256_file(dst), "rows": rows, "first": first, "last": last, "role": "validation"}
 
     manifest = {
         "protocol": PROTOCOL_VERSION,
@@ -148,8 +168,9 @@ def main() -> None:
     ap.add_argument("--jobs", type=int, default=4)
     ap.add_argument("--skip-download", action="store_true")
     ap.add_argument("--download-cache", type=Path, default=None)
+    ap.add_argument("--force-rebuild", action="store_true")
     args = ap.parse_args()
-    manifest = build(args.jobs, args.skip_download, args.download_cache)
+    manifest = build(args.jobs, args.skip_download, args.download_cache, args.force_rebuild)
     print(json.dumps({
         "included": len(manifest["included_validation_assets"]),
         "excluded": len(manifest["excluded_validation_assets"]),
