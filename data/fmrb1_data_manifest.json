@@ -1,0 +1,765 @@
+{
+  "created_utc": "2026-12-21T03:16:13.076258+00:00",
+  "download_seconds": {},
+  "excluded_validation_assets": {
+    "FTMUSDT": [
+      "coverage 0.67489 below 0.98",
+      "gap 3202 bars exceeds 12",
+      "episode coverage 0.00000 below 0.90"
+    ],
+    "GLMRUSDT": [
+      "gap 65 bars exceeds 12"
+    ],
+    "IMXUSDT": [
+      "gap 57 bars exceeds 12"
+    ],
+    "MKRUSDT": [
+      "coverage 0.82410 below 0.98",
+      "gap 1732 bars exceeds 12",
+      "episode coverage 0.00000 below 0.90"
+    ]
+  },
+  "files": {
+    "AAVEUSDT": {
+      "first": "2020-10-15 00:00:00",
+      "last": "2026-06-30 20:00:00",
+      "role": "development",
+      "rows": 12510,
+      "sha256": "d47e454f9aa875b3efcef462a43b434a2ac37bdaabdd35c5d4ba786c041250ca"
+    },
+    "ADAUSDT": {
+      "first": "2020-01-01 00:00:00",
+      "last": "2026-06-30 20:00:00",
+      "role": "development",
+      "rows": 14237,
+      "sha256": "6168249f23743247b5f9332ef6b137f0afe8769c147b6e07ca4a172046fa55c1"
+    },
+    "ALGOUSDT": {
+      "first": "2022-01-01 00:00:00",
+      "last": "2026-06-30 20:00:00",
+      "role": "validation",
+      "rows": 9852,
+      "sha256": "01d7f73284205469f93ac4f6a0b759330c2e3c74715a80809321d4375ff3fd8e"
+    },
+    "ATOMUSDT": {
+      "first": "2020-01-01 00:00:00",
+      "last": "2026-06-30 20:00:00",
+      "role": "development",
+      "rows": 14237,
+      "sha256": "9c11e62525ddec9e43e86bdcffbea2d68326d7b3a3495bd1744e1bf5df81941c"
+    },
+    "AVAXUSDT": {
+      "first": "2020-09-22 04:00:00",
+      "last": "2026-06-30 20:00:00",
+      "role": "development",
+      "rows": 12647,
+      "sha256": "619689f21ff1ad11f2ed9388a0492bc2cd4ec5e78b5d8ef6587a33fad3807be9"
+    },
+    "AXSUSDT": {
+      "first": "2022-01-01 00:00:00",
+      "last": "2026-06-30 20:00:00",
+      "role": "validation",
+      "rows": 9852,
+      "sha256": "bb07b7d77d5aef773753d260308e40e276169856bfca2316e515137969e369ce"
+    },
+    "BATUSDT": {
+      "first": "2022-01-01 00:00:00",
+      "last": "2026-06-30 20:00:00",
+      "role": "validation",
+      "rows": 9852,
+      "sha256": "e62a0db1baaa3d3362ae7bc4ba77cf96d466a31b0411aa19c55ed89605229720"
+    },
+    "BCHUSDT": {
+      "first": "2022-01-01 00:00:00",
+      "last": "2026-06-30 20:00:00",
+      "role": "validation",
+      "rows": 9852,
+      "sha256": "b1ae880a606c5f5fb9b338201f955ee353eb12defac4c6f9514b6930531d6dc0"
+    },
+    "BNBUSDT": {
+      "first": "2020-01-01 00:00:00",
+      "last": "2026-06-30 20:00:00",
+      "role": "development",
+      "rows": 14237,
+      "sha256": "dbd27e9889212bbcf64dc2117fdd830330bde5af42b611b828fcbf8560f8d62e"
+    },
+    "BTCUSDT": {
+      "first": "2020-01-01 00:00:00",
+      "last": "2026-06-30 20:00:00",
+      "role": "development",
+      "rows": 14237,
+      "sha256": "d4330f9f4ac47d8b41af82fd050e90954835d111ebf52c00ac434da758528b8f"
+    },
+    "CELOUSDT": {
+      "first": "2022-01-01 00:00:00",
+      "last": "2026-06-30 20:00:00",
+      "role": "validation",
+      "rows": 9852,
+      "sha256": "9d50b980a4b08de0ff5dd662e5add3e18083edf72514028518cbd4b6e796a0cc"
+    },
+    "CHZUSDT": {
+      "first": "2022-01-01 00:00:00",
+      "last": "2026-06-30 20:00:00",
+      "role": "validation",
+      "rows": 9852,
+      "sha256": "48b25c7de799e7dfc6e0ce080daa854d500fee0818c5919aba45877740453a42"
+    },
+    "COMPUSDT": {
+      "first": "2022-01-01 00:00:00",
+      "last": "2026-06-30 20:00:00",
+      "role": "validation",
+      "rows": 9852,
+      "sha256": "c6e4be775a03150c8e4fe69efcd12f9cd049a9f66a395a0427d7fb7bc4fe3d74"
+    },
+    "CRVUSDT": {
+      "first": "2022-01-01 00:00:00",
+      "last": "2026-06-30 20:00:00",
+      "role": "validation",
+      "rows": 9852,
+      "sha256": "5fd99ae71e8ce39435cdd478565f0c541c4849ab45787def8ca8615acf0af9fd"
+    },
+    "DASHUSDT": {
+      "first": "2022-01-01 00:00:00",
+      "last": "2026-06-30 20:00:00",
+      "role": "validation",
+      "rows": 9852,
+      "sha256": "fa31822f1847494fc392074f141679bb631adf172b273ebcda21a8eb6cbf92b9"
+    },
+    "DOGEUSDT": {
+      "first": "2020-01-01 00:00:00",
+      "last": "2026-06-30 20:00:00",
+      "role": "development",
+      "rows": 14237,
+      "sha256": "8746b6a7a336c8cee96bb97eb88f6ad3e88f71a18c71086fc41f261fe1d5d0a5"
+    },
+    "DOTUSDT": {
+      "first": "2020-08-18 20:00:00",
+      "last": "2026-06-30 20:00:00",
+      "role": "development",
+      "rows": 12853,
+      "sha256": "266c7cba32610e1bc9009b7c58fc2c5116e9a8141bffc0dc68ca9f17e011eaf9"
+    },
+    "DYDXUSDT": {
+      "first": "2022-01-01 00:00:00",
+      "last": "2026-06-30 20:00:00",
+      "role": "validation",
+      "rows": 9852,
+      "sha256": "cb2d21e0dec336b7c60f62ea2980d278ec0262ad151bcf6ed29747f87cc627e5"
+    },
+    "ENJUSDT": {
+      "first": "2022-01-01 00:00:00",
+      "last": "2026-06-30 20:00:00",
+      "role": "validation",
+      "rows": 9852,
+      "sha256": "1ad183113c7731fd190390d0067458cda87b5fc8805d4c74699dfa7a8eb07413"
+    },
+    "ENSUSDT": {
+      "first": "2022-01-01 00:00:00",
+      "last": "2026-06-30 20:00:00",
+      "role": "validation",
+      "rows": 9852,
+      "sha256": "eb9f802cb71961fbb8a7b29193c9c371747081fb0af1a994439f612e88fdecc8"
+    },
+    "ETCUSDT": {
+      "first": "2020-01-01 00:00:00",
+      "last": "2026-06-30 20:00:00",
+      "role": "development",
+      "rows": 14237,
+      "sha256": "c6efd65a22aa1b35cddf39f9f1b4261152d1a6f29c6fa1364dbadab095b704ae"
+    },
+    "ETHUSDT": {
+      "first": "2020-01-01 00:00:00",
+      "last": "2026-06-30 20:00:00",
+      "role": "development",
+      "rows": 14237,
+      "sha256": "ee8fbbc9bfb30c10674ac022919915fae566f4b4b084908dfeb048ff4887ba50"
+    },
+    "FETUSDT": {
+      "first": "2022-01-01 00:00:00",
+      "last": "2026-06-30 20:00:00",
+      "role": "validation",
+      "rows": 9852,
+      "sha256": "f37cb429fe48b744e6a9263949e9c08303e7e801b8c5ac305feee163e72c369b"
+    },
+    "FILUSDT": {
+      "first": "2022-01-01 00:00:00",
+      "last": "2026-06-30 20:00:00",
+      "role": "validation",
+      "rows": 9852,
+      "sha256": "b5389f3b5fcc33ce3046129a94240049b64d09b65dbae201ebc50f471fa55fd3"
+    },
+    "FLOWUSDT": {
+      "first": "2022-01-01 00:00:00",
+      "last": "2026-06-30 20:00:00",
+      "role": "validation",
+      "rows": 9852,
+      "sha256": "0057bb5b7d3445b83c8f377c72f8694cb1e62f48616688fc9292ff9706c2686c"
+    },
+    "GALAUSDT": {
+      "first": "2022-01-01 00:00:00",
+      "last": "2026-06-30 20:00:00",
+      "role": "validation",
+      "rows": 9852,
+      "sha256": "0d85d6c9ffb260f7103832f33819523107da23db68b2009d813ad7e782bb8fd0"
+    },
+    "GRTUSDT": {
+      "first": "2022-01-01 00:00:00",
+      "last": "2026-06-30 20:00:00",
+      "role": "validation",
+      "rows": 9852,
+      "sha256": "cccb7ead6778aa35faa9c0bf6d97bb94e4445093e91c29fd0958b313e42e6ba0"
+    },
+    "HBARUSDT": {
+      "first": "2022-01-01 00:00:00",
+      "last": "2026-06-30 20:00:00",
+      "role": "validation",
+      "rows": 9852,
+      "sha256": "aa9b2fd78a86b64ec5b99310574609c96510e06fe6a36e2ebf9262f9b4e98b69"
+    },
+    "ICPUSDT": {
+      "first": "2022-01-01 00:00:00",
+      "last": "2026-06-30 20:00:00",
+      "role": "validation",
+      "rows": 9852,
+      "sha256": "52361faccb50f97695ad117e4f5fc071732ed9b120ccc72c5386f4ad3e3e5ea1"
+    },
+    "INJUSDT": {
+      "first": "2022-01-01 00:00:00",
+      "last": "2026-06-30 20:00:00",
+      "role": "validation",
+      "rows": 9852,
+      "sha256": "c061e1c74e821948ea7697dfd58a28f8406d974daafe2f66748f16880e96d27d"
+    },
+    "IOTAUSDT": {
+      "first": "2022-01-01 00:00:00",
+      "last": "2026-06-30 20:00:00",
+      "role": "validation",
+      "rows": 9852,
+      "sha256": "45082e7f7f54e91374a7881860e0a35cf826db06bfd583ccc37f68ad57bcd3d0"
+    },
+    "KAVAUSDT": {
+      "first": "2022-01-01 00:00:00",
+      "last": "2026-06-30 20:00:00",
+      "role": "validation",
+      "rows": 9852,
+      "sha256": "f3641036f66ae5f1f4c852679400adfd52ebc02517861b17ec7f891b9cc1ab07"
+    },
+    "KSMUSDT": {
+      "first": "2022-01-01 00:00:00",
+      "last": "2026-06-30 20:00:00",
+      "role": "validation",
+      "rows": 9852,
+      "sha256": "a2de4aa93799f63feed53072d1aa3bfa2db7521a4a39f7aa43e098cc4b265084"
+    },
+    "LINKUSDT": {
+      "first": "2020-01-01 00:00:00",
+      "last": "2026-06-30 20:00:00",
+      "role": "development",
+      "rows": 14237,
+      "sha256": "fba2f3f32fb7400a86068df3d7f7dcdc5ca13e52b96a7698cfcf90d5d6a90983"
+    },
+    "LTCUSDT": {
+      "first": "2020-01-01 00:00:00",
+      "last": "2026-06-30 20:00:00",
+      "role": "development",
+      "rows": 14237,
+      "sha256": "53631aa88985f50658305568c4fad17fe6de1d552a7c68a7340b72ee90b835a2"
+    },
+    "MANAUSDT": {
+      "first": "2022-01-01 00:00:00",
+      "last": "2026-06-30 20:00:00",
+      "role": "validation",
+      "rows": 9852,
+      "sha256": "1d73e223a360966c9539e6bc6ba705cab734cbd0d21d97f16ca70066de7c83f0"
+    },
+    "NEARUSDT": {
+      "first": "2022-01-01 00:00:00",
+      "last": "2026-06-30 20:00:00",
+      "role": "validation",
+      "rows": 9852,
+      "sha256": "e398512403e68e6ce5ffce4e817f994409805a289390f52c2d94d3a442bfd5e5"
+    },
+    "NEOUSDT": {
+      "first": "2020-01-01 00:00:00",
+      "last": "2026-06-30 20:00:00",
+      "role": "development",
+      "rows": 14237,
+      "sha256": "c29f3548e8fdb82e40ea57ed8ac675ab9df694898d646d80d99a448e517ebe53"
+    },
+    "QTUMUSDT": {
+      "first": "2022-01-01 00:00:00",
+      "last": "2026-06-30 20:00:00",
+      "role": "validation",
+      "rows": 9852,
+      "sha256": "a916e59394ce5ab23ca7d2c47cb52f2af9d0e6c98d749e0cacb09d33e5122959"
+    },
+    "SANDUSDT": {
+      "first": "2022-01-01 00:00:00",
+      "last": "2026-06-30 20:00:00",
+      "role": "validation",
+      "rows": 9852,
+      "sha256": "9f26e33a38d69b69b6663a53deb8cea303c33b41964c14847332a8e2bdbd60e4"
+    },
+    "SNXUSDT": {
+      "first": "2022-01-01 00:00:00",
+      "last": "2026-06-30 20:00:00",
+      "role": "validation",
+      "rows": 9852,
+      "sha256": "417033a6d462efc02e35fd98866f1d47fcf897d42c4597fb7f61698014deb1dd"
+    },
+    "SOLUSDT": {
+      "first": "2020-08-11 04:00:00",
+      "last": "2026-06-30 20:00:00",
+      "role": "development",
+      "rows": 12899,
+      "sha256": "a5a80adaf1b4f06034f6ce86efd6de886db3022f0d601e5b3783b677cb4adec4"
+    },
+    "STORJUSDT": {
+      "first": "2022-01-01 00:00:00",
+      "last": "2026-06-30 20:00:00",
+      "role": "validation",
+      "rows": 9852,
+      "sha256": "7bb27571fd0a21978e227e36df7ee0c2a12655631f43cceacba543a78bea8ebc"
+    },
+    "THETAUSDT": {
+      "first": "2022-01-01 00:00:00",
+      "last": "2026-06-30 20:00:00",
+      "role": "validation",
+      "rows": 9852,
+      "sha256": "fbcb7bc39823f7e0c1dd6c76e50b4a7b8ac8fafc0a066070bb5bd6b21e06de80"
+    },
+    "TRXUSDT": {
+      "first": "2020-01-01 00:00:00",
+      "last": "2026-06-30 20:00:00",
+      "role": "development",
+      "rows": 14237,
+      "sha256": "a8402703d6f226a2d7285449be3f639ea61577d8c2c1e9b6842f9cd644c8b9e0"
+    },
+    "UNIUSDT": {
+      "first": "2020-09-17 00:00:00",
+      "last": "2026-06-30 20:00:00",
+      "role": "development",
+      "rows": 12678,
+      "sha256": "54380a5fadfacc8fb5a8ea9ff798b649ed0701d85556d1073ea4fdc78a6fc2a1"
+    },
+    "VETUSDT": {
+      "first": "2022-01-01 00:00:00",
+      "last": "2026-06-30 20:00:00",
+      "role": "validation",
+      "rows": 9852,
+      "sha256": "8af6aea79b701331797825db71105e083c70e2cea66dff917031563957af4ffb"
+    },
+    "XLMUSDT": {
+      "first": "2020-01-01 00:00:00",
+      "last": "2026-06-30 20:00:00",
+      "role": "development",
+      "rows": 14237,
+      "sha256": "eb5c86c9f5b43775a99df0980a81a67482762d330b63e14828173222838c5250"
+    },
+    "XRPUSDT": {
+      "first": "2020-01-01 00:00:00",
+      "last": "2026-06-30 20:00:00",
+      "role": "development",
+      "rows": 14237,
+      "sha256": "168026c2eb4ea7b2dddb077bb4b32843bc502275604339acfb0f49f57c87f14c"
+    },
+    "XTZUSDT": {
+      "first": "2022-01-01 00:00:00",
+      "last": "2026-06-30 20:00:00",
+      "role": "validation",
+      "rows": 9852,
+      "sha256": "99bfd858684b2bbbd26b01f2ded0cd0c81b85feaf8fc0669ecfb590585ef5876"
+    },
+    "YFIUSDT": {
+      "first": "2022-01-01 00:00:00",
+      "last": "2026-06-30 20:00:00",
+      "role": "validation",
+      "rows": 9852,
+      "sha256": "69dc868116d68f426a67d7f0fdc82f6bc629203f732f41ecc5551fe37c07e5f4"
+    },
+    "ZECUSDT": {
+      "first": "2022-01-01 00:00:00",
+      "last": "2026-06-30 20:00:00",
+      "role": "validation",
+      "rows": 9852,
+      "sha256": "1feea7e5efa39409de536cfa4f3a37c073d0486da3bd5bdb04149cfd9ff165e5"
+    },
+    "ZRXUSDT": {
+      "first": "2022-01-01 00:00:00",
+      "last": "2026-06-30 20:00:00",
+      "role": "validation",
+      "rows": 9852,
+      "sha256": "733cc62f1f5caad4667ec22314aaf35a6a31a102a1ce48d3b77d358b570f827f"
+    }
+  },
+  "grid_end_exclusive": "2026-07-01",
+  "grid_start": "2020-01-01",
+  "included_validation_assets": [
+    "ALGOUSDT",
+    "AXSUSDT",
+    "BATUSDT",
+    "BCHUSDT",
+    "CELOUSDT",
+    "CHZUSDT",
+    "COMPUSDT",
+    "CRVUSDT",
+    "DASHUSDT",
+    "DYDXUSDT",
+    "ENJUSDT",
+    "ENSUSDT",
+    "FETUSDT",
+    "FILUSDT",
+    "FLOWUSDT",
+    "GALAUSDT",
+    "GRTUSDT",
+    "HBARUSDT",
+    "ICPUSDT",
+    "INJUSDT",
+    "IOTAUSDT",
+    "KAVAUSDT",
+    "KSMUSDT",
+    "MANAUSDT",
+    "NEARUSDT",
+    "QTUMUSDT",
+    "SANDUSDT",
+    "SNXUSDT",
+    "STORJUSDT",
+    "THETAUSDT",
+    "VETUSDT",
+    "XTZUSDT",
+    "YFIUSDT",
+    "ZECUSDT",
+    "ZRXUSDT"
+  ],
+  "protocol": "FMRB1-CAX-SCIENCE-v1.1",
+  "quality": {
+    "ALGOUSDT": {
+      "coverage": 0.9998984977669508,
+      "included": true,
+      "max_gap_bars": 1,
+      "min_episode_coverage": 1.0,
+      "reasons": [],
+      "rows": 9851
+    },
+    "AXSUSDT": {
+      "coverage": 0.9998984977669508,
+      "included": true,
+      "max_gap_bars": 1,
+      "min_episode_coverage": 1.0,
+      "reasons": [],
+      "rows": 9851
+    },
+    "BATUSDT": {
+      "coverage": 0.9998984977669508,
+      "included": true,
+      "max_gap_bars": 1,
+      "min_episode_coverage": 1.0,
+      "reasons": [],
+      "rows": 9851
+    },
+    "BCHUSDT": {
+      "coverage": 0.9998984977669508,
+      "included": true,
+      "max_gap_bars": 1,
+      "min_episode_coverage": 1.0,
+      "reasons": [],
+      "rows": 9851
+    },
+    "CELOUSDT": {
+      "coverage": 0.9998984977669508,
+      "included": true,
+      "max_gap_bars": 1,
+      "min_episode_coverage": 1.0,
+      "reasons": [],
+      "rows": 9851
+    },
+    "CHZUSDT": {
+      "coverage": 0.9998984977669508,
+      "included": true,
+      "max_gap_bars": 1,
+      "min_episode_coverage": 1.0,
+      "reasons": [],
+      "rows": 9851
+    },
+    "COMPUSDT": {
+      "coverage": 0.9998984977669508,
+      "included": true,
+      "max_gap_bars": 1,
+      "min_episode_coverage": 1.0,
+      "reasons": [],
+      "rows": 9851
+    },
+    "CRVUSDT": {
+      "coverage": 0.9998984977669508,
+      "included": true,
+      "max_gap_bars": 1,
+      "min_episode_coverage": 1.0,
+      "reasons": [],
+      "rows": 9851
+    },
+    "DASHUSDT": {
+      "coverage": 0.9998984977669508,
+      "included": true,
+      "max_gap_bars": 1,
+      "min_episode_coverage": 1.0,
+      "reasons": [],
+      "rows": 9851
+    },
+    "DYDXUSDT": {
+      "coverage": 0.9998984977669508,
+      "included": true,
+      "max_gap_bars": 1,
+      "min_episode_coverage": 1.0,
+      "reasons": [],
+      "rows": 9851
+    },
+    "ENJUSDT": {
+      "coverage": 0.9998984977669508,
+      "included": true,
+      "max_gap_bars": 1,
+      "min_episode_coverage": 1.0,
+      "reasons": [],
+      "rows": 9851
+    },
+    "ENSUSDT": {
+      "coverage": 0.9998984977669508,
+      "included": true,
+      "max_gap_bars": 1,
+      "min_episode_coverage": 1.0,
+      "reasons": [],
+      "rows": 9851
+    },
+    "FETUSDT": {
+      "coverage": 0.9998984977669508,
+      "included": true,
+      "max_gap_bars": 1,
+      "min_episode_coverage": 1.0,
+      "reasons": [],
+      "rows": 9851
+    },
+    "FILUSDT": {
+      "coverage": 0.9998984977669508,
+      "included": true,
+      "max_gap_bars": 1,
+      "min_episode_coverage": 1.0,
+      "reasons": [],
+      "rows": 9851
+    },
+    "FLOWUSDT": {
+      "coverage": 0.9998984977669508,
+      "included": true,
+      "max_gap_bars": 1,
+      "min_episode_coverage": 1.0,
+      "reasons": [],
+      "rows": 9851
+    },
+    "FTMUSDT": {
+      "coverage": 0.6748883475436459,
+      "included": false,
+      "max_gap_bars": 3202,
+      "min_episode_coverage": 0.0,
+      "reasons": [
+        "coverage 0.67489 below 0.98",
+        "gap 3202 bars exceeds 12",
+        "episode coverage 0.00000 below 0.90"
+      ],
+      "rows": 6649
+    },
+    "GALAUSDT": {
+      "coverage": 0.9998984977669508,
+      "included": true,
+      "max_gap_bars": 1,
+      "min_episode_coverage": 1.0,
+      "reasons": [],
+      "rows": 9851
+    },
+    "GLMRUSDT": {
+      "coverage": 0.9934023548518067,
+      "included": false,
+      "max_gap_bars": 65,
+      "min_episode_coverage": 1.0,
+      "reasons": [
+        "gap 65 bars exceeds 12"
+      ],
+      "rows": 9787
+    },
+    "GRTUSDT": {
+      "coverage": 0.9998984977669508,
+      "included": true,
+      "max_gap_bars": 1,
+      "min_episode_coverage": 1.0,
+      "reasons": [],
+      "rows": 9851
+    },
+    "HBARUSDT": {
+      "coverage": 0.9998984977669508,
+      "included": true,
+      "max_gap_bars": 1,
+      "min_episode_coverage": 1.0,
+      "reasons": [],
+      "rows": 9851
+    },
+    "ICPUSDT": {
+      "coverage": 0.9998984977669508,
+      "included": true,
+      "max_gap_bars": 1,
+      "min_episode_coverage": 1.0,
+      "reasons": [],
+      "rows": 9851
+    },
+    "IMXUSDT": {
+      "coverage": 0.9942143727161997,
+      "included": false,
+      "max_gap_bars": 57,
+      "min_episode_coverage": 1.0,
+      "reasons": [
+        "gap 57 bars exceeds 12"
+      ],
+      "rows": 9795
+    },
+    "INJUSDT": {
+      "coverage": 0.9998984977669508,
+      "included": true,
+      "max_gap_bars": 1,
+      "min_episode_coverage": 1.0,
+      "reasons": [],
+      "rows": 9851
+    },
+    "IOTAUSDT": {
+      "coverage": 0.9998984977669508,
+      "included": true,
+      "max_gap_bars": 1,
+      "min_episode_coverage": 1.0,
+      "reasons": [],
+      "rows": 9851
+    },
+    "KAVAUSDT": {
+      "coverage": 0.9998984977669508,
+      "included": true,
+      "max_gap_bars": 1,
+      "min_episode_coverage": 1.0,
+      "reasons": [],
+      "rows": 9851
+    },
+    "KSMUSDT": {
+      "coverage": 0.9998984977669508,
+      "included": true,
+      "max_gap_bars": 1,
+      "min_episode_coverage": 1.0,
+      "reasons": [],
+      "rows": 9851
+    },
+    "MANAUSDT": {
+      "coverage": 0.9998984977669508,
+      "included": true,
+      "max_gap_bars": 1,
+      "min_episode_coverage": 1.0,
+      "reasons": [],
+      "rows": 9851
+    },
+    "MKRUSDT": {
+      "coverage": 0.8240966301258628,
+      "included": false,
+      "max_gap_bars": 1732,
+      "min_episode_coverage": 0.0,
+      "reasons": [
+        "coverage 0.82410 below 0.98",
+        "gap 1732 bars exceeds 12",
+        "episode coverage 0.00000 below 0.90"
+      ],
+      "rows": 8119
+    },
+    "NEARUSDT": {
+      "coverage": 0.9998984977669508,
+      "included": true,
+      "max_gap_bars": 1,
+      "min_episode_coverage": 1.0,
+      "reasons": [],
+      "rows": 9851
+    },
+    "QTUMUSDT": {
+      "coverage": 0.9998984977669508,
+      "included": true,
+      "max_gap_bars": 1,
+      "min_episode_coverage": 1.0,
+      "reasons": [],
+      "rows": 9851
+    },
+    "SANDUSDT": {
+      "coverage": 0.9998984977669508,
+      "included": true,
+      "max_gap_bars": 1,
+      "min_episode_coverage": 1.0,
+      "reasons": [],
+      "rows": 9851
+    },
+    "SNXUSDT": {
+      "coverage": 0.9998984977669508,
+      "included": true,
+      "max_gap_bars": 1,
+      "min_episode_coverage": 1.0,
+      "reasons": [],
+      "rows": 9851
+    },
+    "STORJUSDT": {
+      "coverage": 0.9998984977669508,
+      "included": true,
+      "max_gap_bars": 1,
+      "min_episode_coverage": 1.0,
+      "reasons": [],
+      "rows": 9851
+    },
+    "THETAUSDT": {
+      "coverage": 0.9998984977669508,
+      "included": true,
+      "max_gap_bars": 1,
+      "min_episode_coverage": 1.0,
+      "reasons": [],
+      "rows": 9851
+    },
+    "VETUSDT": {
+      "coverage": 0.9998984977669508,
+      "included": true,
+      "max_gap_bars": 1,
+      "min_episode_coverage": 1.0,
+      "reasons": [],
+      "rows": 9851
+    },
+    "XTZUSDT": {
+      "coverage": 0.9998984977669508,
+      "included": true,
+      "max_gap_bars": 1,
+      "min_episode_coverage": 1.0,
+      "reasons": [],
+      "rows": 9851
+    },
+    "YFIUSDT": {
+      "coverage": 0.9998984977669508,
+      "included": true,
+      "max_gap_bars": 1,
+      "min_episode_coverage": 1.0,
+      "reasons": [],
+      "rows": 9851
+    },
+    "ZECUSDT": {
+      "coverage": 0.9998984977669508,
+      "included": true,
+      "max_gap_bars": 1,
+      "min_episode_coverage": 1.0,
+      "reasons": [],
+      "rows": 9851
+    },
+    "ZRXUSDT": {
+      "coverage": 0.9998984977669508,
+      "included": true,
+      "max_gap_bars": 1,
+      "min_episode_coverage": 1.0,
+      "reasons": [],
+      "rows": 9851
+    }
+  },
+  "quality_window": [
+    "2022-01-01",
+    "2026-07-01"
+  ]
+}
