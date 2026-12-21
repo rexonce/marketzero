@@ -149,3 +149,27 @@ def test_panel_converts_binance_open_time_to_close_time(tmp_path):
     panel = fmrb1.load_panel(tmp_path, [sym], start="2020-01-01", end="2020-01-02")
     close_times = panel.dates[np.isfinite(panel.close[:, 0])]
     assert list(close_times[:3]) == list(idx + pd.Timedelta(hours=4))
+
+
+def test_placebo_residual_rows_stay_in_permuted_world(monkeypatch):
+    rows = []
+    for i in range(20):
+        rows.append({
+            "asset": "BTCUSDT", "month": "2024-01", "action": "simple_rev18", "reward": 0.01,
+            **{f"ctx{k}": float(i * 10 + k) for k in range(1, 7)},
+        })
+    memory = pd.DataFrame(rows)
+    seen = {}
+    orig = fmrb1.fit_context_action_model
+
+    def spy(fit_rows, action):
+        seen[action] = fit_rows.copy()
+        return orig(fit_rows, action)
+
+    monkeypatch.setattr(fmrb1, "fit_context_action_model", spy)
+    contexts = memory.drop_duplicates("asset").copy()
+    fmrb1.context_scores(memory, contexts, placebo=True, placebo_seed=123)
+    got = seen["simple_rev18"][["ctx1"]].to_numpy().ravel()
+    original = memory["ctx1"].to_numpy()
+    assert not np.array_equal(got, original)
+    assert sorted(got) == sorted(original)
