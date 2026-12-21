@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import argparse
 import glob
+from bisect import bisect_left, bisect_right
 import itertools
 import json
 import sys
@@ -133,20 +134,13 @@ def load_live_tape(futures_paths: list[Path], spot_paths: list[Path], symbols: l
 
 
 def first_at_or_after(rows: list[dict], target_ms: int) -> dict | None:
-    for row in rows:
-        if int(row["ms"]) >= int(target_ms):
-            return row
-    return None
+    idx = bisect_left(rows, int(target_ms), key=lambda row: int(row["ms"]))
+    return rows[idx] if idx < len(rows) else None
 
 
 def latest_at_or_before(rows: list[dict], target_ms: int) -> dict | None:
-    best = None
-    for row in rows:
-        if int(row["ms"]) <= int(target_ms):
-            best = row
-        else:
-            break
-    return best
+    idx = bisect_right(rows, int(target_ms), key=lambda row: int(row["ms"])) - 1
+    return rows[idx] if idx >= 0 else None
 
 
 def expected_funding_settlements(entry_ms: int, end_ms: int, interval_ms: int = 8 * 3_600_000) -> list[int]:
