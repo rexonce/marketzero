@@ -12,3 +12,7 @@ data/fmrb2_crypto/*.csv text eol=lf
 data/fmrb2_data_manifest.json text eol=lf
 data/fmrb2_design/candidate_universe_audit.csv text eol=lf
 artifacts/fmrb2_development_integrity.json text eol=lf
+
+# FMRB-3 design hashes are defined over LF bytes exactly as generated.
+data/fmrb3_design/candidate_universe_audit.csv text eol=lf
+data/fmrb3_design/*.json text eol=lf

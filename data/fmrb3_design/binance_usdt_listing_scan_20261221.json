@@ -1,0 +1,2712 @@
+[
+  {
+    "symbol": "0GUSDT",
+    "first_ms": 1758528000000,
+    "first_utc": "2025-09-22T08:00:00+00:00"
+  },
+  {
+    "symbol": "1000CATUSDT",
+    "first_ms": 1734422400000,
+    "first_utc": "2024-12-17T08:00:00+00:00"
+  },
+  {
+    "symbol": "1000CHEEMSUSDT",
+    "first_ms": 1739088000000,
+    "first_utc": "2025-02-09T08:00:00+00:00"
+  },
+  {
+    "symbol": "1000SATSUSDT",
+    "first_ms": 1702382400000,
+    "first_utc": "2023-12-12T12:00:00+00:00"
+  },
+  {
+    "symbol": "1INCHUSDT",
+    "first_ms": 1608868800000,
+    "first_utc": "2020-12-25T04:00:00+00:00"
+  },
+  {
+    "symbol": "1MBABYDOGEUSDT",
+    "first_ms": 1726473600000,
+    "first_utc": "2024-09-16T08:00:00+00:00"
+  },
+  {
+    "symbol": "2ZUSDT",
+    "first_ms": 1759406400000,
+    "first_utc": "2025-10-02T12:00:00+00:00"
+  },
+  {
+    "symbol": "AAOIBUSDT",
+    "first_ms": 1784116800000,
+    "first_utc": "2026-07-15T12:00:00+00:00"
+  },
+  {
+    "symbol": "AAPLBUSDT",
+    "first_ms": 1785326400000,
+    "first_utc": "2026-07-29T12:00:00+00:00"
+  },
+  {
+    "symbol": "AAVEUSDT",
+    "first_ms": 1602720000000,
+    "first_utc": "2020-10-15T00:00:00+00:00"
+  },
+  {
+    "symbol": "ACEUSDT",
+    "first_ms": 1702872000000,
+    "first_utc": "2023-12-18T04:00:00+00:00"
+  },
+  {
+    "symbol": "ACHUSDT",
+    "first_ms": 1641801600000,
+    "first_utc": "2022-01-10T08:00:00+00:00"
+  },
+  {
+    "symbol": "ACMUSDT",
+    "first_ms": 1614153600000,
+    "first_utc": "2021-02-24T08:00:00+00:00"
+  },
+  {
+    "symbol": "ACTUSDT",
+    "first_ms": 1731312000000,
+    "first_utc": "2024-11-11T08:00:00+00:00"
+  },
+  {
+    "symbol": "ADAUSDT",
+    "first_ms": 1523937600000,
+    "first_utc": "2018-04-17T04:00:00+00:00"
+  },
+  {
+    "symbol": "ADBEBUSDT",
+    "first_ms": 1790769600000,
+    "first_utc": "2026-09-30T12:00:00+00:00"
+  },
+  {
+    "symbol": "ADXUSDT",
+    "first_ms": 1635494400000,
+    "first_utc": "2021-10-29T08:00:00+00:00"
+  },
+  {
+    "symbol": "AEROUSDT",
+    "first_ms": 1784304000000,
+    "first_utc": "2026-07-17T16:00:00+00:00"
+  },
+  {
+    "symbol": "AEVOUSDT",
+    "first_ms": 1710316800000,
+    "first_utc": "2024-03-13T08:00:00+00:00"
+  },
+  {
+    "symbol": "AGLDUSDT",
+    "first_ms": 1633406400000,
+    "first_utc": "2021-10-05T04:00:00+00:00"
+  },
+  {
+    "symbol": "AGPUBUSDT",
+    "first_ms": 1790164800000,
+    "first_utc": "2026-09-23T12:00:00+00:00"
+  },
+  {
+    "symbol": "AIGENSYNUSDT",
+    "first_ms": 1778774400000,
+    "first_utc": "2026-05-14T16:00:00+00:00"
+  },
+  {
+    "symbol": "AIUSDT",
+    "first_ms": 1704355200000,
+    "first_utc": "2024-01-04T08:00:00+00:00"
+  },
+  {
+    "symbol": "AIXBTUSDT",
+    "first_ms": 1736510400000,
+    "first_utc": "2025-01-10T12:00:00+00:00"
+  },
+  {
+    "symbol": "ALABBUSDT",
+    "first_ms": 1785931200000,
+    "first_utc": "2026-08-05T12:00:00+00:00"
+  },
+  {
+    "symbol": "ALGOUSDT",
+    "first_ms": 1561161600000,
+    "first_utc": "2019-06-22T00:00:00+00:00"
+  },
+  {
+    "symbol": "ALICEUSDT",
+    "first_ms": 1615780800000,
+    "first_utc": "2021-03-15T04:00:00+00:00"
+  },
+  {
+    "symbol": "ALLOUSDT",
+    "first_ms": 1762862400000,
+    "first_utc": "2025-11-11T12:00:00+00:00"
+  },
+  {
+    "symbol": "ALPINEUSDT",
+    "first_ms": 1645444800000,
+    "first_utc": "2022-02-21T12:00:00+00:00"
+  },
+  {
+    "symbol": "ALTUSDT",
+    "first_ms": 1706169600000,
+    "first_utc": "2024-01-25T08:00:00+00:00"
+  },
+  {
+    "symbol": "AMATBUSDT",
+    "first_ms": 1785326400000,
+    "first_utc": "2026-07-29T12:00:00+00:00"
+  },
+  {
+    "symbol": "AMCBUSDT",
+    "first_ms": 1790164800000,
+    "first_utc": "2026-09-23T12:00:00+00:00"
+  },
+  {
+    "symbol": "AMDBUSDT",
+    "first_ms": 1782216000000,
+    "first_utc": "2026-06-23T12:00:00+00:00"
+  },
+  {
+    "symbol": "AMPUSDT",
+    "first_ms": 1637640000000,
+    "first_utc": "2021-11-23T04:00:00+00:00"
+  },
+  {
+    "symbol": "AMZNBUSDT",
+    "first_ms": 1785326400000,
+    "first_utc": "2026-07-29T12:00:00+00:00"
+  },
+  {
+    "symbol": "ANIMEUSDT",
+    "first_ms": 1737633600000,
+    "first_utc": "2025-01-23T12:00:00+00:00"
+  },
+  {
+    "symbol": "ANKRUSDT",
+    "first_ms": 1563883200000,
+    "first_utc": "2019-07-23T12:00:00+00:00"
+  },
+  {
+    "symbol": "ANTBUSDT",
+    "first_ms": 1795104000000,
+    "first_utc": "2026-11-19T16:00:00+00:00"
+  },
+  {
+    "symbol": "APEUSDT",
+    "first_ms": 1647518400000,
+    "first_utc": "2022-03-17T12:00:00+00:00"
+  },
+  {
+    "symbol": "API3USDT",
+    "first_ms": 1642752000000,
+    "first_utc": "2022-01-21T08:00:00+00:00"
+  },
+  {
+    "symbol": "APPBUSDT",
+    "first_ms": 1793188800000,
+    "first_utc": "2026-10-28T12:00:00+00:00"
+  },
+  {
+    "symbol": "APTUSDT",
+    "first_ms": 1666137600000,
+    "first_utc": "2022-10-19T00:00:00+00:00"
+  },
+  {
+    "symbol": "ARBUSDT",
+    "first_ms": 1679572800000,
+    "first_utc": "2023-03-23T12:00:00+00:00"
+  },
+  {
+    "symbol": "ARKMUSDT",
+    "first_ms": 1689681600000,
+    "first_utc": "2023-07-18T12:00:00+00:00"
+  },
+  {
+    "symbol": "ARKUSDT",
+    "first_ms": 1695369600000,
+    "first_utc": "2023-09-22T08:00:00+00:00"
+  },
+  {
+    "symbol": "ARMBUSDT",
+    "first_ms": 1784116800000,
+    "first_utc": "2026-07-15T12:00:00+00:00"
+  },
+  {
+    "symbol": "ARPAUSDT",
+    "first_ms": 1573041600000,
+    "first_utc": "2019-11-06T12:00:00+00:00"
+  },
+  {
+    "symbol": "ARTYBUSDT",
+    "first_ms": 1795608000000,
+    "first_utc": "2026-11-25T12:00:00+00:00"
+  },
+  {
+    "symbol": "ARUSDT",
+    "first_ms": 1620993600000,
+    "first_utc": "2021-05-14T12:00:00+00:00"
+  },
+  {
+    "symbol": "ASMLBUSDT",
+    "first_ms": 1785931200000,
+    "first_utc": "2026-08-05T12:00:00+00:00"
+  },
+  {
+    "symbol": "ASRUSDT",
+    "first_ms": 1609300800000,
+    "first_utc": "2020-12-30T04:00:00+00:00"
+  },
+  {
+    "symbol": "ASTERUSDT",
+    "first_ms": 1759752000000,
+    "first_utc": "2025-10-06T12:00:00+00:00"
+  },
+  {
+    "symbol": "ASTRUSDT",
+    "first_ms": 1646035200000,
+    "first_utc": "2022-02-28T08:00:00+00:00"
+  },
+  {
+    "symbol": "ASTSBUSDT",
+    "first_ms": 1785931200000,
+    "first_utc": "2026-08-05T12:00:00+00:00"
+  },
+  {
+    "symbol": "ATMUSDT",
+    "first_ms": 1609300800000,
+    "first_utc": "2020-12-30T04:00:00+00:00"
+  },
+  {
+    "symbol": "ATOMUSDT",
+    "first_ms": 1556510400000,
+    "first_utc": "2019-04-29T04:00:00+00:00"
+  },
+  {
+    "symbol": "ATUSDT",
+    "first_ms": 1764244800000,
+    "first_utc": "2025-11-27T12:00:00+00:00"
+  },
+  {
+    "symbol": "AUCTIONUSDT",
+    "first_ms": 1635494400000,
+    "first_utc": "2021-10-29T08:00:00+00:00"
+  },
+  {
+    "symbol": "AUDIOUSDT",
+    "first_ms": 1603468800000,
+    "first_utc": "2020-10-23T16:00:00+00:00"
+  },
+  {
+    "symbol": "AUSDT",
+    "first_ms": 1748419200000,
+    "first_utc": "2025-05-28T08:00:00+00:00"
+  },
+  {
+    "symbol": "AVAUSDT",
+    "first_ms": 1606219200000,
+    "first_utc": "2020-11-24T12:00:00+00:00"
+  },
+  {
+    "symbol": "AVAXUSDT",
+    "first_ms": 1600747200000,
+    "first_utc": "2020-09-22T04:00:00+00:00"
+  },
+  {
+    "symbol": "AVGOBUSDT",
+    "first_ms": 1784116800000,
+    "first_utc": "2026-07-15T12:00:00+00:00"
+  },
+  {
+    "symbol": "AVNTUSDT",
+    "first_ms": 1757908800000,
+    "first_utc": "2025-09-15T04:00:00+00:00"
+  },
+  {
+    "symbol": "AWEUSDT",
+    "first_ms": 1747814400000,
+    "first_utc": "2025-05-21T08:00:00+00:00"
+  },
+  {
+    "symbol": "AXLUSDT",
+    "first_ms": 1709280000000,
+    "first_utc": "2024-03-01T08:00:00+00:00"
+  },
+  {
+    "symbol": "AXSUSDT",
+    "first_ms": 1604491200000,
+    "first_utc": "2020-11-04T12:00:00+00:00"
+  },
+  {
+    "symbol": "AXTIBUSDT",
+    "first_ms": 1784721600000,
+    "first_utc": "2026-07-22T12:00:00+00:00"
+  },
+  {
+    "symbol": "BABABUSDT",
+    "first_ms": 1784116800000,
+    "first_utc": "2026-07-15T12:00:00+00:00"
+  },
+  {
+    "symbol": "BABYUSDT",
+    "first_ms": 1744272000000,
+    "first_utc": "2025-04-10T08:00:00+00:00"
+  },
+  {
+    "symbol": "BANANAS31USDT",
+    "first_ms": 1743105600000,
+    "first_utc": "2025-03-27T20:00:00+00:00"
+  },
+  {
+    "symbol": "BANANAUSDT",
+    "first_ms": 1721462400000,
+    "first_utc": "2024-07-20T08:00:00+00:00"
+  },
+  {
+    "symbol": "BANDUSDT",
+    "first_ms": 1568808000000,
+    "first_utc": "2019-09-18T12:00:00+00:00"
+  },
+  {
+    "symbol": "BANKUSDT",
+    "first_ms": 1763035200000,
+    "first_utc": "2025-11-13T12:00:00+00:00"
+  },
+  {
+    "symbol": "BARDUSDT",
+    "first_ms": 1758182400000,
+    "first_utc": "2025-09-18T08:00:00+00:00"
+  },
+  {
+    "symbol": "BARUSDT",
+    "first_ms": 1618992000000,
+    "first_utc": "2021-04-21T08:00:00+00:00"
+  },
+  {
+    "symbol": "BATUSDT",
+    "first_ms": 1551686400000,
+    "first_utc": "2019-03-04T08:00:00+00:00"
+  },
+  {
+    "symbol": "BBBUSDT",
+    "first_ms": 1791979200000,
+    "first_utc": "2026-10-14T12:00:00+00:00"
+  },
+  {
+    "symbol": "BBUSDT",
+    "first_ms": 1715587200000,
+    "first_utc": "2024-05-13T08:00:00+00:00"
+  },
+  {
+    "symbol": "BCHUSDT",
+    "first_ms": 1574928000000,
+    "first_utc": "2019-11-28T08:00:00+00:00"
+  },
+  {
+    "symbol": "BEAMXUSDT",
+    "first_ms": 1699948800000,
+    "first_utc": "2023-11-14T08:00:00+00:00"
+  },
+  {
+    "symbol": "BEBUSDT",
+    "first_ms": 1785326400000,
+    "first_utc": "2026-07-29T12:00:00+00:00"
+  },
+  {
+    "symbol": "BELUSDT",
+    "first_ms": 1600156800000,
+    "first_utc": "2020-09-15T08:00:00+00:00"
+  },
+  {
+    "symbol": "BERAUSDT",
+    "first_ms": 1738843200000,
+    "first_utc": "2025-02-06T12:00:00+00:00"
+  },
+  {
+    "symbol": "BFUSDUSDT",
+    "first_ms": 1755086400000,
+    "first_utc": "2025-08-13T12:00:00+00:00"
+  },
+  {
+    "symbol": "BICOUSDT",
+    "first_ms": 1639022400000,
+    "first_utc": "2021-12-09T04:00:00+00:00"
+  },
+  {
+    "symbol": "BIGTIMEUSDT",
+    "first_ms": 1744372800000,
+    "first_utc": "2025-04-11T12:00:00+00:00"
+  },
+  {
+    "symbol": "BIOUSDT",
+    "first_ms": 1735891200000,
+    "first_utc": "2025-01-03T08:00:00+00:00"
+  },
+  {
+    "symbol": "BLURUSDT",
+    "first_ms": 1700812800000,
+    "first_utc": "2023-11-24T08:00:00+00:00"
+  },
+  {
+    "symbol": "BMNRBUSDT",
+    "first_ms": 1785931200000,
+    "first_utc": "2026-08-05T12:00:00+00:00"
+  },
+  {
+    "symbol": "BMTUSDT",
+    "first_ms": 1742299200000,
+    "first_utc": "2025-03-18T12:00:00+00:00"
+  },
+  {
+    "symbol": "BNBUSDT",
+    "first_ms": 1509926400000,
+    "first_utc": "2017-11-06T00:00:00+00:00"
+  },
+  {
+    "symbol": "BNCBUSDT",
+    "first_ms": 1789387200000,
+    "first_utc": "2026-09-14T12:00:00+00:00"
+  },
+  {
+    "symbol": "BNSOLUSDT",
+    "first_ms": 1729152000000,
+    "first_utc": "2024-10-17T08:00:00+00:00"
+  },
+  {
+    "symbol": "BNTUSDT",
+    "first_ms": 1580976000000,
+    "first_utc": "2020-02-06T08:00:00+00:00"
+  },
+  {
+    "symbol": "BOMEUSDT",
+    "first_ms": 1710590400000,
+    "first_utc": "2024-03-16T12:00:00+00:00"
+  },
+  {
+    "symbol": "BONKUSDT",
+    "first_ms": 1702627200000,
+    "first_utc": "2023-12-15T08:00:00+00:00"
+  },
+  {
+    "symbol": "BOTBUSDT",
+    "first_ms": 1792584000000,
+    "first_utc": "2026-10-21T12:00:00+00:00"
+  },
+  {
+    "symbol": "BREVUSDT",
+    "first_ms": 1767700800000,
+    "first_utc": "2026-01-06T12:00:00+00:00"
+  },
+  {
+    "symbol": "BRKBBUSDT",
+    "first_ms": 1792584000000,
+    "first_utc": "2026-10-21T12:00:00+00:00"
+  },
+  {
+    "symbol": "BROCCOLI714USDT",
+    "first_ms": 1743105600000,
+    "first_utc": "2025-03-27T20:00:00+00:00"
+  },
+  {
+    "symbol": "BSPBUSDT",
+    "first_ms": 1793188800000,
+    "first_utc": "2026-10-28T12:00:00+00:00"
+  },
+  {
+    "symbol": "BTCUSDT",
+    "first_ms": 1502942400000,
+    "first_utc": "2017-08-17T04:00:00+00:00"
+  },
+  {
+    "symbol": "BTTCUSDT",
+    "first_ms": 1643083200000,
+    "first_utc": "2022-01-25T04:00:00+00:00"
+  },
+  {
+    "symbol": "BYDBUSDT",
+    "first_ms": 1797393600000,
+    "first_utc": "2026-12-16T04:00:00+00:00"
+  },
+  {
+    "symbol": "C98USDT",
+    "first_ms": 1627041600000,
+    "first_utc": "2021-07-23T12:00:00+00:00"
+  },
+  {
+    "symbol": "CAKEUSDT",
+    "first_ms": 1613707200000,
+    "first_utc": "2021-02-19T04:00:00+00:00"
+  },
+  {
+    "symbol": "CATIUSDT",
+    "first_ms": 1726819200000,
+    "first_utc": "2024-09-20T08:00:00+00:00"
+  },
+  {
+    "symbol": "CBRSBUSDT",
+    "first_ms": 1783425600000,
+    "first_utc": "2026-07-07T12:00:00+00:00"
+  },
+  {
+    "symbol": "CELOUSDT",
+    "first_ms": 1609833600000,
+    "first_utc": "2021-01-05T08:00:00+00:00"
+  },
+  {
+    "symbol": "CELRUSDT",
+    "first_ms": 1553486400000,
+    "first_utc": "2019-03-25T04:00:00+00:00"
+  },
+  {
+    "symbol": "CETUSUSDT",
+    "first_ms": 1730894400000,
+    "first_utc": "2024-11-06T12:00:00+00:00"
+  },
+  {
+    "symbol": "CFGUSDT",
+    "first_ms": 1773662400000,
+    "first_utc": "2026-03-16T12:00:00+00:00"
+  },
+  {
+    "symbol": "CFXUSDT",
+    "first_ms": 1617004800000,
+    "first_utc": "2021-03-29T08:00:00+00:00"
+  },
+  {
+    "symbol": "CGPTUSDT",
+    "first_ms": 1736510400000,
+    "first_utc": "2025-01-10T12:00:00+00:00"
+  },
+  {
+    "symbol": "CHIPUSDT",
+    "first_ms": 1776772800000,
+    "first_utc": "2026-04-21T12:00:00+00:00"
+  },
+  {
+    "symbol": "CHRUSDT",
+    "first_ms": 1588852800000,
+    "first_utc": "2020-05-07T12:00:00+00:00"
+  },
+  {
+    "symbol": "CHZUSDT",
+    "first_ms": 1567742400000,
+    "first_utc": "2019-09-06T04:00:00+00:00"
+  },
+  {
+    "symbol": "CITYUSDT",
+    "first_ms": 1636531200000,
+    "first_utc": "2021-11-10T08:00:00+00:00"
+  },
+  {
+    "symbol": "CKBUSDT",
+    "first_ms": 1611662400000,
+    "first_utc": "2021-01-26T12:00:00+00:00"
+  },
+  {
+    "symbol": "COHRBUSDT",
+    "first_ms": 1785931200000,
+    "first_utc": "2026-08-05T12:00:00+00:00"
+  },
+  {
+    "symbol": "COINBUSDT",
+    "first_ms": 1783425600000,
+    "first_utc": "2026-07-07T12:00:00+00:00"
+  },
+  {
+    "symbol": "COMPUSDT",
+    "first_ms": 1593057600000,
+    "first_utc": "2020-06-25T04:00:00+00:00"
+  },
+  {
+    "symbol": "COOKIEUSDT",
+    "first_ms": 1736510400000,
+    "first_utc": "2025-01-10T12:00:00+00:00"
+  },
+  {
+    "symbol": "COSTBUSDT",
+    "first_ms": 1796817600000,
+    "first_utc": "2026-12-09T12:00:00+00:00"
+  },
+  {
+    "symbol": "COTIUSDT",
+    "first_ms": 1582718400000,
+    "first_utc": "2020-02-26T12:00:00+00:00"
+  },
+  {
+    "symbol": "COWUSDT",
+    "first_ms": 1730894400000,
+    "first_utc": "2024-11-06T12:00:00+00:00"
+  },
+  {
+    "symbol": "CRCLBUSDT",
+    "first_ms": 1781193600000,
+    "first_utc": "2026-06-11T16:00:00+00:00"
+  },
+  {
+    "symbol": "CRDOBUSDT",
+    "first_ms": 1785931200000,
+    "first_utc": "2026-08-05T12:00:00+00:00"
+  },
+  {
+    "symbol": "CRMBUSDT",
+    "first_ms": 1788955200000,
+    "first_utc": "2026-09-09T12:00:00+00:00"
+  },
+  {
+    "symbol": "CRVUSDT",
+    "first_ms": 1597464000000,
+    "first_utc": "2020-08-15T04:00:00+00:00"
+  },
+  {
+    "symbol": "CRWDBUSDT",
+    "first_ms": 1788350400000,
+    "first_utc": "2026-09-02T12:00:00+00:00"
+  },
+  {
+    "symbol": "CRWVBUSDT",
+    "first_ms": 1784721600000,
+    "first_utc": "2026-07-22T12:00:00+00:00"
+  },
+  {
+    "symbol": "CTKUSDT",
+    "first_ms": 1603785600000,
+    "first_utc": "2020-10-27T08:00:00+00:00"
+  },
+  {
+    "symbol": "CTSIUSDT",
+    "first_ms": 1587600000000,
+    "first_utc": "2020-04-23T00:00:00+00:00"
+  },
+  {
+    "symbol": "CUSDT",
+    "first_ms": 1752840000000,
+    "first_utc": "2025-07-18T12:00:00+00:00"
+  },
+  {
+    "symbol": "CVCUSDT",
+    "first_ms": 1566878400000,
+    "first_utc": "2019-08-27T04:00:00+00:00"
+  },
+  {
+    "symbol": "CVXUSDT",
+    "first_ms": 1640260800000,
+    "first_utc": "2021-12-23T12:00:00+00:00"
+  },
+  {
+    "symbol": "CYBERUSDT",
+    "first_ms": 1692100800000,
+    "first_utc": "2023-08-15T12:00:00+00:00"
+  },
+  {
+    "symbol": "CYPHBUSDT",
+    "first_ms": 1790164800000,
+    "first_utc": "2026-09-23T12:00:00+00:00"
+  },
+  {
+    "symbol": "DASHUSDT",
+    "first_ms": 1553745600000,
+    "first_utc": "2019-03-28T04:00:00+00:00"
+  },
+  {
+    "symbol": "DCRUSDT",
+    "first_ms": 1596081600000,
+    "first_utc": "2020-07-30T04:00:00+00:00"
+  },
+  {
+    "symbol": "DELLBUSDT",
+    "first_ms": 1785326400000,
+    "first_utc": "2026-07-29T12:00:00+00:00"
+  },
+  {
+    "symbol": "DEXEUSDT",
+    "first_ms": 1627027200000,
+    "first_utc": "2021-07-23T08:00:00+00:00"
+  },
+  {
+    "symbol": "DGBUSDT",
+    "first_ms": 1595246400000,
+    "first_utc": "2020-07-20T12:00:00+00:00"
+  },
+  {
+    "symbol": "DIAUSDT",
+    "first_ms": 1599220800000,
+    "first_utc": "2020-09-04T12:00:00+00:00"
+  },
+  {
+    "symbol": "DJTBUSDT",
+    "first_ms": 1787745600000,
+    "first_utc": "2026-08-26T12:00:00+00:00"
+  },
+  {
+    "symbol": "DODOUSDT",
+    "first_ms": 1613721600000,
+    "first_utc": "2021-02-19T08:00:00+00:00"
+  },
+  {
+    "symbol": "DOGEUSDT",
+    "first_ms": 1562328000000,
+    "first_utc": "2019-07-05T12:00:00+00:00"
+  },
+  {
+    "symbol": "DOGSUSDT",
+    "first_ms": 1724673600000,
+    "first_utc": "2024-08-26T12:00:00+00:00"
+  },
+  {
+    "symbol": "DOLOUSDT",
+    "first_ms": 1756310400000,
+    "first_utc": "2025-08-27T16:00:00+00:00"
+  },
+  {
+    "symbol": "DOTUSDT",
+    "first_ms": 1597780800000,
+    "first_utc": "2020-08-18T20:00:00+00:00"
+  },
+  {
+    "symbol": "DRAMBUSDT",
+    "first_ms": 1783425600000,
+    "first_utc": "2026-07-07T12:00:00+00:00"
+  },
+  {
+    "symbol": "DUSKUSDT",
+    "first_ms": 1563782400000,
+    "first_utc": "2019-07-22T08:00:00+00:00"
+  },
+  {
+    "symbol": "DYDXUSDT",
+    "first_ms": 1631145600000,
+    "first_utc": "2021-09-09T00:00:00+00:00"
+  },
+  {
+    "symbol": "DYMUSDT",
+    "first_ms": 1707235200000,
+    "first_utc": "2024-02-06T16:00:00+00:00"
+  },
+  {
+    "symbol": "EDENUSDT",
+    "first_ms": 1759219200000,
+    "first_utc": "2025-09-30T08:00:00+00:00"
+  },
+  {
+    "symbol": "EDUUSDT",
+    "first_ms": 1682683200000,
+    "first_utc": "2023-04-28T12:00:00+00:00"
+  },
+  {
+    "symbol": "EGLDUSDT",
+    "first_ms": 1599091200000,
+    "first_utc": "2020-09-03T00:00:00+00:00"
+  },
+  {
+    "symbol": "EIGENUSDT",
+    "first_ms": 1727755200000,
+    "first_utc": "2024-10-01T04:00:00+00:00"
+  },
+  {
+    "symbol": "ENAUSDT",
+    "first_ms": 1712044800000,
+    "first_utc": "2024-04-02T08:00:00+00:00"
+  },
+  {
+    "symbol": "ENJUSDT",
+    "first_ms": 1555560000000,
+    "first_utc": "2019-04-18T04:00:00+00:00"
+  },
+  {
+    "symbol": "ENSOUSDT",
+    "first_ms": 1760428800000,
+    "first_utc": "2025-10-14T08:00:00+00:00"
+  },
+  {
+    "symbol": "ENSUSDT",
+    "first_ms": 1636516800000,
+    "first_utc": "2021-11-10T04:00:00+00:00"
+  },
+  {
+    "symbol": "ERAUSDT",
+    "first_ms": 1752753600000,
+    "first_utc": "2025-07-17T12:00:00+00:00"
+  },
+  {
+    "symbol": "ESPUSDT",
+    "first_ms": 1770897600000,
+    "first_utc": "2026-02-12T12:00:00+00:00"
+  },
+  {
+    "symbol": "ETCUSDT",
+    "first_ms": 1528761600000,
+    "first_utc": "2018-06-12T00:00:00+00:00"
+  },
+  {
+    "symbol": "ETHFIUSDT",
+    "first_ms": 1710763200000,
+    "first_utc": "2024-03-18T12:00:00+00:00"
+  },
+  {
+    "symbol": "ETHUSDT",
+    "first_ms": 1502942400000,
+    "first_utc": "2017-08-17T04:00:00+00:00"
+  },
+  {
+    "symbol": "EULUSDT",
+    "first_ms": 1760356800000,
+    "first_utc": "2025-10-13T12:00:00+00:00"
+  },
+  {
+    "symbol": "EURIUSDT",
+    "first_ms": 1724832000000,
+    "first_utc": "2024-08-28T08:00:00+00:00"
+  },
+  {
+    "symbol": "EURUSDT",
+    "first_ms": 1578038400000,
+    "first_utc": "2020-01-03T08:00:00+00:00"
+  },
+  {
+    "symbol": "EWJBUSDT",
+    "first_ms": 1795003200000,
+    "first_utc": "2026-11-18T12:00:00+00:00"
+  },
+  {
+    "symbol": "EWTBUSDT",
+    "first_ms": 1795003200000,
+    "first_utc": "2026-11-18T12:00:00+00:00"
+  },
+  {
+    "symbol": "EWYBUSDT",
+    "first_ms": 1782216000000,
+    "first_utc": "2026-06-23T12:00:00+00:00"
+  },
+  {
+    "symbol": "EWZBUSDT",
+    "first_ms": 1795003200000,
+    "first_utc": "2026-11-18T12:00:00+00:00"
+  },
+  {
+    "symbol": "EWZSBUSDT",
+    "first_ms": 1795003200000,
+    "first_utc": "2026-11-18T12:00:00+00:00"
+  },
+  {
+    "symbol": "FDUSDUSDT",
+    "first_ms": 1690358400000,
+    "first_utc": "2023-07-26T08:00:00+00:00"
+  },
+  {
+    "symbol": "FETUSDT",
+    "first_ms": 1551340800000,
+    "first_utc": "2019-02-28T08:00:00+00:00"
+  },
+  {
+    "symbol": "FFUSDT",
+    "first_ms": 1759147200000,
+    "first_utc": "2025-09-29T12:00:00+00:00"
+  },
+  {
+    "symbol": "FIDAUSDT",
+    "first_ms": 1633003200000,
+    "first_utc": "2021-09-30T12:00:00+00:00"
+  },
+  {
+    "symbol": "FILUSDT",
+    "first_ms": 1602777600000,
+    "first_utc": "2020-10-15T16:00:00+00:00"
+  },
+  {
+    "symbol": "FLNCBUSDT",
+    "first_ms": 1785326400000,
+    "first_utc": "2026-07-29T12:00:00+00:00"
+  },
+  {
+    "symbol": "FLOKIUSDT",
+    "first_ms": 1683302400000,
+    "first_utc": "2023-05-05T16:00:00+00:00"
+  },
+  {
+    "symbol": "FLOWUSDT",
+    "first_ms": 1627646400000,
+    "first_utc": "2021-07-30T12:00:00+00:00"
+  },
+  {
+    "symbol": "FLUXUSDT",
+    "first_ms": 1639108800000,
+    "first_utc": "2021-12-10T04:00:00+00:00"
+  },
+  {
+    "symbol": "FOGOUSDT",
+    "first_ms": 1768478400000,
+    "first_utc": "2026-01-15T12:00:00+00:00"
+  },
+  {
+    "symbol": "FORMUSDT",
+    "first_ms": 1742371200000,
+    "first_utc": "2025-03-19T08:00:00+00:00"
+  },
+  {
+    "symbol": "FRAXUSDT",
+    "first_ms": 1768464000000,
+    "first_utc": "2026-01-15T08:00:00+00:00"
+  },
+  {
+    "symbol": "FRHCBUSDT",
+    "first_ms": 1795608000000,
+    "first_utc": "2026-11-25T12:00:00+00:00"
+  },
+  {
+    "symbol": "FTTUSDT",
+    "first_ms": 1576800000000,
+    "first_utc": "2019-12-20T00:00:00+00:00"
+  },
+  {
+    "symbol": "FUSDT",
+    "first_ms": 1761364800000,
+    "first_utc": "2025-10-25T04:00:00+00:00"
+  },
+  {
+    "symbol": "FWDIBUSDT",
+    "first_ms": 1790769600000,
+    "first_utc": "2026-09-30T12:00:00+00:00"
+  },
+  {
+    "symbol": "GALAUSDT",
+    "first_ms": 1631505600000,
+    "first_utc": "2021-09-13T04:00:00+00:00"
+  },
+  {
+    "symbol": "GASUSDT",
+    "first_ms": 1679040000000,
+    "first_utc": "2023-03-17T08:00:00+00:00"
+  },
+  {
+    "symbol": "GENIUSUSDT",
+    "first_ms": 1779451200000,
+    "first_utc": "2026-05-22T12:00:00+00:00"
+  },
+  {
+    "symbol": "GEVBUSDT",
+    "first_ms": 1793188800000,
+    "first_utc": "2026-10-28T12:00:00+00:00"
+  },
+  {
+    "symbol": "GIGADEVBUSDT",
+    "first_ms": 1797393600000,
+    "first_utc": "2026-12-16T04:00:00+00:00"
+  },
+  {
+    "symbol": "GIGGLEUSDT",
+    "first_ms": 1761364800000,
+    "first_utc": "2025-10-25T04:00:00+00:00"
+  },
+  {
+    "symbol": "GLMRUSDT",
+    "first_ms": 1641916800000,
+    "first_utc": "2022-01-11T16:00:00+00:00"
+  },
+  {
+    "symbol": "GLMUSDT",
+    "first_ms": 1679040000000,
+    "first_utc": "2023-03-17T08:00:00+00:00"
+  },
+  {
+    "symbol": "GLWBUSDT",
+    "first_ms": 1783425600000,
+    "first_utc": "2026-07-07T12:00:00+00:00"
+  },
+  {
+    "symbol": "GMEBUSDT",
+    "first_ms": 1786536000000,
+    "first_utc": "2026-08-12T12:00:00+00:00"
+  },
+  {
+    "symbol": "GMTUSDT",
+    "first_ms": 1646827200000,
+    "first_utc": "2022-03-09T12:00:00+00:00"
+  },
+  {
+    "symbol": "GMXUSDT",
+    "first_ms": 1664956800000,
+    "first_utc": "2022-10-05T08:00:00+00:00"
+  },
+  {
+    "symbol": "GNOUSDT",
+    "first_ms": 1630296000000,
+    "first_utc": "2021-08-30T04:00:00+00:00"
+  },
+  {
+    "symbol": "GNSUSDT",
+    "first_ms": 1676620800000,
+    "first_utc": "2023-02-17T08:00:00+00:00"
+  },
+  {
+    "symbol": "GOOGLBUSDT",
+    "first_ms": 1783425600000,
+    "first_utc": "2026-07-07T12:00:00+00:00"
+  },
+  {
+    "symbol": "GPROBUSDT",
+    "first_ms": 1789560000000,
+    "first_utc": "2026-09-16T12:00:00+00:00"
+  },
+  {
+    "symbol": "GPSUSDT",
+    "first_ms": 1741089600000,
+    "first_utc": "2025-03-04T12:00:00+00:00"
+  },
+  {
+    "symbol": "GRAMUSDT",
+    "first_ms": 1782979200000,
+    "first_utc": "2026-07-02T08:00:00+00:00"
+  },
+  {
+    "symbol": "GRTUSDT",
+    "first_ms": 1608235200000,
+    "first_utc": "2020-12-17T20:00:00+00:00"
+  },
+  {
+    "symbol": "GSBUSDT",
+    "first_ms": 1785326400000,
+    "first_utc": "2026-07-29T12:00:00+00:00"
+  },
+  {
+    "symbol": "GTCUSDT",
+    "first_ms": 1623312000000,
+    "first_utc": "2021-06-10T08:00:00+00:00"
+  },
+  {
+    "symbol": "GUNUSDT",
+    "first_ms": 1743422400000,
+    "first_utc": "2025-03-31T12:00:00+00:00"
+  },
+  {
+    "symbol": "GUSDT",
+    "first_ms": 1721376000000,
+    "first_utc": "2024-07-19T08:00:00+00:00"
+  },
+  {
+    "symbol": "HAEDALUSDT",
+    "first_ms": 1747828800000,
+    "first_utc": "2025-05-21T12:00:00+00:00"
+  },
+  {
+    "symbol": "HBARUSDT",
+    "first_ms": 1569729600000,
+    "first_utc": "2019-09-29T04:00:00+00:00"
+  },
+  {
+    "symbol": "HEIUSDT",
+    "first_ms": 1739433600000,
+    "first_utc": "2025-02-13T08:00:00+00:00"
+  },
+  {
+    "symbol": "HEMIUSDT",
+    "first_ms": 1758628800000,
+    "first_utc": "2025-09-23T12:00:00+00:00"
+  },
+  {
+    "symbol": "HIMSBUSDT",
+    "first_ms": 1788955200000,
+    "first_utc": "2026-09-09T12:00:00+00:00"
+  },
+  {
+    "symbol": "HIVEUSDT",
+    "first_ms": 1587960000000,
+    "first_utc": "2020-04-27T04:00:00+00:00"
+  },
+  {
+    "symbol": "HMSTRUSDT",
+    "first_ms": 1727352000000,
+    "first_utc": "2024-09-26T12:00:00+00:00"
+  },
+  {
+    "symbol": "HOLOUSDT",
+    "first_ms": 1757592000000,
+    "first_utc": "2025-09-11T12:00:00+00:00"
+  },
+  {
+    "symbol": "HOMEUSDT",
+    "first_ms": 1749729600000,
+    "first_utc": "2025-06-12T12:00:00+00:00"
+  },
+  {
+    "symbol": "HOODBUSDT",
+    "first_ms": 1784116800000,
+    "first_utc": "2026-07-15T12:00:00+00:00"
+  },
+  {
+    "symbol": "HOTUSDT",
+    "first_ms": 1550476800000,
+    "first_utc": "2019-02-18T08:00:00+00:00"
+  },
+  {
+    "symbol": "HPEBUSDT",
+    "first_ms": 1790769600000,
+    "first_utc": "2026-09-30T12:00:00+00:00"
+  },
+  {
+    "symbol": "HUMAUSDT",
+    "first_ms": 1748260800000,
+    "first_utc": "2025-05-26T12:00:00+00:00"
+  },
+  {
+    "symbol": "HYPERUSDT",
+    "first_ms": 1745323200000,
+    "first_utc": "2025-04-22T12:00:00+00:00"
+  },
+  {
+    "symbol": "HYPEUSDT",
+    "first_ms": 1790236800000,
+    "first_utc": "2026-09-24T08:00:00+00:00"
+  },
+  {
+    "symbol": "IBITBUSDT",
+    "first_ms": 1795608000000,
+    "first_utc": "2026-11-25T12:00:00+00:00"
+  },
+  {
+    "symbol": "IBMBUSDT",
+    "first_ms": 1784116800000,
+    "first_utc": "2026-07-15T12:00:00+00:00"
+  },
+  {
+    "symbol": "ICPUSDT",
+    "first_ms": 1620691200000,
+    "first_utc": "2021-05-11T00:00:00+00:00"
+  },
+  {
+    "symbol": "IDUSDT",
+    "first_ms": 1679486400000,
+    "first_utc": "2023-03-22T12:00:00+00:00"
+  },
+  {
+    "symbol": "IGVBUSDT",
+    "first_ms": 1795608000000,
+    "first_utc": "2026-11-25T12:00:00+00:00"
+  },
+  {
+    "symbol": "ILVUSDT",
+    "first_ms": 1632283200000,
+    "first_utc": "2021-09-22T04:00:00+00:00"
+  },
+  {
+    "symbol": "IMXUSDT",
+    "first_ms": 1641801600000,
+    "first_utc": "2022-01-10T08:00:00+00:00"
+  },
+  {
+    "symbol": "INITUSDT",
+    "first_ms": 1745481600000,
+    "first_utc": "2025-04-24T08:00:00+00:00"
+  },
+  {
+    "symbol": "INJUSDT",
+    "first_ms": 1603252800000,
+    "first_utc": "2020-10-21T04:00:00+00:00"
+  },
+  {
+    "symbol": "INTCBUSDT",
+    "first_ms": 1782216000000,
+    "first_utc": "2026-06-23T12:00:00+00:00"
+  },
+  {
+    "symbol": "INTWBUSDT",
+    "first_ms": 1784721600000,
+    "first_utc": "2026-07-22T12:00:00+00:00"
+  },
+  {
+    "symbol": "IOSTUSDT",
+    "first_ms": 1553227200000,
+    "first_utc": "2019-03-22T04:00:00+00:00"
+  },
+  {
+    "symbol": "IOTAUSDT",
+    "first_ms": 1527753600000,
+    "first_utc": "2018-05-31T08:00:00+00:00"
+  },
+  {
+    "symbol": "IOTXUSDT",
+    "first_ms": 1573689600000,
+    "first_utc": "2019-11-14T00:00:00+00:00"
+  },
+  {
+    "symbol": "IOUSDT",
+    "first_ms": 1718107200000,
+    "first_utc": "2024-06-11T12:00:00+00:00"
+  },
+  {
+    "symbol": "IQUSDT",
+    "first_ms": 1695369600000,
+    "first_utc": "2023-09-22T08:00:00+00:00"
+  },
+  {
+    "symbol": "IRENBUSDT",
+    "first_ms": 1785931200000,
+    "first_utc": "2026-08-05T12:00:00+00:00"
+  },
+  {
+    "symbol": "IWMBUSDT",
+    "first_ms": 1795003200000,
+    "first_utc": "2026-11-18T12:00:00+00:00"
+  },
+  {
+    "symbol": "JASMYUSDT",
+    "first_ms": 1637582400000,
+    "first_utc": "2021-11-22T12:00:00+00:00"
+  },
+  {
+    "symbol": "JOEUSDT",
+    "first_ms": 1640678400000,
+    "first_utc": "2021-12-28T08:00:00+00:00"
+  },
+  {
+    "symbol": "JPMBUSDT",
+    "first_ms": 1791374400000,
+    "first_utc": "2026-10-07T12:00:00+00:00"
+  },
+  {
+    "symbol": "JSTUSDT",
+    "first_ms": 1597118400000,
+    "first_utc": "2020-08-11T04:00:00+00:00"
+  },
+  {
+    "symbol": "JTOUSDT",
+    "first_ms": 1701964800000,
+    "first_utc": "2023-12-07T16:00:00+00:00"
+  },
+  {
+    "symbol": "JUPUSDT",
+    "first_ms": 1706716800000,
+    "first_utc": "2024-01-31T16:00:00+00:00"
+  },
+  {
+    "symbol": "JUVUSDT",
+    "first_ms": 1608523200000,
+    "first_utc": "2020-12-21T04:00:00+00:00"
+  },
+  {
+    "symbol": "KAIAUSDT",
+    "first_ms": 1730361600000,
+    "first_utc": "2024-10-31T08:00:00+00:00"
+  },
+  {
+    "symbol": "KAITOUSDT",
+    "first_ms": 1740052800000,
+    "first_utc": "2025-02-20T12:00:00+00:00"
+  },
+  {
+    "symbol": "KATUSDT",
+    "first_ms": 1773835200000,
+    "first_utc": "2026-03-18T12:00:00+00:00"
+  },
+  {
+    "symbol": "KAVAUSDT",
+    "first_ms": 1571961600000,
+    "first_utc": "2019-10-25T00:00:00+00:00"
+  },
+  {
+    "symbol": "KERNELUSDT",
+    "first_ms": 1744632000000,
+    "first_utc": "2025-04-14T12:00:00+00:00"
+  },
+  {
+    "symbol": "KGSTUSDT",
+    "first_ms": 1766563200000,
+    "first_utc": "2025-12-24T08:00:00+00:00"
+  },
+  {
+    "symbol": "KITEUSDT",
+    "first_ms": 1762171200000,
+    "first_utc": "2025-11-03T12:00:00+00:00"
+  },
+  {
+    "symbol": "KMNOUSDT",
+    "first_ms": 1746532800000,
+    "first_utc": "2025-05-06T12:00:00+00:00"
+  },
+  {
+    "symbol": "KNCUSDT",
+    "first_ms": 1591948800000,
+    "first_utc": "2020-06-12T08:00:00+00:00"
+  },
+  {
+    "symbol": "KORUBUSDT",
+    "first_ms": 1784721600000,
+    "first_utc": "2026-07-22T12:00:00+00:00"
+  },
+  {
+    "symbol": "KSMUSDT",
+    "first_ms": 1599206400000,
+    "first_utc": "2020-09-04T08:00:00+00:00"
+  },
+  {
+    "symbol": "KSTRBUSDT",
+    "first_ms": 1792584000000,
+    "first_utc": "2026-10-21T12:00:00+00:00"
+  },
+  {
+    "symbol": "LAUSDT",
+    "first_ms": 1752076800000,
+    "first_utc": "2025-07-09T16:00:00+00:00"
+  },
+  {
+    "symbol": "LAYERUSDT",
+    "first_ms": 1739275200000,
+    "first_utc": "2025-02-11T12:00:00+00:00"
+  },
+  {
+    "symbol": "LAZIOUSDT",
+    "first_ms": 1634817600000,
+    "first_utc": "2021-10-21T12:00:00+00:00"
+  },
+  {
+    "symbol": "LDOUSDT",
+    "first_ms": 1652083200000,
+    "first_utc": "2022-05-09T08:00:00+00:00"
+  },
+  {
+    "symbol": "LINEAUSDT",
+    "first_ms": 1757520000000,
+    "first_utc": "2025-09-10T16:00:00+00:00"
+  },
+  {
+    "symbol": "LINKUSDT",
+    "first_ms": 1547625600000,
+    "first_utc": "2019-01-16T08:00:00+00:00"
+  },
+  {
+    "symbol": "LISTAUSDT",
+    "first_ms": 1718870400000,
+    "first_utc": "2024-06-20T08:00:00+00:00"
+  },
+  {
+    "symbol": "LITEBUSDT",
+    "first_ms": 1782820800000,
+    "first_utc": "2026-06-30T12:00:00+00:00"
+  },
+  {
+    "symbol": "LLYBUSDT",
+    "first_ms": 1791374400000,
+    "first_utc": "2026-10-07T12:00:00+00:00"
+  },
+  {
+    "symbol": "LPTUSDT",
+    "first_ms": 1622174400000,
+    "first_utc": "2021-05-28T04:00:00+00:00"
+  },
+  {
+    "symbol": "LQTYUSDT",
+    "first_ms": 1677571200000,
+    "first_utc": "2023-02-28T08:00:00+00:00"
+  },
+  {
+    "symbol": "LSKUSDT",
+    "first_ms": 1580976000000,
+    "first_utc": "2020-02-06T08:00:00+00:00"
+  },
+  {
+    "symbol": "LTCUSDT",
+    "first_ms": 1513123200000,
+    "first_utc": "2017-12-13T00:00:00+00:00"
+  },
+  {
+    "symbol": "LUMIAUSDT",
+    "first_ms": 1729238400000,
+    "first_utc": "2024-10-18T08:00:00+00:00"
+  },
+  {
+    "symbol": "LUNAUSDT",
+    "first_ms": 1597996800000,
+    "first_utc": "2020-08-21T08:00:00+00:00"
+  },
+  {
+    "symbol": "LUNCUSDT",
+    "first_ms": 1662710400000,
+    "first_utc": "2022-09-09T08:00:00+00:00"
+  },
+  {
+    "symbol": "MAGICUSDT",
+    "first_ms": 1670832000000,
+    "first_utc": "2022-12-12T08:00:00+00:00"
+  },
+  {
+    "symbol": "MANAUSDT",
+    "first_ms": 1596700800000,
+    "first_utc": "2020-08-06T08:00:00+00:00"
+  },
+  {
+    "symbol": "MANTAUSDT",
+    "first_ms": 1705564800000,
+    "first_utc": "2024-01-18T08:00:00+00:00"
+  },
+  {
+    "symbol": "MANTRAUSDT",
+    "first_ms": 1772611200000,
+    "first_utc": "2026-03-04T08:00:00+00:00"
+  },
+  {
+    "symbol": "MARSCOINUSDT",
+    "first_ms": 1788523200000,
+    "first_utc": "2026-09-04T12:00:00+00:00"
+  },
+  {
+    "symbol": "MASKUSDT",
+    "first_ms": 1621915200000,
+    "first_utc": "2021-05-25T04:00:00+00:00"
+  },
+  {
+    "symbol": "MAVUSDT",
+    "first_ms": 1687939200000,
+    "first_utc": "2023-06-28T08:00:00+00:00"
+  },
+  {
+    "symbol": "MBLUSDT",
+    "first_ms": 1582286400000,
+    "first_utc": "2020-02-21T12:00:00+00:00"
+  },
+  {
+    "symbol": "MDBBUSDT",
+    "first_ms": 1791979200000,
+    "first_utc": "2026-10-14T12:00:00+00:00"
+  },
+  {
+    "symbol": "MEGAUSDT",
+    "first_ms": 1777536000000,
+    "first_utc": "2026-04-30T08:00:00+00:00"
+  },
+  {
+    "symbol": "MELIBUSDT",
+    "first_ms": 1795003200000,
+    "first_utc": "2026-11-18T12:00:00+00:00"
+  },
+  {
+    "symbol": "MEMEUSDT",
+    "first_ms": 1698998400000,
+    "first_utc": "2023-11-03T08:00:00+00:00"
+  },
+  {
+    "symbol": "METABUSDT",
+    "first_ms": 1782820800000,
+    "first_utc": "2026-06-30T12:00:00+00:00"
+  },
+  {
+    "symbol": "METISUSDT",
+    "first_ms": 1710158400000,
+    "first_utc": "2024-03-11T12:00:00+00:00"
+  },
+  {
+    "symbol": "METUSDT",
+    "first_ms": 1763035200000,
+    "first_utc": "2025-11-13T12:00:00+00:00"
+  },
+  {
+    "symbol": "MEUSDT",
+    "first_ms": 1733832000000,
+    "first_utc": "2024-12-10T12:00:00+00:00"
+  },
+  {
+    "symbol": "MINAUSDT",
+    "first_ms": 1628568000000,
+    "first_utc": "2021-08-10T04:00:00+00:00"
+  },
+  {
+    "symbol": "MINIMAXBUSDT",
+    "first_ms": 1796097600000,
+    "first_utc": "2026-12-01T04:00:00+00:00"
+  },
+  {
+    "symbol": "MIRAUSDT",
+    "first_ms": 1758888000000,
+    "first_utc": "2025-09-26T12:00:00+00:00"
+  },
+  {
+    "symbol": "MITOUSDT",
+    "first_ms": 1756468800000,
+    "first_utc": "2025-08-29T12:00:00+00:00"
+  },
+  {
+    "symbol": "MMTUSDT",
+    "first_ms": 1762257600000,
+    "first_utc": "2025-11-04T12:00:00+00:00"
+  },
+  {
+    "symbol": "MONUSDT",
+    "first_ms": 1796198400000,
+    "first_utc": "2026-12-02T08:00:00+00:00"
+  },
+  {
+    "symbol": "MORPHOUSDT",
+    "first_ms": 1759492800000,
+    "first_utc": "2025-10-03T12:00:00+00:00"
+  },
+  {
+    "symbol": "MOVEUSDT",
+    "first_ms": 1733745600000,
+    "first_utc": "2024-12-09T12:00:00+00:00"
+  },
+  {
+    "symbol": "MOVRUSDT",
+    "first_ms": 1636344000000,
+    "first_utc": "2021-11-08T04:00:00+00:00"
+  },
+  {
+    "symbol": "MRNABUSDT",
+    "first_ms": 1788350400000,
+    "first_utc": "2026-09-02T12:00:00+00:00"
+  },
+  {
+    "symbol": "MRVLBUSDT",
+    "first_ms": 1784116800000,
+    "first_utc": "2026-07-15T12:00:00+00:00"
+  },
+  {
+    "symbol": "MSFTBUSDT",
+    "first_ms": 1782820800000,
+    "first_utc": "2026-06-30T12:00:00+00:00"
+  },
+  {
+    "symbol": "MSTRBUSDT",
+    "first_ms": 1782216000000,
+    "first_utc": "2026-06-23T12:00:00+00:00"
+  },
+  {
+    "symbol": "MTLUSDT",
+    "first_ms": 1566547200000,
+    "first_utc": "2019-08-23T08:00:00+00:00"
+  },
+  {
+    "symbol": "MUBARAKUSDT",
+    "first_ms": 1743105600000,
+    "first_utc": "2025-03-27T20:00:00+00:00"
+  },
+  {
+    "symbol": "MUBUSDT",
+    "first_ms": 1781193600000,
+    "first_utc": "2026-06-11T16:00:00+00:00"
+  },
+  {
+    "symbol": "MUUBUSDT",
+    "first_ms": 1784721600000,
+    "first_utc": "2026-07-22T12:00:00+00:00"
+  },
+  {
+    "symbol": "MVLLBUSDT",
+    "first_ms": 1784721600000,
+    "first_utc": "2026-07-22T12:00:00+00:00"
+  },
+  {
+    "symbol": "NBISBUSDT",
+    "first_ms": 1783425600000,
+    "first_utc": "2026-07-07T12:00:00+00:00"
+  },
+  {
+    "symbol": "NEARUSDT",
+    "first_ms": 1602648000000,
+    "first_utc": "2020-10-14T04:00:00+00:00"
+  },
+  {
+    "symbol": "NEIROUSDT",
+    "first_ms": 1726473600000,
+    "first_utc": "2024-09-16T08:00:00+00:00"
+  },
+  {
+    "symbol": "NEOUSDT",
+    "first_ms": 1511136000000,
+    "first_utc": "2017-11-20T00:00:00+00:00"
+  },
+  {
+    "symbol": "NEWTUSDT",
+    "first_ms": 1750766400000,
+    "first_utc": "2025-06-24T12:00:00+00:00"
+  },
+  {
+    "symbol": "NEXOUSDT",
+    "first_ms": 1651233600000,
+    "first_utc": "2022-04-29T12:00:00+00:00"
+  },
+  {
+    "symbol": "NFLXBUSDT",
+    "first_ms": 1785931200000,
+    "first_utc": "2026-08-05T12:00:00+00:00"
+  },
+  {
+    "symbol": "NIGHTUSDT",
+    "first_ms": 1773230400000,
+    "first_utc": "2026-03-11T12:00:00+00:00"
+  },
+  {
+    "symbol": "NILUSDT",
+    "first_ms": 1742817600000,
+    "first_utc": "2025-03-24T12:00:00+00:00"
+  },
+  {
+    "symbol": "NMRUSDT",
+    "first_ms": 1597838400000,
+    "first_utc": "2020-08-19T12:00:00+00:00"
+  },
+  {
+    "symbol": "NOKBUSDT",
+    "first_ms": 1784116800000,
+    "first_utc": "2026-07-15T12:00:00+00:00"
+  },
+  {
+    "symbol": "NOMUSDT",
+    "first_ms": 1759305600000,
+    "first_utc": "2025-10-01T08:00:00+00:00"
+  },
+  {
+    "symbol": "NOTUSDT",
+    "first_ms": 1715860800000,
+    "first_utc": "2024-05-16T12:00:00+00:00"
+  },
+  {
+    "symbol": "NUBUSDT",
+    "first_ms": 1795003200000,
+    "first_utc": "2026-11-18T12:00:00+00:00"
+  },
+  {
+    "symbol": "NVDABUSDT",
+    "first_ms": 1781193600000,
+    "first_utc": "2026-06-11T16:00:00+00:00"
+  },
+  {
+    "symbol": "NXPCUSDT",
+    "first_ms": 1747281600000,
+    "first_utc": "2025-05-15T04:00:00+00:00"
+  },
+  {
+    "symbol": "OGNUSDT",
+    "first_ms": 1578528000000,
+    "first_utc": "2020-01-09T00:00:00+00:00"
+  },
+  {
+    "symbol": "OGUSDT",
+    "first_ms": 1609300800000,
+    "first_utc": "2020-12-30T04:00:00+00:00"
+  },
+  {
+    "symbol": "ONDOUSDT",
+    "first_ms": 1744372800000,
+    "first_utc": "2025-04-11T12:00:00+00:00"
+  },
+  {
+    "symbol": "ONEUSDT",
+    "first_ms": 1559361600000,
+    "first_utc": "2019-06-01T04:00:00+00:00"
+  },
+  {
+    "symbol": "ONGUSDT",
+    "first_ms": 1550304000000,
+    "first_utc": "2019-02-16T08:00:00+00:00"
+  },
+  {
+    "symbol": "ONTUSDT",
+    "first_ms": 1528430400000,
+    "first_utc": "2018-06-08T04:00:00+00:00"
+  },
+  {
+    "symbol": "OPENUSDT",
+    "first_ms": 1757332800000,
+    "first_utc": "2025-09-08T12:00:00+00:00"
+  },
+  {
+    "symbol": "OPGUSDT",
+    "first_ms": 1779451200000,
+    "first_utc": "2026-05-22T12:00:00+00:00"
+  },
+  {
+    "symbol": "OPNUSDT",
+    "first_ms": 1772712000000,
+    "first_utc": "2026-03-05T12:00:00+00:00"
+  },
+  {
+    "symbol": "OPUSDT",
+    "first_ms": 1654070400000,
+    "first_utc": "2022-06-01T08:00:00+00:00"
+  },
+  {
+    "symbol": "ORCAUSDT",
+    "first_ms": 1733486400000,
+    "first_utc": "2024-12-06T12:00:00+00:00"
+  },
+  {
+    "symbol": "ORCLBUSDT",
+    "first_ms": 1784721600000,
+    "first_utc": "2026-07-22T12:00:00+00:00"
+  },
+  {
+    "symbol": "ORDIUSDT",
+    "first_ms": 1699358400000,
+    "first_utc": "2023-11-07T12:00:00+00:00"
+  },
+  {
+    "symbol": "OSMOUSDT",
+    "first_ms": 1666944000000,
+    "first_utc": "2022-10-28T08:00:00+00:00"
+  },
+  {
+    "symbol": "PARTIUSDT",
+    "first_ms": 1742904000000,
+    "first_utc": "2025-03-25T12:00:00+00:00"
+  },
+  {
+    "symbol": "PAXGUSDT",
+    "first_ms": 1598616000000,
+    "first_utc": "2020-08-28T12:00:00+00:00"
+  },
+  {
+    "symbol": "PDDBUSDT",
+    "first_ms": 1790769600000,
+    "first_utc": "2026-09-30T12:00:00+00:00"
+  },
+  {
+    "symbol": "PENDLEUSDT",
+    "first_ms": 1688371200000,
+    "first_utc": "2023-07-03T08:00:00+00:00"
+  },
+  {
+    "symbol": "PENGBUSDT",
+    "first_ms": 1791979200000,
+    "first_utc": "2026-10-14T12:00:00+00:00"
+  },
+  {
+    "symbol": "PENGUUSDT",
+    "first_ms": 1734436800000,
+    "first_utc": "2024-12-17T12:00:00+00:00"
+  },
+  {
+    "symbol": "PEOPLEUSDT",
+    "first_ms": 1640232000000,
+    "first_utc": "2021-12-23T04:00:00+00:00"
+  },
+  {
+    "symbol": "PEPEUSDT",
+    "first_ms": 1683302400000,
+    "first_utc": "2023-05-05T16:00:00+00:00"
+  },
+  {
+    "symbol": "PHAUSDT",
+    "first_ms": 1624608000000,
+    "first_utc": "2021-06-25T08:00:00+00:00"
+  },
+  {
+    "symbol": "PIXELUSDT",
+    "first_ms": 1708329600000,
+    "first_utc": "2024-02-19T08:00:00+00:00"
+  },
+  {
+    "symbol": "PLTRBUSDT",
+    "first_ms": 1782820800000,
+    "first_utc": "2026-06-30T12:00:00+00:00"
+  },
+  {
+    "symbol": "PLUMEUSDT",
+    "first_ms": 1755518400000,
+    "first_utc": "2025-08-18T12:00:00+00:00"
+  },
+  {
+    "symbol": "POLUSDT",
+    "first_ms": 1726214400000,
+    "first_utc": "2024-09-13T08:00:00+00:00"
+  },
+  {
+    "symbol": "POLYXUSDT",
+    "first_ms": 1665993600000,
+    "first_utc": "2022-10-17T08:00:00+00:00"
+  },
+  {
+    "symbol": "POPMARTBUSDT",
+    "first_ms": 1797393600000,
+    "first_utc": "2026-12-16T04:00:00+00:00"
+  },
+  {
+    "symbol": "PORTALUSDT",
+    "first_ms": 1709193600000,
+    "first_utc": "2024-02-29T08:00:00+00:00"
+  },
+  {
+    "symbol": "PORTOUSDT",
+    "first_ms": 1637064000000,
+    "first_utc": "2021-11-16T12:00:00+00:00"
+  },
+  {
+    "symbol": "POWRUSDT",
+    "first_ms": 1637121600000,
+    "first_utc": "2021-11-17T04:00:00+00:00"
+  },
+  {
+    "symbol": "PREDICTUSDT",
+    "first_ms": 1796976000000,
+    "first_utc": "2026-12-11T08:00:00+00:00"
+  },
+  {
+    "symbol": "PROMUSDT",
+    "first_ms": 1679040000000,
+    "first_utc": "2023-03-17T08:00:00+00:00"
+  },
+  {
+    "symbol": "PROVEUSDT",
+    "first_ms": 1754409600000,
+    "first_utc": "2025-08-05T16:00:00+00:00"
+  },
+  {
+    "symbol": "PSGUSDT",
+    "first_ms": 1608523200000,
+    "first_utc": "2020-12-21T04:00:00+00:00"
+  },
+  {
+    "symbol": "PUMPUSDT",
+    "first_ms": 1757592000000,
+    "first_utc": "2025-09-11T12:00:00+00:00"
+  },
+  {
+    "symbol": "PUNDIXUSDT",
+    "first_ms": 1617940800000,
+    "first_utc": "2021-04-09T04:00:00+00:00"
+  },
+  {
+    "symbol": "PYPLBUSDT",
+    "first_ms": 1785326400000,
+    "first_utc": "2026-07-29T12:00:00+00:00"
+  },
+  {
+    "symbol": "PYTHUSDT",
+    "first_ms": 1706875200000,
+    "first_utc": "2024-02-02T12:00:00+00:00"
+  },
+  {
+    "symbol": "QCOMBUSDT",
+    "first_ms": 1783425600000,
+    "first_utc": "2026-07-07T12:00:00+00:00"
+  },
+  {
+    "symbol": "QIUSDT",
+    "first_ms": 1636963200000,
+    "first_utc": "2021-11-15T08:00:00+00:00"
+  },
+  {
+    "symbol": "QKCUSDT",
+    "first_ms": 1679040000000,
+    "first_utc": "2023-03-17T08:00:00+00:00"
+  },
+  {
+    "symbol": "QNTBUSDT",
+    "first_ms": 1784721600000,
+    "first_utc": "2026-07-22T12:00:00+00:00"
+  },
+  {
+    "symbol": "QNTUSDT",
+    "first_ms": 1627531200000,
+    "first_utc": "2021-07-29T04:00:00+00:00"
+  },
+  {
+    "symbol": "QQQBUSDT",
+    "first_ms": 1782820800000,
+    "first_utc": "2026-06-30T12:00:00+00:00"
+  },
+  {
+    "symbol": "QTUMUSDT",
+    "first_ms": 1521446400000,
+    "first_utc": "2018-03-19T08:00:00+00:00"
+  },
+  {
+    "symbol": "RADUSDT",
+    "first_ms": 1633579200000,
+    "first_utc": "2021-10-07T04:00:00+00:00"
+  },
+  {
+    "symbol": "RAREUSDT",
+    "first_ms": 1633924800000,
+    "first_utc": "2021-10-11T04:00:00+00:00"
+  },
+  {
+    "symbol": "RAYUSDT",
+    "first_ms": 1628568000000,
+    "first_utc": "2021-08-10T04:00:00+00:00"
+  },
+  {
+    "symbol": "RDDTBUSDT",
+    "first_ms": 1789560000000,
+    "first_utc": "2026-09-16T12:00:00+00:00"
+  },
+  {
+    "symbol": "REDUSDT",
+    "first_ms": 1740729600000,
+    "first_utc": "2025-02-28T08:00:00+00:00"
+  },
+  {
+    "symbol": "RENDERUSDT",
+    "first_ms": 1721980800000,
+    "first_utc": "2024-07-26T08:00:00+00:00"
+  },
+  {
+    "symbol": "REQUSDT",
+    "first_ms": 1629446400000,
+    "first_utc": "2021-08-20T08:00:00+00:00"
+  },
+  {
+    "symbol": "RESOLVUSDT",
+    "first_ms": 1749643200000,
+    "first_utc": "2025-06-11T12:00:00+00:00"
+  },
+  {
+    "symbol": "REUSDT",
+    "first_ms": 1781784000000,
+    "first_utc": "2026-06-18T12:00:00+00:00"
+  },
+  {
+    "symbol": "REZUSDT",
+    "first_ms": 1714478400000,
+    "first_utc": "2024-04-30T12:00:00+00:00"
+  },
+  {
+    "symbol": "RIFUSDT",
+    "first_ms": 1610020800000,
+    "first_utc": "2021-01-07T12:00:00+00:00"
+  },
+  {
+    "symbol": "RKLBBUSDT",
+    "first_ms": 1784116800000,
+    "first_utc": "2026-07-15T12:00:00+00:00"
+  },
+  {
+    "symbol": "RLCUSDT",
+    "first_ms": 1573689600000,
+    "first_utc": "2019-11-14T00:00:00+00:00"
+  },
+  {
+    "symbol": "RLUSDUSDT",
+    "first_ms": 1769068800000,
+    "first_utc": "2026-01-22T08:00:00+00:00"
+  },
+  {
+    "symbol": "ROBOUSDT",
+    "first_ms": 1772640000000,
+    "first_utc": "2026-03-04T16:00:00+00:00"
+  },
+  {
+    "symbol": "RONINUSDT",
+    "first_ms": 1707134400000,
+    "first_utc": "2024-02-05T12:00:00+00:00"
+  },
+  {
+    "symbol": "ROSEUSDT",
+    "first_ms": 1605772800000,
+    "first_utc": "2020-11-19T08:00:00+00:00"
+  },
+  {
+    "symbol": "RPLUSDT",
+    "first_ms": 1674028800000,
+    "first_utc": "2023-01-18T08:00:00+00:00"
+  },
+  {
+    "symbol": "RSRUSDT",
+    "first_ms": 1598500800000,
+    "first_utc": "2020-08-27T04:00:00+00:00"
+  },
+  {
+    "symbol": "RUNEUSDT",
+    "first_ms": 1599192000000,
+    "first_utc": "2020-09-04T04:00:00+00:00"
+  },
+  {
+    "symbol": "RVNUSDT",
+    "first_ms": 1569412800000,
+    "first_utc": "2019-09-25T12:00:00+00:00"
+  },
+  {
+    "symbol": "RWUSDUSDT",
+    "first_ms": 1791878400000,
+    "first_utc": "2026-10-13T08:00:00+00:00"
+  },
+  {
+    "symbol": "SAGAUSDT",
+    "first_ms": 1712649600000,
+    "first_utc": "2024-04-09T08:00:00+00:00"
+  },
+  {
+    "symbol": "SAHARAUSDT",
+    "first_ms": 1750939200000,
+    "first_utc": "2025-06-26T12:00:00+00:00"
+  },
+  {
+    "symbol": "SANDUSDT",
+    "first_ms": 1597406400000,
+    "first_utc": "2020-08-14T12:00:00+00:00"
+  },
+  {
+    "symbol": "SANTOSUSDT",
+    "first_ms": 1638345600000,
+    "first_utc": "2021-12-01T08:00:00+00:00"
+  },
+  {
+    "symbol": "SAPIENUSDT",
+    "first_ms": 1762416000000,
+    "first_utc": "2025-11-06T08:00:00+00:00"
+  },
+  {
+    "symbol": "SCRUSDT",
+    "first_ms": 1728633600000,
+    "first_utc": "2024-10-11T08:00:00+00:00"
+  },
+  {
+    "symbol": "SCUSDT",
+    "first_ms": 1594008000000,
+    "first_utc": "2020-07-06T04:00:00+00:00"
+  },
+  {
+    "symbol": "SECZBUSDT",
+    "first_ms": 1791374400000,
+    "first_utc": "2026-10-07T12:00:00+00:00"
+  },
+  {
+    "symbol": "SEIUSDT",
+    "first_ms": 1692100800000,
+    "first_utc": "2023-08-15T12:00:00+00:00"
+  },
+  {
+    "symbol": "SENTUSDT",
+    "first_ms": 1769083200000,
+    "first_utc": "2026-01-22T12:00:00+00:00"
+  },
+  {
+    "symbol": "SFPUSDT",
+    "first_ms": 1612785600000,
+    "first_utc": "2021-02-08T12:00:00+00:00"
+  },
+  {
+    "symbol": "SHAZBUSDT",
+    "first_ms": 1790769600000,
+    "first_utc": "2026-09-30T12:00:00+00:00"
+  },
+  {
+    "symbol": "SHELLUSDT",
+    "first_ms": 1740657600000,
+    "first_utc": "2025-02-27T12:00:00+00:00"
+  },
+  {
+    "symbol": "SHIBUSDT",
+    "first_ms": 1620633600000,
+    "first_utc": "2021-05-10T08:00:00+00:00"
+  },
+  {
+    "symbol": "SIGNUSDT",
+    "first_ms": 1745827200000,
+    "first_utc": "2025-04-28T08:00:00+00:00"
+  },
+  {
+    "symbol": "SKDDBUSDT",
+    "first_ms": 1793188800000,
+    "first_utc": "2026-10-28T12:00:00+00:00"
+  },
+  {
+    "symbol": "SKHYBUSDT",
+    "first_ms": 1783944000000,
+    "first_utc": "2026-07-13T12:00:00+00:00"
+  },
+  {
+    "symbol": "SKLUSDT",
+    "first_ms": 1606780800000,
+    "first_utc": "2020-12-01T00:00:00+00:00"
+  },
+  {
+    "symbol": "SKUUBUSDT",
+    "first_ms": 1793188800000,
+    "first_utc": "2026-10-28T12:00:00+00:00"
+  },
+  {
+    "symbol": "SKYUSDT",
+    "first_ms": 1758096000000,
+    "first_utc": "2025-09-17T08:00:00+00:00"
+  },
+  {
+    "symbol": "SLPUSDT",
+    "first_ms": 1619784000000,
+    "first_utc": "2021-04-30T12:00:00+00:00"
+  },
+  {
+    "symbol": "SMCIBUSDT",
+    "first_ms": 1785931200000,
+    "first_utc": "2026-08-05T12:00:00+00:00"
+  },
+  {
+    "symbol": "SMHBUSDT",
+    "first_ms": 1785326400000,
+    "first_utc": "2026-07-29T12:00:00+00:00"
+  },
+  {
+    "symbol": "SNDKBUSDT",
+    "first_ms": 1781193600000,
+    "first_utc": "2026-06-11T16:00:00+00:00"
+  },
+  {
+    "symbol": "SNXUSDT",
+    "first_ms": 1594296000000,
+    "first_utc": "2020-07-09T12:00:00+00:00"
+  },
+  {
+    "symbol": "SNXXBUSDT",
+    "first_ms": 1784721600000,
+    "first_utc": "2026-07-22T12:00:00+00:00"
+  },
+  {
+    "symbol": "SOLUSDT",
+    "first_ms": 1597118400000,
+    "first_utc": "2020-08-11T04:00:00+00:00"
+  },
+  {
+    "symbol": "SOLVUSDT",
+    "first_ms": 1737100800000,
+    "first_utc": "2025-01-17T08:00:00+00:00"
+  },
+  {
+    "symbol": "SOMIUSDT",
+    "first_ms": 1756814400000,
+    "first_utc": "2025-09-02T12:00:00+00:00"
+  },
+  {
+    "symbol": "SOPHUSDT",
+    "first_ms": 1748433600000,
+    "first_utc": "2025-05-28T12:00:00+00:00"
+  },
+  {
+    "symbol": "SOXLBUSDT",
+    "first_ms": 1783425600000,
+    "first_utc": "2026-07-07T12:00:00+00:00"
+  },
+  {
+    "symbol": "SOXSBUSDT",
+    "first_ms": 1785326400000,
+    "first_utc": "2026-07-29T12:00:00+00:00"
+  },
+  {
+    "symbol": "SOXXBUSDT",
+    "first_ms": 1795608000000,
+    "first_utc": "2026-11-25T12:00:00+00:00"
+  },
+  {
+    "symbol": "SPCXBUSDT",
+    "first_ms": 1781280000000,
+    "first_utc": "2026-06-12T16:00:00+00:00"
+  },
+  {
+    "symbol": "SPELLUSDT",
+    "first_ms": 1640332800000,
+    "first_utc": "2021-12-24T08:00:00+00:00"
+  },
+  {
+    "symbol": "SPKUSDT",
+    "first_ms": 1750147200000,
+    "first_utc": "2025-06-17T08:00:00+00:00"
+  },
+  {
+    "symbol": "SPYBUSDT",
+    "first_ms": 1783425600000,
+    "first_utc": "2026-07-07T12:00:00+00:00"
+  },
+  {
+    "symbol": "SQQQBUSDT",
+    "first_ms": 1788350400000,
+    "first_utc": "2026-09-02T12:00:00+00:00"
+  },
+  {
+    "symbol": "SSVUSDT",
+    "first_ms": 1677225600000,
+    "first_utc": "2023-02-24T08:00:00+00:00"
+  },
+  {
+    "symbol": "STEEMUSDT",
+    "first_ms": 1650614400000,
+    "first_utc": "2022-04-22T08:00:00+00:00"
+  },
+  {
+    "symbol": "STOUSDT",
+    "first_ms": 1746201600000,
+    "first_utc": "2025-05-02T16:00:00+00:00"
+  },
+  {
+    "symbol": "STRAXUSDT",
+    "first_ms": 1605657600000,
+    "first_utc": "2020-11-18T00:00:00+00:00"
+  },
+  {
+    "symbol": "STRKUSDT",
+    "first_ms": 1708430400000,
+    "first_utc": "2024-02-20T12:00:00+00:00"
+  },
+  {
+    "symbol": "STXBUSDT",
+    "first_ms": 1788350400000,
+    "first_utc": "2026-09-02T12:00:00+00:00"
+  },
+  {
+    "symbol": "STXUSDT",
+    "first_ms": 1571976000000,
+    "first_utc": "2019-10-25T04:00:00+00:00"
+  },
+  {
+    "symbol": "SUIUSDT",
+    "first_ms": 1683115200000,
+    "first_utc": "2023-05-03T12:00:00+00:00"
+  },
+  {
+    "symbol": "SUNUSDT",
+    "first_ms": 1600689600000,
+    "first_utc": "2020-09-21T12:00:00+00:00"
+  },
+  {
+    "symbol": "SUPERUSDT",
+    "first_ms": 1616659200000,
+    "first_utc": "2021-03-25T08:00:00+00:00"
+  },
+  {
+    "symbol": "SUSDT",
+    "first_ms": 1737014400000,
+    "first_utc": "2025-01-16T08:00:00+00:00"
+  },
+  {
+    "symbol": "SUSHIUSDT",
+    "first_ms": 1598947200000,
+    "first_utc": "2020-09-01T08:00:00+00:00"
+  },
+  {
+    "symbol": "SXTUSDT",
+    "first_ms": 1746705600000,
+    "first_utc": "2025-05-08T12:00:00+00:00"
+  },
+  {
+    "symbol": "SYNUSDT",
+    "first_ms": 1677052800000,
+    "first_utc": "2023-02-22T08:00:00+00:00"
+  },
+  {
+    "symbol": "SYRUPUSDT",
+    "first_ms": 1746532800000,
+    "first_utc": "2025-05-06T12:00:00+00:00"
+  },
+  {
+    "symbol": "TAOUSDT",
+    "first_ms": 1712836800000,
+    "first_utc": "2024-04-11T12:00:00+00:00"
+  },
+  {
+    "symbol": "TENCENTBUSDT",
+    "first_ms": 1796097600000,
+    "first_utc": "2026-12-01T04:00:00+00:00"
+  },
+  {
+    "symbol": "TFUELUSDT",
+    "first_ms": 1558684800000,
+    "first_utc": "2019-05-24T08:00:00+00:00"
+  },
+  {
+    "symbol": "THETAUSDT",
+    "first_ms": 1554868800000,
+    "first_utc": "2019-04-10T04:00:00+00:00"
+  },
+  {
+    "symbol": "THEUSDT",
+    "first_ms": 1732694400000,
+    "first_utc": "2024-11-27T08:00:00+00:00"
+  },
+  {
+    "symbol": "TIAUSDT",
+    "first_ms": 1698768000000,
+    "first_utc": "2023-10-31T16:00:00+00:00"
+  },
+  {
+    "symbol": "TKOUSDT",
+    "first_ms": 1617796800000,
+    "first_utc": "2021-04-07T12:00:00+00:00"
+  },
+  {
+    "symbol": "TLMUSDT",
+    "first_ms": 1618286400000,
+    "first_utc": "2021-04-13T04:00:00+00:00"
+  },
+  {
+    "symbol": "TMFBUSDT",
+    "first_ms": 1792584000000,
+    "first_utc": "2026-10-21T12:00:00+00:00"
+  },
+  {
+    "symbol": "TNSRUSDT",
+    "first_ms": 1712577600000,
+    "first_utc": "2024-04-08T12:00:00+00:00"
+  },
+  {
+    "symbol": "TOWNSUSDT",
+    "first_ms": 1754395200000,
+    "first_utc": "2025-08-05T12:00:00+00:00"
+  },
+  {
+    "symbol": "TQQQBUSDT",
+    "first_ms": 1784721600000,
+    "first_utc": "2026-07-22T12:00:00+00:00"
+  },
+  {
+    "symbol": "TRBUSDT",
+    "first_ms": 1598673600000,
+    "first_utc": "2020-08-29T04:00:00+00:00"
+  },
+  {
+    "symbol": "TREEUSDT",
+    "first_ms": 1753790400000,
+    "first_utc": "2025-07-29T12:00:00+00:00"
+  },
+  {
+    "symbol": "TRUMPUSDT",
+    "first_ms": 1737273600000,
+    "first_utc": "2025-01-19T08:00:00+00:00"
+  },
+  {
+    "symbol": "TRXUSDT",
+    "first_ms": 1528704000000,
+    "first_utc": "2018-06-11T08:00:00+00:00"
+  },
+  {
+    "symbol": "TSLABUSDT",
+    "first_ms": 1781193600000,
+    "first_utc": "2026-06-11T16:00:00+00:00"
+  },
+  {
+    "symbol": "TSMBUSDT",
+    "first_ms": 1784116800000,
+    "first_utc": "2026-07-15T12:00:00+00:00"
+  },
+  {
+    "symbol": "TSTUSDT",
+    "first_ms": 1739088000000,
+    "first_utc": "2025-02-09T08:00:00+00:00"
+  },
+  {
+    "symbol": "TTWOBUSDT",
+    "first_ms": 1796040000000,
+    "first_utc": "2026-11-30T12:00:00+00:00"
+  },
+  {
+    "symbol": "TURBOUSDT",
+    "first_ms": 1726473600000,
+    "first_utc": "2024-09-16T08:00:00+00:00"
+  },
+  {
+    "symbol": "TURTLEUSDT",
+    "first_ms": 1761134400000,
+    "first_utc": "2025-10-22T12:00:00+00:00"
+  },
+  {
+    "symbol": "TUSDT",
+    "first_ms": 1645761600000,
+    "first_utc": "2022-02-25T04:00:00+00:00"
+  },
+  {
+    "symbol": "TUSDUSDT",
+    "first_ms": 1527753600000,
+    "first_utc": "2018-05-31T08:00:00+00:00"
+  },
+  {
+    "symbol": "TUTUSDT",
+    "first_ms": 1743105600000,
+    "first_utc": "2025-03-27T20:00:00+00:00"
+  },
+  {
+    "symbol": "TWTUSDT",
+    "first_ms": 1611734400000,
+    "first_utc": "2021-01-27T08:00:00+00:00"
+  },
+  {
+    "symbol": "UMAUSDT",
+    "first_ms": 1599638400000,
+    "first_utc": "2020-09-09T08:00:00+00:00"
+  },
+  {
+    "symbol": "UNIUSDT",
+    "first_ms": 1600300800000,
+    "first_utc": "2020-09-17T00:00:00+00:00"
+  },
+  {
+    "symbol": "USARBUSDT",
+    "first_ms": 1785931200000,
+    "first_utc": "2026-08-05T12:00:00+00:00"
+  },
+  {
+    "symbol": "USD1USDT",
+    "first_ms": 1747915200000,
+    "first_utc": "2025-05-22T12:00:00+00:00"
+  },
+  {
+    "symbol": "USDCUSDT",
+    "first_ms": 1544832000000,
+    "first_utc": "2018-12-15T00:00:00+00:00"
+  },
+  {
+    "symbol": "USDEBUSDT",
+    "first_ms": 1791374400000,
+    "first_utc": "2026-10-07T12:00:00+00:00"
+  },
+  {
+    "symbol": "USDEUSDT",
+    "first_ms": 1757419200000,
+    "first_utc": "2025-09-09T12:00:00+00:00"
+  },
+  {
+    "symbol": "USDSUSDT",
+    "first_ms": 1775721600000,
+    "first_utc": "2026-04-09T08:00:00+00:00"
+  },
+  {
+    "symbol": "USTCUSDT",
+    "first_ms": 1678435200000,
+    "first_utc": "2023-03-10T08:00:00+00:00"
+  },
+  {
+    "symbol": "USUALUSDT",
+    "first_ms": 1732003200000,
+    "first_utc": "2024-11-19T08:00:00+00:00"
+  },
+  {
+    "symbol": "UUSDT",
+    "first_ms": 1768291200000,
+    "first_utc": "2026-01-13T08:00:00+00:00"
+  },
+  {
+    "symbol": "UVXYBUSDT",
+    "first_ms": 1791979200000,
+    "first_utc": "2026-10-14T12:00:00+00:00"
+  },
+  {
+    "symbol": "VANAUSDT",
+    "first_ms": 1734336000000,
+    "first_utc": "2024-12-16T08:00:00+00:00"
+  },
+  {
+    "symbol": "VETUSDT",
+    "first_ms": 1532491200000,
+    "first_utc": "2018-07-25T04:00:00+00:00"
+  },
+  {
+    "symbol": "VIRTUALUSDT",
+    "first_ms": 1744372800000,
+    "first_utc": "2025-04-11T12:00:00+00:00"
+  },
+  {
+    "symbol": "VSTBUSDT",
+    "first_ms": 1792584000000,
+    "first_utc": "2026-10-21T12:00:00+00:00"
+  },
+  {
+    "symbol": "VTHOUSDT",
+    "first_ms": 1594972800000,
+    "first_utc": "2020-07-17T08:00:00+00:00"
+  },
+  {
+    "symbol": "WALUSDT",
+    "first_ms": 1760068800000,
+    "first_utc": "2025-10-10T04:00:00+00:00"
+  },
+  {
+    "symbol": "WAXPUSDT",
+    "first_ms": 1629691200000,
+    "first_utc": "2021-08-23T04:00:00+00:00"
+  },
+  {
+    "symbol": "WBETHUSDT",
+    "first_ms": 1689739200000,
+    "first_utc": "2023-07-19T04:00:00+00:00"
+  },
+  {
+    "symbol": "WBTCUSDT",
+    "first_ms": 1682668800000,
+    "first_utc": "2023-04-28T08:00:00+00:00"
+  },
+  {
+    "symbol": "WCTUSDT",
+    "first_ms": 1744704000000,
+    "first_utc": "2025-04-15T08:00:00+00:00"
+  },
+  {
+    "symbol": "WDCBUSDT",
+    "first_ms": 1783425600000,
+    "first_utc": "2026-07-07T12:00:00+00:00"
+  },
+  {
+    "symbol": "WENBUSDT",
+    "first_ms": 1790769600000,
+    "first_utc": "2026-09-30T12:00:00+00:00"
+  },
+  {
+    "symbol": "WIFUSDT",
+    "first_ms": 1709640000000,
+    "first_utc": "2024-03-05T12:00:00+00:00"
+  },
+  {
+    "symbol": "WINUSDT",
+    "first_ms": 1564646400000,
+    "first_utc": "2019-08-01T08:00:00+00:00"
+  },
+  {
+    "symbol": "WLDUSDT",
+    "first_ms": 1690185600000,
+    "first_utc": "2023-07-24T08:00:00+00:00"
+  },
+  {
+    "symbol": "WLFIUSDT",
+    "first_ms": 1756728000000,
+    "first_utc": "2025-09-01T12:00:00+00:00"
+  },
+  {
+    "symbol": "WOOUSDT",
+    "first_ms": 1644292800000,
+    "first_utc": "2022-02-08T04:00:00+00:00"
+  },
+  {
+    "symbol": "WUSDT",
+    "first_ms": 1712145600000,
+    "first_utc": "2024-04-03T12:00:00+00:00"
+  },
+  {
+    "symbol": "XAIUSDT",
+    "first_ms": 1704787200000,
+    "first_utc": "2024-01-09T08:00:00+00:00"
+  },
+  {
+    "symbol": "XAUTUSDT",
+    "first_ms": 1774526400000,
+    "first_utc": "2026-03-26T12:00:00+00:00"
+  },
+  {
+    "symbol": "XECUSDT",
+    "first_ms": 1630656000000,
+    "first_utc": "2021-09-03T08:00:00+00:00"
+  },
+  {
+    "symbol": "XIAOMIBUSDT",
+    "first_ms": 1796788800000,
+    "first_utc": "2026-12-09T04:00:00+00:00"
+  },
+  {
+    "symbol": "XLMUSDT",
+    "first_ms": 1527753600000,
+    "first_utc": "2018-05-31T08:00:00+00:00"
+  },
+  {
+    "symbol": "XNOUSDT",
+    "first_ms": 1643356800000,
+    "first_utc": "2022-01-28T08:00:00+00:00"
+  },
+  {
+    "symbol": "XPLUSDT",
+    "first_ms": 1758801600000,
+    "first_utc": "2025-09-25T12:00:00+00:00"
+  },
+  {
+    "symbol": "XRPUSDT",
+    "first_ms": 1525420800000,
+    "first_utc": "2018-05-04T08:00:00+00:00"
+  },
+  {
+    "symbol": "XTZUSDT",
+    "first_ms": 1569312000000,
+    "first_utc": "2019-09-24T08:00:00+00:00"
+  },
+  {
+    "symbol": "XUSDUSDT",
+    "first_ms": 1742371200000,
+    "first_utc": "2025-03-19T08:00:00+00:00"
+  },
+  {
+    "symbol": "XVGUSDT",
+    "first_ms": 1622966400000,
+    "first_utc": "2021-06-06T08:00:00+00:00"
+  },
+  {
+    "symbol": "XVSUSDT",
+    "first_ms": 1601956800000,
+    "first_utc": "2020-10-06T04:00:00+00:00"
+  },
+  {
+    "symbol": "YBUSDT",
+    "first_ms": 1760515200000,
+    "first_utc": "2025-10-15T08:00:00+00:00"
+  },
+  {
+    "symbol": "YFIUSDT",
+    "first_ms": 1597060800000,
+    "first_utc": "2020-08-10T12:00:00+00:00"
+  },
+  {
+    "symbol": "YGGUSDT",
+    "first_ms": 1632456000000,
+    "first_utc": "2021-09-24T04:00:00+00:00"
+  },
+  {
+    "symbol": "ZAMAUSDT",
+    "first_ms": 1770033600000,
+    "first_utc": "2026-02-02T12:00:00+00:00"
+  },
+  {
+    "symbol": "ZBTUSDT",
+    "first_ms": 1760702400000,
+    "first_utc": "2025-10-17T12:00:00+00:00"
+  },
+  {
+    "symbol": "ZECUSDT",
+    "first_ms": 1553140800000,
+    "first_utc": "2019-03-21T04:00:00+00:00"
+  },
+  {
+    "symbol": "ZENUSDT",
+    "first_ms": 1594008000000,
+    "first_utc": "2020-07-06T04:00:00+00:00"
+  },
+  {
+    "symbol": "ZHIPUBUSDT",
+    "first_ms": 1796097600000,
+    "first_utc": "2026-12-01T04:00:00+00:00"
+  },
+  {
+    "symbol": "ZHONGJIBUSDT",
+    "first_ms": 1796788800000,
+    "first_utc": "2026-12-09T04:00:00+00:00"
+  },
+  {
+    "symbol": "ZILUSDT",
+    "first_ms": 1550563200000,
+    "first_utc": "2019-02-19T08:00:00+00:00"
+  },
+  {
+    "symbol": "ZKCUSDT",
+    "first_ms": 1757937600000,
+    "first_utc": "2025-09-15T12:00:00+00:00"
+  },
+  {
+    "symbol": "ZKPUSDT",
+    "first_ms": 1767787200000,
+    "first_utc": "2026-01-07T12:00:00+00:00"
+  },
+  {
+    "symbol": "ZKUSDT",
+    "first_ms": 1718611200000,
+    "first_utc": "2024-06-17T08:00:00+00:00"
+  },
+  {
+    "symbol": "ZMBUSDT",
+    "first_ms": 1790769600000,
+    "first_utc": "2026-09-30T12:00:00+00:00"
+  },
+  {
+    "symbol": "ZROUSDT",
+    "first_ms": 1718884800000,
+    "first_utc": "2024-06-20T12:00:00+00:00"
+  },
+  {
+    "symbol": "ZRXUSDT",
+    "first_ms": 1551326400000,
+    "first_utc": "2019-02-28T04:00:00+00:00"
+  },
+  {
+    "symbol": "\u5e01\u5b89\u4eba\u751fUSDT",
+    "first_ms": 1767787200000,
+    "first_utc": "2026-01-07T12:00:00+00:00"
+  },
+  {
+    "symbol": "\u725b\u6765USDT",
+    "first_ms": 1788955200000,
+    "first_utc": "2026-09-09T12:00:00+00:00"
+  }
+]
