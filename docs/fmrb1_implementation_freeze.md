@@ -7,14 +7,17 @@ Protocol: `FMRB1-CAX-SCIENCE-v1.1`
 
 The FMRB-1 implementation, canonical dataset manifest, development-only integrity evidence, and test suite are frozen for review before validation-root generation. **No validation-cohort outcome matrix has been computed.** The only matrix exercises performed used already-public development assets for mechanical integrity/resource testing.
 
-This freeze includes post-review corrections made before any validation root or validation outcome existed: sparse archive-gap preservation, close-time panel alignment, close-time quality audit alignment, spawn-safe worker initialization, validation-output overwrite prevention, user-owned download caching, exact 256-bit root handling, placebo-world residual consistency, development-anchored context scaling, and causal reference-market return construction. None of these changes altered the preregistered estimands, margin, validation cohort rule, action menu, or PASS/FAIL/INCONCLUSIVE decision rules.
+This freeze includes post-review corrections made before any validation root or validation outcome existed: sparse archive-gap preservation, close-time panel and quality-audit alignment, spawn-safe worker initialization, serialized/no-overwrite validation outputs, user-owned download caching, exact 256-bit root handling, placebo-world residual consistency, development-anchored context scaling, causal reference-market return construction, missing-data preservation, exact within-recent fallback semantics, complete action-column interfaces, and per-episode oracle diagnostics. None of these changes altered the preregistered estimands, margin, validation cohort rule, action menu, or PASS/FAIL/INCONCLUSIVE decision rules.
 
 ## Frozen implementation hashes at authoring time
 
-- `marketzero/fmrb1.py`: `975a4bfcb54a5b67c5cf976c1c844bbbc6c201ec43cd4bae5c6b6298a0ba97d4`
+- `marketzero/fmrb1.py`: `fdd86cfe6e0744e9df0d56b07140dd377b2e7066da13500085308725feac1b8d`
+- `scripts/run_fmrb1_validation.py`: `863246f5c2183f7ffdab47cee6cbeb095897ebadb539d8425947564c68d7a2f5`
+- `scripts/build_fmrb1_dataset.py`: `782cd7dfafa24a3495fd5cb0bb812ca704a64aaadfd9d447b7495bed388bb3a8`
+- `tests/test_fmrb1.py`: `5309ef2358c6b66c4fec96607b9eb717e10e5fa887f75e92aec3b99a9395fbd6`
 - `docs/fmrb1_preregistration.md`: `864aa57ff8c7f04cb3afdc750168afb547f82710bd00ed39796655e8c674bc98`
 - `data/fmrb1_data_manifest.json`: `1c9658a2948c10c0b5135e8ce00665f9cea4f472876f64f469531756cf35f8f8`
-- development integrity JSON: `4f47b119f24a1a04ff797028b1fb431e4c51774f54688e5c18a73510402558a5`
+- development integrity JSON: `9d9b128be8351eba742b868efd3ea2919c3aa92cae5a9052cac54e68143fa82a`
 
 The implementation freeze commit hash is the authoritative chained reference for these files.
 
@@ -41,8 +44,8 @@ Mechanical development test used BTC/ETH/SOL/XRP as ordinary development program
 - exact replay equality: `true`
 - outcome digest: `ce25b9d826e9aab708fb4264288e4a88fac91e7ad40457d8521b4e85f63935da`
 - policy digest: `f7b0ea094c913bfbc717de397dc164a78d148f270a17ce46ab2049ad84858417`
-- elapsed: 8.41 seconds with 4 worker processes
-- projected official compute at same parallelism: about 80 seconds
+- elapsed: 8.77 seconds with 4 worker processes
+- projected official compute at same parallelism: about 83 seconds
 
 ## Test verification
 
@@ -52,7 +55,7 @@ Full repository test command:
 PYTHONPATH=. python -m pytest tests -q
 ```
 
-Result: exit code 0; 974 tests passed.
+Result: exit code 0; 977 tests passed.
 
 Targeted FMRB tests cover:
 
@@ -65,7 +68,10 @@ Targeted FMRB tests cover:
 - repeated-block month bootstrap semantics;
 - development-only context scaler anchoring;
 - causal summed reference-market return construction;
-- placebo residual consistency inside the permuted-context world.
+- placebo residual consistency inside the permuted-context world;
+- preservation of missing bars rather than zero/flat-price imputation;
+- exact sparse-observation fallback in `within_recent6`;
+- deterministic per-episode oracle selection reporting.
 
 ## Explicit non-events and non-claims
 
