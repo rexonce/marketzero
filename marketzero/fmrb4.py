@@ -311,9 +311,12 @@ class RidgeUncertaintyModel:
     cov: np.ndarray
     sigma2: float
     nobs: int
+    mean: np.ndarray
+    scale: np.ndarray
 
     def predict(self, x: np.ndarray) -> tuple[float, float]:
-        v = np.r_[1.0, x]
+        z = np.clip((np.asarray(x, dtype=float) - self.mean) / self.scale, -3.0, 3.0)
+        v = np.r_[1.0, z]
         return float(v @ self.coef), float(max(v @ self.cov @ v, 0.0))
 
 
@@ -326,7 +329,7 @@ def fit_ridge_uncertainty(X: np.ndarray, y: np.ndarray, mean: np.ndarray, scale:
     ok = np.isfinite(X).all(axis=1) & np.isfinite(y)
     X, y = X[ok], y[ok]
     if len(y) == 0:
-        return RidgeUncertaintyModel(np.zeros(7), np.eye(7) * 1e12, 1.0, 0)
+        return RidgeUncertaintyModel(np.zeros(7), np.eye(7) * 1e12, 1.0, 0, np.zeros(6), np.ones(6))
     Xa = _design_matrix(X, mean, scale)
     pen = np.eye(Xa.shape[1]) * alpha
     pen[0, 0] = 0.0
@@ -339,7 +342,7 @@ def fit_ridge_uncertainty(X: np.ndarray, y: np.ndarray, mean: np.ndarray, scale:
     df = max(1.0, len(y) - hat_trace)
     sigma2 = float((resid @ resid) / df)
     cov = sigma2 * (Ainv @ XtX @ Ainv)
-    return RidgeUncertaintyModel(coef, cov, sigma2, len(y))
+    return RidgeUncertaintyModel(coef, cov, sigma2, len(y), mean, scale)
 
 
 def eb_asset_stats(residuals: np.ndarray, assets: np.ndarray) -> tuple[dict[str, tuple[float, float]], float, float]:

@@ -250,3 +250,17 @@ def test_validation_root_reader_accepts_only_exact_256_bits(tmp_path):
     p.write_bytes(b"x" * 31)
     with pytest.raises(ValueError):
         mod.read_root(p)
+
+
+def test_ridge_prediction_applies_fixed_scaling_and_clipping():
+    X = np.array([[1.0, 2.0, 0.0, 0.0, 0.0, 0.0], [3.0, 4.0, 0.0, 0.0, 0.0, 0.0], [5.0, 6.0, 0.0, 0.0, 0.0, 0.0]])
+    y = np.array([0.1, 0.2, 0.3])
+    mean = X.mean(axis=0)
+    scale = X.std(axis=0) + 1e-8
+    model = f.fit_ridge_uncertainty(X, y, mean, scale, alpha=1.0)
+    raw_x = np.array([4.0, 5.0, 0.0, 0.0, 0.0, 0.0])
+    pred, _ = model.predict(raw_x)
+    z = np.clip((raw_x - mean) / scale, -3.0, 3.0)
+    manual = float(np.r_[1.0, z] @ model.coef)
+    assert pred == pytest.approx(manual, rel=1e-12)
+    assert pred != pytest.approx(float(np.r_[1.0, raw_x] @ model.coef), rel=1e-12)
