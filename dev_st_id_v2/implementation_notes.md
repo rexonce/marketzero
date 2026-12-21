@@ -1,4 +1,4 @@
-# یادداشت پیاده‌سازی DEV-ST-ID-v2 — نسخهٔ R3
+# یادداشت پیاده‌سازی DEV-ST-ID-v2 — نسخهٔ R4
 
 شناسهٔ مجوز: `DEV-ST-ID-v2-AUTH-002`  
 پیش‌ثبت فریزشده: `e67bce8b09e77290755a5941e57bb94c428b9c40975166509ca63c7f35f01f36`  
@@ -6,7 +6,7 @@
 
 ## ۱. وضعیت اجرا
 
-این فضای کاری نسخهٔ اصلاحی R3 است. نسخه‌های R1 و R2 در آرشیوهای مستقل و تاریخچهٔ مخزن حفظ شده‌اند و هیچ‌کدام بازنویسی نشده‌اند. در R3 طبق مجوز:
+این فضای کاری نسخهٔ اصلاحی R4 است. نسخه‌های R1، R2 و R3 در آرشیوهای مستقل و تاریخچهٔ مخزن حفظ شده‌اند و هیچ‌کدام بازنویسی نشده‌اند. در R4 طبق مجوز:
 
 - هیچ unit test یا pytest ای اجرا نشده است.
 - هیچ نمونهٔ تصادفی performance تولید نشده است.
@@ -19,9 +19,13 @@
 
 ## ۲. مبنای نسخه
 
-R3 بر پایهٔ R2 و کامیت ادغام‌شدهٔ مربوط به آن ساخته شده است. تغییرات عمدتاً در `src/harness.py`، `src/integrity.py`، `src/evaluator.py`، `src/runner.py` و کد تست هستند. نگاشت کامل به شناسه‌های ممیزی R2 در `audit_r2_to_r3_change_report_fa.md` آمده است.
+R4 بر پایهٔ R3 و کامیت ادغام‌شدهٔ مربوط به آن ساخته شده است. تغییرات عمدتاً در `src/artifacts.py`، `src/integrity.py`، `src/evaluator.py`، `src/runner.py` و کد تست هستند. نگاشت کامل به شناسه‌های ممیزی R3 در `audit_r3_to_r4_change_report_fa.md` آمده است؛ گزارش R2→R3 نیز برای حفظ lineage در بسته باقی مانده است.
 
-## ۳. اصلاحات کلیدی R3
+## ۳. اصلاحات کلیدی R4
+
+خلاصهٔ R4: مصرف `raw/episodes.jsonl` در analysis دیگر به ترتیب/پیوستگی رکوردها وابسته نیست؛ utilityها ابتدا با کلید کامل episode ذخیره و پس از احراز exact coverage مصرف می‌شوند. fixture تست audit بدون D12 اصلاح شد. رزرو output از ساخت زیرشاخه‌ها جدا شد و مسیرهای شکست پس از رزرو تا حد امکان به finalization مشترک می‌رسند. خروجی‌های JSON/CSV با write atomic منتشر می‌شوند و `artifact_validity` صراحت می‌کند که آیا مصنوعات تحلیلی قابل مصرف‌اند. کنترل RNG اکنون cell map، entropy ordering و بازسازی validator-side مستقل از helperهای generation را نیز شامل می‌شود.
+
+فهرست اصلاحات زیرمجموعهٔ R3 که در R4 حفظ شده‌اند:
 
 1. مسیر geometric/no-audit دیگر audit delay را برای `timing=not_applicable` محاسبه نمی‌کند و action ممنوعهٔ `D12` در چنین مسیرهایی با خطای صریح متوقف می‌شود.
 2. visible packet باید action history را دقیقاً برای زمان‌های `0..t-1` پوشش دهد؛ gap، duplicate، truncation و missing feedback/audit مورد انتظار reject می‌شود.
@@ -53,7 +57,7 @@ R3 بر پایهٔ R2 و کامیت ادغام‌شدهٔ مربوط به آن �
 
 ## ۶. محدودیت‌های صادقانه
 
-- صحت R3 هنوز توسط mentor audit تأیید نشده است.
+- صحت R4 هنوز توسط mentor audit تأیید نشده است.
 - compile/pyflakes evidence صحت runtime، correctness آماری یا readiness for execution را ثابت نمی‌کند.
 - هنوز هیچ اجرای تست، simulation، pilot یا evaluation مجاز نیست.
 - این پیاده‌سازی هیچ ادعایی دربارهٔ هوشمندی، انتقال دانش، profitability یا توانایی MarketZero ایجاد نمی‌کند.

@@ -1,4 +1,5 @@
 import io
+import json
 
 import runner
 from harness import EpisodeResult
@@ -89,3 +90,21 @@ def test_duplicate_performance_episode_is_detected(monkeypatch):
     result = runner.PerformanceRawProcessor(row, handles).process()
     assert result["duplicate_episode_keys"] == 1
     assert not result["completeness_pass"]
+
+
+def test_analysis_accepts_interleaved_but_complete_episode_order(tmp_path):
+    row = small_at_row()
+    row["independent_blocks"] = 1
+    keys = sorted(runner.expected_performance_episode_keys(row), key=lambda x: (x[3], x[2], x[1], x[0]))
+    lines = []
+    for block, cid, arm, policy in keys:
+        utility = {"audit1_then_commit": 2.0, "fixed_S1": 1.0, "pair_abs12_structure_aware": 1.5}[policy]
+        if arm == "placebo":
+            utility -= 0.5
+        lines.append(json.dumps({"row_id": row["row_id"], "block_id": block, "cell_id": cid, "arm": arm, "policy": policy, "utility": utility}))
+    episodes_path = tmp_path / "episodes.jsonl"
+    episodes_path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    paired = io.StringIO()
+    result = runner.analyze_performance_row(row, episodes_path, paired)
+    assert "diagnostic_informative_minus_placebo" in result["contrasts"]
+    assert paired.getvalue().count("\n") > 0

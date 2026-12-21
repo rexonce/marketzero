@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import math
 import sys
+
+import numpy as np
 from dataclasses import dataclass
 from typing import Dict, List, Sequence, Tuple
 
@@ -147,6 +149,55 @@ def validate_visible_packet(packet: dict, *, expected_audit_delay: int | None = 
 
 def finite_float(value: float) -> bool:
     return isinstance(value, (int, float)) and math.isfinite(float(value))
+
+
+def independent_stream_entropy(
+    *, purpose_id: int, family_id: int, timing_id: int, cell: int, replicate: int, noise_channel_id: int
+) -> list:
+    """Validator-side independent frozen entropy ordering; no shared generator helper."""
+    return [20261221, int(purpose_id), int(family_id), int(timing_id), int(cell), int(replicate), int(noise_channel_id)]
+
+
+def independent_generator(
+    *, purpose: str, family: str, timing: str, cell: int, replicate: int, noise_channel: str
+) -> np.random.Generator:
+    purpose_ids = {"performance": 1, "integrity_fixture": 2, "history_metadata": 3}
+    family_ids = {"T": 1, "AT": 2, "N0": 3, "NSYM": 4}
+    timing_ids = {"not_applicable": 0, "target": 1, "slow": 2, "late": 3}
+    channel_ids = {"ordinary_epsilon": 1, "shared_audit_eta": 2, "placebo_R": 3, "policy_xi": 4, "integrity_corruption": 5}
+    entropy = independent_stream_entropy(
+        purpose_id=purpose_ids[purpose], family_id=family_ids[family], timing_id=timing_ids[timing],
+        cell=cell, replicate=replicate, noise_channel_id=channel_ids[noise_channel],
+    )
+    return np.random.Generator(np.random.PCG64DXSM(np.random.SeedSequence(entropy)))
+
+
+def independent_reconstruct_eta(
+    *, family: str, timing: str, cell: int, replicate: int, draw_index: int = 0,
+    purpose: str = "performance"
+) -> float:
+    rng = independent_generator(
+        purpose=purpose, family=family, timing=timing, cell=cell, replicate=replicate,
+        noise_channel="shared_audit_eta",
+    )
+    value = 0.0
+    for _ in range(draw_index + 1):
+        value = float(0.75 * rng.standard_normal(dtype=np.float64))
+    return value
+
+
+def independent_reconstruct_placebo_r(
+    *, family: str, timing: str, cell: int, replicate: int, draw_index: int = 0,
+    purpose: str = "performance"
+) -> int:
+    rng = independent_generator(
+        purpose=purpose, family=family, timing=timing, cell=cell, replicate=replicate,
+        noise_channel="placebo_R",
+    )
+    value = 0
+    for _ in range(draw_index + 1):
+        value = int(rng.integers(0, 2))
+    return -1 if value == 0 else 1
 
 
 def float_tolerance(*values: float) -> float:

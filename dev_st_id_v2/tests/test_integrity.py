@@ -67,7 +67,7 @@ def test_schema_rejects_audit_without_corresponding_request():
     p["actions"] = [{"time": i, "action": "S1"} for i in range(4)]
     p["feedback"] = [
         {"action_time": i, "action": "S1", "value": 0.1, "arrival_time": i + 1}
-        for i in range(1, 4)
+        for i in range(0, 4)
     ]
     p["audits"] = [{"request_time": 0, "arrival_time": 3, "z": 0.1}]
     with pytest.raises(SchemaViolation, match="lacks the corresponding D12"):
