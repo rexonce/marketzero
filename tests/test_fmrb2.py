@@ -162,9 +162,9 @@ def test_placebo_residual_rows_stay_in_permuted_world(monkeypatch):
     seen = {}
     orig = fmrb2.fit_context_action_model
 
-    def spy(fit_rows, action):
+    def spy(fit_rows, action, scaler_rows=None):
         seen[action] = fit_rows.copy()
-        return orig(fit_rows, action)
+        return orig(fit_rows, action, scaler_rows=scaler_rows)
 
     monkeypatch.setattr(fmrb2, "fit_context_action_model", spy)
     contexts = memory.drop_duplicates("asset").copy()
@@ -173,6 +173,34 @@ def test_placebo_residual_rows_stay_in_permuted_world(monkeypatch):
     original = memory["ctx1"].to_numpy()
     assert not np.array_equal(got, original)
     assert sorted(got) == sorted(original)
+
+
+def test_placebo_scaler_rows_are_original_unpermuted_memory(monkeypatch):
+    rows = []
+    for i in range(8):
+        rows.append({
+            "asset": "BTCUSDT", "month": "2024-01", "action": "simple_rev18", "reward": 0.001 * i,
+            **{f"ctx{k}": float(i + k) for k in range(1, 7)},
+        })
+    for i in range(8):
+        rows.append({
+            "asset": "1INCHUSDT", "month": "2024-02", "action": "simple_rev18", "reward": -0.001 * i,
+            **{f"ctx{k}": float(1000 * i + k) for k in range(1, 7)},
+        })
+    memory = pd.DataFrame(rows)
+    captured = {}
+    orig = fmrb2.fit_context_action_model
+
+    def spy(fit_rows, action, scaler_rows=None):
+        captured["scaler_rows"] = scaler_rows.copy()
+        return orig(fit_rows, action, scaler_rows=scaler_rows)
+
+    monkeypatch.setattr(fmrb2, "fit_context_action_model", spy)
+    fmrb2.context_scores(memory, memory.drop_duplicates("asset").copy(), placebo=True, placebo_seed=7)
+    pd.testing.assert_frame_equal(
+        captured["scaler_rows"].reset_index(drop=True),
+        memory.reset_index(drop=True),
+    )
 
 
 def test_feature_matrices_preserve_missing_bars():

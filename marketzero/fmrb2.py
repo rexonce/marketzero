@@ -401,7 +401,11 @@ class ContextActionModel:
         return float(self.intercept + z @ self.coef)
 
 
-def fit_context_action_model(rows: pd.DataFrame, action: str) -> ContextActionModel:
+def fit_context_action_model(
+    rows: pd.DataFrame,
+    action: str,
+    scaler_rows: pd.DataFrame | None = None,
+) -> ContextActionModel:
     sub = rows[rows.action == action]
     cols = [f"ctx{j}" for j in range(1, 7)]
     X = sub[cols].to_numpy(dtype=float)
@@ -417,10 +421,15 @@ def fit_context_action_model(rows: pd.DataFrame, action: str) -> ContextActionMo
     # Feature scaling is anchored to the development programs. Validation
     # outcomes may enter the regression memory after completion, but validation
     # contexts must not move the coordinate system itself.
-    scaler_mask = sub.asset.isin(DEVELOPMENT_ASSETS).to_numpy()
+    scaler_source = scaler_rows if scaler_rows is not None else rows
+    scaler_sub = scaler_source[scaler_source.action == action]
+    scaler_X = scaler_sub[cols].to_numpy(dtype=float)
+    scaler_reward = scaler_sub.reward.to_numpy(dtype=float)
+    scaler_ok = np.isfinite(scaler_X).all(axis=1) & np.isfinite(scaler_reward)
+    scaler_mask = scaler_sub.asset.isin(DEVELOPMENT_ASSETS).to_numpy() & scaler_ok
     if scaler_mask.sum() >= 2:
-        mean = X[scaler_mask].mean(axis=0)
-        scale = X[scaler_mask].std(axis=0) + 1e-8
+        mean = scaler_X[scaler_mask].mean(axis=0)
+        scale = scaler_X[scaler_mask].std(axis=0) + 1e-8
     else:
         mean = np.zeros(6)
         scale = np.ones(6)
@@ -444,7 +453,12 @@ def permuted_context_rows(memory: pd.DataFrame, placebo_seed: int) -> pd.DataFra
 
 def fit_context_models(memory: pd.DataFrame, placebo: bool = False, placebo_seed: int = 0) -> dict[str, ContextActionModel]:
     fit_rows = permuted_context_rows(memory, placebo_seed) if placebo else memory
-    return {a: fit_context_action_model(fit_rows, a) for a in ACTIONS}
+    # In the placebo world rewards are deliberately paired with shuffled
+    # contexts, but validation contexts still must not alter the coordinate
+    # system. Scaling therefore uses the original development contexts even
+    # when the regression rows are permuted.
+    scaler_rows = memory if placebo else None
+    return {a: fit_context_action_model(fit_rows, a, scaler_rows=scaler_rows) for a in ACTIONS}
 
 
 def context_scores(memory: pd.DataFrame, contexts: pd.DataFrame, placebo: bool = False,
@@ -453,7 +467,7 @@ def context_scores(memory: pd.DataFrame, contexts: pd.DataFrame, placebo: bool =
     # the model. In particular, the placebo cannot unshuffle contexts when
     # computing residuals, or semantic information leaks back into the control.
     fit_memory = permuted_context_rows(memory, placebo_seed) if placebo else memory
-    models = fit_context_models(fit_memory, placebo=False)
+    models = fit_context_models(memory, placebo=placebo, placebo_seed=placebo_seed)
     cols = [f"ctx{j}" for j in range(1, 7)]
     out: dict[str, np.ndarray] = {}
     assets = contexts.asset.to_numpy()
