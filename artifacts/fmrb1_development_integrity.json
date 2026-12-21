@@ -1,0 +1,24 @@
+{
+  "development_only": true,
+  "elapsed_seconds": 8.41258955001831,
+  "nonnull_reward_fraction": 1.0,
+  "outcome_digest": "ce25b9d826e9aab708fb4264288e4a88fac91e7ad40457d8521b4e85f63935da",
+  "outcome_rows": 1944,
+  "policy_digest": "f7b0ea094c913bfbc717de397dc164a78d148f270a17ce46ab2049ad84858417",
+  "policy_rows": 480,
+  "projected_official_compute_seconds_at_same_parallelism": 79.91960072517395,
+  "pseudo_validation": [
+    "NEOUSDT",
+    "AAVEUSDT"
+  ],
+  "replay_equal": true,
+  "seconds_per_asset": 1.402098258336385,
+  "symbols": [
+    "BTCUSDT",
+    "ETHUSDT",
+    "SOLUSDT",
+    "XRPUSDT",
+    "NEOUSDT",
+    "AAVEUSDT"
+  ]
+}
