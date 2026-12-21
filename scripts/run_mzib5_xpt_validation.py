@@ -180,9 +180,10 @@ def main():
             if replay.get("episodes_exact") is not True or replay.get("controllers_exact") is not True:
                 raise RuntimeError("official validation evidence did not replay exactly")
             analysis = analyze_evidence(str(evidence_rel), phase="validation")
-            replay_wall, replay_memory = check_caps(replay_started)
-            final_wall = time.perf_counter() - total_started
-            final_memory = max(generation_memory, replay_memory)
+            replay_wall = time.perf_counter() - replay_started
+            replay_memory = int(resource.getrusage(resource.RUSAGE_SELF).ru_maxrss) * 1024
+            final_wall, process_memory = check_caps(total_started)
+            final_memory = max(generation_memory, replay_memory, process_memory)
             if final_memory > MEMORY_CAP_BYTES:
                 raise RuntimeError("validation memory cap exceeded")
         finally:
