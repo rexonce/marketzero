@@ -1,0 +1,96 @@
+# FMRB-2 Feasibility Audit — power-aware blinded replication
+
+Date: 2026-12-21
+Status: feasibility/design evidence only; no validation outcome exists
+
+## Purpose
+
+FMRB-1 produced an official **INCONCLUSIVE** result. The post-validation diagnosis showed three independent limitations:
+
+1. monthly rank-IC rewards were noisy and weakly persistent;
+2. realized episode-winner oracle headroom was mostly a winner's-curse diagnostic rather than attainable causal headroom;
+3. the 1,050-episode validation cohort was underpowered relative to the frozen practical margin `delta = 0.005`.
+
+FMRB-2 is therefore designed as a **power-aware replication and asset-generalization test**, not as a redesign intended to make adaptive transfer win. The controller, action menu, feedback semantics, causal ordering, margin, and contrast hierarchy remain anchored to FMRB-1. The principal change is a larger cohort of newly blinded crypto assets with enough episodes to make practical futility informative when the effect is absent or small.
+
+## External methodological evidence
+
+The design is informed by the following established results:
+
+- Bailey et al., *The Probability of Backtest Overfitting*, DOI `10.21314/jcf.2016.322`: repeated model selection creates winner's-curse false discovery even when individual holdouts look clean.
+- Talagala et al., *Meta-learning how to forecast time series*, DOI `10.1002/for.2963`: feature-based forecast-model selection is a real meta-learning problem, but requires evaluation on genuinely new series rather than reuse of inspected validation tasks.
+- Thompson, *Simple formulas for standard errors that cluster by both firm and time*, Journal of Financial Economics 99: finance panels can be dependent across both assets and time. This supports retaining dependence-aware inference rather than treating episodes as independent.
+- The FMRB-1 post-validation diagnostic: pooled within-month split-half reliability was near zero and optimistic power calculations implied roughly 2,200-3,200 independent episodes before additional dependence penalties.
+
+These sources do not justify claiming trading alpha. They inform measurement, dependence, and meta-learning validation only.
+
+## Blinded candidate-universe construction
+
+The candidate pool was constructed before any FMRB-2 reward/outcome matrix existed:
+
+1. Enumerate Binance spot USDT symbol prefixes in the public Binance Vision monthly 4h archive.
+2. Require monthly archive files for every month from 2022-01 through 2026-11.
+3. Exclude the 18 original development assets and all 39 original FMRB-1 validation candidates. The 35 FMRB-1 validation assets are quarantined because their outcomes have now been inspected; they are neither scored nor used as memory in FMRB-2. The four original quality-excluded candidates remain excluded as well.
+4. Download only raw OHLCV data for the remaining candidates. No reward, policy outcome, oracle outcome, or model-selection outcome was computed.
+
+This produced 117 newly blinded candidate symbols with complete monthly archive availability.
+
+## Deterministic quality and measurement eligibility rules
+
+The following rules were fixed as measurement/data-quality criteria, not as performance selection:
+
+- convert open-time Binance klines to completed-bar close time by shifting four hours;
+- quality window: 2022-01-01 through 2026-12-01, exclusive;
+- validation episode months: 2024-01 through 2026-11 inclusive;
+- overall coverage at least 98%;
+- maximum consecutive missing-bar run at most 12 four-hour bars;
+- strictly positive OHLC and nonnegative volume;
+- at least 90% expected bars in every validation episode month;
+- trailing 1,080 completed bars before 2024-01 must have median dollar volume of at least 100,000 USDT per four-hour bar (`log median dollar volume >= log(100000)`);
+- trailing one-bar log-return volatility over the same window must be at least `0.005` per four-hour bar.
+
+The liquidity and volatility floors exclude assets whose reversal measurements are dominated by illiquidity or near-constant prices. They are not profitability filters and were computed only from raw price/volume history before outcome generation.
+
+## Audit result
+
+Machine-readable evidence: `data/fmrb2_design/candidate_universe_audit.csv`
+
+Audit-file SHA256 at design freeze:
+
+`147bb5b9b8b8ad34893061213173e9fc579abbe247e1cf818fba0db7827e2432`
+
+Of 117 candidates:
+
+- 6 failed gap/episode quality rules;
+- 29 additional candidates failed the liquidity floor;
+- 2 additional candidates failed the volatility floor;
+- 80 candidates passed all rules.
+
+The exclusions are deterministic and outcome-independent. Notably, the reused/structurally discontinuous `LUNAUSDT` series is already excluded by the gap rule; no manual outcome-driven removal was needed.
+
+## Validation cohort
+
+The frozen intended validation cohort is:
+
+`1INCHUSDT, AGLDUSDT, ALICEUSDT, AMPUSDT, ANKRUSDT, ARPAUSDT, ARUSDT, AUCTIONUSDT, AUDIOUSDT, BANDUSDT, BELUSDT, BICOUSDT, BNTUSDT, C98USDT, CAKEUSDT, CELRUSDT, CFXUSDT, CHRUSDT, CKBUSDT, COTIUSDT, CTKUSDT, CTSIUSDT, CVXUSDT, DODOUSDT, DUSKUSDT, EGLDUSDT, FIDAUSDT, FLUXUSDT, GTCUSDT, HOTUSDT, ILVUSDT, IOSTUSDT, IOTXUSDT, JASMYUSDT, JOEUSDT, JSTUSDT, KNCUSDT, LPTUSDT, MASKUSDT, MBLUSDT, MINAUSDT, MOVRUSDT, MTLUSDT, NMRUSDT, OGNUSDT, OGUSDT, ONEUSDT, ONGUSDT, ONTUSDT, PEOPLEUSDT, PHAUSDT, POWRUSDT, QNTUSDT, RADUSDT, RAYUSDT, RIFUSDT, RLCUSDT, ROSEUSDT, RSRUSDT, RUNEUSDT, RVNUSDT, SANTOSUSDT, SFPUSDT, SHIBUSDT, SKLUSDT, SLPUSDT, SPELLUSDT, STXUSDT, SUSHIUSDT, TLMUSDT, TRBUSDT, TWTUSDT, UMAUSDT, WAXPUSDT, XECUSDT, XVGUSDT, XVSUSDT, YGGUSDT, ZENUSDT, ZILUSDT`
+
+At 35 validation months, this gives `80 * 35 = 2,800` scored episodes, versus 1,050 in FMRB-1.
+
+## Power projection
+
+Using the realized FMRB-1 paired-contrast standard deviations purely as power-planning inputs:
+
+| contrast | FMRB-1 diff SD | naive 95% half-width at n=2800 | half-width with 1.35 dependence inflation |
+|---|---:|---:|---:|
+| transfer - fixed reversal | 0.0704 | 0.00261 | 0.00352 |
+| transfer - within recent | 0.0710 | 0.00263 | 0.00355 |
+| transfer - static contextual | 0.0727 | 0.00269 | 0.00364 |
+| transfer - placebo | 0.0601 | 0.00223 | 0.00301 |
+
+These are projections, not validation results. They suggest that 2,800 episodes can make the 0.005 practical margin meaningfully resolvable under moderate dependence. They do not guarantee power: persistent common shocks or heavier cross-asset dependence can still leave the result INCONCLUSIVE, and an effect exactly at the boundary cannot statistically prove itself strictly above the boundary.
+
+## Feasibility decision
+
+**GO**, subject to the frozen preregistration in `docs/fmrb2_preregistration.md`.
+
+FMRB-2 is feasible because a sufficiently large, newly blinded cohort exists and because raw data quality can be frozen before outcome computation. It remains a test of predictive model-selection research behavior only. It is not evidence of tradable alpha, execution feasibility, or paper-trading readiness.
