@@ -30,6 +30,7 @@ from marketzero.fmrb4 import (
 )
 
 DEV_DIR = Path("data/equities")
+RAW_CLOSE_PATH = Path("data/fmrb4_rawclose/raw_close.csv.gz")
 FIXTURE_DIR = Path("artifacts/fmrb4_development_fixture")
 OUT = Path("artifacts/fmrb4_development_integrity.json")
 PSEUDO_VALIDATION = ["SLB", "TGT"]
@@ -62,7 +63,13 @@ def run(jobs: int = 4, bootstrap_replicates: int = 500) -> dict:
     months = [str(x) for x in pd.period_range("2019-01", "2026-11", freq="M")]
     root = b"development-only-not-validation-32b"
     started = time.time()
-    panel = load_panel(FIXTURE_DIR, DEV_DIR, PSEUDO_VALIDATION, development_assets=train_assets)
+    panel = load_panel(
+        FIXTURE_DIR,
+        DEV_DIR,
+        PSEUDO_VALIDATION,
+        development_assets=train_assets,
+        raw_close_path=RAW_CLOSE_PATH,
+    )
     load_seconds = time.time() - started
 
     t = time.time()

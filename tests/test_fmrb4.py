@@ -250,3 +250,235 @@ def test_validation_root_reader_accepts_only_exact_256_bits(tmp_path):
     p.write_bytes(b"x" * 31)
     with pytest.raises(ValueError):
         mod.read_root(p)
+
+
+def test_ridge_prediction_applies_fixed_scaling_and_clipping():
+    X = np.array([[1.0, 2.0, 0.0, 0.0, 0.0, 0.0], [3.0, 4.0, 0.0, 0.0, 0.0, 0.0], [5.0, 6.0, 0.0, 0.0, 0.0, 0.0]])
+    y = np.array([0.1, 0.2, 0.3])
+    mean = X.mean(axis=0)
+    scale = X.std(axis=0) + 1e-8
+    model = f.fit_ridge_uncertainty(X, y, mean, scale, alpha=1.0)
+    raw_x = np.array([4.0, 5.0, 0.0, 0.0, 0.0, 0.0])
+    pred, _ = model.predict(raw_x)
+    z = np.clip((raw_x - mean) / scale, -3.0, 3.0)
+    manual = float(np.r_[1.0, z] @ model.coef)
+    assert pred == pytest.approx(manual, rel=1e-12)
+    assert pred != pytest.approx(float(np.r_[1.0, raw_x] @ model.coef), rel=1e-12)
+
+
+def test_beta_uses_pairwise_market_variance_when_asset_history_is_missing():
+    panel = make_panel(days=220)
+    ai = panel.symbols.index("V0")
+    other = panel.symbols.index("V1")
+    panel.close[:100, ai] = np.nan
+    feats_a = f.compute_feature_matrices(panel)
+
+    panel2 = f.FMRB4Panel(
+        panel.symbols, panel.validation_symbols, panel.dates,
+        panel.open.copy(), panel.high.copy(), panel.low.copy(), panel.close.copy(), panel.volume.copy(), panel.validation_mask.copy(),
+    )
+    # Change the validation-universe market return only while V0 is missing.
+    panel2.close[:100, other] *= np.linspace(1.0, 1.5, 100)
+    feats_b = f.compute_feature_matrices(panel2)
+    t = 140
+    assert feats_a["beta"][t, ai] == pytest.approx(feats_b["beta"][t, ai], rel=1e-10, abs=1e-12)
+    assert feats_a["mktcorr"][t, ai] == pytest.approx(feats_b["mktcorr"][t, ai], rel=1e-10, abs=1e-12)
+
+
+def test_contrast_long_preserves_valid_rewards_when_context_is_missing():
+    rows = make_rows(n_months=2)
+    rows.loc[0, "ctx1"] = np.nan
+    out = f.build_contrast_long(rows)
+    first = rows.iloc[0]
+    got = out[(out.asset == first.asset) & (out.month == first.month) & (out.action == "lam0p0")]
+    assert len(got) == 1
+    assert np.isfinite(got.iloc[0].y)
+    assert not np.isfinite(got.iloc[0].ctx1)
+
+
+def test_dollar_volume_uses_dividend_unadjusted_raw_close():
+    panel = make_panel()
+    ai = panel.symbols.index("V0")
+    panel.raw_close = panel.close * 2.0
+    feats = f.compute_feature_matrices(panel)
+    t = 100
+    window = panel.raw_close[t - 59:t + 1, ai] * panel.volume[t - 59:t + 1, ai]
+    assert feats["dollarvol_med"][t, ai] == pytest.approx(float(np.nanmedian(window)), rel=1e-12)
+    assert feats["dollarvol_med"][t, ai] != pytest.approx(
+        float(np.nanmedian(panel.close[t - 59:t + 1, ai] * panel.volume[t - 59:t + 1, ai])), rel=1e-12
+    )
+
+
+def test_future_dividend_back_adjustment_cannot_rewrite_liquidity_context():
+    panel = make_panel()
+    ai = panel.symbols.index("V0")
+    panel.raw_close = panel.close.copy()
+    feats_before = f.compute_feature_matrices(panel)
+
+    panel2 = f.FMRB4Panel(
+        panel.symbols, panel.validation_symbols, panel.dates,
+        panel.open.copy(), panel.high.copy(), panel.low.copy(), panel.close.copy(), panel.volume.copy(),
+        panel.validation_mask.copy(), raw_close=panel.raw_close.copy(),
+    )
+    # A later dividend causes Yahoo-style adjusted closes before the ex-date to
+    # be revised downward. The raw closes observed at the time must not move.
+    panel2.close[:150, :] *= 0.93
+    feats_after = f.compute_feature_matrices(panel2)
+    t = 100
+    assert feats_before["dollarvol_med"][t, ai] == pytest.approx(feats_after["dollarvol_med"][t, ai], rel=1e-12)
+    assert not np.allclose(panel.close[t, ai], panel2.close[t, ai])
+
+
+def test_placebo_permutation_preserves_contextual_training_sample():
+    rows = make_rows(n_months=3)
+    rows.loc[0, "ctx1"] = np.nan
+    long = f.build_contrast_long(rows)
+    out = f.permute_contexts_within_action(long, 123)
+    action = "lam0p0"
+    before = long[long.action == action]
+    after = out[out.action == action]
+
+    def eligible_keys(df):
+        ok = np.isfinite(df[f.CONTEXT_COLUMNS].to_numpy(float)).all(axis=1)
+        z = df.loc[ok]
+        return set(zip(z.asset, z.month, z.y.round(15)))
+
+    assert eligible_keys(before) == eligible_keys(after)
+    missing_before = before[~np.isfinite(before[f.CONTEXT_COLUMNS].to_numpy(float)).all(axis=1)]
+    first_missing = missing_before.iloc[0]
+    matching = after[(after.asset == first_missing.asset) & (after.month == first_missing.month) & (after.y == first_missing.y)]
+    assert len(matching) == 1
+    assert not np.isfinite(matching.iloc[0].ctx1)
+
+
+def test_rawclose_build_lock_rejects_concurrent_build(tmp_path, monkeypatch):
+    import importlib.util
+    script = Path(__file__).resolve().parents[1] / "scripts" / "build_fmrb4_raw_close_data.py"
+    spec = importlib.util.spec_from_file_location("build_fmrb4_raw_close_test", script)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    monkeypatch.setattr(mod, "LOCK_PATH", tmp_path / ".rawclose.lock")
+    fd, lock_path = mod.acquire_build_lock()
+    try:
+        with pytest.raises(FileExistsError):
+            mod.acquire_build_lock()
+    finally:
+        mod.release_build_lock(fd, lock_path)
+    fd2, lock_path2 = mod.acquire_build_lock()
+    mod.release_build_lock(fd2, lock_path2)
+
+
+def test_rawclose_manifest_writer_uses_lf_bytes(tmp_path):
+    import importlib.util
+    script = Path(__file__).resolve().parents[1] / "scripts" / "build_fmrb4_raw_close_data.py"
+    spec = importlib.util.spec_from_file_location("build_fmrb4_raw_close_test_lf", script)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    out = tmp_path / "manifest.json"
+    mod.write_json_lf_atomic(out, {"b": 2, "a": 1})
+    raw = out.read_bytes()
+    assert b"\r" not in raw
+    assert raw.endswith(b"\n")
+
+
+def test_rawclose_lock_write_failure_does_not_leave_stale_lock(tmp_path, monkeypatch):
+    import importlib.util
+    script = Path(__file__).resolve().parents[1] / "scripts" / "build_fmrb4_raw_close_data.py"
+    spec = importlib.util.spec_from_file_location("build_fmrb4_raw_close_test_stale", script)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    monkeypatch.setattr(mod, "LOCK_PATH", tmp_path / ".rawclose.lock")
+
+    def fail_write(fd, data):
+        raise OSError("simulated write failure")
+
+    monkeypatch.setattr(mod.os, "write", fail_write)
+    with pytest.raises(OSError):
+        mod.acquire_build_lock()
+    assert not (tmp_path / ".rawclose.lock").exists()
+
+
+def test_validation_csv_writer_is_atomic_lf_bytes(tmp_path):
+    import importlib.util
+    script = Path(__file__).resolve().parents[1] / "scripts" / "run_fmrb4_validation.py"
+    spec = importlib.util.spec_from_file_location("run_fmrb4_validation_test_csv", script)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    out = tmp_path / "rows.csv"
+    mod.write_csv_lf_atomic(pd.DataFrame({"a": [1], "b": ["x"]}), out)
+    raw = out.read_bytes()
+    assert raw == b"a,b\n1,x\n"
+    assert not (tmp_path / "rows.csv.tmp").exists()
+
+
+def test_validation_csv_writer_preserves_existing_scratch_file(tmp_path):
+    import importlib.util
+    script = Path(__file__).resolve().parents[1] / "scripts" / "run_fmrb4_validation.py"
+    spec = importlib.util.spec_from_file_location("run_fmrb4_validation_test_scratch", script)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    scratch = tmp_path / "rows.csv.tmp"
+    scratch.write_bytes(b"preserve-me")
+    with pytest.raises(FileExistsError):
+        mod.write_csv_lf_atomic(pd.DataFrame({"a": [1]}), tmp_path / "rows.csv")
+    assert scratch.read_bytes() == b"preserve-me"
+    assert not (tmp_path / "rows.csv").exists()
+
+
+def test_json_atomic_writer_preserves_existing_scratch_file(tmp_path):
+    out = tmp_path / "evaluation.json"
+    scratch = tmp_path / "evaluation.json.tmp"
+    scratch.write_bytes(b"preserve-me")
+    with pytest.raises(FileExistsError):
+        f.write_json_atomic(out, {"x": 1})
+    assert scratch.read_bytes() == b"preserve-me"
+    assert not out.exists()
+
+
+def test_rawclose_manifest_writer_preserves_existing_scratch_file(tmp_path):
+    import importlib.util
+    script = Path(__file__).resolve().parents[1] / "scripts" / "build_fmrb4_raw_close_data.py"
+    spec = importlib.util.spec_from_file_location("build_fmrb4_raw_close_test_scratch", script)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    scratch = tmp_path / "manifest.json.tmp"
+    scratch.write_bytes(b"preserve-me")
+    with pytest.raises(FileExistsError):
+        mod.write_json_lf_atomic(tmp_path / "manifest.json", {"x": 1})
+    assert scratch.read_bytes() == b"preserve-me"
+
+
+def test_equity_manifest_writer_preserves_existing_scratch_file(tmp_path):
+    import importlib.util
+    script = Path(__file__).resolve().parents[1] / "scripts" / "build_fmrb4_equity_data.py"
+    spec = importlib.util.spec_from_file_location("build_fmrb4_equity_test_scratch", script)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    scratch = tmp_path / "manifest.json.tmp"
+    scratch.write_bytes(b"preserve-me")
+    with pytest.raises(FileExistsError):
+        mod.write_json_lf_atomic(tmp_path / "manifest.json", {"x": 1})
+    assert scratch.read_bytes() == b"preserve-me"
+
+
+def test_root_derived_tiebreak_order_controls_exact_ties():
+    root = bytes(range(32))
+    order = f.root_action_order(["a", "b"], root, b"test")
+    assert sorted(order) == ["a", "b"]
+    assert f._choose_positive_mean({"a": np.array([0.1]), "b": np.array([0.1])}, order) == [order[0]]
+    assert f._choose_max_mean({"a": np.array([0.1]), "b": np.array([0.1])}, order) == [order[0]]
+    assert order == f.root_action_order(["a", "b"], root, b"test")
+
+
+def test_validation_preflight_rejects_scratch_before_any_final_evidence(tmp_path):
+    import importlib.util
+    script = Path(__file__).resolve().parents[1] / "scripts" / "run_fmrb4_validation.py"
+    spec = importlib.util.spec_from_file_location("run_fmrb4_validation_test_preflight", script)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    (tmp_path / "policy_rows.csv.tmp").write_bytes(b"partial")
+    with pytest.raises(FileExistsError):
+        mod.verify_output_paths_available(tmp_path)
+    assert not (tmp_path / "outcome_matrix.csv").exists()
+    assert not (tmp_path / "policy_rows.csv").exists()
+    assert not (tmp_path / "evaluation.json").exists()

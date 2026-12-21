@@ -71,6 +71,10 @@ def root_commitment(root: bytes) -> str:
     return sha256(root).hexdigest()
 
 
+def root_action_order(actions: list[str], root: bytes, salt: bytes) -> list[str]:
+    return sorted(actions, key=lambda a: sha256(root + b"tiebreak" + salt + a.encode()).digest())
+
+
 def sha256_file(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
@@ -78,7 +82,7 @@ def sha256_file(path: Path) -> str:
 def write_json_atomic(path: Path, obj) -> None:
     tmp = path.with_suffix(path.suffix + ".tmp")
     payload = (json.dumps(obj, indent=2, sort_keys=True) + "\n").encode()
-    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o644)
+    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o644)
     with os.fdopen(fd, "wb") as f:
         f.write(payload)
     os.replace(tmp, path)
@@ -95,6 +99,7 @@ class FMRB4Panel:
     close: np.ndarray
     volume: np.ndarray
     validation_mask: np.ndarray
+    raw_close: np.ndarray | None = None
 
     @property
     def asset_index(self) -> dict[str, int]:
@@ -118,6 +123,7 @@ def load_panel(
     development_data_dir: Path | str,
     validation_assets: list[str],
     development_assets: list[str] | None = None,
+    raw_close_path: Path | str | None = None,
     start: str = GRID_START,
     end: str = GRID_END,
 ) -> FMRB4Panel:
@@ -130,6 +136,13 @@ def load_panel(
     dates = spy.index[(spy.index >= pd.Timestamp(start)) & (spy.index < pd.Timestamp(end))]
     symbols = list(validation_assets) + [a for a in development_assets if a not in validation_assets]
     frames: dict[str, pd.DataFrame] = {}
+    raw_closes: pd.DataFrame | None = None
+    if raw_close_path is not None:
+        raw_closes = pd.read_csv(raw_close_path, compression="gzip")
+        if raw_closes.columns[0] != "date":
+            raise ValueError(f"{raw_close_path}: first column must be date")
+        raw_closes["date"] = pd.to_datetime(raw_closes["date"])
+        raw_closes = raw_closes.set_index("date").sort_index()
     for sym in validation_assets:
         path = validation_data_dir / f"{sym.lower().replace('-', '_')}_1d.csv.gz"
         if not path.exists():
@@ -149,6 +162,7 @@ def load_panel(
     lo = np.full((T, N), np.nan)
     cl = np.full((T, N), np.nan)
     vo = np.full((T, N), np.nan)
+    rc = np.full((T, N), np.nan)
     for k, sym in enumerate(symbols):
         sub = frames[sym].reindex(dates)
         op[:, k] = sub["open"].to_numpy(float)
@@ -156,8 +170,14 @@ def load_panel(
         lo[:, k] = sub["low"].to_numpy(float)
         cl[:, k] = sub["close"].to_numpy(float)
         vo[:, k] = sub["volume"].to_numpy(float)
+        if raw_closes is not None:
+            if sym not in raw_closes.columns:
+                raise ValueError(f"raw close panel is missing symbol {sym}")
+            rc[:, k] = raw_closes[sym].reindex(dates).to_numpy(float)
+        else:
+            rc[:, k] = cl[:, k]
     mask = np.array([sym in set(validation_assets) for sym in symbols], dtype=bool)
-    return FMRB4Panel(symbols, list(validation_assets), dates, op, hi, lo, cl, vo, mask)
+    return FMRB4Panel(symbols, list(validation_assets), dates, op, hi, lo, cl, vo, mask, raw_close=rc)
 
 
 def _shift(a: np.ndarray, periods: int) -> np.ndarray:
@@ -194,8 +214,14 @@ def compute_feature_matrices(panel: FMRB4Panel) -> dict[str, np.ndarray]:
     rmean = rdf.rolling(60, min_periods=CONTEXT_MIN_OBS).mean().to_numpy(float)
     rvar = rdf.rolling(60, min_periods=CONTEXT_MIN_OBS).var().to_numpy(float)
     cov = rdf.rolling(60, min_periods=CONTEXT_MIN_OBS).cov(mser).to_numpy(float)
-    beta = cov / (mvar[:, None] + 1e-12)
-    corr = cov / (np.sqrt(rvar) * np.sqrt(mvar[:, None]) + 1e-12)
+    # Pair the market variance with each asset's valid observations. Using the
+    # unmasked market variance would let pre-listing or missing-asset windows
+    # distort beta/correlation even though those rows cannot enter covariance.
+    mkt_mat = np.repeat(mkt[:, None], ret1.shape[1], axis=1)
+    mkt_paired = np.where(np.isfinite(ret1), mkt_mat, np.nan)
+    mpvar = pd.DataFrame(mkt_paired).rolling(60, min_periods=CONTEXT_MIN_OBS).var().to_numpy(float)
+    beta = cov / (mpvar + 1e-12)
+    corr = cov / (np.sqrt(rvar) * np.sqrt(mpvar) + 1e-12)
     feats["beta"] = beta
     feats["mktcorr"] = corr
     feats["volatility"] = np.sqrt(rvar)
@@ -205,7 +231,11 @@ def compute_feature_matrices(panel: FMRB4Panel) -> dict[str, np.ndarray]:
     ac = rdf.rolling(59, min_periods=CONTEXT_MIN_OBS - 1).corr(rdf.shift(1)).to_numpy(float)
     feats["autocorr"] = ac
 
-    dvol = cl * vo
+    # Dividend-unadjusted raw close is required for liquidity level context:
+    # later dividend back-adjustments must not rewrite historically observable
+    # dollar-volume levels. Adjusted closes remain in use for returns/signals.
+    dv_price = panel.raw_close if panel.raw_close is not None else cl
+    dvol = dv_price * vo
     feats["dollarvol_med"] = pd.DataFrame(dvol).rolling(60, min_periods=CONTEXT_MIN_OBS).median().to_numpy(float)
 
     rng = hi - lo
@@ -311,9 +341,12 @@ class RidgeUncertaintyModel:
     cov: np.ndarray
     sigma2: float
     nobs: int
+    mean: np.ndarray
+    scale: np.ndarray
 
     def predict(self, x: np.ndarray) -> tuple[float, float]:
-        v = np.r_[1.0, x]
+        z = np.clip((np.asarray(x, dtype=float) - self.mean) / self.scale, -3.0, 3.0)
+        v = np.r_[1.0, z]
         return float(v @ self.coef), float(max(v @ self.cov @ v, 0.0))
 
 
@@ -326,7 +359,7 @@ def fit_ridge_uncertainty(X: np.ndarray, y: np.ndarray, mean: np.ndarray, scale:
     ok = np.isfinite(X).all(axis=1) & np.isfinite(y)
     X, y = X[ok], y[ok]
     if len(y) == 0:
-        return RidgeUncertaintyModel(np.zeros(7), np.eye(7) * 1e12, 1.0, 0)
+        return RidgeUncertaintyModel(np.zeros(7), np.eye(7) * 1e12, 1.0, 0, np.zeros(6), np.ones(6))
     Xa = _design_matrix(X, mean, scale)
     pen = np.eye(Xa.shape[1]) * alpha
     pen[0, 0] = 0.0
@@ -339,7 +372,7 @@ def fit_ridge_uncertainty(X: np.ndarray, y: np.ndarray, mean: np.ndarray, scale:
     df = max(1.0, len(y) - hat_trace)
     sigma2 = float((resid @ resid) / df)
     cov = sigma2 * (Ainv @ XtX @ Ainv)
-    return RidgeUncertaintyModel(coef, cov, sigma2, len(y))
+    return RidgeUncertaintyModel(coef, cov, sigma2, len(y), mean, scale)
 
 
 def eb_asset_stats(residuals: np.ndarray, assets: np.ndarray) -> tuple[dict[str, tuple[float, float]], float, float]:
@@ -405,7 +438,10 @@ def build_contrast_long(rows: pd.DataFrame) -> pd.DataFrame:
         z["action"] = action
         z["y"] = rows[action].to_numpy(float) - base
         parts.append(z)
-    return pd.concat(parts, ignore_index=True).dropna()
+    # Only reward availability is required here. Contextual regressions filter
+    # non-finite context rows themselves, while context-free within-memory
+    # controls must still see valid reward history.
+    return pd.concat(parts, ignore_index=True).dropna(subset=["y"])
 
 
 def build_absolute_long(rows: pd.DataFrame) -> pd.DataFrame:
@@ -424,10 +460,18 @@ def permute_contexts_within_action(memory: pd.DataFrame, seed: int) -> pd.DataFr
     for action in out.action.unique():
         idx = np.where(out.action.to_numpy() == action)[0]
         if len(idx) > 1:
-            perm = rng.permutation(len(idx))
             original_positions = out.index[idx]
-            vals = out.loc[original_positions, CONTEXT_COLUMNS].to_numpy()[perm]
-            out.loc[original_positions, CONTEXT_COLUMNS] = vals
+            vals = out.loc[original_positions, CONTEXT_COLUMNS].to_numpy()
+            finite = np.isfinite(vals).all(axis=1)
+            # Rows with incomplete contexts are ineligible for contextual
+            # regression in both real and placebo memory. Permute only the
+            # eligible rows so the placebo changes context assignment without
+            # changing which rewards enter contextual training.
+            if finite.sum() > 1:
+                eligible_vals = vals[finite]
+                permuted = vals.copy()
+                permuted[finite] = eligible_vals[rng.permutation(len(eligible_vals))]
+                out.loc[original_positions, CONTEXT_COLUMNS] = permuted
     return out
 
 
@@ -500,16 +544,17 @@ def _choose_selective(means: dict[str, np.ndarray], variances: dict[str, np.ndar
     return [actions[int(best_idx[k])] if best[k] > 0 and bestz[k] >= Z_CRITICAL else baseline for k in range(len(best))]
 
 
-def _within_contrast_choices(memory: pd.DataFrame, current: pd.DataFrame) -> list[str]:
+def _within_contrast_choices(memory: pd.DataFrame, current: pd.DataFrame, actions: list[str] | None = None) -> list[str]:
+    actions = list(CANDIDATE_ACTIONS if actions is None else actions)
     choices = []
     cur_assets = current.asset.to_numpy()
     stats = {}
-    for action in CANDIDATE_ACTIONS:
+    for action in actions:
         mem = memory[memory.action == action]
         g = mem.groupby("asset").y.agg(["mean", "count"])
         stats[action] = {str(a): float(r["mean"] * r["count"] / (r["count"] + WITHIN_SHRINKAGE)) for a, r in g.iterrows()}
     for k, asset in enumerate(cur_assets):
-        scores = {a: stats[a].get(str(asset), 0.0) for a in CANDIDATE_ACTIONS}
+        scores = {a: stats[a].get(str(asset), 0.0) for a in actions}
         best = max(scores, key=scores.get)
         choices.append(best if scores[best] > 0 else BASELINE_ACTION)
     return choices
@@ -525,7 +570,8 @@ def simulate_policies(rows: pd.DataFrame, validation_assets: list[str], root: by
     contrast_long = build_contrast_long(rows)
     absolute_long = build_absolute_long(rows)
     pre = rows[rows.month < PRETRAIN_END]
-    means = pre[ACTIONS].mean()
+    fixed_order = root_action_order(ACTIONS, root, b"fixed-pre2024")
+    means = pre[fixed_order].mean()
     fixed_best = str(means.idxmax()) if means.notna().any() else BASELINE_ACTION
     output = []
     for month in eval_months:
@@ -537,35 +583,37 @@ def simulate_policies(rows: pd.DataFrame, validation_assets: list[str], root: by
         if not len(current):
             continue
         n = len(current)
+        candidate_order = root_action_order(CANDIDATE_ACTIONS, root, b"candidate")
+        all_order = root_action_order(ACTIONS, root, b"absolute")
         choices: dict[str, list[str]] = {
             "fixed_lam1": [BASELINE_ACTION] * n,
             "fixed_best_pre2024": [fixed_best] * n,
             "uniform": [ACTIONS[int(i)] for i in rng.integers(0, len(ACTIONS), size=n)],
         }
-        choices["contrast_within_shrunk"] = _within_contrast_choices(memory_c, current)
+        choices["contrast_within_shrunk"] = _within_contrast_choices(memory_c, current, candidate_order)
 
-        cscores = _fit_action_scores(memory_c, current, scaler, CANDIDATE_ACTIONS)
-        hard_means = {a: cscores[a]["hard_mean"] for a in CANDIDATE_ACTIONS}
-        eb_means = {a: cscores[a]["eb_mean"] for a in CANDIDATE_ACTIONS}
-        eb_vars = {a: cscores[a]["eb_var"] for a in CANDIDATE_ACTIONS}
-        choices["contrast_mean_hard"] = _choose_positive_mean(hard_means, CANDIDATE_ACTIONS)
-        choices["contrast_mean_eb"] = _choose_positive_mean(eb_means, CANDIDATE_ACTIONS)
-        choices["contrast_selective_eb"] = _choose_selective(eb_means, eb_vars, CANDIDATE_ACTIONS)
+        cscores = _fit_action_scores(memory_c, current, scaler, candidate_order)
+        hard_means = {a: cscores[a]["hard_mean"] for a in candidate_order}
+        eb_means = {a: cscores[a]["eb_mean"] for a in candidate_order}
+        eb_vars = {a: cscores[a]["eb_var"] for a in candidate_order}
+        choices["contrast_mean_hard"] = _choose_positive_mean(hard_means, candidate_order)
+        choices["contrast_mean_eb"] = _choose_positive_mean(eb_means, candidate_order)
+        choices["contrast_selective_eb"] = _choose_selective(eb_means, eb_vars, candidate_order)
 
         placebo_seed = int.from_bytes(sha256(root + b"fmrb4-placebo" + month.encode()).digest()[:8], "big")
         mem_placebo = permute_contexts_within_action(memory_c, placebo_seed)
-        pscores = _fit_action_scores(mem_placebo, current, scaler, CANDIDATE_ACTIONS)
-        p_means = {a: pscores[a]["eb_mean"] for a in CANDIDATE_ACTIONS}
-        p_vars = {a: pscores[a]["eb_var"] for a in CANDIDATE_ACTIONS}
-        choices["contrast_placebo_selective_eb"] = _choose_selective(p_means, p_vars, CANDIDATE_ACTIONS)
+        pscores = _fit_action_scores(mem_placebo, current, scaler, candidate_order)
+        p_means = {a: pscores[a]["eb_mean"] for a in candidate_order}
+        p_vars = {a: pscores[a]["eb_var"] for a in candidate_order}
+        choices["contrast_placebo_selective_eb"] = _choose_selective(p_means, p_vars, candidate_order)
 
-        ascores = _fit_action_scores(memory_a, current, scaler, ACTIONS)
-        abs_means = {a: ascores[a]["eb_mean"] for a in ACTIONS}
-        abs_vars = {a: ascores[a]["eb_var"] for a in ACTIONS}
-        choices["absolute_mean_eb"] = _choose_max_mean(abs_means, ACTIONS)
-        dm = {a: abs_means[a] - abs_means[BASELINE_ACTION] for a in CANDIDATE_ACTIONS}
-        dv = {a: abs_vars[a] + abs_vars[BASELINE_ACTION] for a in CANDIDATE_ACTIONS}
-        choices["absolute_selective_eb"] = _choose_selective(dm, dv, CANDIDATE_ACTIONS)
+        ascores = _fit_action_scores(memory_a, current, scaler, all_order)
+        abs_means = {a: ascores[a]["eb_mean"] for a in all_order}
+        abs_vars = {a: ascores[a]["eb_var"] for a in all_order}
+        choices["absolute_mean_eb"] = _choose_max_mean(abs_means, all_order)
+        dm = {a: abs_means[a] - abs_means[BASELINE_ACTION] for a in candidate_order}
+        dv = {a: abs_vars[a] + abs_vars[BASELINE_ACTION] for a in candidate_order}
+        choices["absolute_selective_eb"] = _choose_selective(dm, dv, candidate_order)
 
         for k, (_, row) in enumerate(current.iterrows()):
             for policy, pol_choices in choices.items():

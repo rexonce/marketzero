@@ -1,0 +1,3316 @@
+{
+  "columns": [
+    "date",
+    "A",
+    "AAL",
+    "ABNB",
+    "ABT",
+    "ACGL",
+    "ACN",
+    "ADI",
+    "ADM",
+    "ADP",
+    "ADSK",
+    "AEE",
+    "AEP",
+    "AFL",
+    "AIG",
+    "AIZ",
+    "AJG",
+    "AKAM",
+    "ALB",
+    "ALGN",
+    "ALL",
+    "ALLE",
+    "AMAT",
+    "AMCR",
+    "AME",
+    "AMGN",
+    "AMP",
+    "AMT",
+    "ANET",
+    "AON",
+    "AOS",
+    "APA",
+    "APD",
+    "APH",
+    "APTV",
+    "ARE",
+    "ATO",
+    "AVY",
+    "AWK",
+    "AXON",
+    "AXP",
+    "AZO",
+    "BALL",
+    "BAX",
+    "BBWI",
+    "BBY",
+    "BDX",
+    "BEN",
+    "BF-B",
+    "BG",
+    "BIIB",
+    "BIO",
+    "BKNG",
+    "BKR",
+    "BLDR",
+    "BLK",
+    "BMY",
+    "BR",
+    "BRK-B",
+    "BRO",
+    "BSX",
+    "BWA",
+    "BX",
+    "BXP",
+    "CAG",
+    "CAH",
+    "CARR",
+    "CB",
+    "CBOE",
+    "CBRE",
+    "CCI",
+    "CCL",
+    "CDNS",
+    "CDW",
+    "CE",
+    "CEG",
+    "CF",
+    "CFG",
+    "CHD",
+    "CHRW",
+    "CHTR",
+    "CI",
+    "CINF",
+    "CL",
+    "CLX",
+    "CMCSA",
+    "CME",
+    "CMG",
+    "CMI",
+    "CMS",
+    "CNC",
+    "CNP",
+    "COF",
+    "COO",
+    "COR",
+    "CPB",
+    "CPRT",
+    "CPT",
+    "CRL",
+    "CSGP",
+    "CSX",
+    "CTAS",
+    "CTSH",
+    "CTVA",
+    "CVS",
+    "CZR",
+    "D",
+    "DAL",
+    "DD",
+    "DG",
+    "DGX",
+    "DHI",
+    "DHR",
+    "DLR",
+    "DLTR",
+    "DOV",
+    "DOW",
+    "DPZ",
+    "DRI",
+    "DTE",
+    "DUK",
+    "DVA",
+    "DVN",
+    "DXCM",
+    "EBAY",
+    "ECL",
+    "ED",
+    "EFX",
+    "EG",
+    "EIX",
+    "EL",
+    "ELV",
+    "EMN",
+    "EMR",
+    "ENPH",
+    "EOG",
+    "EPAM",
+    "EQIX",
+    "EQT",
+    "ES",
+    "ESS",
+    "ETN",
+    "ETR",
+    "ETSY",
+    "EVRG",
+    "EW",
+    "EXC",
+    "EXPD",
+    "EXPE",
+    "EXR",
+    "F",
+    "FANG",
+    "FAST",
+    "FCX",
+    "FDS",
+    "FDX",
+    "FE",
+    "FFIV",
+    "FICO",
+    "FIS",
+    "FITB",
+    "FMC",
+    "FOXA",
+    "FRT",
+    "FSLR",
+    "FTNT",
+    "FTV",
+    "GD",
+    "GEHC",
+    "GEN",
+    "GILD",
+    "GIS",
+    "GL",
+    "GLW",
+    "GM",
+    "GNRC",
+    "GOOG",
+    "GPC",
+    "GPN",
+    "GRMN",
+    "GWW",
+    "HAL",
+    "HAS",
+    "HBAN",
+    "HCA",
+    "HIG",
+    "HII",
+    "HLT",
+    "HPE",
+    "HPQ",
+    "HRL",
+    "HSIC",
+    "HST",
+    "HSY",
+    "HUBB",
+    "HUM",
+    "HWM",
+    "ICE",
+    "IDXX",
+    "IEX",
+    "IFF",
+    "ILMN",
+    "INCY",
+    "INTU",
+    "INVH",
+    "IP",
+    "IQV",
+    "IR",
+    "IRM",
+    "ISRG",
+    "IT",
+    "ITW",
+    "IVZ",
+    "J",
+    "JBHT",
+    "JBL",
+    "JCI",
+    "JKHY",
+    "JNJ",
+    "KDP",
+    "KEY",
+    "KEYS",
+    "KHC",
+    "KIM",
+    "KLAC",
+    "KMB",
+    "KMI",
+    "KMX",
+    "KR",
+    "L",
+    "LDOS",
+    "LEN",
+    "LH",
+    "LHX",
+    "LIN",
+    "LKQ",
+    "LMT",
+    "LNT",
+    "LOW",
+    "LRCX",
+    "LULU",
+    "LUV",
+    "LVS",
+    "LW",
+    "LYB",
+    "LYV",
+    "MAA",
+    "MAR",
+    "MAS",
+    "MCHP",
+    "MCK",
+    "MCO",
+    "MDLZ",
+    "MDT",
+    "MET",
+    "MGM",
+    "MHK",
+    "MKC",
+    "MKTX",
+    "MLM",
+    "MMM",
+    "MNST",
+    "MO",
+    "MOH",
+    "MOS",
+    "MPC",
+    "MPWR",
+    "MRNA",
+    "MSCI",
+    "MSI",
+    "MTB",
+    "MTCH",
+    "MTD",
+    "MU",
+    "NCLH",
+    "NDAQ",
+    "NDSN",
+    "NEE",
+    "NEM",
+    "NI",
+    "NOC",
+    "NOW",
+    "NRG",
+    "NSC",
+    "NTAP",
+    "NTRS",
+    "NUE",
+    "NVR",
+    "NWSA",
+    "NXPI",
+    "O",
+    "ODFL",
+    "OKE",
+    "OMC",
+    "ON",
+    "ORLY",
+    "OTIS",
+    "OXY",
+    "PANW",
+    "PAYC",
+    "PAYX",
+    "PCAR",
+    "PCG",
+    "PEG",
+    "PFG",
+    "PGR",
+    "PH",
+    "PHM",
+    "PKG",
+    "PLD",
+    "PM",
+    "PNC",
+    "PNR",
+    "PNW",
+    "PODD",
+    "POOL",
+    "PPG",
+    "PPL",
+    "PRU",
+    "PSA",
+    "PSX",
+    "PTC",
+    "PWR",
+    "PYPL",
+    "RCL",
+    "REG",
+    "REGN",
+    "RF",
+    "RHI",
+    "RJF",
+    "RL",
+    "RMD",
+    "ROK",
+    "ROL",
+    "ROP",
+    "ROST",
+    "RSG",
+    "RTX",
+    "RVTY",
+    "SBAC",
+    "SCHW",
+    "SHW",
+    "SJM",
+    "SNA",
+    "SNPS",
+    "SO",
+    "SPG",
+    "SPGI",
+    "SRE",
+    "STE",
+    "STLD",
+    "STT",
+    "STX",
+    "STZ",
+    "SWK",
+    "SWKS",
+    "SYF",
+    "SYK",
+    "SYY",
+    "T",
+    "TAP",
+    "TDG",
+    "TDY",
+    "TEL",
+    "TER",
+    "TFC",
+    "TFX",
+    "TJX",
+    "TMUS",
+    "TPR",
+    "TRGP",
+    "TRMB",
+    "TROW",
+    "TRV",
+    "TSCO",
+    "TSLA",
+    "TSN",
+    "TT",
+    "TTWO",
+    "TXN",
+    "TXT",
+    "TYL",
+    "UAL",
+    "UBER",
+    "UDR",
+    "UHS",
+    "ULTA",
+    "UNP",
+    "UPS",
+    "URI",
+    "USB",
+    "VFC",
+    "VICI",
+    "VLO",
+    "VMC",
+    "VRSK",
+    "VRSN",
+    "VRTX",
+    "VTR",
+    "VTRS",
+    "VZ",
+    "WAB",
+    "WAT",
+    "WDC",
+    "WEC",
+    "WELL",
+    "WHR",
+    "WM",
+    "WMB",
+    "WRB",
+    "WST",
+    "WTW",
+    "WY",
+    "WYNN",
+    "XEL",
+    "XRAY",
+    "XYL",
+    "YUM",
+    "ZBH",
+    "ZBRA",
+    "ZION",
+    "ZTS",
+    "AAPL",
+    "ABBV",
+    "ADBE",
+    "AMD",
+    "AMZN",
+    "AVGO",
+    "BA",
+    "BAC",
+    "C",
+    "CAT",
+    "COP",
+    "COST",
+    "CRM",
+    "CSCO",
+    "CVX",
+    "DE",
+    "DIS",
+    "GE",
+    "GOOGL",
+    "GS",
+    "HD",
+    "HON",
+    "IBM",
+    "INTC",
+    "JPM",
+    "KO",
+    "LLY",
+    "MA",
+    "MCD",
+    "META",
+    "MRK",
+    "MS",
+    "MSFT",
+    "NFLX",
+    "NKE",
+    "NVDA",
+    "ORCL",
+    "PEP",
+    "PFE",
+    "PG",
+    "QCOM",
+    "SBUX",
+    "SLB",
+    "TGT",
+    "TMO",
+    "UNH",
+    "V",
+    "WFC",
+    "WMT",
+    "XOM"
+  ],
+  "coverage": {
+    "A": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "AAL": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "AAPL": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "ABBV": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "ABNB": {
+      "first_date": "2020-12-10",
+      "last_date": "2026-12-18",
+      "rows": 1513
+    },
+    "ABT": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "ACGL": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "ACN": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "ADBE": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "ADI": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "ADM": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "ADP": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "ADSK": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "AEE": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "AEP": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "AFL": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "AIG": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "AIZ": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "AJG": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "AKAM": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "ALB": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "ALGN": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "ALL": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "ALLE": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "AMAT": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "AMCR": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "AMD": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "AME": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "AMGN": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "AMP": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "AMT": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "AMZN": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "ANET": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "AON": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "AOS": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "APA": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "APD": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "APH": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "APTV": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "ARE": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "ATO": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "AVGO": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "AVY": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "AWK": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "AXON": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "AXP": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "AZO": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "BA": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "BAC": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "BALL": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "BAX": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "BBWI": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "BBY": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "BDX": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "BEN": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "BF-B": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "BG": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "BIIB": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "BIO": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "BKNG": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "BKR": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "BLDR": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "BLK": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "BMY": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "BR": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "BRK-B": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "BRO": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "BSX": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "BWA": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "BX": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "BXP": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "C": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "CAG": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "CAH": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "CARR": {
+      "first_date": "2020-03-19",
+      "last_date": "2026-12-18",
+      "rows": 1698
+    },
+    "CAT": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "CB": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "CBOE": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "CBRE": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "CCI": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "CCL": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "CDNS": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "CDW": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "CE": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "CEG": {
+      "first_date": "2022-01-19",
+      "last_date": "2026-12-18",
+      "rows": 1235
+    },
+    "CF": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "CFG": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "CHD": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "CHRW": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "CHTR": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "CI": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "CINF": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "CL": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "CLX": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "CMCSA": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "CME": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "CMG": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "CMI": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "CMS": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "CNC": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "CNP": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "COF": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "COO": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "COP": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "COR": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "COST": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "CPB": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "CPRT": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "CPT": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "CRL": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "CRM": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "CSCO": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "CSGP": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "CSX": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "CTAS": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "CTSH": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "CTVA": {
+      "first_date": "2019-05-24",
+      "last_date": "2026-12-18",
+      "rows": 1904
+    },
+    "CVS": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "CVX": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "CZR": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "D": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "DAL": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "DD": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "DE": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "DG": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "DGX": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "DHI": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "DHR": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "DIS": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "DLR": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "DLTR": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "DOV": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "DOW": {
+      "first_date": "2019-03-20",
+      "last_date": "2026-12-18",
+      "rows": 1950
+    },
+    "DPZ": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "DRI": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "DTE": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "DUK": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "DVA": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "DVN": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "DXCM": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "EBAY": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "ECL": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "ED": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "EFX": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "EG": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "EIX": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "EL": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "ELV": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "EMN": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "EMR": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "ENPH": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "EOG": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "EPAM": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "EQIX": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "EQT": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "ES": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "ESS": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "ETN": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "ETR": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "ETSY": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "EVRG": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "EW": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "EXC": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "EXPD": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "EXPE": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "EXR": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "F": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "FANG": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "FAST": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "FCX": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "FDS": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "FDX": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "FE": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "FFIV": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "FICO": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "FIS": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "FITB": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "FMC": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "FOXA": {
+      "first_date": "2019-03-12",
+      "last_date": "2026-12-18",
+      "rows": 1956
+    },
+    "FRT": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "FSLR": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "FTNT": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "FTV": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "GD": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "GE": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "GEHC": {
+      "first_date": "2022-12-15",
+      "last_date": "2026-12-18",
+      "rows": 1006
+    },
+    "GEN": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "GILD": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "GIS": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "GL": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "GLW": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "GM": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "GNRC": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "GOOG": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "GOOGL": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "GPC": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "GPN": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "GRMN": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "GS": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "GWW": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "HAL": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "HAS": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "HBAN": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "HCA": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "HD": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "HIG": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "HII": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "HLT": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "HON": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "HPE": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "HPQ": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "HRL": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "HSIC": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "HST": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "HSY": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "HUBB": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "HUM": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "HWM": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "IBM": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "ICE": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "IDXX": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "IEX": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "IFF": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "ILMN": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "INCY": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "INTC": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "INTU": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "INVH": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "IP": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "IQV": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "IR": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "IRM": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "ISRG": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "IT": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "ITW": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "IVZ": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "J": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "JBHT": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "JBL": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "JCI": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "JKHY": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "JNJ": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "JPM": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "KDP": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "KEY": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "KEYS": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "KHC": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "KIM": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "KLAC": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "KMB": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "KMI": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "KMX": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "KO": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "KR": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "L": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "LDOS": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "LEN": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "LH": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "LHX": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "LIN": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "LKQ": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "LLY": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "LMT": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "LNT": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "LOW": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "LRCX": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "LULU": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "LUV": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "LVS": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "LW": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "LYB": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "LYV": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "MA": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "MAA": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "MAR": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "MAS": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "MCD": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "MCHP": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "MCK": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "MCO": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "MDLZ": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "MDT": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "MET": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "META": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "MGM": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "MHK": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "MKC": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "MKTX": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "MLM": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "MMM": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "MNST": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "MO": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "MOH": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "MOS": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "MPC": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "MPWR": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "MRK": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "MRNA": {
+      "first_date": "2018-12-07",
+      "last_date": "2026-12-18",
+      "rows": 2019
+    },
+    "MS": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "MSCI": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "MSFT": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "MSI": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "MTB": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "MTCH": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "MTD": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "MU": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "NCLH": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "NDAQ": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "NDSN": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "NEE": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "NEM": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "NFLX": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "NI": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "NKE": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "NOC": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "NOW": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "NRG": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "NSC": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "NTAP": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "NTRS": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "NUE": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "NVDA": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "NVR": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "NWSA": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "NXPI": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "O": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "ODFL": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "OKE": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "OMC": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "ON": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "ORCL": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "ORLY": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "OTIS": {
+      "first_date": "2020-03-19",
+      "last_date": "2026-12-18",
+      "rows": 1698
+    },
+    "OXY": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "PANW": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "PAYC": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "PAYX": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "PCAR": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "PCG": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "PEG": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "PEP": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "PFE": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "PFG": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "PG": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "PGR": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "PH": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "PHM": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "PKG": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "PLD": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "PM": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "PNC": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "PNR": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "PNW": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "PODD": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "POOL": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "PPG": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "PPL": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "PRU": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "PSA": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "PSX": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "PTC": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "PWR": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "PYPL": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "QCOM": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "RCL": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "REG": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "REGN": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "RF": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "RHI": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "RJF": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "RL": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "RMD": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "ROK": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "ROL": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "ROP": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "ROST": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "RSG": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "RTX": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "RVTY": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "SBAC": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "SBUX": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "SCHW": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "SHW": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "SJM": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "SLB": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "SNA": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "SNPS": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "SO": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "SPG": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "SPGI": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "SRE": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "STE": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "STLD": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "STT": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "STX": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "STZ": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "SWK": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "SWKS": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "SYF": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "SYK": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "SYY": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "T": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "TAP": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "TDG": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "TDY": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "TEL": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "TER": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "TFC": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "TFX": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "TGT": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "TJX": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "TMO": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "TMUS": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "TPR": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "TRGP": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "TRMB": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "TROW": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "TRV": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "TSCO": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "TSLA": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "TSN": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "TT": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "TTWO": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "TXN": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "TXT": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "TYL": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "UAL": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "UBER": {
+      "first_date": "2019-05-10",
+      "last_date": "2026-12-18",
+      "rows": 1914
+    },
+    "UDR": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "UHS": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "ULTA": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "UNH": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "UNP": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "UPS": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "URI": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "USB": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "V": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "VFC": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "VICI": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "VLO": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "VMC": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "VRSK": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "VRSN": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "VRTX": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "VTR": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "VTRS": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "VZ": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "WAB": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "WAT": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "WDC": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "WEC": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "WELL": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "WFC": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "WHR": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "WM": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "WMB": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "WMT": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "WRB": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "WST": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "WTW": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "WY": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "WYNN": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "XEL": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "XOM": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "XRAY": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "XYL": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "YUM": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "ZBH": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "ZBRA": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "ZION": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    },
+    "ZTS": {
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-18",
+      "rows": 2254
+    }
+  },
+  "file": "raw_close.csv.gz",
+  "gzip_sha256": "aa238f631aa65c0832b392cdeed77574771349aec5ccd18532af8302c91287dd",
+  "interval": "1d",
+  "payload_sha256": "e65632ce32b0473e5ccc2318b6cba0bb0bbca67b7be1e8b3524151b2efb592dd",
+  "period1_unix": 1514764800,
+  "period2_unix_exclusive": 1797638400,
+  "price_field": "yahoo_chart_quote_close_split_adjusted_dividend_unadjusted",
+  "purpose": "causal dollar-volume liquidity context only; rewards and returns use adjusted OHLC",
+  "rows": 2254,
+  "schema": "fmrb4_rawclose_panel_v1",
+  "symbols": [
+    "A",
+    "AAL",
+    "ABNB",
+    "ABT",
+    "ACGL",
+    "ACN",
+    "ADI",
+    "ADM",
+    "ADP",
+    "ADSK",
+    "AEE",
+    "AEP",
+    "AFL",
+    "AIG",
+    "AIZ",
+    "AJG",
+    "AKAM",
+    "ALB",
+    "ALGN",
+    "ALL",
+    "ALLE",
+    "AMAT",
+    "AMCR",
+    "AME",
+    "AMGN",
+    "AMP",
+    "AMT",
+    "ANET",
+    "AON",
+    "AOS",
+    "APA",
+    "APD",
+    "APH",
+    "APTV",
+    "ARE",
+    "ATO",
+    "AVY",
+    "AWK",
+    "AXON",
+    "AXP",
+    "AZO",
+    "BALL",
+    "BAX",
+    "BBWI",
+    "BBY",
+    "BDX",
+    "BEN",
+    "BF-B",
+    "BG",
+    "BIIB",
+    "BIO",
+    "BKNG",
+    "BKR",
+    "BLDR",
+    "BLK",
+    "BMY",
+    "BR",
+    "BRK-B",
+    "BRO",
+    "BSX",
+    "BWA",
+    "BX",
+    "BXP",
+    "CAG",
+    "CAH",
+    "CARR",
+    "CB",
+    "CBOE",
+    "CBRE",
+    "CCI",
+    "CCL",
+    "CDNS",
+    "CDW",
+    "CE",
+    "CEG",
+    "CF",
+    "CFG",
+    "CHD",
+    "CHRW",
+    "CHTR",
+    "CI",
+    "CINF",
+    "CL",
+    "CLX",
+    "CMCSA",
+    "CME",
+    "CMG",
+    "CMI",
+    "CMS",
+    "CNC",
+    "CNP",
+    "COF",
+    "COO",
+    "COR",
+    "CPB",
+    "CPRT",
+    "CPT",
+    "CRL",
+    "CSGP",
+    "CSX",
+    "CTAS",
+    "CTSH",
+    "CTVA",
+    "CVS",
+    "CZR",
+    "D",
+    "DAL",
+    "DD",
+    "DG",
+    "DGX",
+    "DHI",
+    "DHR",
+    "DLR",
+    "DLTR",
+    "DOV",
+    "DOW",
+    "DPZ",
+    "DRI",
+    "DTE",
+    "DUK",
+    "DVA",
+    "DVN",
+    "DXCM",
+    "EBAY",
+    "ECL",
+    "ED",
+    "EFX",
+    "EG",
+    "EIX",
+    "EL",
+    "ELV",
+    "EMN",
+    "EMR",
+    "ENPH",
+    "EOG",
+    "EPAM",
+    "EQIX",
+    "EQT",
+    "ES",
+    "ESS",
+    "ETN",
+    "ETR",
+    "ETSY",
+    "EVRG",
+    "EW",
+    "EXC",
+    "EXPD",
+    "EXPE",
+    "EXR",
+    "F",
+    "FANG",
+    "FAST",
+    "FCX",
+    "FDS",
+    "FDX",
+    "FE",
+    "FFIV",
+    "FICO",
+    "FIS",
+    "FITB",
+    "FMC",
+    "FOXA",
+    "FRT",
+    "FSLR",
+    "FTNT",
+    "FTV",
+    "GD",
+    "GEHC",
+    "GEN",
+    "GILD",
+    "GIS",
+    "GL",
+    "GLW",
+    "GM",
+    "GNRC",
+    "GOOG",
+    "GPC",
+    "GPN",
+    "GRMN",
+    "GWW",
+    "HAL",
+    "HAS",
+    "HBAN",
+    "HCA",
+    "HIG",
+    "HII",
+    "HLT",
+    "HPE",
+    "HPQ",
+    "HRL",
+    "HSIC",
+    "HST",
+    "HSY",
+    "HUBB",
+    "HUM",
+    "HWM",
+    "ICE",
+    "IDXX",
+    "IEX",
+    "IFF",
+    "ILMN",
+    "INCY",
+    "INTU",
+    "INVH",
+    "IP",
+    "IQV",
+    "IR",
+    "IRM",
+    "ISRG",
+    "IT",
+    "ITW",
+    "IVZ",
+    "J",
+    "JBHT",
+    "JBL",
+    "JCI",
+    "JKHY",
+    "JNJ",
+    "KDP",
+    "KEY",
+    "KEYS",
+    "KHC",
+    "KIM",
+    "KLAC",
+    "KMB",
+    "KMI",
+    "KMX",
+    "KR",
+    "L",
+    "LDOS",
+    "LEN",
+    "LH",
+    "LHX",
+    "LIN",
+    "LKQ",
+    "LMT",
+    "LNT",
+    "LOW",
+    "LRCX",
+    "LULU",
+    "LUV",
+    "LVS",
+    "LW",
+    "LYB",
+    "LYV",
+    "MAA",
+    "MAR",
+    "MAS",
+    "MCHP",
+    "MCK",
+    "MCO",
+    "MDLZ",
+    "MDT",
+    "MET",
+    "MGM",
+    "MHK",
+    "MKC",
+    "MKTX",
+    "MLM",
+    "MMM",
+    "MNST",
+    "MO",
+    "MOH",
+    "MOS",
+    "MPC",
+    "MPWR",
+    "MRNA",
+    "MSCI",
+    "MSI",
+    "MTB",
+    "MTCH",
+    "MTD",
+    "MU",
+    "NCLH",
+    "NDAQ",
+    "NDSN",
+    "NEE",
+    "NEM",
+    "NI",
+    "NOC",
+    "NOW",
+    "NRG",
+    "NSC",
+    "NTAP",
+    "NTRS",
+    "NUE",
+    "NVR",
+    "NWSA",
+    "NXPI",
+    "O",
+    "ODFL",
+    "OKE",
+    "OMC",
+    "ON",
+    "ORLY",
+    "OTIS",
+    "OXY",
+    "PANW",
+    "PAYC",
+    "PAYX",
+    "PCAR",
+    "PCG",
+    "PEG",
+    "PFG",
+    "PGR",
+    "PH",
+    "PHM",
+    "PKG",
+    "PLD",
+    "PM",
+    "PNC",
+    "PNR",
+    "PNW",
+    "PODD",
+    "POOL",
+    "PPG",
+    "PPL",
+    "PRU",
+    "PSA",
+    "PSX",
+    "PTC",
+    "PWR",
+    "PYPL",
+    "RCL",
+    "REG",
+    "REGN",
+    "RF",
+    "RHI",
+    "RJF",
+    "RL",
+    "RMD",
+    "ROK",
+    "ROL",
+    "ROP",
+    "ROST",
+    "RSG",
+    "RTX",
+    "RVTY",
+    "SBAC",
+    "SCHW",
+    "SHW",
+    "SJM",
+    "SNA",
+    "SNPS",
+    "SO",
+    "SPG",
+    "SPGI",
+    "SRE",
+    "STE",
+    "STLD",
+    "STT",
+    "STX",
+    "STZ",
+    "SWK",
+    "SWKS",
+    "SYF",
+    "SYK",
+    "SYY",
+    "T",
+    "TAP",
+    "TDG",
+    "TDY",
+    "TEL",
+    "TER",
+    "TFC",
+    "TFX",
+    "TJX",
+    "TMUS",
+    "TPR",
+    "TRGP",
+    "TRMB",
+    "TROW",
+    "TRV",
+    "TSCO",
+    "TSLA",
+    "TSN",
+    "TT",
+    "TTWO",
+    "TXN",
+    "TXT",
+    "TYL",
+    "UAL",
+    "UBER",
+    "UDR",
+    "UHS",
+    "ULTA",
+    "UNP",
+    "UPS",
+    "URI",
+    "USB",
+    "VFC",
+    "VICI",
+    "VLO",
+    "VMC",
+    "VRSK",
+    "VRSN",
+    "VRTX",
+    "VTR",
+    "VTRS",
+    "VZ",
+    "WAB",
+    "WAT",
+    "WDC",
+    "WEC",
+    "WELL",
+    "WHR",
+    "WM",
+    "WMB",
+    "WRB",
+    "WST",
+    "WTW",
+    "WY",
+    "WYNN",
+    "XEL",
+    "XRAY",
+    "XYL",
+    "YUM",
+    "ZBH",
+    "ZBRA",
+    "ZION",
+    "ZTS",
+    "AAPL",
+    "ABBV",
+    "ADBE",
+    "AMD",
+    "AMZN",
+    "AVGO",
+    "BA",
+    "BAC",
+    "C",
+    "CAT",
+    "COP",
+    "COST",
+    "CRM",
+    "CSCO",
+    "CVX",
+    "DE",
+    "DIS",
+    "GE",
+    "GOOGL",
+    "GS",
+    "HD",
+    "HON",
+    "IBM",
+    "INTC",
+    "JPM",
+    "KO",
+    "LLY",
+    "MA",
+    "MCD",
+    "META",
+    "MRK",
+    "MS",
+    "MSFT",
+    "NFLX",
+    "NKE",
+    "NVDA",
+    "ORCL",
+    "PEP",
+    "PFE",
+    "PG",
+    "QCOM",
+    "SBUX",
+    "SLB",
+    "TGT",
+    "TMO",
+    "UNH",
+    "V",
+    "WFC",
+    "WMT",
+    "XOM"
+  ]
+}
