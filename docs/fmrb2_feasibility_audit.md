@@ -24,6 +24,8 @@ The design is informed by the following established results:
 
 These sources do not justify claiming trading alpha. They inform measurement, dependence, and meta-learning validation only.
 
+Important external-validity limitation: requiring continuous archive coverage through 2026-11 creates a survivor-conditioned cohort. Delisted or failed assets are not represented. In addition, liquidity/volatility eligibility is a measurement-quality filter but can still alter the cross-sectional distribution of reversal strength. FMRB-2 therefore tests causal research-policy generalization across newly blinded surviving liquid-enough programs; it is not an unbiased investable-crypto universe study.
+
 ## Blinded candidate-universe construction
 
 The candidate pool was constructed before any FMRB-2 reward/outcome matrix existed:

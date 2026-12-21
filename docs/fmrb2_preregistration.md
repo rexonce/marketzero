@@ -173,3 +173,5 @@ Even a PASS would mean only that this contextual mechanism improved predictive m
 - superintelligence or live/paper-trading readiness.
 
 Those claims require separate preregistered benchmarks and forward validation.
+
+The validation cohort is also survivor-conditioned because continuous archive availability through 2026-11 is required. It must not be interpreted as an unbiased investable-crypto universe.
