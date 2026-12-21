@@ -52,6 +52,10 @@ Excluded candidates are logged with the failed rule before validation. There is 
 
 Scored episodes are calendar months from 2024-01 through 2026-06 inclusive: 30 monthly episodes per included validation asset. Later months are reserved for a possible independent forward extension and are not part of FMRB-1.
 
+### Bar timestamp convention
+
+Raw Binance klines are indexed by bar open time. Before any feature, label, context, episode-boundary, or quality-grid computation for the benchmark panel, timestamps are shifted by one 4h bar so panel time denotes the completed bar close. This preserves exact causal ordering at calendar month boundaries.
+
 ### Market reference
 
 The market-residual reference is the equal-weight mean next-bar log return of the development assets with valid data at that bar, excluding the target asset if it is itself a development asset. Validation-asset outcomes are not needed to construct the reference.

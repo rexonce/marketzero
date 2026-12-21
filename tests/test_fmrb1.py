@@ -135,3 +135,17 @@ def test_market_regime_return_is_summed_reference_log_return():
     feats = {"ret1": np.zeros(shape), "reference_bret": np.full(shape, 0.001)}
     ctx = fmrb1.context_vector(panel, feats, 0, 199)
     assert ctx[5] == pytest.approx(0.180)
+
+
+def test_panel_converts_binance_open_time_to_close_time(tmp_path):
+    sym = "BTCUSDT"
+    idx = pd.date_range("2020-01-01", periods=3, freq="4h")
+    df = pd.DataFrame({
+        "open": [1, 2, 3], "high": [2, 3, 4], "low": [1, 2, 3],
+        "close": [2, 3, 4], "volume": [10, 11, 12],
+    }, index=idx)
+    df.index.name = "date"
+    df.to_csv(tmp_path / "btcusdt_4h.csv")
+    panel = fmrb1.load_panel(tmp_path, [sym], start="2020-01-01", end="2020-01-02")
+    close_times = panel.dates[np.isfinite(panel.close[:, 0])]
+    assert list(close_times[:3]) == list(idx + pd.Timedelta(hours=4))

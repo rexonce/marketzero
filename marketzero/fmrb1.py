@@ -111,7 +111,12 @@ def load_panel(data_dir: Path | str, symbols: list[str], start: str = GRID_START
     cl = np.full(shape, np.nan)
     vo = np.full(shape, np.nan)
     for k, sym in enumerate(symbols):
-        df = read_symbol_csv(data_dir / cache_name(sym)).reindex(grid)
+        df = read_symbol_csv(data_dir / cache_name(sym))
+        # Binance kline files are indexed by bar OPEN time. The protocol is
+        # defined at completed-bar closes, so shift every canonical row by one
+        # 4h bar before aligning it to the causal panel grid.
+        df.index = df.index + pd.Timedelta(hours=4)
+        df = df.reindex(grid)
         op[:, k] = df["open"].to_numpy(dtype=float)
         hi[:, k] = df["high"].to_numpy(dtype=float)
         lo[:, k] = df["low"].to_numpy(dtype=float)
