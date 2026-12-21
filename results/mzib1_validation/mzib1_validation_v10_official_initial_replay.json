@@ -1,0 +1,19 @@
+{
+  "analysis_bytes": 6230,
+  "analysis_sha256": "f6d4c2760defb7f43eb3848a820a05714051c000bc1b9c4a25ad8c54fa3e3229",
+  "analysis_wall_time_seconds": 3306.023746253999,
+  "canonical_replay_digest": "7e0c32a9e2ee59f74aebeb92a9e3a8d613daf56dd999f0b9898136f76b19c198",
+  "canonical_sidecar_analysis_digest": "7e0c32a9e2ee59f74aebeb92a9e3a8d613daf56dd999f0b9898136f76b19c198",
+  "ceiling": "NOT_TESTED_CONFIRMATORILY",
+  "controller_rows": 30720,
+  "decision": "INCONCLUSIVE",
+  "evidence_compressed_bytes": 11020441,
+  "evidence_gzip_sha256": "75ed3ed003325a2c45117d13ca9f81c5a5b604e8924b662123097c63abe07fb4",
+  "evidence_matches_sidecar_manifest": true,
+  "evidence_raw_bytes": 49864008,
+  "evidence_raw_sha256": "d0713e9f229e38d6d459340d483944ba93075e3214466f5c69780e3f84080ead",
+  "metadata_protocol": "MZIB1-CRPL-SCIENCE-v1.0",
+  "policy_rows": 18432,
+  "replay_exact": true,
+  "validation_root_commitment": "622d67999ed03dc318f21376e3b03cbcdc96e838401aa7b7126cec295dc397d4"
+}
