@@ -63,7 +63,7 @@ No asset may be added, removed, substituted, or reweighted after implementation 
 
 Raw Binance 4h spot klines are converted from open-time indexing to completed-bar close-time indexing by shifting every row four hours, exactly as in FMRB-1.
 
-Raw data window: 2022-01-01 through 2026-12-01 exclusive.
+The causal panel grid begins at 2020-01-01 exactly as in FMRB-1 so development pipelines retain their pre-2022 training history. Development raw data cover 2020-01-01 through 2026-12-01 exclusive. Validation-candidate raw archives cover 2022-01-01 through 2026-12-01 exclusive; validation assets simply have no rows before their archive availability and are never scored before 2024-01.
 
 Validation episode months: 2024-01 through 2026-11 inclusive, for 35 monthly episodes per validation asset and 2,800 scored episodes total.
 
