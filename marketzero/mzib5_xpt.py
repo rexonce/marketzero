@@ -1181,7 +1181,14 @@ def replay_evidence(root: str, phase: str, path: str, workers: int = 8) -> dict[
         real_row = next(r for r in fit_rows if not r.get("placebo"))
         placebo_row = next(r for r in fit_rows if r.get("placebo"))
         fit_ok = canonical_digest(real_serial) == real_row["parameter_sha256"] and canonical_digest(placebo_serial) == placebo_row["parameter_sha256"]
-        exact = ep_ok and int_ok and fit_ok
+        expected_training_rows = len(interactions)
+        expected_training_error = float(np.mean([float(r["error"]) for r in interactions]))
+        fit_metadata_ok = all(
+            int(row.get("training_rows", -1)) == expected_training_rows
+            and float(row.get("training_error_mean", float("nan"))) == expected_training_error
+            for row in (real_row, placebo_row)
+        )
+        exact = ep_ok and int_ok and fit_ok and fit_metadata_ok
         return {
             "replay_type": "mzib5_xpt_training_replay",
             "evidence_path": str(path),
@@ -1191,6 +1198,7 @@ def replay_evidence(root: str, phase: str, path: str, workers: int = 8) -> dict[
             "training_interactions_exact": int_ok,
             "training_interaction_mismatches": int_mismatch,
             "transfer_fit_exact": fit_ok,
+            "transfer_fit_metadata_exact": fit_metadata_ok,
             "exact": exact,
         }
     controller_rows = [r for r in rows if r.get("record_type") == "controller_step"]
