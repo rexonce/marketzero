@@ -15,15 +15,18 @@ import numpy as np
 
 from environment import HORIZON, WorldSpec, oracle_utility
 from harness import EpisodeResult, simulate_episode
-from integrity import compare_action_sequences, validate_placebo_pair
+from integrity import (
+    compare_action_sequences,
+    independent_reconstruct_eta,
+    independent_reconstruct_placebo_r,
+    validate_placebo_pair,
+)
 from world_generator import cells_for_family, hidden_for_cell
 from noise_oracle import (
     CELLS_T_NSYM_BY_ID,
     NoiseBundle,
     cell_id,
     draw_performance_noise,
-    reconstruct_eta,
-    reconstruct_placebo_r,
     stream_identifier,
 )
 
@@ -140,8 +143,8 @@ def placebo_provenance_record(
     zi_msg = zi_msgs[0]
     zp_msg = zp_msgs[0]
     hidden = hidden_for_cell(family, cell, block)
-    eta_reconstructed = reconstruct_eta(family=family, timing=timing, cell=cid, replicate=block, draw_index=0)
-    r_reconstructed = reconstruct_placebo_r(family=family, timing=timing, cell=cid, replicate=block, draw_index=0)
+    eta_reconstructed = independent_reconstruct_eta(family=family, timing=timing, cell=cid, replicate=block, draw_index=0)
+    r_reconstructed = independent_reconstruct_placebo_r(family=family, timing=timing, cell=cid, replicate=block, draw_index=0)
     reconstructed_zi = 0.6 * hidden.s_m + eta_reconstructed
     reconstructed_zp = 0.6 * r_reconstructed + eta_reconstructed
     ok, details = validate_placebo_pair(

@@ -41,8 +41,18 @@ from evaluator import (
     iter_nsym_control,
 )
 from harness import EpisodeResult, behavioral_corruption, simulate_episode
-from integrity import SchemaViolation, compare_action_sequences, run_schema_positive_control, validate_placebo_pair
+from integrity import (
+    SchemaViolation,
+    compare_action_sequences,
+    independent_reconstruct_eta,
+    independent_reconstruct_placebo_r,
+    independent_stream_entropy,
+    run_schema_positive_control,
+    validate_placebo_pair,
+)
 from noise_oracle import (
+    CELL_ID_AT_N0,
+    CELL_ID_T_NSYM,
     CELLS_T_NSYM_BY_ID,
     FAMILY_ID,
     NOISE_CHANNEL_ID,
@@ -51,9 +61,8 @@ from noise_oracle import (
     TIMING_ID,
     cell_id,
     check_numpy_version,
+    seed_sequence,
     draw_integrity_noise,
-    reconstruct_eta,
-    reconstruct_placebo_r,
     stream_identifier,
 )
 from statistical_rules import (
@@ -120,12 +129,20 @@ def validate_frozen_inputs(protocol_path: Path, dependency_lock: Path) -> None:
         raise ValueError("dependency lock does not exactly match the approved direct pins")
 
 
-def prepare_exclusive_output_dir(output_dir: Path) -> None:
+def reserve_exclusive_output_dir(output_dir: Path) -> None:
     if output_dir.exists() or output_dir.is_symlink():
         raise FileExistsError(f"output path already exists: {output_dir}")
     output_dir.mkdir(parents=True, exist_ok=False)
+
+
+def create_output_subdirs(output_dir: Path) -> None:
     for subdir in ("raw", "analysis", "logs", "manifest", "protocol", "rng"):
         (output_dir / subdir).mkdir(parents=True, exist_ok=False)
+
+
+def prepare_exclusive_output_dir(output_dir: Path) -> None:
+    reserve_exclusive_output_dir(output_dir)
+    create_output_subdirs(output_dir)
 
 
 def validate_matrix_timing_channels(protocol: dict) -> None:
@@ -165,6 +182,38 @@ def validate_rng_contract_constants() -> None:
     }
     if actual != expected:
         raise ValueError("RNG identifier maps differ from the frozen contract")
+    expected_cell_ids = {
+        "AT_N0": {
+            ("V", -0.3): 1,
+            ("V", 0.3): 2,
+            ("I", -0.3): 3,
+            ("I", 0.3): 4,
+        },
+        "T_NSYM": {
+            ("V", 1, -0.3): 1,
+            ("V", 1, 0.3): 2,
+            ("V", -1, -0.3): 3,
+            ("V", -1, 0.3): 4,
+            ("I", 1, -0.3): 5,
+            ("I", 1, 0.3): 6,
+            ("I", -1, -0.3): 7,
+            ("I", -1, 0.3): 8,
+        },
+    }
+    actual_cell_ids = {"AT_N0": CELL_ID_AT_N0, "T_NSYM": CELL_ID_T_NSYM}
+    if actual_cell_ids != expected_cell_ids:
+        raise ValueError("cell identifier maps differ from the frozen contract")
+    entropy = independent_stream_entropy(
+        purpose_id=1, family_id=2, timing_id=1, cell=1, replicate=0, noise_channel_id=2
+    )
+    if entropy != [20261221, 1, 2, 1, 1, 0, 2]:
+        raise ValueError("independent validator entropy ordering differs from the frozen contract")
+    seq = seed_sequence(
+        purpose="performance", family="AT", timing="target", cell=1, replicate=0,
+        noise_channel="shared_audit_eta",
+    )
+    if list(seq.entropy) != entropy:
+        raise ValueError("SeedSequence component ordering differs from the frozen contract")
     sample = stream_identifier(
         purpose="performance", family="AT", timing="target", cell=1, replicate=0,
         noise_channel="shared_audit_eta",
@@ -321,8 +370,8 @@ def run_integrity_controls(output_dir: str | Path, failure_registry=None) -> dic
         "stream_id": stream_identifier(purpose="integrity_fixture", family="AT", timing="target", cell=1, replicate=0, noise_channel="placebo_R"),
         "draw_index": 0,
     }
-    eta = reconstruct_eta(family="AT", timing="target", cell=1, replicate=0, purpose="integrity_fixture")
-    r = reconstruct_placebo_r(family="AT", timing="target", cell=1, replicate=0, purpose="integrity_fixture")
+    eta = independent_reconstruct_eta(family="AT", timing="target", cell=1, replicate=0, purpose="integrity_fixture")
+    r = independent_reconstruct_placebo_r(family="AT", timing="target", cell=1, replicate=0, purpose="integrity_fixture")
     ok = False
     details = {"reason": "missing_or_duplicate_audit_message", "informative_count": len(zi_msgs), "placebo_count": len(zp_msgs)}
     if zi_msg is not None and zp_msg is not None:
@@ -680,22 +729,64 @@ def _contrasts_for_cell(row: dict, utilities: dict, cid: int, weight: float) -> 
 
 
 def analyze_performance_row(row: dict, episodes_path: Path, paired_handle) -> dict:
+    """Order-independent streaming consumption of raw episode evidence.
+
+    Utilities are indexed by their complete episode keys before any paired contrast is
+    computed.  Consequently missing or unexpectedly interleaved records cannot be
+    silently interpreted as complete cells merely because the file happens to be sorted.
+    """
     weight = float(row["cell_weights"])
     expected_blocks = int(row.get("independent_blocks", 8192))
     first_arm = "informative" if row["audit_channel"] == "informative_vs_placebo" else "pure_noise"
+    utilities_by_cell: Dict[Tuple[int, int], Dict[Tuple[str, str], float]] = defaultdict(dict)
+    seen_episode_keys = set()
+    expected_keys = expected_performance_episode_keys(row)
+    family_cells = list(cells_for_family(row["family"]))
+    expected_cell_ids = [cell_id(row["family"], cell) for cell in family_cells]
+
+    with open(episodes_path, "r", encoding="utf-8") as f:
+        for line in f:
+            if not line.strip():
+                continue
+            rec = json.loads(line)
+            if rec.get("row_id") != row["row_id"]:
+                continue
+            block = int(rec["block_id"])
+            cid = int(rec["cell_id"])
+            episode_key = (block, cid, rec["arm"], rec["policy"])
+            if episode_key in seen_episode_keys:
+                raise ValueError(f"{row['row_id']} has duplicate episode key {episode_key}")
+            if episode_key not in expected_keys:
+                raise ValueError(f"{row['row_id']} has unexpected episode key {episode_key}")
+            seen_episode_keys.add(episode_key)
+            utilities_by_cell[(block, cid)][(rec["arm"], rec["policy"])] = float(rec["utility"])
+
+    coverage = key_coverage_status(seen_episode_keys, expected_keys)
+    if not coverage["pass"]:
+        raise ValueError(f"{row['row_id']} episode coverage mismatch: {coverage}")
+
     block_values: Dict[str, List[float]] = defaultdict(list)
     reference_block_values: Dict[Tuple[str, str], Dict[int, float]] = defaultdict(lambda: defaultdict(float))
-    blocks_seen = set()
-    seen_episode_keys = set()
-    current_key = None
-    current_utilities = {}
-    current_block = None
-    block_contrast_cells: Dict[str, List[dict]] = defaultdict(list)
-
-    def flush_block(block: int) -> None:
-        for contrast_id, cells in sorted(block_contrast_cells.items()):
+    for block in range(expected_blocks):
+        cells_for_contrasts: Dict[str, List[dict]] = defaultdict(list)
+        for cell in family_cells:
+            cid = cell_id(row["family"], cell)
+            current_utilities = utilities_by_cell.get((block, cid), {})
+            for (arm, policy), utility in current_utilities.items():
+                if arm == first_arm:
+                    reference_block_values[(arm, policy)][block] += weight * utility
+            for diff in _contrasts_for_cell(row, current_utilities, cid, weight):
+                cells_for_contrasts[diff["contrast_id"]].append(diff)
+        for contrast_id, cells in sorted(cells_for_contrasts.items()):
+            participating = {x["cell_id"] for x in cells}
+            required = set(expected_cell_ids)
+            if participating != required:
+                raise ValueError(
+                    f"{row['row_id']}:{contrast_id} block {block} has incomplete cell participation: "
+                    f"missing={sorted(required - participating)}, unexpected={sorted(participating - required)}"
+                )
             combined = float(sum(x["weight"] * x["value"] for x in cells))
-            for cell_diff in cells:
+            for cell_diff in sorted(cells, key=lambda x: x["cell_id"]):
                 append_jsonl(
                     paired_handle,
                     {
@@ -708,51 +799,7 @@ def analyze_performance_row(row: dict, episodes_path: Path, paired_handle) -> di
                     },
                 )
             block_values[contrast_id].append(combined)
-        block_contrast_cells.clear()
 
-    def flush_cell() -> None:
-        nonlocal current_key, current_utilities
-        if current_key is None:
-            return
-        block, cid = current_key
-        for (arm, policy), utility in current_utilities.items():
-            if arm == first_arm:
-                reference_block_values[(arm, policy)][block] += weight * utility
-        for diff in _contrasts_for_cell(row, current_utilities, cid, weight):
-            block_contrast_cells[diff["contrast_id"]].append(diff)
-        current_key = None
-        current_utilities = {}
-
-    with open(episodes_path, "r", encoding="utf-8") as f:
-        for line in f:
-            if not line.strip():
-                continue
-            rec = json.loads(line)
-            if rec.get("row_id") != row["row_id"]:
-                continue
-            key = (int(rec["block_id"]), int(rec["cell_id"]))
-            if current_key is not None and key != current_key:
-                flush_cell()
-            if current_block is not None and key[0] != current_block:
-                flush_block(current_block)
-            episode_key = (key[0], key[1], rec["arm"], rec["policy"])
-            if episode_key in seen_episode_keys:
-                raise ValueError(f"{row['row_id']} has duplicate episode key {episode_key}")
-            seen_episode_keys.add(episode_key)
-            current_key = key
-            current_block = key[0]
-            blocks_seen.add(key[0])
-            current_utilities[(rec["arm"], rec["policy"])] = float(rec["utility"])
-    flush_cell()
-    if current_block is not None:
-        flush_block(current_block)
-
-    if blocks_seen != set(range(expected_blocks)):
-        raise ValueError(f"{row['row_id']} has incomplete block coverage")
-    expected_keys = expected_performance_episode_keys(row)
-    coverage = key_coverage_status(seen_episode_keys, expected_keys)
-    if not coverage["pass"]:
-        raise ValueError(f"{row['row_id']} episode coverage mismatch: {coverage}")
     expected_contrast = "primary_informative_minus_placebo" if row["row_id"] == "AT_TARGET_AUDIT1" else "diagnostic_informative_minus_placebo"
     if row["audit_channel"] == "informative_vs_placebo" and len(block_values[expected_contrast]) != expected_blocks:
         raise ValueError(f"{row['row_id']} has incomplete paired contrast coverage")
@@ -943,6 +990,22 @@ def failure_priority(causes: List[str]) -> str:
     return "PASS"
 
 
+def ensure_finalization_dirs(output_dir: Path) -> None:
+    for subdir in ("raw", "analysis", "logs", "manifest", "protocol", "rng"):
+        (output_dir / subdir).mkdir(parents=True, exist_ok=True)
+
+
+def classification_file_valid(path: Path) -> bool:
+    if not path.exists() or not path.is_file():
+        return False
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except Exception:
+        return False
+    required = {"integrity", "identifiability", "timing", "structural_status", "direction", "magnitude", "failure_causes", "failure_evidence", "artifact_validity"}
+    return isinstance(data, dict) and required.issubset(data)
+
+
 def run_all(protocol_path: str | Path, output_dir: str | Path, dependency_lock: str | Path | None = None) -> dict:
     """Explicit experiment execution entry point; never called on import."""
     started = utc_now()
@@ -954,13 +1017,18 @@ def run_all(protocol_path: str | Path, output_dir: str | Path, dependency_lock: 
     protocol = load_protocol(protocol_path)
     validate_matrix_timing_channels(protocol)
     validate_rng_contract_constants()
-    prepare_exclusive_output_dir(output_dir)
 
     warnings = []
     failure_registry = []
     exit_status = "RUNNING"
-    stage = "write_protocol_lock"
+    stage = "reserve_output"
+    output_reserved = False
     try:
+        reserve_exclusive_output_dir(output_dir)
+        output_reserved = True
+        stage = "create_output_subdirs"
+        create_output_subdirs(output_dir)
+        stage = "write_protocol_lock"
         write_protocol_and_rng(protocol_path, output_dir, dependency_lock)
         stage = "generate_raw_evidence"
         generated = generate_raw_evidence(protocol, output_dir, failure_registry)
@@ -981,6 +1049,7 @@ def run_all(protocol_path: str | Path, output_dir: str | Path, dependency_lock: 
                 "magnitude": None,
                 "failure_causes": failure_causes,
                 "failure_evidence": failure_registry,
+                "artifact_validity": {"analysis_outputs_valid": False, "reason": "integrity_stop"},
             }
             write_json(output_dir / "analysis" / "classification.json", classification)
             exit_status = integrity_label
@@ -1005,6 +1074,7 @@ def run_all(protocol_path: str | Path, output_dir: str | Path, dependency_lock: 
                     "magnitude": None,
                     "failure_causes": failure_causes,
                     "failure_evidence": failure_registry,
+                    "artifact_validity": {"analysis_outputs_valid": False, "reason": "calibration_not_passed"},
                 }
                 write_json(output_dir / "analysis" / "classification.json", classification)
                 exit_status = calibration_status
@@ -1027,9 +1097,12 @@ def run_all(protocol_path: str | Path, output_dir: str | Path, dependency_lock: 
                     "magnitude": primary["magnitude"],
                     "failure_causes": failure_causes,
                     "failure_evidence": failure_registry,
+                    "artifact_validity": {"analysis_outputs_valid": True, "reason": "completed_after_calibration_pass"},
                 }
                 write_json(output_dir / "analysis" / "classification.json", classification)
                 exit_status = "COMPLETED"
+    except FileExistsError:
+        raise
     except LeakageViolation as exc:
         record_failure(failure_registry, "LEAKAGE-INVALID", stage, {"exception": type(exc).__name__, "message": str(exc)})
         warnings.append(f"{type(exc).__name__}: {exc}")
@@ -1045,35 +1118,53 @@ def run_all(protocol_path: str | Path, output_dir: str | Path, dependency_lock: 
     if integrity_labels:
         exit_status = failure_priority(integrity_labels)
 
-    classification_path = output_dir / "analysis" / "classification.json"
-    if not classification_path.exists():
-        write_json(
-            classification_path,
-            {
-                "integrity": exit_status if exit_status in {"LEAKAGE-INVALID", "PROTOCOL-INVALID", "INCONCLUSIVE-HARNESS"} else "INCONCLUSIVE-HARNESS",
-                "identifiability": None,
-                "timing": None,
-                "structural_status": None,
-                "direction": None,
-                "magnitude": None,
-                "failure_causes": failure_causes,
-                "failure_evidence": failure_registry,
-            },
-        )
+    finalization_error = None
+    try:
+        if not output_reserved:
+            raise RuntimeError("output path was never successfully reserved")
+        ensure_finalization_dirs(output_dir)
+        classification_path = output_dir / "analysis" / "classification.json"
+        if not classification_file_valid(classification_path):
+            write_json(
+                classification_path,
+                {
+                    "integrity": exit_status if exit_status in {"LEAKAGE-INVALID", "PROTOCOL-INVALID", "INCONCLUSIVE-HARNESS"} else "INCONCLUSIVE-HARNESS",
+                    "identifiability": None,
+                    "timing": None,
+                    "structural_status": None,
+                    "direction": None,
+                    "magnitude": None,
+                    "failure_causes": failure_causes,
+                    "failure_evidence": failure_registry,
+                    "artifact_validity": {"analysis_outputs_valid": False, "reason": "missing_or_invalid_classification_fallback"},
+                },
+            )
 
-    ended = utc_now()
-    with open(output_dir / "logs" / "run.log", "w", encoding="utf-8", newline="\n") as f:
-        f.write(f"start_time={started}\nend_time={ended}\n")
-        f.write("versions=" + json.dumps({"python": platform.python_version(), "numpy": np.__version__}, sort_keys=True) + "\n")
-        f.write("warnings=" + json.dumps(warnings, ensure_ascii=False) + "\n")
-        f.write(f"exit_status={exit_status}\n")
-    final_status = {
-        "status": exit_status,
-        "failure_causes": failure_causes,
-        "failure_evidence": failure_registry,
-        "warnings": warnings,
-    }
-    finalize_run(output_dir, final_status)
+        ended = utc_now()
+        with open(output_dir / "logs" / "run.log", "w", encoding="utf-8", newline="\n") as f:
+            f.write(f"start_time={started}\nend_time={ended}\n")
+            f.write("versions=" + json.dumps({"python": platform.python_version(), "numpy": np.__version__}, sort_keys=True) + "\n")
+            f.write("warnings=" + json.dumps(warnings, ensure_ascii=False) + "\n")
+            f.write(f"exit_status={exit_status}\n")
+        final_status = {
+            "status": exit_status,
+            "failure_causes": failure_causes,
+            "failure_evidence": failure_registry,
+            "artifact_validity": {"analysis_outputs_valid": exit_status == "COMPLETED"},
+            "warnings": warnings,
+        }
+        finalize_run(output_dir, final_status)
+    except Exception as exc:
+        finalization_error = f"{type(exc).__name__}: {exc}"
+        warnings.append("finalization_error=" + finalization_error)
+        final_status = {
+            "status": exit_status,
+            "failure_causes": failure_causes,
+            "failure_evidence": failure_registry,
+            "artifact_validity": {"analysis_outputs_valid": False, "reason": "finalization_error"},
+            "warnings": warnings,
+            "finalization_error": finalization_error,
+        }
     return final_status
 
 

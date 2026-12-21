@@ -112,3 +112,16 @@ def test_integrity_failure_stops_before_evaluation_and_reaches_common_finalizati
 
 def test_simultaneous_failures_use_leakage_protocol_harness_priority():
     assert runner.failure_priority(["INCONCLUSIVE-HARNESS", "PROTOCOL-INVALID", "LEAKAGE-INVALID"]) == "LEAKAGE-INVALID"
+
+
+def test_output_subdir_creation_failure_reaches_common_finalization(tmp_path, monkeypatch):
+    def broken_subdirs(output_dir):
+        raise OSError("injected output subdirectory failure")
+
+    monkeypatch.setattr(runner, "create_output_subdirs", broken_subdirs)
+    output = tmp_path / "run"
+    result = runner.run_all(FROZEN, output, LOCK)
+    assert result["status"] == "INCONCLUSIVE-HARNESS"
+    assert (output / "logs" / "run_status.json").exists()
+    assert (output / "manifest" / "sha256_manifest.json").exists()
+    assert result["artifact_validity"]["analysis_outputs_valid"] is False
