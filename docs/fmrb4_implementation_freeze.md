@@ -17,7 +17,7 @@ Implementation-hardening corrections before freeze include:
 
 - LF-explicit JSON evidence writing and `.gitattributes` protection for hash-critical text evidence;
 - exact 256-bit root parsing and published-commitment verification before validation;
-- immutable-output refusal, canonical-build locking, deterministic gzip/manifest bytes, and development/reference data hash verification;
+- immutable-output refusal, atomic LF-byte validation CSV evidence writes, canonical-build locking, deterministic gzip/manifest bytes, and development/reference data hash verification;
 - vectorized but memory-bounded joint asset/month-block bootstrap chunks;
 - missing-data-preserving close-position handling and NaN-safe action-selection fallbacks;
 - correction of the dataframe `diff` column/method collision;
@@ -34,8 +34,8 @@ Implementation-hardening corrections before freeze include:
 - `scripts/build_fmrb4_equity_data.py`: `707cbbd06b7194f53e5e7aac41bc2b8426b5ef290bac110e4684607cc28fe418`
 - `scripts/build_fmrb4_raw_close_data.py`: `11edcca208bda2111aac436a9ec886dd8b0f3ed4cf4af304187cc9012eeb294a`
 - `scripts/run_fmrb4_development.py`: `dff5615682c66350c71dc71eb3ecc17c7ef0793fce37cc69aa14420801c69a11`
-- `scripts/run_fmrb4_validation.py`: `919c91dcef5f8e7c820bb02d9e42c50367dfd41736758246ed5711249ba19021`
-- `tests/test_fmrb4.py`: `6ac39451f040e30326aa1820b6a9278501f6df5b68828d089f565e4eb427376c`
+- `scripts/run_fmrb4_validation.py`: `9c1603aad206851a4a69768234776b478655586f1d4844f592381e1b4b17212e`
+- `tests/test_fmrb4.py`: `a858d68bab77a2554d63feffac31930878a90752aa8ec72110c92da0e6d3b887`
 - `docs/fmrb4_preregistration.md`: `b81f2817c42ac2953f8382db741b186ffb39e841a3794020c3a07bb4d4f675fb`
 - `docs/fmrb4_contamination_amendment.md`: `bc9bc240cf3dabbc6088fd802ef5fd514df628c5057010159b13550b6574ae7b`
 - validation data manifest: `742620897327166ed7efb45f86177abd51fc234e399952366e5727c748ecd413`
@@ -93,7 +93,7 @@ Full repository test command:
 PYTHONPATH=. python -m pytest tests -q
 ```
 
-Result: exit code 0; 1,052 tests were collected and passed. Pytest emitted warnings from pre-existing unrelated tests but no failure or error.
+Result: exit code 0; 1,053 tests were collected and passed. Pytest emitted warnings from pre-existing unrelated tests but no failure or error.
 
 Targeted FMRB-4 tests cover:
 
@@ -122,7 +122,8 @@ Targeted FMRB-4 tests cover:
 - preservation of identical contextual training samples under placebo permutation;
 - raw-close build-lock exclusion of concurrent builders;
 - LF-only raw-close manifest bytes;
-- stale-lock cleanup when raw-close lock creation fails.
+- stale-lock cleanup when raw-close lock creation fails;
+- atomic LF-byte validation CSV writes.
 
 ## Explicit non-events and non-claims
 
