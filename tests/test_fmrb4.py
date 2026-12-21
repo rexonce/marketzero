@@ -283,3 +283,14 @@ def test_beta_uses_pairwise_market_variance_when_asset_history_is_missing():
     t = 140
     assert feats_a["beta"][t, ai] == pytest.approx(feats_b["beta"][t, ai], rel=1e-10, abs=1e-12)
     assert feats_a["mktcorr"][t, ai] == pytest.approx(feats_b["mktcorr"][t, ai], rel=1e-10, abs=1e-12)
+
+
+def test_contrast_long_preserves_valid_rewards_when_context_is_missing():
+    rows = make_rows(n_months=2)
+    rows.loc[0, "ctx1"] = np.nan
+    out = f.build_contrast_long(rows)
+    first = rows.iloc[0]
+    got = out[(out.asset == first.asset) & (out.month == first.month) & (out.action == "lam0p0")]
+    assert len(got) == 1
+    assert np.isfinite(got.iloc[0].y)
+    assert not np.isfinite(got.iloc[0].ctx1)

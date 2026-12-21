@@ -414,7 +414,10 @@ def build_contrast_long(rows: pd.DataFrame) -> pd.DataFrame:
         z["action"] = action
         z["y"] = rows[action].to_numpy(float) - base
         parts.append(z)
-    return pd.concat(parts, ignore_index=True).dropna()
+    # Only reward availability is required here. Contextual regressions filter
+    # non-finite context rows themselves, while context-free within-memory
+    # controls must still see valid reward history.
+    return pd.concat(parts, ignore_index=True).dropna(subset=["y"])
 
 
 def build_absolute_long(rows: pd.DataFrame) -> pd.DataFrame:
