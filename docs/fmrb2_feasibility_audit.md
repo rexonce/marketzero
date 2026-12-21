@@ -80,16 +80,16 @@ At 35 validation months, this gives `80 * 35 = 2,800` scored episodes, versus 1,
 
 ## Power projection
 
-Using the realized FMRB-1 paired-contrast standard deviations purely as power-planning inputs:
+The first projection used only paired-contrast standard deviations and a simple dependence inflation. A later pre-outcome diagnostic resampling of the already-burned FMRB-1 archive showed why that projection was optimistic: asset-only and month-only bootstrap half-widths do not combine the two dependence dimensions. With 10,000 diagnostic replicates on FMRB-1 contrasts, the approximate 95% half-widths were:
 
-| contrast | FMRB-1 diff SD | naive 95% half-width at n=2800 | half-width with 1.35 dependence inflation |
+| contrast | asset-only | month-block-only | joint asset x month-block |
 |---|---:|---:|---:|
-| transfer - fixed reversal | 0.0704 | 0.00261 | 0.00352 |
-| transfer - within recent | 0.0710 | 0.00263 | 0.00355 |
-| transfer - static contextual | 0.0727 | 0.00269 | 0.00364 |
-| transfer - placebo | 0.0601 | 0.00223 | 0.00301 |
+| transfer - fixed reversal | 0.00517 | 0.00445 | 0.00778 |
+| transfer - within recent | 0.00477 | 0.00578 | 0.00846 |
+| transfer - static contextual | 0.00613 | 0.00667 | 0.01014 |
+| transfer - placebo | 0.00375 | 0.00342 | 0.00622 |
 
-These are projections, not validation results. They suggest that 2,800 episodes can make the 0.005 practical margin meaningfully resolvable under moderate dependence. They do not guarantee power: persistent common shocks or heavier cross-asset dependence can still leave the result INCONCLUSIVE, and an effect exactly at the boundary cannot statistically prove itself strictly above the boundary.
+A simple variance-component projection to 80 assets and 35 months gives approximate joint half-widths of 0.0051, 0.0060, 0.0072, and 0.0039 for the four contrasts, before any additional interaction inflation. These are not validation results and are not guarantees: the calendar span still has only twelve non-overlapping three-month blocks, so common-time dependence cannot be removed merely by adding assets. The honest interpretation is that FMRB-2 can detect large practical transfer effects and can falsify the absence of large practical effects, but it may remain INCONCLUSIVE for effects close to the 0.005 margin. This limitation is preferable to an overconfident power claim.
 
 ## Feasibility decision
 

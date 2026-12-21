@@ -1,12 +1,14 @@
 # FMRB-2 Preregistration — power-aware cross-asset transfer replication
 
-Protocol: `FMRB2-CAX-POWER-v1.0`
+Protocol: `FMRB2-CAX-POWER-v1.1`
 Date frozen: 2026-12-21
 Status: design freeze before implementation, validation root generation, or validation outcomes
 
+Pre-outcome amendment to v1.1: after implementation integrity review but before validation-root generation or any validation outcome, diagnostic resampling of the already-burned FMRB-1 archive showed that asset-only and month-only bootstrap envelopes can understate joint asset/time dependence. The inferential resampler is therefore strengthened below. This amendment makes the test more conservative; it does not alter the action menu, feedback, estimands, contrasts, margin, controller, cohort, or decision hierarchy, and it was not informed by any FMRB-2 outcome.
+
 ## 1. Scientific question
 
-Does the FMRB contextual cross-asset transfer mechanism produce a practically meaningful, causal improvement in selecting simple financial prediction pipelines for **newly blinded validation assets**, when the validation cohort is large enough to make the frozen practical margin statistically resolvable?
+Does the FMRB contextual cross-asset transfer mechanism produce a practically meaningful, causal improvement in selecting simple financial prediction pipelines for **newly blinded validation assets**, when the validation cohort is large enough to improve resolution of the frozen practical margin under dependence-aware inference?
 
 This benchmark tests predictive research-program selection. It does not test trade execution, portfolio construction, market impact, risk management, or profitability.
 
@@ -31,7 +33,8 @@ Intentionally changed:
 2. validation months are 2024-01 through 2026-11 inclusive;
 3. original FMRB-1 validation assets are quarantined rather than reused;
 4. the month-block bootstrap supports a final partial calendar block because 35 months is not divisible by three;
-5. the decision taxonomy adds an explicit practical-futility failure mode.
+5. the decision taxonomy adds an explicit practical-futility failure mode;
+6. v1.1 adds a joint asset-by-month-block bootstrap to the inferential envelope.
 
 No change is made to tune the controller after inspecting validation outcomes. No validation outcome exists at the time of this freeze.
 
@@ -116,13 +119,14 @@ C1 and C2 are required practical-improvement contrasts. C3 distinguishes continu
 
 ## 8. Inference
 
-Inference remains the conservative FMRB-1 envelope:
+Inference uses a conservative dependence-aware envelope extending the FMRB-1 design:
 
 1. an asset-cluster bootstrap sampling assets with replacement;
 2. a contiguous non-overlapping three-month block bootstrap sampling time blocks with replacement;
-3. a conservative interval formed from the lower-most lower endpoint and upper-most upper endpoint of those two intervals.
+3. a joint two-way bootstrap that independently resamples assets and contiguous three-month time blocks within each replicate, duplicating repetitions in both dimensions;
+4. a conservative interval formed from the lower-most lower endpoint and upper-most upper endpoint of those three intervals.
 
-Because the validation span has 35 months, the final non-overlapping calendar block contains two months. Partial final blocks are valid and must be preserved rather than discarded or padded. Repeated blocks and repeated assets must be duplicated, not collapsed by membership tests.
+Because the validation span has 35 months, the final non-overlapping calendar block contains two months. Partial final blocks are valid and must be preserved rather than discarded. Internal missing-value padding may be used only as a representation detail and must never count as episode evidence. Repeated blocks and repeated assets must be duplicated, not collapsed by membership tests.
 
 The bootstrap replicate count remains 10,000 and is seeded deterministically from the private validation root. The root is never printed, committed, or stored inside the repository.
 
