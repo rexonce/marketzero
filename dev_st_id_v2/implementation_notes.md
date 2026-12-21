@@ -1,4 +1,4 @@
-# یادداشت پیاده‌سازی DEV-ST-ID-v2 — نسخهٔ R6
+# یادداشت پیاده‌سازی DEV-ST-ID-v2 — نسخهٔ R7
 
 شناسهٔ مجوز: `DEV-ST-ID-v2-AUTH-002`  
 پیش‌ثبت فریزشده: `e67bce8b09e77290755a5941e57bb94c428b9c40975166509ca63c7f35f01f36`  
@@ -6,7 +6,7 @@
 
 ## ۱. وضعیت اجرا
 
-این فضای کاری نسخهٔ اصلاحی R6 است. نسخه‌های R1، R2، R3، R4 و R5 در آرشیوهای مستقل و تاریخچهٔ مخزن حفظ شده‌اند و هیچ‌کدام بازنویسی نشده‌اند. در R6 طبق مجوز:
+این فضای کاری نسخهٔ اصلاحی R7 است. نسخه‌های R1، R2، R3، R4، R5 و R6 در آرشیوهای مستقل و تاریخچهٔ مخزن حفظ شده‌اند و هیچ‌کدام بازنویسی نشده‌اند. در R7 طبق مجوز:
 
 - هیچ unit test یا pytest ای اجرا نشده است.
 - هیچ نمونهٔ تصادفی performance تولید نشده است.
@@ -19,13 +19,13 @@
 
 ## ۲. مبنای نسخه
 
-R6 بر پایهٔ R5 و کامیت ثبت‌شدهٔ مربوط به آن ساخته شده است. تغییرات اختصاصی R6 عمدتاً در `src/runner.py` و `tests/test_runner_failure_paths.py` هستند. نگاشت کامل به شناسه‌های ممیزی R5 در `audit_r5_to_r6_change_report_fa.md` آمده است؛ گزارش‌های قبلی نیز برای حفظ lineage در بسته باقی مانده‌اند.
+R7 بر پایهٔ R6 و کامیت mergeشدهٔ مربوط به آن ساخته شده است. تغییرات اختصاصی R7 عمدتاً در `src/runner.py`، `tests/test_runner_failure_paths.py` و `tests/test_runner_static.py` هستند. نگاشت کامل به شناسه‌های ممیزی R6 در `audit_r6_to_r7_change_report_fa.md` آمده است؛ گزارش‌های قبلی نیز برای حفظ lineage در بسته باقی مانده‌اند.
 
-## ۳. اصلاحات کلیدی انباشته تا R6
+## ۳. اصلاحات کلیدی انباشته تا R7
 
 خلاصهٔ وضعیت انباشته: مصرف `raw/episodes.jsonl` در analysis دیگر به ترتیب/پیوستگی رکوردها وابسته نیست؛ utilityها ابتدا با کلید کامل episode ذخیره و پس از احراز exact coverage مصرف می‌شوند. fixture تست audit بدون D12 اصلاح شد. رزرو output از ساخت زیرشاخه‌ها جدا شد و مسیرهای شکست پس از رزرو تا حد امکان به finalization مشترک می‌رسند. خروجی‌های JSON/CSV با write atomic منتشر می‌شوند و `artifact_validity` صراحت می‌کند که آیا مصنوعات تحلیلی قابل مصرف‌اند. کنترل RNG اکنون cell map، entropy ordering و بازسازی validator-side مستقل از helperهای generation را نیز شامل می‌شود.
 
-فهرست اصلاحات ارثی R2 تا R4 که در R6 حفظ شده‌اند:
+فهرست اصلاحات ارثی R2 تا R4 که در R7 حفظ شده‌اند:
 
 1. مسیر geometric/no-audit دیگر audit delay را برای `timing=not_applicable` محاسبه نمی‌کند و action ممنوعهٔ `D12` در چنین مسیرهایی با خطای صریح متوقف می‌شود.
 2. visible packet باید action history را دقیقاً برای زمان‌های `0..t-1` پوشش دهد؛ gap، duplicate، truncation و missing feedback/audit مورد انتظار reject می‌شود.
@@ -60,6 +60,14 @@ R6 بر پایهٔ R5 و کامیت ثبت‌شدهٔ مربوط به آن سا�
 4. تست منفی finalization اکنون مسیر موفق کنترل‌شده را بدون تولید دادهٔ واقعی فراهم می‌کند، `finalize_run` واقعی را حفظ می‌کند و شکست را در لایهٔ `write_hash_manifest` تزریق می‌کند؛ پیش از شکست اثبات می‌شود که run_status اولیه `COMPLETED` بوده است.
 5. پیش از رزرو موفق output هیچ marker روی مسیر خروجی نوشته نمی‌شود؛ شکست رزرو فقط در نتیجهٔ بازگشتی گزارش می‌شود.
 
+
+## ۳.۳ اصلاحات اختصاصی R7 پس از ممیزی R6
+
+1. اعتبارسنجی classification دیگر به وجود کلیدها بسنده نمی‌کند؛ در مسیر دارای payload مورد انتظار، محتوای JSON خوانده‌شده دقیقاً با payload مورد انتظار runner مقایسه می‌شود و در نبود payload، مسیر `COMPLETED` قابل اثبات نیست.
+2. برای run نامعتبر، `analysis_outputs_valid=False`، null بودن برچسب‌های تفسیری و تطابق `failure_causes`/`failure_evidence` با registry کنترل می‌شود.
+3. علت‌های شناخته‌شده پیش از عملیات I/O ثبت می‌شوند؛ این ترتیب برای integrity controls، placebo provenance، duplicate episode/control keyها، NSYM/geometric records و calibration failure اعمال شده است.
+4. تست‌های منفی جدید بدون تولید دادهٔ واقعی بررسی می‌کنند که classification متناقض پذیرفته نشود، علت calibration پس از شکست نوشتن حفظ شود، علت provenance پیش از شکست I/O در registry باشد و نگاشت terminal status به CLI exit code صریح بماند.
+
 ## ۴. قراردادهای حفظ‌شده
 
 - RNG همچنان NumPy `2.2.6`، PCG64DXSM، public seed `20261221` و entropy order فریزشده است.
@@ -75,7 +83,7 @@ R6 بر پایهٔ R5 و کامیت ثبت‌شدهٔ مربوط به آن سا�
 
 ## ۶. محدودیت‌های صادقانه
 
-- صحت R6 هنوز توسط mentor audit تأیید نشده است.
+- صحت R7 هنوز توسط mentor audit تأیید نشده است.
 - compile/pyflakes evidence صحت runtime، correctness آماری یا readiness for execution را ثابت نمی‌کند.
 - هنوز هیچ اجرای تست، simulation، pilot یا evaluation مجاز نیست.
 - این پیاده‌سازی هیچ ادعایی دربارهٔ هوشمندی، انتقال دانش، profitability یا توانایی MarketZero ایجاد نمی‌کند.

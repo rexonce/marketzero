@@ -303,11 +303,11 @@ def run_integrity_controls(output_dir: str | Path, failure_registry=None) -> dic
 
     def emit(record):
         records.append(record)
-        with open(control_path, "a", encoding="utf-8", newline="\n") as control_file:
-            append_jsonl(control_file, record)
         if not record["pass"]:
             label = "PROTOCOL-INVALID" if record["control_id"] == "placebo_provenance_control" else "INCONCLUSIVE-HARNESS"
             record_failure(failure_registry, label, record["control_id"], {"fixture_id": record["fixture_id"], "details": record["details"]})
+        with open(control_path, "a", encoding="utf-8", newline="\n") as control_file:
+            append_jsonl(control_file, record)
 
     schema = run_schema_positive_control(example_packet_builder)
     emit(
@@ -437,10 +437,6 @@ class PerformanceRawProcessor:
         row_id = self.row["row_id"]
         for item in generate_performance_row(self.row):
             if isinstance(item, EpisodeResult):
-                append_jsonl(self.handles["episodes"], episode_record(item))
-                if item.block_id < 16:
-                    for record in history_records(item):
-                        append_jsonl(self.handles["history"], record)
                 key = (item.block_id, item.cell_id, item.arm, item.policy)
                 if key in self.episode_keys:
                     self.duplicate_episode_keys += 1
@@ -449,6 +445,10 @@ class PerformanceRawProcessor:
                 self.episode_keys.add(key)
                 self.episode_count += 1
                 self.blocks_seen.add(item.block_id)
+                append_jsonl(self.handles["episodes"], episode_record(item))
+                if item.block_id < 16:
+                    for record in history_records(item):
+                        append_jsonl(self.handles["history"], record)
             elif isinstance(item, InvarianceRecord):
                 key = item.pair_id
                 if key in self.invariance_keys:
@@ -461,7 +461,6 @@ class PerformanceRawProcessor:
                     record_failure(self.failure_registry, "INCONCLUSIVE-HARNESS", row_id, {"type": "paired_invariance_failure", "key": key})
                 write_invariance_record(self.handles["invariance_writer"], item)
             elif isinstance(item, dict) and item.get("type") == "placebo_provenance_check":
-                append_jsonl(self.handles["placebo"], item)
                 key = (item.get("block_id"), item.get("cell_id"))
                 if key in self.control_keys:
                     self.duplicate_control_keys += 1
@@ -471,6 +470,7 @@ class PerformanceRawProcessor:
                 if not item.get("pass"):
                     self.provenance_failures += 1
                     record_failure(self.failure_registry, "PROTOCOL-INVALID", row_id, {"type": "placebo_provenance_failure", "key": key, "details": item.get("details", {})})
+                append_jsonl(self.handles["placebo"], item)
 
         expected_episode_keys = expected_performance_episode_keys(self.row)
         episode_coverage = key_coverage_status(self.episode_keys, expected_episode_keys)
@@ -541,10 +541,6 @@ def process_nsym(row: dict, handles, failure_registry=None) -> dict:
     by_policy = defaultdict(lambda: {"total": 0, "mismatches": 0, "input_mismatches": 0})
     for item in iter_nsym_control(row):
         if isinstance(item, EpisodeResult):
-            append_jsonl(handles["episodes"], episode_record(item))
-            if item.block_id < 16:
-                for record in history_records(item):
-                    append_jsonl(handles["history"], record)
             key = (item.block_id, item.cell_id, item.arm, item.policy)
             if key in episode_keys:
                 duplicate_episode_keys += 1
@@ -552,9 +548,12 @@ def process_nsym(row: dict, handles, failure_registry=None) -> dict:
                     record_failure(failure_registry, "PROTOCOL-INVALID", row["row_id"], {"type": "duplicate_nsym_episode_key", "key": key})
             episode_keys.add(key)
             episode_count += 1
+            append_jsonl(handles["episodes"], episode_record(item))
+            if item.block_id < 16:
+                for record in history_records(item):
+                    append_jsonl(handles["history"], record)
             continue
         rec = item
-        write_invariance_record(handles["invariance_writer"], rec)
         if rec.pair_id in pair_ids:
             duplicate_pair_ids += 1
             if duplicate_pair_ids == 1:
@@ -570,6 +569,7 @@ def process_nsym(row: dict, handles, failure_registry=None) -> dict:
             input_mismatches += 1
             by_policy[rec.policy]["input_mismatches"] += 1
             record_failure(failure_registry, "INCONCLUSIVE-HARNESS", row["row_id"], {"type": "nsym_visible_input_mismatch", "key": rec.pair_id})
+        write_invariance_record(handles["invariance_writer"], rec)
 
     expected_pair_ids = {
         f"rep{replicate}-cell{cell_id('NSYM', cell)}-{policy}"
@@ -616,9 +616,6 @@ def process_geometric_raw(row: dict, handles, failure_registry=None) -> dict:
     duplicate_episode_keys = 0
     for episode, record in iter_noiseless_geometric_episodes(row):
         records.append(record)
-        append_jsonl(handles["episodes"], episode_record(episode))
-        for visible_record in history_records(episode):
-            append_jsonl(handles["history"], visible_record)
         key = (episode.block_id, episode.cell_id, episode.arm, episode.policy)
         if key in episode_keys:
             duplicate_episode_keys += 1
@@ -626,6 +623,9 @@ def process_geometric_raw(row: dict, handles, failure_registry=None) -> dict:
                 record_failure(failure_registry, "PROTOCOL-INVALID", row["row_id"], {"type": "duplicate_geometric_episode_key", "key": key})
         episode_keys.add(key)
         episode_count += 1
+        append_jsonl(handles["episodes"], episode_record(episode))
+        for visible_record in history_records(episode):
+            append_jsonl(handles["history"], visible_record)
     expected_episode_keys = {
         (0, cell_id("T", cell), "noiseless", "geometric3_diagnostic")
         for cell in CELLS_T_NSYM_BY_ID
@@ -1041,7 +1041,15 @@ def ensure_finalization_dirs(output_dir: Path) -> None:
         (output_dir / subdir).mkdir(parents=True, exist_ok=True)
 
 
-def classification_file_valid(path: Path) -> bool:
+def classification_file_valid(
+    path: Path,
+    *,
+    expected_payload: dict | None = None,
+    expected_status: str | None = None,
+    failure_causes: List[str] | None = None,
+    failure_registry: List[dict] | None = None,
+) -> bool:
+    """Structural and semantic classification validation tied to runner state."""
     if not path.exists() or not path.is_file():
         return False
     try:
@@ -1049,7 +1057,29 @@ def classification_file_valid(path: Path) -> bool:
     except Exception:
         return False
     required = {"integrity", "identifiability", "timing", "structural_status", "direction", "magnitude", "failure_causes", "failure_evidence", "artifact_validity"}
-    return isinstance(data, dict) and required.issubset(data)
+    if not isinstance(data, dict) or not required.issubset(data):
+        return False
+    if not isinstance(data["failure_causes"], list) or not isinstance(data["failure_evidence"], list):
+        return False
+    artifact_validity = data["artifact_validity"]
+    if not isinstance(artifact_validity, dict) or not isinstance(artifact_validity.get("analysis_outputs_valid"), bool):
+        return False
+
+    if expected_payload is not None:
+        return data == jsonable(expected_payload)
+
+    if expected_status == "COMPLETED":
+        return False
+    if artifact_validity["analysis_outputs_valid"] is not False:
+        return False
+    for key in ("identifiability", "timing", "structural_status", "direction", "magnitude"):
+        if data[key] is not None:
+            return False
+    if failure_causes is not None and data["failure_causes"] != list(failure_causes):
+        return False
+    if failure_registry is not None and data["failure_evidence"] != jsonable(failure_registry):
+        return False
+    return True
 
 
 def run_all(protocol_path: str | Path, output_dir: str | Path, dependency_lock: str | Path | None = None) -> dict:
@@ -1106,10 +1136,11 @@ def run_all(protocol_path: str | Path, output_dir: str | Path, dependency_lock: 
             calibration = calibration_decision(
                 c_hat=primary["mean"], ci_low=primary["ci_low"], ci_high=primary["ci_high"]
             )
-            write_json(output_dir / "analysis" / "calibration.json", calibration)
             calibration_status = calibration["status"]
             if calibration_status != "CALIBRATION-PASS":
                 record_failure(failure_registry, calibration_status, "calibration", {"status": calibration_status})
+            write_json(output_dir / "analysis" / "calibration.json", calibration)
+            if calibration_status != "CALIBRATION-PASS":
                 failure_causes = failure_labels(failure_registry)
                 classification = {
                     "integrity": integrity_label,
@@ -1178,7 +1209,14 @@ def run_all(protocol_path: str | Path, output_dir: str | Path, dependency_lock: 
     try:
         ensure_finalization_dirs(output_dir)
         classification_path = output_dir / "analysis" / "classification.json"
-        if not classification_file_valid(classification_path):
+        expected_classification = locals().get("classification")
+        if not classification_file_valid(
+            classification_path,
+            expected_payload=expected_classification,
+            expected_status=exit_status,
+            failure_causes=failure_causes,
+            failure_registry=failure_registry,
+        ):
             record_failure(
                 failure_registry,
                 "INCONCLUSIVE-HARNESS",

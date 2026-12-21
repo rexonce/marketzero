@@ -1,4 +1,5 @@
 import ast
+import io
 import json
 import shutil
 from pathlib import Path
@@ -12,6 +13,18 @@ from statistical_rules import C_STAR, calibration_decision
 ROOT = Path(__file__).resolve().parents[1]
 FROZEN = ROOT / "prereg" / "dev_st_id_v2_preregistration.json"
 LOCK = ROOT / "requirements.lock"
+
+
+def small_at_row():
+    return {
+        "row_id": "AT_TEST",
+        "family": "AT",
+        "timing": "target",
+        "audit_channel": "informative_vs_placebo",
+        "policies": ["audit1_then_commit", "fixed_S1", "pair_abs12_structure_aware"],
+        "independent_blocks": 2,
+        "cell_weights": 0.25,
+    }
 
 
 @pytest.fixture(autouse=True)
@@ -217,3 +230,115 @@ def test_reserve_failure_other_than_file_exists_never_writes_output(tmp_path, mo
     assert result["status"] == "INCONCLUSIVE-HARNESS"
     assert result["artifact_validity"]["reason"] == "output_not_reserved"
     assert not output.exists()
+
+
+def test_classification_validator_rejects_complete_but_contradictory_success(tmp_path):
+    contradictory = {
+        "integrity": "INCONCLUSIVE-HARNESS",
+        "identifiability": None,
+        "timing": None,
+        "structural_status": None,
+        "direction": None,
+        "magnitude": None,
+        "failure_causes": ["INCONCLUSIVE-HARNESS"],
+        "failure_evidence": [],
+        "artifact_validity": {"analysis_outputs_valid": False},
+    }
+    path = tmp_path / "classification.json"
+    runner.write_json(path, contradictory)
+    assert not runner.classification_file_valid(
+        path,
+        expected_status="COMPLETED",
+        failure_causes=[],
+        failure_registry=[],
+    )
+
+
+def test_classification_validator_accepts_exact_expected_payload(tmp_path):
+    expected = {
+        "integrity": "PASS",
+        "identifiability": {"example": True},
+        "timing": {"target": "EARLY"},
+        "structural_status": {"example": "UNKNOWN"},
+        "direction": "INCONCLUSIVE",
+        "magnitude": "NOT-ESTABLISHED",
+        "failure_causes": [],
+        "failure_evidence": [],
+        "artifact_validity": {"analysis_outputs_valid": True, "reason": "fixture"},
+    }
+    path = tmp_path / "classification.json"
+    runner.write_json(path, expected)
+    assert runner.classification_file_valid(
+        path,
+        expected_payload=expected,
+        expected_status="COMPLETED",
+        failure_causes=[],
+        failure_registry=[],
+    )
+
+
+def test_calibration_cause_survives_calibration_json_write_failure(tmp_path, monkeypatch):
+    _patch_controlled_success_path(monkeypatch)
+
+    def failing_calibration_analysis(protocol, output_dir):
+        return {
+            "AT_TARGET_AUDIT1": {
+                "role": "confirmatory-test-fixture",
+                "references": {},
+                "contrasts": {
+                    "primary_informative_minus_placebo": {
+                        "mean": 3.0,
+                        "ci_low": 2.9,
+                        "ci_high": 3.1,
+                        "n_blocks": 2,
+                        "direction": "POSITIVE",
+                        "magnitude": "POSITIVE-PRACTICAL",
+                    }
+                },
+            }
+        }
+
+    original_write_json = runner.write_json
+
+    def fail_calibration_write(path, obj):
+        if Path(path).name == "calibration.json":
+            raise OSError("injected calibration write failure")
+        return original_write_json(path, obj)
+
+    monkeypatch.setattr(runner, "analyze_performance_rows", failing_calibration_analysis)
+    monkeypatch.setattr(runner, "write_json", fail_calibration_write)
+    output = tmp_path / "run"
+    result = runner.run_all(FROZEN, output, LOCK)
+    assert "CALIBRATION-FAIL" in result["failure_causes"]
+    assert "INCONCLUSIVE-HARNESS" in result["failure_causes"]
+    assert result["status"] == "INCONCLUSIVE-HARNESS"
+
+
+def test_placebo_provenance_cause_is_registered_before_io_failure(monkeypatch):
+    row = small_at_row()
+    item = {
+        "type": "placebo_provenance_check",
+        "block_id": 0,
+        "cell_id": 1,
+        "pass": False,
+        "details": {"type": "fixture"},
+    }
+    monkeypatch.setattr(runner, "generate_performance_row", lambda r: iter([item]))
+
+    class BrokenPlaceboWriter:
+        def write(self, text):
+            raise OSError("injected provenance persistence failure")
+
+    registry = []
+    handles = {
+        "episodes": io.StringIO(),
+        "history": io.StringIO(),
+        "placebo": BrokenPlaceboWriter(),
+        "invariance_writer": None,
+    }
+    with pytest.raises(OSError, match="provenance persistence"):
+        runner.PerformanceRawProcessor(row, handles, registry).process()
+    assert any(
+        failure["label"] == "PROTOCOL-INVALID" and failure["evidence"]["type"] == "placebo_provenance_failure"
+        for failure in registry
+    )
