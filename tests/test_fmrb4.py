@@ -409,3 +409,17 @@ def test_validation_csv_writer_is_atomic_lf_bytes(tmp_path):
     raw = out.read_bytes()
     assert raw == b"a,b\n1,x\n"
     assert not (tmp_path / "rows.csv.tmp").exists()
+
+
+def test_validation_csv_writer_preserves_existing_scratch_file(tmp_path):
+    import importlib.util
+    script = Path(__file__).resolve().parents[1] / "scripts" / "run_fmrb4_validation.py"
+    spec = importlib.util.spec_from_file_location("run_fmrb4_validation_test_scratch", script)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    scratch = tmp_path / "rows.csv.tmp"
+    scratch.write_bytes(b"preserve-me")
+    with pytest.raises(FileExistsError):
+        mod.write_csv_lf_atomic(pd.DataFrame({"a": [1]}), tmp_path / "rows.csv")
+    assert scratch.read_bytes() == b"preserve-me"
+    assert not (tmp_path / "rows.csv").exists()

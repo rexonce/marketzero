@@ -64,7 +64,8 @@ EXPECTED_EVALUATION_EPISODE_UPPER_BOUND = 421 * len(VALIDATION_MONTHS) - len(CON
 def write_csv_lf_atomic(df: pd.DataFrame, path: Path) -> None:
     tmp = path.with_suffix(path.suffix + ".tmp")
     payload = df.to_csv(index=False, lineterminator="\n").encode()
-    with open(tmp, "wb") as f:
+    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o644)
+    with os.fdopen(fd, "wb") as f:
         f.write(payload)
     os.replace(tmp, path)
 
