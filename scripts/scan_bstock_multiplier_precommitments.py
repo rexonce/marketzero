@@ -171,6 +171,34 @@ def active_keys(rows: list[dict]) -> set[tuple[str, int]]:
     return active
 
 
+def event_key(row: dict) -> tuple[str, int] | None:
+    if not row.get("transaction_hash") or row.get("log_index") is None:
+        return None
+    return (str(row["transaction_hash"]), int(row["log_index"]))
+
+
+def timestamp_missing_keys(rows: list[dict]) -> set[tuple[str, int]]:
+    missing = set()
+    confirmed = set()
+    for row in rows:
+        key = event_key(row)
+        if key is None:
+            continue
+        if row.get("event_type") == "bstock_multiplier_exact_precommitment" and row.get("block_unix") is None:
+            missing.add(key)
+        elif row.get("event_type") == "bstock_multiplier_exact_precommitment_confirmed":
+            confirmed.add(key)
+    return missing - confirmed
+
+
+def confirmation_row(row: dict) -> dict:
+    out = dict(row)
+    out["event_type"] = "bstock_multiplier_exact_precommitment_confirmed"
+    out["enrichment_of_event_type"] = "bstock_multiplier_exact_precommitment"
+    out["enrichment_reason"] = "block_timestamp_backfilled_without_overwriting_unconfirmed_websocket_row"
+    return out
+
+
 def append_rows(path: Path, rows: list[dict]) -> None:
     if not rows:
         return
@@ -216,11 +244,13 @@ def scan_once(rpc_url: str, contracts: dict[str, str], out: Path, lookback_block
     scan_start = max(0, confirmed_latest - int(lookback_blocks)) if previous_checkpoint is None else previous_checkpoint + 1
     complete_through = previous_checkpoint
     all_new_rows = []
+    new_event_count = 0
+    missing_timestamps = timestamp_missing_keys(existing)
     errors = []
     raw_event_count = 0
 
     def collect_rows(scan_contracts: dict[str, str], start_block: int, end_block: int) -> bool:
-        nonlocal complete_through, raw_event_count
+        nonlocal complete_through, raw_event_count, new_event_count
         chunk_start = int(start_block)
         while chunk_start <= int(end_block):
             chunk_end = min(int(end_block), chunk_start + int(lookback_blocks))
@@ -230,9 +260,20 @@ def scan_once(rpc_url: str, contracts: dict[str, str], out: Path, lookback_block
                 return False
             rows = event_rows(logs, rpc_url, {"latest_block": chunk_end})
             raw_event_count += len(rows)
-            new_rows = [row for row in rows if (str(row.get("transaction_hash")), int(row.get("log_index") or 0)) not in seen]
-            all_new_rows.extend(new_rows)
-            seen.update((str(row.get("transaction_hash")), int(row.get("log_index") or 0)) for row in rows)
+            new_rows = []
+            confirmations = []
+            for row in rows:
+                key = event_key(row)
+                if key is None:
+                    continue
+                if key not in seen:
+                    new_rows.append(row)
+                elif key in missing_timestamps:
+                    confirmations.append(confirmation_row(row))
+                    missing_timestamps.discard(key)
+            all_new_rows.extend(new_rows + confirmations)
+            new_event_count += len(new_rows)
+            seen.update(event_key(row) for row in rows if event_key(row) is not None)
             if scan_contracts == contracts:
                 complete_through = min(chunk_end, coverage_latest)
             chunk_start = chunk_end + 1
@@ -271,13 +312,13 @@ def scan_once(rpc_url: str, contracts: dict[str, str], out: Path, lookback_block
         "reorg_safety_blocks": 32 if int(confirmation_blocks) == 0 else 0,
         "scan_complete": scan_complete,
         "raw_event_count": raw_event_count,
-        "new_event_count": len(all_new_rows),
+        "new_event_count": new_event_count,
         "rpc_error_count": len(errors),
         "rpc_errors": errors,
     }
     append_rows(out, all_new_rows + [heartbeat])
     return {
-        "new_events": len(all_new_rows),
+        "new_events": new_event_count,
         "raw_events": raw_event_count,
         "contracts": len(contracts),
         "errors": len(errors),
