@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import time
 from pathlib import Path
 
@@ -30,6 +31,30 @@ from marketzero.fmrb1 import (
 DATA_DIR = Path("data/fmrb1_crypto")
 MANIFEST = Path("data/fmrb1_data_manifest.json")
 OUTDIR = Path("artifacts/fmrb1_validation")
+
+
+
+
+def acquire_output_lock(outdir: Path) -> tuple[int, Path]:
+    outdir.mkdir(parents=True, exist_ok=True)
+    lock_path = outdir / ".fmrb1_validation.lock"
+    try:
+        fd = os.open(lock_path, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
+    except FileExistsError as exc:
+        raise FileExistsError(
+            f"validation output lock already exists: {lock_path}; another run may be active, "
+            "or a crashed run requires manual provenance review"
+        ) from exc
+    os.write(fd, f"pid={os.getpid()}\n".encode())
+    return fd, lock_path
+
+
+def release_output_lock(fd: int, lock_path: Path) -> None:
+    os.close(fd)
+    try:
+        lock_path.unlink()
+    except FileNotFoundError:
+        pass
 
 
 def verify_manifest() -> tuple[dict, list[str]]:
@@ -63,36 +88,39 @@ def run(root_file: Path, jobs: int, outdir: Path = OUTDIR, bootstrap_replicates:
     if len(root) != 32:
         raise ValueError("validation root must be exactly 32 bytes, or 64 hex characters encoding them")
     manifest, symbols = verify_manifest()
-    evidence_files = [outdir / "outcome_matrix.csv", outdir / "policy_rows.csv", outdir / "evaluation.json"]
-    existing = [str(path) for path in evidence_files if path.exists()]
-    if existing:
-        raise FileExistsError(
-            "official validation evidence already exists and must not be overwritten: " + ", ".join(existing)
-        )
-    started = time.time()
-    panel = load_panel(DATA_DIR, symbols)
-    validation_assets = list(manifest["included_validation_assets"])
-    outcomes = compute_outcome_matrix(panel, symbols, n_jobs=jobs)
-    policy_rows = simulate_policies(outcomes, validation_assets, root)
-    evaluation = evaluate_policies(policy_rows, root, replicates=bootstrap_replicates)
-    elapsed = time.time() - started
+    lock_fd, lock_path = acquire_output_lock(outdir)
+    try:
+        evidence_files = [outdir / "outcome_matrix.csv", outdir / "policy_rows.csv", outdir / "evaluation.json"]
+        existing = [str(path) for path in evidence_files if path.exists()]
+        if existing:
+            raise FileExistsError(
+                "official validation evidence already exists and must not be overwritten: " + ", ".join(existing)
+            )
+        started = time.time()
+        panel = load_panel(DATA_DIR, symbols)
+        validation_assets = list(manifest["included_validation_assets"])
+        outcomes = compute_outcome_matrix(panel, symbols, n_jobs=jobs)
+        policy_rows = simulate_policies(outcomes, validation_assets, root)
+        evaluation = evaluate_policies(policy_rows, root, replicates=bootstrap_replicates)
+        elapsed = time.time() - started
 
-    outdir.mkdir(parents=True, exist_ok=True)
-    outcomes.to_csv(outdir / "outcome_matrix.csv", index=False)
-    policy_rows.to_csv(outdir / "policy_rows.csv", index=False)
-    meta = {
-        "protocol": PROTOCOL_VERSION,
-        "root_commitment_sha256": root_commitment(root),
-        "elapsed_seconds": elapsed,
-        "symbols": symbols,
-        "validation_assets": validation_assets,
-        "outcome_rows": int(len(outcomes)),
-        "policy_rows": int(len(policy_rows)),
-        "evaluation": evaluation,
-        "oracle_diagnostics": oracle_diagnostics(outcomes, validation_assets),
-    }
-    write_json_atomic(outdir / "evaluation.json", meta)
-    return meta
+        outcomes.to_csv(outdir / "outcome_matrix.csv", index=False)
+        policy_rows.to_csv(outdir / "policy_rows.csv", index=False)
+        meta = {
+            "protocol": PROTOCOL_VERSION,
+            "root_commitment_sha256": root_commitment(root),
+            "elapsed_seconds": elapsed,
+            "symbols": symbols,
+            "validation_assets": validation_assets,
+            "outcome_rows": int(len(outcomes)),
+            "policy_rows": int(len(policy_rows)),
+            "evaluation": evaluation,
+            "oracle_diagnostics": oracle_diagnostics(outcomes, validation_assets),
+        }
+        write_json_atomic(outdir / "evaluation.json", meta)
+        return meta
+    finally:
+        release_output_lock(lock_fd, lock_path)
 
 
 def main() -> None:
