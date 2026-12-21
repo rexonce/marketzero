@@ -63,6 +63,12 @@ def run(root_file: Path, jobs: int, outdir: Path = OUTDIR, bootstrap_replicates:
     if len(root) != 32:
         raise ValueError("validation root must be exactly 32 bytes, or 64 hex characters encoding them")
     manifest, symbols = verify_manifest()
+    evidence_files = [outdir / "outcome_matrix.csv", outdir / "policy_rows.csv", outdir / "evaluation.json"]
+    existing = [str(path) for path in evidence_files if path.exists()]
+    if existing:
+        raise FileExistsError(
+            "official validation evidence already exists and must not be overwritten: " + ", ".join(existing)
+        )
     started = time.time()
     panel = load_panel(DATA_DIR, symbols)
     validation_assets = list(manifest["included_validation_assets"])
