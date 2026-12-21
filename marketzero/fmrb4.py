@@ -71,6 +71,10 @@ def root_commitment(root: bytes) -> str:
     return sha256(root).hexdigest()
 
 
+def root_action_order(actions: list[str], root: bytes, salt: bytes) -> list[str]:
+    return sorted(actions, key=lambda a: sha256(root + b"tiebreak" + salt + a.encode()).digest())
+
+
 def sha256_file(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
@@ -540,16 +544,17 @@ def _choose_selective(means: dict[str, np.ndarray], variances: dict[str, np.ndar
     return [actions[int(best_idx[k])] if best[k] > 0 and bestz[k] >= Z_CRITICAL else baseline for k in range(len(best))]
 
 
-def _within_contrast_choices(memory: pd.DataFrame, current: pd.DataFrame) -> list[str]:
+def _within_contrast_choices(memory: pd.DataFrame, current: pd.DataFrame, actions: list[str] | None = None) -> list[str]:
+    actions = list(CANDIDATE_ACTIONS if actions is None else actions)
     choices = []
     cur_assets = current.asset.to_numpy()
     stats = {}
-    for action in CANDIDATE_ACTIONS:
+    for action in actions:
         mem = memory[memory.action == action]
         g = mem.groupby("asset").y.agg(["mean", "count"])
         stats[action] = {str(a): float(r["mean"] * r["count"] / (r["count"] + WITHIN_SHRINKAGE)) for a, r in g.iterrows()}
     for k, asset in enumerate(cur_assets):
-        scores = {a: stats[a].get(str(asset), 0.0) for a in CANDIDATE_ACTIONS}
+        scores = {a: stats[a].get(str(asset), 0.0) for a in actions}
         best = max(scores, key=scores.get)
         choices.append(best if scores[best] > 0 else BASELINE_ACTION)
     return choices
@@ -565,7 +570,8 @@ def simulate_policies(rows: pd.DataFrame, validation_assets: list[str], root: by
     contrast_long = build_contrast_long(rows)
     absolute_long = build_absolute_long(rows)
     pre = rows[rows.month < PRETRAIN_END]
-    means = pre[ACTIONS].mean()
+    fixed_order = root_action_order(ACTIONS, root, b"fixed-pre2024")
+    means = pre[fixed_order].mean()
     fixed_best = str(means.idxmax()) if means.notna().any() else BASELINE_ACTION
     output = []
     for month in eval_months:
@@ -577,35 +583,37 @@ def simulate_policies(rows: pd.DataFrame, validation_assets: list[str], root: by
         if not len(current):
             continue
         n = len(current)
+        candidate_order = root_action_order(CANDIDATE_ACTIONS, root, b"candidate")
+        all_order = root_action_order(ACTIONS, root, b"absolute")
         choices: dict[str, list[str]] = {
             "fixed_lam1": [BASELINE_ACTION] * n,
             "fixed_best_pre2024": [fixed_best] * n,
             "uniform": [ACTIONS[int(i)] for i in rng.integers(0, len(ACTIONS), size=n)],
         }
-        choices["contrast_within_shrunk"] = _within_contrast_choices(memory_c, current)
+        choices["contrast_within_shrunk"] = _within_contrast_choices(memory_c, current, candidate_order)
 
-        cscores = _fit_action_scores(memory_c, current, scaler, CANDIDATE_ACTIONS)
-        hard_means = {a: cscores[a]["hard_mean"] for a in CANDIDATE_ACTIONS}
-        eb_means = {a: cscores[a]["eb_mean"] for a in CANDIDATE_ACTIONS}
-        eb_vars = {a: cscores[a]["eb_var"] for a in CANDIDATE_ACTIONS}
-        choices["contrast_mean_hard"] = _choose_positive_mean(hard_means, CANDIDATE_ACTIONS)
-        choices["contrast_mean_eb"] = _choose_positive_mean(eb_means, CANDIDATE_ACTIONS)
-        choices["contrast_selective_eb"] = _choose_selective(eb_means, eb_vars, CANDIDATE_ACTIONS)
+        cscores = _fit_action_scores(memory_c, current, scaler, candidate_order)
+        hard_means = {a: cscores[a]["hard_mean"] for a in candidate_order}
+        eb_means = {a: cscores[a]["eb_mean"] for a in candidate_order}
+        eb_vars = {a: cscores[a]["eb_var"] for a in candidate_order}
+        choices["contrast_mean_hard"] = _choose_positive_mean(hard_means, candidate_order)
+        choices["contrast_mean_eb"] = _choose_positive_mean(eb_means, candidate_order)
+        choices["contrast_selective_eb"] = _choose_selective(eb_means, eb_vars, candidate_order)
 
         placebo_seed = int.from_bytes(sha256(root + b"fmrb4-placebo" + month.encode()).digest()[:8], "big")
         mem_placebo = permute_contexts_within_action(memory_c, placebo_seed)
-        pscores = _fit_action_scores(mem_placebo, current, scaler, CANDIDATE_ACTIONS)
-        p_means = {a: pscores[a]["eb_mean"] for a in CANDIDATE_ACTIONS}
-        p_vars = {a: pscores[a]["eb_var"] for a in CANDIDATE_ACTIONS}
-        choices["contrast_placebo_selective_eb"] = _choose_selective(p_means, p_vars, CANDIDATE_ACTIONS)
+        pscores = _fit_action_scores(mem_placebo, current, scaler, candidate_order)
+        p_means = {a: pscores[a]["eb_mean"] for a in candidate_order}
+        p_vars = {a: pscores[a]["eb_var"] for a in candidate_order}
+        choices["contrast_placebo_selective_eb"] = _choose_selective(p_means, p_vars, candidate_order)
 
-        ascores = _fit_action_scores(memory_a, current, scaler, ACTIONS)
-        abs_means = {a: ascores[a]["eb_mean"] for a in ACTIONS}
-        abs_vars = {a: ascores[a]["eb_var"] for a in ACTIONS}
-        choices["absolute_mean_eb"] = _choose_max_mean(abs_means, ACTIONS)
-        dm = {a: abs_means[a] - abs_means[BASELINE_ACTION] for a in CANDIDATE_ACTIONS}
-        dv = {a: abs_vars[a] + abs_vars[BASELINE_ACTION] for a in CANDIDATE_ACTIONS}
-        choices["absolute_selective_eb"] = _choose_selective(dm, dv, CANDIDATE_ACTIONS)
+        ascores = _fit_action_scores(memory_a, current, scaler, all_order)
+        abs_means = {a: ascores[a]["eb_mean"] for a in all_order}
+        abs_vars = {a: ascores[a]["eb_var"] for a in all_order}
+        choices["absolute_mean_eb"] = _choose_max_mean(abs_means, all_order)
+        dm = {a: abs_means[a] - abs_means[BASELINE_ACTION] for a in candidate_order}
+        dv = {a: abs_vars[a] + abs_vars[BASELINE_ACTION] for a in candidate_order}
+        choices["absolute_selective_eb"] = _choose_selective(dm, dv, candidate_order)
 
         for k, (_, row) in enumerate(current.iterrows()):
             for policy, pol_choices in choices.items():

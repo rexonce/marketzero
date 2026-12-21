@@ -459,3 +459,12 @@ def test_equity_manifest_writer_preserves_existing_scratch_file(tmp_path):
     with pytest.raises(FileExistsError):
         mod.write_json_lf_atomic(tmp_path / "manifest.json", {"x": 1})
     assert scratch.read_bytes() == b"preserve-me"
+
+
+def test_root_derived_tiebreak_order_controls_exact_ties():
+    root = bytes(range(32))
+    order = f.root_action_order(["a", "b"], root, b"test")
+    assert sorted(order) == ["a", "b"]
+    assert f._choose_positive_mean({"a": np.array([0.1]), "b": np.array([0.1])}, order) == [order[0]]
+    assert f._choose_max_mean({"a": np.array([0.1]), "b": np.array([0.1])}, order) == [order[0]]
+    assert order == f.root_action_order(["a", "b"], root, b"test")
