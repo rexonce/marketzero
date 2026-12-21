@@ -84,7 +84,7 @@ These are feasibility projections only, not validation outcomes.
 
 ## Test verification
 
-The full repository suite completed with exit code 0 in the isolated MZIB-5 worktree: 1,032 tests. The 13 MZIB-5-specific tests are included in that total.
+The full repository suite completed with exit code 0 in the isolated MZIB-5 worktree: 1,032 tests. The 12 MZIB-5-specific tests are included in that total.
 
 ## Validation boundary
 
