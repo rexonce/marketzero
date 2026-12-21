@@ -16,6 +16,7 @@ from pathlib import Path
 import pandas as pd
 
 from marketzero.fmrb2 import (
+    BOOTSTRAP_REPLICATES,
     DEVELOPMENT_ASSETS,
     PROTOCOL_VERSION,
     compute_outcome_matrix,
@@ -73,7 +74,7 @@ def verify_manifest() -> tuple[dict, list[str]]:
     return manifest, symbols
 
 
-def run(root_file: Path, jobs: int, outdir: Path = OUTDIR, bootstrap_replicates: int = 10_000) -> dict:
+def run(root_file: Path, jobs: int, outdir: Path = OUTDIR) -> dict:
     raw_root = root_file.read_bytes()
     # The frozen protocol uses exactly 256 bits. Raw binary roots may begin or
     # end with whitespace bytes, so do not strip them. A hex encoding of the
@@ -101,7 +102,7 @@ def run(root_file: Path, jobs: int, outdir: Path = OUTDIR, bootstrap_replicates:
         validation_assets = list(manifest["included_validation_assets"])
         outcomes = compute_outcome_matrix(panel, symbols, n_jobs=jobs)
         policy_rows = simulate_policies(outcomes, validation_assets, root)
-        evaluation = evaluate_policies(policy_rows, root, replicates=bootstrap_replicates)
+        evaluation = evaluate_policies(policy_rows, root, replicates=BOOTSTRAP_REPLICATES)
         elapsed = time.time() - started
 
         outcomes.to_csv(outdir / "outcome_matrix.csv", index=False)
@@ -114,6 +115,7 @@ def run(root_file: Path, jobs: int, outdir: Path = OUTDIR, bootstrap_replicates:
             "validation_assets": validation_assets,
             "outcome_rows": int(len(outcomes)),
             "policy_rows": int(len(policy_rows)),
+            "bootstrap_replicates": BOOTSTRAP_REPLICATES,
             "evaluation": evaluation,
             "oracle_diagnostics": oracle_diagnostics(outcomes, validation_assets),
         }
@@ -128,9 +130,8 @@ def main() -> None:
     ap.add_argument("--root-file", required=True, type=Path)
     ap.add_argument("--jobs", type=int, default=8)
     ap.add_argument("--outdir", type=Path, default=OUTDIR)
-    ap.add_argument("--bootstrap-replicates", type=int, default=10_000)
     args = ap.parse_args()
-    meta = run(args.root_file, args.jobs, args.outdir, args.bootstrap_replicates)
+    meta = run(args.root_file, args.jobs, args.outdir)
     print(json.dumps({
         "decision": meta["evaluation"]["decision"],
         "elapsed_seconds": meta["elapsed_seconds"],
