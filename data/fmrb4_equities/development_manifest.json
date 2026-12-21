@@ -1,0 +1,415 @@
+{
+  "asset_count": 51,
+  "files": [
+    {
+      "file": "aapl_1d.csv",
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-11",
+      "rows": 2249,
+      "sha256": "dc03fbe1d0ce71f44d69fd4e4ecc5f12ff692cca0a5400df3df1609af7623b7f",
+      "symbol": "AAPL"
+    },
+    {
+      "file": "abbv_1d.csv",
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-11",
+      "rows": 2249,
+      "sha256": "f6fd4fa81b9e6dc2672915297a5821b2def89f9d18a531b3731b339c6e0e21ca",
+      "symbol": "ABBV"
+    },
+    {
+      "file": "adbe_1d.csv",
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-11",
+      "rows": 2249,
+      "sha256": "fe4488badde7a834217a202c4cdb2d5f1f4f80880a0aa0606bf35e734d4b8972",
+      "symbol": "ADBE"
+    },
+    {
+      "file": "amd_1d.csv",
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-11",
+      "rows": 2249,
+      "sha256": "e845c6feacc917c7ee61ed41bd1193846a39da3e04ee9d8152c44cf47977318d",
+      "symbol": "AMD"
+    },
+    {
+      "file": "amzn_1d.csv",
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-11",
+      "rows": 2249,
+      "sha256": "8e4bdbfbcfa68995a4387e9e387e98662e2a5d966b4de3d59507e11c719c8ebb",
+      "symbol": "AMZN"
+    },
+    {
+      "file": "avgo_1d.csv",
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-11",
+      "rows": 2249,
+      "sha256": "3edf2b58fa9bcaa5a4d51b5e2cfc116f1289abf4d893f67665a52417cf49d2a1",
+      "symbol": "AVGO"
+    },
+    {
+      "file": "ba_1d.csv",
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-11",
+      "rows": 2249,
+      "sha256": "1354f7150975068bf0df848fb493ceeed031ca36103be19160a025e512ebca90",
+      "symbol": "BA"
+    },
+    {
+      "file": "bac_1d.csv",
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-11",
+      "rows": 2249,
+      "sha256": "190c3107742f9845f5077eccc449ec542f0c53567a01ec34c816d53322997585",
+      "symbol": "BAC"
+    },
+    {
+      "file": "c_1d.csv",
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-11",
+      "rows": 2249,
+      "sha256": "6b3d5de914e21c540326f98a76a754ad29b0f16232c252f8d8929507f1c1afef",
+      "symbol": "C"
+    },
+    {
+      "file": "cat_1d.csv",
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-11",
+      "rows": 2249,
+      "sha256": "3a61afcb48a15b00c95f1a9028f825122ac6725e012218148539ab16dd9457bb",
+      "symbol": "CAT"
+    },
+    {
+      "file": "cop_1d.csv",
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-11",
+      "rows": 2249,
+      "sha256": "14fe67af09e4ec6eb4f88d59ed92ba34cf050778d9d1e219a8a12865253784d5",
+      "symbol": "COP"
+    },
+    {
+      "file": "cost_1d.csv",
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-11",
+      "rows": 2249,
+      "sha256": "a83e9972ec944c060336731db71cd73337dccfb201cf8193bbfa88bc2685c131",
+      "symbol": "COST"
+    },
+    {
+      "file": "crm_1d.csv",
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-11",
+      "rows": 2249,
+      "sha256": "5425fb9e80784fae489cf4a385692c5c6bf0120dcef3e7b558b373d2365ec531",
+      "symbol": "CRM"
+    },
+    {
+      "file": "csco_1d.csv",
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-11",
+      "rows": 2249,
+      "sha256": "7a6fae9f2e12f4641a3346d1607ff2015bc7352c295f60b33def470b0336f473",
+      "symbol": "CSCO"
+    },
+    {
+      "file": "cvx_1d.csv",
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-11",
+      "rows": 2249,
+      "sha256": "ef55dd84c8eee260d6e5402f815ce8971e00919614412857241ee2ded18d5740",
+      "symbol": "CVX"
+    },
+    {
+      "file": "de_1d.csv",
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-11",
+      "rows": 2249,
+      "sha256": "48ac7eb4aa3e7af2e8737394dc8b6c27f0b2bc8a6f78c3819faf1535ae452843",
+      "symbol": "DE"
+    },
+    {
+      "file": "dis_1d.csv",
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-11",
+      "rows": 2249,
+      "sha256": "be93816c74d97413d245ead22b95c770b4602aa9781179476c8a717ff4c9801b",
+      "symbol": "DIS"
+    },
+    {
+      "file": "ge_1d.csv",
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-11",
+      "rows": 2249,
+      "sha256": "8943a541bdafdc89b79744b357ed63bbd9c6231acea994f4448afc3ef6b3fa79",
+      "symbol": "GE"
+    },
+    {
+      "file": "googl_1d.csv",
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-11",
+      "rows": 2249,
+      "sha256": "886bfa178c4e1b60fc517f86c1f7ba0f1c90ab2007e5a6bd0951f006868e12a4",
+      "symbol": "GOOGL"
+    },
+    {
+      "file": "gs_1d.csv",
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-11",
+      "rows": 2249,
+      "sha256": "ef64d41e63bb1d1a4c5b4f614d312f3d3775910886ac1335aab68af4f42344c1",
+      "symbol": "GS"
+    },
+    {
+      "file": "hd_1d.csv",
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-11",
+      "rows": 2249,
+      "sha256": "a36f4c29725472f2fec08790d17cf95a8f3c96780c1ec7b979416caeefc7aeba",
+      "symbol": "HD"
+    },
+    {
+      "file": "hon_1d.csv",
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-11",
+      "rows": 2249,
+      "sha256": "d92e658dcd93cbdb5df0769462562a87769307929a111d068485a33033dff92f",
+      "symbol": "HON"
+    },
+    {
+      "file": "ibm_1d.csv",
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-11",
+      "rows": 2249,
+      "sha256": "5c971f955a562c345ad5400c2b6cdf0161faa80db6b22af3ecf8c421699d18d2",
+      "symbol": "IBM"
+    },
+    {
+      "file": "intc_1d.csv",
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-11",
+      "rows": 2249,
+      "sha256": "b9ecc02f114d56fcc210461f1c7920b3a6ac7416c883706ee5974402ca332a66",
+      "symbol": "INTC"
+    },
+    {
+      "file": "jpm_1d.csv",
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-11",
+      "rows": 2249,
+      "sha256": "b239b3489a01a6093ada8a06fb3b9231fa1399d1abe4f6c191b917f422d5f6e8",
+      "symbol": "JPM"
+    },
+    {
+      "file": "ko_1d.csv",
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-11",
+      "rows": 2249,
+      "sha256": "fcd145c78349b5797a31469fcbf7f59f68ca9f00cb99b06e9f7d27b42f0c9b39",
+      "symbol": "KO"
+    },
+    {
+      "file": "lly_1d.csv",
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-11",
+      "rows": 2249,
+      "sha256": "b80f80b210497a37467529e570424aca0c8abea956ae0db8d98b44345d64b06a",
+      "symbol": "LLY"
+    },
+    {
+      "file": "ma_1d.csv",
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-11",
+      "rows": 2249,
+      "sha256": "0e1d64a05dc80972f8566b73ecbf9112ea93a26413acec70e365312231e2a4dc",
+      "symbol": "MA"
+    },
+    {
+      "file": "mcd_1d.csv",
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-11",
+      "rows": 2249,
+      "sha256": "319e6588e14af68d09626a9ac41a0c4b0b5fe6f30754d58f8b698dd978a30371",
+      "symbol": "MCD"
+    },
+    {
+      "file": "meta_1d.csv",
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-11",
+      "rows": 2249,
+      "sha256": "53dc14b05abf7f1cb339cee7eae15e8a66dcc89ba2003ea8cbd5abd1e51ef74a",
+      "symbol": "META"
+    },
+    {
+      "file": "mrk_1d.csv",
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-11",
+      "rows": 2249,
+      "sha256": "93c95e96e23aaab8e29b03f0618751f91a194994b7d570d53cc0ad593b6b3fbc",
+      "symbol": "MRK"
+    },
+    {
+      "file": "ms_1d.csv",
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-11",
+      "rows": 2249,
+      "sha256": "c51410923754cf6829a8ae2420e58b85273132e5e775a490c666c7efc52b11ba",
+      "symbol": "MS"
+    },
+    {
+      "file": "msft_1d.csv",
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-11",
+      "rows": 2249,
+      "sha256": "37eee0dcd96267d964bc46aa6106e1e384190daeaf5c9ff02571f79729a27a9f",
+      "symbol": "MSFT"
+    },
+    {
+      "file": "nflx_1d.csv",
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-11",
+      "rows": 2249,
+      "sha256": "1a48c8d74512936c9ca8ece581d4bdec1db558caa86b74c89084bcd1dcc1de97",
+      "symbol": "NFLX"
+    },
+    {
+      "file": "nke_1d.csv",
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-11",
+      "rows": 2249,
+      "sha256": "3550c2fd2a6d07859192795b10d7767a2468ef9327b112625b124dbb841ba468",
+      "symbol": "NKE"
+    },
+    {
+      "file": "nvda_1d.csv",
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-11",
+      "rows": 2249,
+      "sha256": "235bfd63fcea326fc9246772283dbcd98c7507f6381c5c0abfb706d6d84cfc65",
+      "symbol": "NVDA"
+    },
+    {
+      "file": "orcl_1d.csv",
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-11",
+      "rows": 2249,
+      "sha256": "bff0453f9e40e9857c8fb6f853bdeebc24c562c2b76eedced90a79a411ba8a3b",
+      "symbol": "ORCL"
+    },
+    {
+      "file": "pep_1d.csv",
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-11",
+      "rows": 2249,
+      "sha256": "432501c5fc42f429269b055c7a1041c2fc15d90621920153bd8126d8a83f5ea3",
+      "symbol": "PEP"
+    },
+    {
+      "file": "pfe_1d.csv",
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-11",
+      "rows": 2249,
+      "sha256": "ac2df2ac08f795de021bd75931eb4cd24f1b3ed62e7445cd14eeb5c8ddefaed1",
+      "symbol": "PFE"
+    },
+    {
+      "file": "pg_1d.csv",
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-11",
+      "rows": 2249,
+      "sha256": "2a5b20967776e1070283eae6c83a37524d0246b2991f27db2b696fd7e69c3c77",
+      "symbol": "PG"
+    },
+    {
+      "file": "qcom_1d.csv",
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-11",
+      "rows": 2249,
+      "sha256": "6be82d1d79c64a6b40d7e66875599e6874177aee3aa7c9aba00b124fb8e9f118",
+      "symbol": "QCOM"
+    },
+    {
+      "file": "sbux_1d.csv",
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-11",
+      "rows": 2249,
+      "sha256": "7b5cebc9ace3ad565c6100e12fc5800419092a58ceac776f20171f7fc718ed99",
+      "symbol": "SBUX"
+    },
+    {
+      "file": "slb_1d.csv",
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-11",
+      "rows": 2249,
+      "sha256": "d928bbfba4a779172f07e99722459fe708c193c07d3c49c477e4c1f656e4c237",
+      "symbol": "SLB"
+    },
+    {
+      "file": "tgt_1d.csv",
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-11",
+      "rows": 2249,
+      "sha256": "2de6384c04dfb466e37abca3a775727d0631421a3b0ce46969e0fa1c5284d4dc",
+      "symbol": "TGT"
+    },
+    {
+      "file": "tmo_1d.csv",
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-11",
+      "rows": 2249,
+      "sha256": "d61efefc6f2d6c4dbc25f6c5aa792569bd8b0e4214c06ff0ead02bb8a9b3a516",
+      "symbol": "TMO"
+    },
+    {
+      "file": "unh_1d.csv",
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-11",
+      "rows": 2249,
+      "sha256": "c9816afb62b76c12b625e9dfcc6f65cd61fd8c20a4fe19149510d6055ba8521d",
+      "symbol": "UNH"
+    },
+    {
+      "file": "v_1d.csv",
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-11",
+      "rows": 2249,
+      "sha256": "b94fc99c8d4d774fd9b5e17d01d0cc52a4daf1a7d046a593f027ed6a5bd1d8da",
+      "symbol": "V"
+    },
+    {
+      "file": "wfc_1d.csv",
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-11",
+      "rows": 2249,
+      "sha256": "d714e831fe4c94174e77a7d1684a3cd5c33dc2f9e8697a2fd817b751efdabde9",
+      "symbol": "WFC"
+    },
+    {
+      "file": "wmt_1d.csv",
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-11",
+      "rows": 2249,
+      "sha256": "1531c2c4d4b74d615053fd6186ec043765b652c949a38798e289c418f60bc003",
+      "symbol": "WMT"
+    },
+    {
+      "file": "xom_1d.csv",
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-11",
+      "rows": 2249,
+      "sha256": "4eda413e10b26412c446c1b58a2e3dd03fa816e600e6fee375610a59f6294c53",
+      "symbol": "XOM"
+    },
+    {
+      "file": "spy_1d.csv",
+      "first_date": "2018-01-02",
+      "last_date": "2026-12-11",
+      "rows": 2249,
+      "sha256": "762a185ed6a99010a605e558a6601e67feefcaa1ed94b244a0f796691bec6ade",
+      "symbol": "SPY"
+    }
+  ],
+  "format": "fmrb4-development-equity-csv-v1",
+  "protocol": "FMRB4-CONTRAST-SEL-v1.0"
+}
