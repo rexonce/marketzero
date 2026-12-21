@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import shutil
 import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
@@ -52,9 +53,28 @@ def truncate_write(src: Path, dst: Path) -> tuple[int, str, str]:
     return len(df), str(df.index[0]), str(df.index[-1])
 
 
-def build(n_jobs: int = 4, skip_download: bool = False) -> dict:
-    tmp = Path("/tmp/fmrb1_download_cache")
+def _secure_default_cache() -> Path:
+    # A user-owned cache avoids the shared-host /tmp symlink/tamper problem.
+    path = Path.home() / ".cache" / "fmrb1_download_cache"
+    path.mkdir(parents=True, exist_ok=True, mode=0o700)
+    try:
+        os.chmod(path, 0o700)
+        if path.stat().st_uid != os.getuid():
+            raise RuntimeError(f"download cache is not owned by current user: {path}")
+    except (AttributeError, NotImplementedError):
+        pass
+    return path
+
+
+def build(n_jobs: int = 4, skip_download: bool = False, download_cache: Path | None = None) -> dict:
+    tmp = download_cache or _secure_default_cache()
     tmp.mkdir(parents=True, exist_ok=True)
+    try:
+        os.chmod(tmp, 0o700)
+        if hasattr(os, "getuid") and tmp.stat().st_uid != os.getuid():
+            raise RuntimeError(f"download cache is not owned by current user: {tmp}")
+    except (AttributeError, NotImplementedError):
+        pass
     download_seconds: dict[str, float] = {}
     if not skip_download:
         with ThreadPoolExecutor(max_workers=n_jobs) as pool:
@@ -110,8 +130,9 @@ def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--jobs", type=int, default=4)
     ap.add_argument("--skip-download", action="store_true")
+    ap.add_argument("--download-cache", type=Path, default=None)
     args = ap.parse_args()
-    manifest = build(args.jobs, args.skip_download)
+    manifest = build(args.jobs, args.skip_download, args.download_cache)
     print(json.dumps({
         "included": len(manifest["included_validation_assets"]),
         "excluded": len(manifest["excluded_validation_assets"]),
