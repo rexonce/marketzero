@@ -174,6 +174,18 @@ def test_small_training_and_controller_evidence_replay_exactly(monkeypatch, tmp_
     train_replay = mz.replay_evidence(mz.TRAINING_ROOT, "training", str(train_out), workers=2)
     assert train_replay["exact"]
     assert train_replay["transfer_fit_exact"]
+    assert train_replay["transfer_fit_metadata_exact"]
+
+    corrupted_train = copy.deepcopy(train_rows)
+    fit_row = next(r for r in corrupted_train if r.get("row_type") == "transfer_fit" and not r.get("placebo"))
+    fit_row["training_error_mean"] += 1.0
+    bad_train = tmp_path / "corrupted_train.jsonl.gz"
+    with gzip.open(bad_train, "wt", encoding="utf-8") as fh:
+        for row in corrupted_train:
+            fh.write(mz.canonical_json(row) + "\n")
+    bad_train_replay = mz.replay_evidence(mz.TRAINING_ROOT, "training", str(bad_train), workers=2)
+    assert not bad_train_replay["exact"]
+    assert not bad_train_replay["transfer_fit_metadata_exact"]
 
     dev_out = tmp_path / "dev.jsonl.gz"
     dev_info = mz.generate_controller_evidence(mz.DEVELOPMENT_ROOT, "development", str(dev_out), str(train_out), workers=2)
@@ -187,7 +199,17 @@ def test_small_training_and_controller_evidence_replay_exactly(monkeypatch, tmp_
     assert replay["controller_mismatches"] == 0
     analysis = mz.analyze_evidence(str(dev_out), "development")
     assert set(analysis["primary"]) == {"within_epsilon_minus_transfer", "fixed_p1_minus_transfer", "placebo_minus_transfer"}
-    assert "posterior_diagnostics" in analysis["secondary"]
+    posterior = analysis["secondary"]["posterior_diagnostics"]
+    for cname in ("latent_mixture_transfer", "placebo_mixture_transfer"):
+        assert set(posterior[cname]["by_regime"]) == set(mz.REGIMES)
+        assert len(posterior[cname]["mean_component_weight_path"]) == 8
+        for regime in mz.REGIMES:
+            diag = posterior[cname]["by_regime"][regime]
+            assert len(diag["mean_component_weight_path"]) == 8
+            assert len(diag["final_component_weights_mean"]) == 4
+            assert len(diag["final_component_weights_median"]) == 4
+            assert sum(diag["final_dominant_component_counts"].values()) == 1
+            assert sum(diag["semantic_action_counts"].values()) == 8
 
     missing_weights = copy.deepcopy(rows)
     mixture_row = next(r for r in missing_weights if r.get("record_type") == "controller_step" and r.get("controller") == "latent_mixture_transfer")

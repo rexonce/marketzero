@@ -751,39 +751,71 @@ def episode_integrity_diagnostics(episode_rows: list[dict[str, Any]] | None) -> 
     }
 
 
+def summarize_mixture_posterior_rows(rows: list[dict[str, Any]]) -> dict[str, Any]:
+    entropies = []
+    maxima = []
+    component_ties = 0
+    action_ties = 0
+    final_max = []
+    final_entropy = []
+    final_weights: dict[int, list[list[float]]] = {}
+    final_dominant: dict[str, int] = {str(k): 0 for k in range(len(POWERS))}
+    action_counts = {pname: 0 for pname in POWER_NAMES.values()}
+    by_episode: dict[int, list[np.ndarray]] = {}
+    for row in rows:
+        q = np.asarray(row.get("component_weights", []), dtype=float)
+        qa = np.asarray(row.get("component_weights_after", []), dtype=float)
+        expected = np.asarray(row.get("expected_rewards", []), dtype=float)
+        if len(q) != 4 or len(qa) != 4 or len(expected) != 4:
+            raise InvalidEvidenceError("missing mixture posterior diagnostics")
+        episode = int(row["episode"])
+        by_episode.setdefault(episode, []).append(q)
+        entropies.append(float(-np.sum(q * np.log(np.maximum(q, 1e-300)))))
+        maxima.append(float(np.max(q)))
+        component_ties += int(np.sum(q == np.max(q)) > 1)
+        action_ties += int(np.sum(expected == np.max(expected)) > 1)
+        action_counts[str(row["semantic_policy"])] += 1
+        if episode == EPISODES_PER_PROGRAM - 1:
+            program = int(row["program"])
+            final_weights.setdefault(program, []).append([float(x) for x in qa])
+            final_max.append(float(np.max(qa)))
+            final_entropy.append(float(-np.sum(qa * np.log(np.maximum(qa, 1e-300)))))
+            final_dominant[str(int(np.argmax(qa)))] += 1
+    path = []
+    for episode in sorted(by_episode):
+        path.append([float(x) for x in np.mean(np.asarray(by_episode[episode], dtype=float), axis=0)])
+    final_by_program = {str(program): weights[0] for program, weights in sorted(final_weights.items())}
+    final_matrix = np.asarray(list(final_by_program.values()), dtype=float) if final_by_program else np.empty((0, len(POWERS)))
+    return {
+        "rows": len(rows),
+        "weight_entropy_mean": float(np.mean(entropies)) if entropies else None,
+        "weight_entropy_median": float(np.median(entropies)) if entropies else None,
+        "max_weight_mean": float(np.mean(maxima)) if maxima else None,
+        "final_max_weight_mean": float(np.mean(final_max)) if final_max else None,
+        "final_weight_entropy_mean": float(np.mean(final_entropy)) if final_entropy else None,
+        "exact_component_weight_ties": int(component_ties),
+        "exact_expected_action_ties": int(action_ties),
+        "mean_component_weight_path": path,
+        "final_component_weights_by_program": final_by_program,
+        "final_component_weights_mean": [float(x) for x in np.mean(final_matrix, axis=0)] if len(final_matrix) else None,
+        "final_component_weights_median": [float(x) for x in np.median(final_matrix, axis=0)] if len(final_matrix) else None,
+        "final_dominant_component_counts": final_dominant,
+        "semantic_action_counts": action_counts,
+    }
+
+
 def posterior_diagnostics(controller_rows: list[dict[str, Any]], schedule: list[str]) -> dict[str, Any]:
     out: dict[str, Any] = {}
     for cname in ("latent_mixture_transfer", "placebo_mixture_transfer"):
         rows = [r for r in controller_rows if r["controller"] == cname]
-        entropies = []
-        maxima = []
-        component_ties = 0
-        action_ties = 0
-        final_max = []
-        final_entropy = []
-        for row in rows:
-            q = np.asarray(row.get("component_weights", []), dtype=float)
-            qa = np.asarray(row.get("component_weights_after", []), dtype=float)
-            expected = np.asarray(row.get("expected_rewards", []), dtype=float)
-            if len(q) != 4 or len(qa) != 4 or len(expected) != 4:
-                raise InvalidEvidenceError("missing mixture posterior diagnostics")
-            entropies.append(float(-np.sum(q * np.log(np.maximum(q, 1e-300)))))
-            maxima.append(float(np.max(q)))
-            component_ties += int(np.sum(q == np.max(q)) > 1)
-            action_ties += int(np.sum(expected == np.max(expected)) > 1)
-            if int(row["episode"]) == EPISODES_PER_PROGRAM - 1:
-                final_max.append(float(np.max(qa)))
-                final_entropy.append(float(-np.sum(qa * np.log(np.maximum(qa, 1e-300)))))
-        out[cname] = {
-            "rows": len(rows),
-            "weight_entropy_mean": float(np.mean(entropies)),
-            "weight_entropy_median": float(np.median(entropies)),
-            "max_weight_mean": float(np.mean(maxima)),
-            "final_max_weight_mean": float(np.mean(final_max)),
-            "final_weight_entropy_mean": float(np.mean(final_entropy)),
-            "exact_component_weight_ties": int(component_ties),
-            "exact_expected_action_ties": int(action_ties),
-        }
+        summary = summarize_mixture_posterior_rows(rows)
+        by_regime = {}
+        for regime in REGIMES:
+            programs = {p for p, r in enumerate(schedule) if r == regime}
+            regime_rows = [r for r in rows if int(r["program"]) in programs]
+            by_regime[regime] = summarize_mixture_posterior_rows(regime_rows)
+        summary["by_regime"] = by_regime
+        out[cname] = summary
     return out
 
 
