@@ -1,0 +1,24 @@
+{
+  "artifact_sha256": {
+    "evaluation.json": "6d53f1635b491ce8e54937a887ac80d75be4127f54dbc3857882540462fe330c",
+    "outcome_matrix.csv": "77dcee60f5167740ec27592fe3599a32d3e2b0bad620da6318b3fa4c4ff81fb9",
+    "policy_rows.csv": "c8bdc9dc12c97f86ae51726ad5b8c761196310a0c641450f0ba011e9ab227055"
+  },
+  "created_utc": "2026-12-21T05:15:43.477742+00:00",
+  "implementation_freeze_commit_sha1": "35a25ab7d0f92bb9c4bd5905d8cad6cb3525498b",
+  "note": "CSV artifacts are immutable official outputs. This provenance file and descriptive diagnostics were generated after completion and do not alter them.",
+  "official_runtime_seconds": 92.42804741859436,
+  "protocol": "FMRB2-CAX-POWER-v1.1",
+  "replay": {
+    "decision_equal": true,
+    "evaluation_allclose_1e12": true,
+    "evaluation_max_abs_diff": 4.336808689942018e-18,
+    "policy_action_mismatches": 0,
+    "policy_keys_equal": true,
+    "policy_reward_allclose_1e12": true,
+    "policy_reward_max_abs_diff": 0.0,
+    "policy_shape_equal": true
+  },
+  "root_commitment_pr": "https://github.com/rexonce/marketzero/pull/77",
+  "validation_root_commitment_sha256": "93259aca5b7c38a65289615a3cafd20deda313dc0c133caa450517017d99b557"
+}
