@@ -209,3 +209,17 @@ def test_within_recent6_falls_back_to_cumulative_when_recent_observations_sparse
     # July has only two valid observations inside the six-episode window, so the
     # frozen rule falls back to the cumulative mean rather than the recent mean.
     assert last.action == "simple_rev18"
+
+
+def test_oracle_diagnostics_include_episode_selections():
+    rows = []
+    for action, reward in zip(fmrb1.ACTIONS, [0.01, 0.04, 0.03, 0.02, 0.0, -0.01]):
+        rows.append({
+            "asset": "ALGOUSDT", "month": "2024-01", "action": action, "reward": reward,
+            **{f"ctx{k}": 0.0 for k in range(1, 7)},
+        })
+    diag = fmrb1.oracle_diagnostics(pd.DataFrame(rows), ["ALGOUSDT"])
+    assert diag["episode_selections"] == [{
+        "asset": "ALGOUSDT", "month": "2024-01",
+        "oracle_action": "simple_closepos", "oracle_reward": 0.04,
+    }]

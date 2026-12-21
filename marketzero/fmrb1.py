@@ -564,14 +564,31 @@ def oracle_diagnostics(rows: pd.DataFrame, validation_assets: list[str]) -> dict
     months = {str(x) for x in VALIDATION_MONTHS}
     sub = rows[(rows.asset.isin(validation_assets)) & (rows.month.astype(str).isin(months))].copy()
     wide = sub.pivot_table(index=["asset", "month"], columns="action", values="reward", aggfunc="first")
+    wide = wide.reindex(columns=ACTIONS)
     episode_oracle = wide.max(axis=1, skipna=True)
     action_means = wide.mean(axis=0, skipna=True)
+    episode_selections = []
+    for (asset, month), row in wide.iterrows():
+        valid = row.dropna()
+        if len(valid):
+            best_reward = float(valid.max())
+            best_action = str(valid.index[valid.to_numpy(dtype=float) == best_reward][0])
+        else:
+            best_reward = None
+            best_action = None
+        episode_selections.append({
+            "asset": str(asset),
+            "month": str(month),
+            "oracle_action": best_action,
+            "oracle_reward": best_reward,
+        })
     return {
         "episode_oracle_mean": float(episode_oracle.mean()),
         "uniform_expectation": float(wide.mean(axis=1, skipna=True).mean()),
         "action_means": {str(k): float(v) for k, v in action_means.items()},
         "best_fixed_action": str(action_means.idxmax()) if len(action_means) else None,
         "best_fixed_mean": float(action_means.max()) if len(action_means) else float("nan"),
+        "episode_selections": episode_selections,
     }
 
 def root_commitment(root: bytes) -> str:
