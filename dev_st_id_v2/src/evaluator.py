@@ -50,16 +50,24 @@ def audit_arms(row: dict) -> Tuple[str, ...]:
 
 
 def pre_information_actions_equal(left: EpisodeResult, right: EpisodeResult, first_information_time: int | None) -> bool:
+    if len(left.actions) != len(right.actions):
+        return False
     limit = HORIZON if first_information_time is None else first_information_time
     for a, b in zip(left.actions, right.actions):
+        if a.time != b.time:
+            return False
         if a.time < limit and a.applied_action != b.applied_action:
             return False
     return True
 
 
 def pre_information_visible_histories_equal(left: EpisodeResult, right: EpisodeResult, first_information_time: int | None) -> bool:
+    if len(left.visible_history) != len(right.visible_history):
+        return False
     limit = HORIZON if first_information_time is None else first_information_time
     for lp, rp in zip(left.visible_history, right.visible_history):
+        if int(lp["decision_time"]) != int(rp["decision_time"]):
+            return False
         if int(lp["decision_time"]) < limit and lp != rp:
             return False
     return True
@@ -75,7 +83,7 @@ def post_information_actions_diverge(left: EpisodeResult, right: EpisodeResult, 
 
 
 def visible_histories_equal(left: EpisodeResult, right: EpisodeResult) -> bool:
-    return tuple(left.visible_history) == tuple(right.visible_history)
+    return len(left.visible_history) == len(right.visible_history) and tuple(left.visible_history) == tuple(right.visible_history)
 
 
 def _message_provenance(message, channel: str) -> dict:

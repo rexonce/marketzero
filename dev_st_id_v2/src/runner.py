@@ -33,6 +33,7 @@ from artifacts import (
     write_json,
 )
 from environment import HiddenState, WorldSpec
+from world_generator import cells_for_family
 from evaluator import (
     InvarianceRecord,
     generate_performance_row,
@@ -42,11 +43,13 @@ from evaluator import (
 from harness import EpisodeResult, behavioral_corruption, simulate_episode
 from integrity import SchemaViolation, compare_action_sequences, run_schema_positive_control, validate_placebo_pair
 from noise_oracle import (
+    CELLS_T_NSYM_BY_ID,
     FAMILY_ID,
     NOISE_CHANNEL_ID,
     PUBLIC_SEED,
     PURPOSE_ID,
     TIMING_ID,
+    cell_id,
     check_numpy_version,
     draw_integrity_noise,
     reconstruct_eta,
@@ -112,16 +115,87 @@ def validate_frozen_inputs(protocol_path: Path, dependency_lock: Path) -> None:
     if not dependency_lock.exists():
         raise ValueError("dependency lock is missing")
     lines = [x.strip() for x in dependency_lock.read_text(encoding="utf-8").splitlines() if x.strip() and not x.startswith("#")]
-    if "numpy==2.2.6" not in lines or any("=" not in x for x in lines):
-        raise ValueError("dependency lock is missing exact approved pins")
+    required_pins = {"numpy==2.2.6", "pytest==9.2.0", "pyflakes==4.0.3"}
+    if len(lines) != len(set(lines)) or set(lines) != required_pins:
+        raise ValueError("dependency lock does not exactly match the approved direct pins")
 
 
 def prepare_exclusive_output_dir(output_dir: Path) -> None:
-    if output_dir.exists() and any(output_dir.iterdir()):
-        raise FileExistsError(f"output directory already contains evidence: {output_dir}")
-    output_dir.mkdir(parents=True, exist_ok=True)
+    if output_dir.exists() or output_dir.is_symlink():
+        raise FileExistsError(f"output path already exists: {output_dir}")
+    output_dir.mkdir(parents=True, exist_ok=False)
     for subdir in ("raw", "analysis", "logs", "manifest", "protocol", "rng"):
         (output_dir / subdir).mkdir(parents=True, exist_ok=False)
+
+
+def validate_matrix_timing_channels(protocol: dict) -> None:
+    for row in protocol["evaluation_matrix"]:
+        timing = row.get("timing")
+        channel = row.get("audit_channel")
+        if timing == "not_applicable":
+            if channel != "not_used":
+                raise ValueError(f"{row['row_id']} combines not_applicable timing with audit channel {channel}")
+        elif timing in {"target", "slow", "late"}:
+            if channel not in {"informative_vs_placebo", "pure_noise"}:
+                raise ValueError(f"{row['row_id']} combines timed audit with invalid channel {channel}")
+        else:
+            raise ValueError(f"{row['row_id']} has unknown timing {timing}")
+
+
+def validate_rng_contract_constants() -> None:
+    expected = {
+        "public_seed": 20261221,
+        "purpose": {"performance": 1, "integrity_fixture": 2, "history_metadata": 3},
+        "family": {"T": 1, "AT": 2, "N0": 3, "NSYM": 4},
+        "timing": {"not_applicable": 0, "target": 1, "slow": 2, "late": 3},
+        "noise_channel": {
+            "ordinary_epsilon": 1,
+            "shared_audit_eta": 2,
+            "placebo_R": 3,
+            "policy_xi": 4,
+            "integrity_corruption": 5,
+        },
+    }
+    actual = {
+        "public_seed": PUBLIC_SEED,
+        "purpose": PURPOSE_ID,
+        "family": FAMILY_ID,
+        "timing": TIMING_ID,
+        "noise_channel": NOISE_CHANNEL_ID,
+    }
+    if actual != expected:
+        raise ValueError("RNG identifier maps differ from the frozen contract")
+    sample = stream_identifier(
+        purpose="performance", family="AT", timing="target", cell=1, replicate=0,
+        noise_channel="shared_audit_eta",
+    )
+    if sample != "seed20261221/purpose1/family2/timing1/cell1/replicate0/channel2":
+        raise ValueError("RNG stream identifier format differs from the frozen contract")
+
+
+def expected_performance_episode_keys(row: dict) -> set:
+    keys = set()
+    first_arm = "informative" if row["audit_channel"] == "informative_vs_placebo" else "pure_noise"
+    arms = ("informative", "placebo") if row["audit_channel"] == "informative_vs_placebo" else (first_arm,)
+    for block in range(int(row.get("independent_blocks", 8192))):
+        for cell in cells_for_family(row["family"]):
+            cid = cell_id(row["family"], cell)
+            for arm in arms:
+                for policy in row["policies"]:
+                    if policy != "audit1_then_commit" and arm != first_arm:
+                        continue
+                    keys.add((block, cid, arm, policy))
+    return keys
+
+
+def key_coverage_status(actual_keys: set, expected_keys: set) -> dict:
+    return {
+        "pass": actual_keys == expected_keys,
+        "missing_count": len(expected_keys - actual_keys),
+        "unexpected_count": len(actual_keys - expected_keys),
+        "expected_count": len(expected_keys),
+        "actual_count": len(actual_keys),
+    }
 
 
 def example_packet_builder() -> dict:
@@ -164,13 +238,23 @@ def actual_r_provenance(message) -> dict:
     return {"stream_id": message.r_stream_id, "draw_index": message.r_draw_index}
 
 
-def run_integrity_controls(output_dir: str | Path) -> dict:
+def run_integrity_controls(output_dir: str | Path, failure_registry=None) -> dict:
     """Run frozen integrity fixtures in independent non-performance streams."""
     output_dir = Path(output_dir)
     records = []
+    control_path = output_dir / "raw" / "integrity_controls.jsonl"
+    control_path.write_text("", encoding="utf-8")
+
+    def emit(record):
+        records.append(record)
+        with open(control_path, "a", encoding="utf-8", newline="\n") as control_file:
+            append_jsonl(control_file, record)
+        if not record["pass"]:
+            label = "PROTOCOL-INVALID" if record["control_id"] == "placebo_provenance_control" else "INCONCLUSIVE-HARNESS"
+            record_failure(failure_registry, label, record["control_id"], {"fixture_id": record["fixture_id"], "details": record["details"]})
 
     schema = run_schema_positive_control(example_packet_builder)
-    records.append(
+    emit(
         integrity_record(
             "schema_positive_control", "schema-fixture-001", schema["pass"],
             {"injected_key": "unauthorized_hidden_best"}, schema.get("violation_causes", []),
@@ -190,7 +274,7 @@ def run_integrity_controls(output_dir: str | Path) -> dict:
         corruption_hook=behavioral_corruption,
     )
     comp = compare_action_sequences(clean.action_table(), corrupted.action_table())
-    records.append(
+    emit(
         integrity_record(
             "behavioral_positive_control", "at-target-audit1-corruption-001", comp.first_mismatch_time == 1,
             {"first_mismatch_time": comp.first_mismatch_time, "mismatches": comp.mismatches},
@@ -207,7 +291,7 @@ def run_integrity_controls(output_dir: str | Path) -> dict:
         policy_name="audit1_then_commit", world=world, noise=noise,
     )
     clean_comp = compare_action_sequences(left.action_table(), right.action_table())
-    records.append(
+    emit(
         integrity_record(
             "clean_coupled_negative_control", "at-target-audit1-clean-001", clean_comp.matched,
             {"mismatches": clean_comp.mismatches},
@@ -225,8 +309,10 @@ def run_integrity_controls(output_dir: str | Path) -> dict:
         policy_name="audit1_then_commit",
         world=WorldSpec("AT", "target", hidden, "placebo"), noise=noise,
     )
-    zi_msg = next((a for a in informative_result.audits if a.request_time == 0), None)
-    zp_msg = next((a for a in placebo_result.audits if a.request_time == 0), None)
+    zi_msgs = [a for a in informative_result.audits if a.request_time == 0]
+    zp_msgs = [a for a in placebo_result.audits if a.request_time == 0]
+    zi_msg = zi_msgs[0] if len(zi_msgs) == 1 else None
+    zp_msg = zp_msgs[0] if len(zp_msgs) == 1 else None
     expected_eta = {
         "stream_id": stream_identifier(purpose="integrity_fixture", family="AT", timing="target", cell=1, replicate=0, noise_channel="shared_audit_eta"),
         "draw_index": 0,
@@ -238,7 +324,7 @@ def run_integrity_controls(output_dir: str | Path) -> dict:
     eta = reconstruct_eta(family="AT", timing="target", cell=1, replicate=0, purpose="integrity_fixture")
     r = reconstruct_placebo_r(family="AT", timing="target", cell=1, replicate=0, purpose="integrity_fixture")
     ok = False
-    details = {"reason": "missing_audit_message"}
+    details = {"reason": "missing_or_duplicate_audit_message", "informative_count": len(zi_msgs), "placebo_count": len(zp_msgs)}
     if zi_msg is not None and zp_msg is not None:
         ok, details = validate_placebo_pair(
             z_informative=zi_msg.z,
@@ -253,52 +339,122 @@ def run_integrity_controls(output_dir: str | Path) -> dict:
             reconstructed_z_informative=0.6 * hidden.s_m + eta,
             reconstructed_z_placebo=0.6 * r + eta,
         )
-    records.append(
+    emit(
         integrity_record(
             "placebo_provenance_control", "integrity-placebo-reconstruction-001", ok,
             details, [] if ok else ["placebo algebraic/provenance fixture failed"],
         )
     )
 
-    with open(output_dir / "raw" / "integrity_controls.jsonl", "w", encoding="utf-8", newline="\n") as f:
-        for record in records:
-            append_jsonl(f, record)
     return {"all_pass": all(x["pass"] for x in records), "records": records}
 
 
+def record_failure(registry, label: str, location: str, evidence: dict) -> None:
+    if registry is not None:
+        registry.append({"label": label, "location": location, "evidence": jsonable(evidence)})
+
+
+def failure_labels(registry) -> List[str]:
+    labels = []
+    for item in registry or []:
+        append_unique(labels, item["label"])
+    return labels
+
+
 class PerformanceRawProcessor:
-    def __init__(self, row: dict, handles):
+    def __init__(self, row: dict, handles, failure_registry=None):
         self.row = row
         self.handles = handles
+        self.failure_registry = failure_registry
         self.provenance_failures = 0
         self.invariance_failures = 0
         self.episode_count = 0
         self.blocks_seen = set()
+        self.episode_keys = set()
+        self.duplicate_episode_keys = 0
+        self.control_keys = set()
+        self.duplicate_control_keys = 0
+        self.invariance_keys = set()
+        self.duplicate_invariance_keys = 0
 
     def process(self) -> dict:
+        row_id = self.row["row_id"]
         for item in generate_performance_row(self.row):
             if isinstance(item, EpisodeResult):
                 append_jsonl(self.handles["episodes"], episode_record(item))
                 if item.block_id < 16:
                     for record in history_records(item):
                         append_jsonl(self.handles["history"], record)
+                key = (item.block_id, item.cell_id, item.arm, item.policy)
+                if key in self.episode_keys:
+                    self.duplicate_episode_keys += 1
+                    if self.duplicate_episode_keys == 1:
+                        record_failure(self.failure_registry, "PROTOCOL-INVALID", row_id, {"type": "duplicate_episode_key", "key": key})
+                self.episode_keys.add(key)
                 self.episode_count += 1
                 self.blocks_seen.add(item.block_id)
             elif isinstance(item, InvarianceRecord):
-                if not item.pre_information_equal or item.visible_inputs_equal is False:
+                key = item.pair_id
+                if key in self.invariance_keys:
+                    self.duplicate_invariance_keys += 1
+                    if self.duplicate_invariance_keys == 1:
+                        record_failure(self.failure_registry, "PROTOCOL-INVALID", row_id, {"type": "duplicate_invariance_key", "key": key})
+                self.invariance_keys.add(key)
+                if not item.pre_information_equal or item.visible_inputs_equal is not True:
                     self.invariance_failures += 1
+                    record_failure(self.failure_registry, "INCONCLUSIVE-HARNESS", row_id, {"type": "paired_invariance_failure", "key": key})
                 write_invariance_record(self.handles["invariance_writer"], item)
             elif isinstance(item, dict) and item.get("type") == "placebo_provenance_check":
                 append_jsonl(self.handles["placebo"], item)
+                key = (item.get("block_id"), item.get("cell_id"))
+                if key in self.control_keys:
+                    self.duplicate_control_keys += 1
+                    if self.duplicate_control_keys == 1:
+                        record_failure(self.failure_registry, "PROTOCOL-INVALID", row_id, {"type": "duplicate_placebo_control_key", "key": key})
+                self.control_keys.add(key)
                 if not item.get("pass"):
                     self.provenance_failures += 1
+                    record_failure(self.failure_registry, "PROTOCOL-INVALID", row_id, {"type": "placebo_provenance_failure", "key": key, "details": item.get("details", {})})
+
+        expected_episode_keys = expected_performance_episode_keys(self.row)
+        episode_coverage = key_coverage_status(self.episode_keys, expected_episode_keys)
+        if not episode_coverage["pass"]:
+            record_failure(self.failure_registry, "PROTOCOL-INVALID", row_id, {"type": "performance_episode_coverage", **episode_coverage})
+        if self.row["audit_channel"] == "informative_vs_placebo":
+            expected_control_keys = {
+                (block, cell_id(self.row["family"], cell))
+                for block in range(int(self.row.get("independent_blocks", 8192)))
+                for cell in cells_for_family(self.row["family"])
+            }
+            control_coverage = key_coverage_status(self.control_keys, expected_control_keys)
+            invariance_coverage = key_coverage_status(self.invariance_keys, {f"block{b}-cell{c}" for b, c in expected_control_keys})
+        else:
+            control_coverage = {"pass": not self.control_keys, "missing_count": 0, "unexpected_count": len(self.control_keys), "expected_count": 0, "actual_count": len(self.control_keys)}
+            invariance_coverage = {"pass": not self.invariance_keys, "missing_count": 0, "unexpected_count": len(self.invariance_keys), "expected_count": 0, "actual_count": len(self.invariance_keys)}
+        if not control_coverage["pass"]:
+            record_failure(self.failure_registry, "PROTOCOL-INVALID", row_id, {"type": "placebo_control_coverage", **control_coverage})
+        if not invariance_coverage["pass"]:
+            record_failure(self.failure_registry, "PROTOCOL-INVALID", row_id, {"type": "paired_invariance_coverage", **invariance_coverage})
+        completeness_pass = (
+            episode_coverage["pass"] and control_coverage["pass"] and invariance_coverage["pass"]
+            and self.duplicate_episode_keys == 0 and self.duplicate_control_keys == 0 and self.duplicate_invariance_keys == 0
+        )
+        if not completeness_pass:
+            record_failure(self.failure_registry, "PROTOCOL-INVALID", row_id, {"type": "performance_completeness_failed"})
         return {
-            "row_id": self.row["row_id"],
+            "row_id": row_id,
             "role": self.row.get("role"),
             "episode_count": self.episode_count,
             "blocks_seen": len(self.blocks_seen),
             "provenance_failures": self.provenance_failures,
             "invariance_failures": self.invariance_failures,
+            "episode_coverage": episode_coverage,
+            "control_coverage": control_coverage,
+            "invariance_coverage": invariance_coverage,
+            "duplicate_episode_keys": self.duplicate_episode_keys,
+            "duplicate_control_keys": self.duplicate_control_keys,
+            "duplicate_invariance_keys": self.duplicate_invariance_keys,
+            "completeness_pass": completeness_pass,
         }
 
 
@@ -317,11 +473,15 @@ def write_invariance_record(writer, rec: InvarianceRecord) -> None:
     )
 
 
-def process_nsym(row: dict, handles) -> dict:
+def process_nsym(row: dict, handles, failure_registry=None) -> dict:
     total = 0
     mismatches = 0
     input_mismatches = 0
     episode_count = 0
+    episode_keys = set()
+    duplicate_episode_keys = 0
+    pair_ids = set()
+    duplicate_pair_ids = 0
     by_policy = defaultdict(lambda: {"total": 0, "mismatches": 0, "input_mismatches": 0})
     for item in iter_nsym_control(row):
         if isinstance(item, EpisodeResult):
@@ -329,18 +489,53 @@ def process_nsym(row: dict, handles) -> dict:
             if item.block_id < 16:
                 for record in history_records(item):
                     append_jsonl(handles["history"], record)
+            key = (item.block_id, item.cell_id, item.arm, item.policy)
+            if key in episode_keys:
+                duplicate_episode_keys += 1
+                if duplicate_episode_keys == 1:
+                    record_failure(failure_registry, "PROTOCOL-INVALID", row["row_id"], {"type": "duplicate_nsym_episode_key", "key": key})
+            episode_keys.add(key)
             episode_count += 1
             continue
         rec = item
         write_invariance_record(handles["invariance_writer"], rec)
+        if rec.pair_id in pair_ids:
+            duplicate_pair_ids += 1
+            if duplicate_pair_ids == 1:
+                record_failure(failure_registry, "PROTOCOL-INVALID", row["row_id"], {"type": "duplicate_nsym_pair", "key": rec.pair_id})
+        pair_ids.add(rec.pair_id)
         total += 1
         by_policy[rec.policy]["total"] += 1
         if not rec.matched:
             mismatches += 1
             by_policy[rec.policy]["mismatches"] += 1
-        if rec.visible_inputs_equal is False:
+            record_failure(failure_registry, "INCONCLUSIVE-HARNESS", row["row_id"], {"type": "nsym_action_mismatch", "key": rec.pair_id})
+        if rec.visible_inputs_equal is not True:
             input_mismatches += 1
             by_policy[rec.policy]["input_mismatches"] += 1
+            record_failure(failure_registry, "INCONCLUSIVE-HARNESS", row["row_id"], {"type": "nsym_visible_input_mismatch", "key": rec.pair_id})
+
+    expected_pair_ids = {
+        f"rep{replicate}-cell{cell_id('NSYM', cell)}-{policy}"
+        for replicate in range(int(row.get("pairs_per_base_state", 8192)))
+        for cell in CELLS_T_NSYM_BY_ID
+        for policy in row["policies"]
+    }
+    pair_coverage = key_coverage_status(pair_ids, expected_pair_ids)
+    expected_episode_keys = {
+        (replicate, cell_id("NSYM", cell), arm, policy)
+        for replicate in range(int(row.get("pairs_per_base_state", 8192)))
+        for cell in CELLS_T_NSYM_BY_ID
+        for policy in row["policies"]
+        for arm in ("base", "inverted")
+    }
+    episode_coverage = key_coverage_status(episode_keys, expected_episode_keys)
+    completeness_pass = pair_coverage["pass"] and episode_coverage["pass"] and duplicate_pair_ids == 0 and duplicate_episode_keys == 0
+    if not completeness_pass:
+        record_failure(
+            failure_registry, "PROTOCOL-INVALID", row["row_id"],
+            {"type": "nsym_completeness_failed", "pair_coverage": pair_coverage, "episode_coverage": episode_coverage, "duplicate_pair_ids": duplicate_pair_ids, "duplicate_episode_keys": duplicate_episode_keys},
+        )
     return {
         "row_id": row["row_id"],
         "role": row.get("role"),
@@ -348,33 +543,58 @@ def process_nsym(row: dict, handles) -> dict:
         "total_pairs": total,
         "mismatches": mismatches,
         "visible_input_mismatches": input_mismatches,
-        "pass": mismatches == 0 and input_mismatches == 0,
+        "pair_coverage": pair_coverage,
+        "episode_coverage": episode_coverage,
+        "duplicate_pair_ids": duplicate_pair_ids,
+        "duplicate_episode_keys": duplicate_episode_keys,
+        "completeness_pass": completeness_pass,
+        "pass": mismatches == 0 and input_mismatches == 0 and completeness_pass,
         "by_policy": dict(by_policy),
     }
 
 
-def process_geometric_raw(row: dict, handles) -> dict:
+def process_geometric_raw(row: dict, handles, failure_registry=None) -> dict:
     records = []
     episode_count = 0
+    episode_keys = set()
+    duplicate_episode_keys = 0
     for episode, record in iter_noiseless_geometric_episodes(row):
         records.append(record)
         append_jsonl(handles["episodes"], episode_record(episode))
         for visible_record in history_records(episode):
             append_jsonl(handles["history"], visible_record)
+        key = (episode.block_id, episode.cell_id, episode.arm, episode.policy)
+        if key in episode_keys:
+            duplicate_episode_keys += 1
+            if duplicate_episode_keys == 1:
+                record_failure(failure_registry, "PROTOCOL-INVALID", row["row_id"], {"type": "duplicate_geometric_episode_key", "key": key})
+        episode_keys.add(key)
         episode_count += 1
+    expected_episode_keys = {
+        (0, cell_id("T", cell), "noiseless", "geometric3_diagnostic")
+        for cell in CELLS_T_NSYM_BY_ID
+    }
+    coverage = key_coverage_status(episode_keys, expected_episode_keys)
+    complete = coverage["pass"] and duplicate_episode_keys == 0
+    successful = all(x["success"] for x in records) and complete
+    if not complete:
+        record_failure(failure_registry, "PROTOCOL-INVALID", row["row_id"], {"type": "geometric_completeness_failed", "coverage": coverage, "duplicate_episode_keys": duplicate_episode_keys})
     return {
         "row_id": row["row_id"],
         "role": row.get("role"),
         "episode_count": episode_count,
         "states": len(records),
         "successes": sum(1 for x in records if x["success"]),
-        "pass": all(x["success"] for x in records),
-        "structural_status": geometric_structural_status(all(x["success"] for x in records)),
+        "coverage": coverage,
+        "duplicate_episode_keys": duplicate_episode_keys,
+        "completeness_pass": complete,
+        "pass": successful,
+        "structural_status": geometric_structural_status(successful),
         "records": records,
     }
 
 
-def generate_raw_evidence(protocol: dict, output_dir: Path) -> dict:
+def generate_raw_evidence(protocol: dict, output_dir: Path, failure_registry=None) -> dict:
     episodes_path = output_dir / "raw" / "episodes.jsonl"
     history_path = output_dir / "raw" / "history_subsample.jsonl"
     placebo_path = output_dir / "raw" / "placebo_provenance.jsonl"
@@ -389,11 +609,11 @@ def generate_raw_evidence(protocol: dict, output_dir: Path) -> dict:
         handles = {"episodes": ef, "history": hf, "placebo": ppf, "invariance_writer": invariance_writer}
         for row in protocol["evaluation_matrix"]:
             if row["row_id"] == "NSYM_CONTROL":
-                generated[row["row_id"]] = process_nsym(row, handles)
+                generated[row["row_id"]] = process_nsym(row, handles, failure_registry)
             elif row["row_id"] == "GEOMETRIC_NOISELESS":
-                generated[row["row_id"]] = process_geometric_raw(row, handles)
+                generated[row["row_id"]] = process_geometric_raw(row, handles, failure_registry)
             else:
-                generated[row["row_id"]] = PerformanceRawProcessor(row, handles).process()
+                generated[row["row_id"]] = PerformanceRawProcessor(row, handles, failure_registry).process()
     return generated
 
 
@@ -466,6 +686,7 @@ def analyze_performance_row(row: dict, episodes_path: Path, paired_handle) -> di
     block_values: Dict[str, List[float]] = defaultdict(list)
     reference_block_values: Dict[Tuple[str, str], Dict[int, float]] = defaultdict(lambda: defaultdict(float))
     blocks_seen = set()
+    seen_episode_keys = set()
     current_key = None
     current_utilities = {}
     current_block = None
@@ -514,6 +735,10 @@ def analyze_performance_row(row: dict, episodes_path: Path, paired_handle) -> di
                 flush_cell()
             if current_block is not None and key[0] != current_block:
                 flush_block(current_block)
+            episode_key = (key[0], key[1], rec["arm"], rec["policy"])
+            if episode_key in seen_episode_keys:
+                raise ValueError(f"{row['row_id']} has duplicate episode key {episode_key}")
+            seen_episode_keys.add(episode_key)
             current_key = key
             current_block = key[0]
             blocks_seen.add(key[0])
@@ -524,6 +749,10 @@ def analyze_performance_row(row: dict, episodes_path: Path, paired_handle) -> di
 
     if blocks_seen != set(range(expected_blocks)):
         raise ValueError(f"{row['row_id']} has incomplete block coverage")
+    expected_keys = expected_performance_episode_keys(row)
+    coverage = key_coverage_status(seen_episode_keys, expected_keys)
+    if not coverage["pass"]:
+        raise ValueError(f"{row['row_id']} episode coverage mismatch: {coverage}")
     expected_contrast = "primary_informative_minus_placebo" if row["row_id"] == "AT_TARGET_AUDIT1" else "diagnostic_informative_minus_placebo"
     if row["audit_channel"] == "informative_vs_placebo" and len(block_values[expected_contrast]) != expected_blocks:
         raise ValueError(f"{row['row_id']} has incomplete paired contrast coverage")
@@ -638,23 +867,38 @@ def identifiability_report(protocol: dict) -> dict:
             arms = ("informative", "placebo") if audit == "informative_vs_placebo" else ((audit,) if audit == "pure_noise" else ("not_used",))
             by_arm = {}
             for arm in arms:
-                if family == "T":
+                applicability = "POLICY"
+                if policy == "oracle_best":
+                    applicability = "ANALYTIC-NOT-POLICY"
+                    first_legal = None
+                    first_use = None
+                elif timing == "not_applicable":
+                    if policy == "geometric3_diagnostic":
+                        first_legal = 1
+                        first_use = 3
+                    else:
+                        first_legal = None
+                        first_use = None
+                elif family == "T":
                     first_legal = 2 if policy == "audit1_then_commit" else 1
+                    if policy == "pair_abs12_structure_aware":
+                        first_use = 2
+                    elif policy == "audit1_then_commit" and arm == "informative":
+                        first_use = audit_arrival
+                    else:
+                        first_use = None
                 elif policy == "audit1_then_commit" and arm == "informative" and audit == "informative_vs_placebo":
                     first_legal = audit_arrival
-                else:
-                    first_legal = None
-                if policy == "pair_abs12_structure_aware" and family == "T":
-                    first_use = 2
-                elif policy == "audit1_then_commit" and arm == "informative":
                     first_use = audit_arrival
                 else:
+                    first_legal = None
                     first_use = None
                 by_arm[arm] = {
                     "first_legal_information_time": first_legal,
                     "audit_arrival_time": audit_arrival if policy == "audit1_then_commit" else None,
                     "first_actual_information_use_time": first_use,
                     "scheduled_late_arrival_time": 12 if timing == "late" and policy == "audit1_then_commit" else None,
+                    "applicability": applicability,
                 }
             by_policy[policy] = by_arm
         rows[row["row_id"]] = {
@@ -707,34 +951,26 @@ def run_all(protocol_path: str | Path, output_dir: str | Path, dependency_lock: 
     output_dir = Path(output_dir)
     dependency_lock = Path(dependency_lock) if dependency_lock else Path(__file__).resolve().parents[1] / "requirements.lock"
     validate_frozen_inputs(protocol_path, dependency_lock)
-    prepare_exclusive_output_dir(output_dir)
     protocol = load_protocol(protocol_path)
-    write_protocol_and_rng(protocol_path, output_dir, dependency_lock)
+    validate_matrix_timing_channels(protocol)
+    validate_rng_contract_constants()
+    prepare_exclusive_output_dir(output_dir)
 
     warnings = []
-    failure_causes: List[str] = []
+    failure_registry = []
     exit_status = "RUNNING"
-    ended = None
+    stage = "write_protocol_lock"
     try:
-        generated = generate_raw_evidence(protocol, output_dir)
-        integrity = run_integrity_controls(output_dir)
+        write_protocol_and_rng(protocol_path, output_dir, dependency_lock)
+        stage = "generate_raw_evidence"
+        generated = generate_raw_evidence(protocol, output_dir, failure_registry)
+        stage = "integrity_controls"
+        integrity = run_integrity_controls(output_dir, failure_registry)
+        del integrity  # individual fixture outcomes have already been written and registered
 
-        for record in integrity["records"]:
-            if not record["pass"]:
-                if record["control_id"] == "placebo_provenance_control":
-                    append_unique(failure_causes, "PROTOCOL-INVALID")
-                else:
-                    append_unique(failure_causes, "INCONCLUSIVE-HARNESS")
-
-        provenance_failures = sum(int(x.get("provenance_failures", 0)) for x in generated.values())
-        invariance_failures = sum(int(x.get("invariance_failures", 0)) for x in generated.values())
-        nsym_pass = generated["NSYM_CONTROL"]["pass"]
-        if provenance_failures:
-            append_unique(failure_causes, "PROTOCOL-INVALID")
-        if invariance_failures or not nsym_pass:
-            append_unique(failure_causes, "INCONCLUSIVE-HARNESS")
+        failure_causes = failure_labels(failure_registry)
         integrity_label = failure_priority(failure_causes)
-
+        stage = "integrity_classification"
         if integrity_label != "PASS":
             classification = {
                 "integrity": integrity_label,
@@ -744,10 +980,12 @@ def run_all(protocol_path: str | Path, output_dir: str | Path, dependency_lock: 
                 "direction": None,
                 "magnitude": None,
                 "failure_causes": failure_causes,
+                "failure_evidence": failure_registry,
             }
             write_json(output_dir / "analysis" / "classification.json", classification)
             exit_status = integrity_label
         else:
+            stage = "performance_analysis"
             row_results = analyze_performance_rows(protocol, output_dir)
             primary = row_results["AT_TARGET_AUDIT1"]["contrasts"]["primary_informative_minus_placebo"]
             calibration = calibration_decision(
@@ -756,7 +994,8 @@ def run_all(protocol_path: str | Path, output_dir: str | Path, dependency_lock: 
             write_json(output_dir / "analysis" / "calibration.json", calibration)
             calibration_status = calibration["status"]
             if calibration_status != "CALIBRATION-PASS":
-                append_unique(failure_causes, calibration_status)
+                record_failure(failure_registry, calibration_status, "calibration", {"status": calibration_status})
+                failure_causes = failure_labels(failure_registry)
                 classification = {
                     "integrity": integrity_label,
                     "identifiability": None,
@@ -765,10 +1004,12 @@ def run_all(protocol_path: str | Path, output_dir: str | Path, dependency_lock: 
                     "direction": None,
                     "magnitude": None,
                     "failure_causes": failure_causes,
+                    "failure_evidence": failure_registry,
                 }
                 write_json(output_dir / "analysis" / "classification.json", classification)
                 exit_status = calibration_status
             else:
+                stage = "post_calibration_outputs"
                 geometric_result = generated.get("GEOMETRIC_NOISELESS")
                 if geometric_result:
                     write_json(output_dir / "analysis" / "geometric_noiseless.json", {"records": geometric_result["records"]})
@@ -776,6 +1017,7 @@ def run_all(protocol_path: str | Path, output_dir: str | Path, dependency_lock: 
                     write_json(output_dir / "analysis" / "oracle_ceiling.json", oracle)
                 write_reference_table(row_results, geometric_result, output_dir)
                 write_contrast_summary(row_results, output_dir)
+                failure_causes = failure_labels(failure_registry)
                 classification = {
                     "integrity": integrity_label,
                     "identifiability": identifiability_report(protocol),
@@ -784,21 +1026,40 @@ def run_all(protocol_path: str | Path, output_dir: str | Path, dependency_lock: 
                     "direction": primary["direction"],
                     "magnitude": primary["magnitude"],
                     "failure_causes": failure_causes,
+                    "failure_evidence": failure_registry,
                 }
                 write_json(output_dir / "analysis" / "classification.json", classification)
                 exit_status = "COMPLETED"
     except LeakageViolation as exc:
-        append_unique(failure_causes, "LEAKAGE-INVALID")
-        exit_status = "LEAKAGE-INVALID"
+        record_failure(failure_registry, "LEAKAGE-INVALID", stage, {"exception": type(exc).__name__, "message": str(exc)})
         warnings.append(f"{type(exc).__name__}: {exc}")
     except SchemaViolation as exc:
-        append_unique(failure_causes, "PROTOCOL-INVALID")
-        exit_status = "PROTOCOL-INVALID"
+        record_failure(failure_registry, "PROTOCOL-INVALID", stage, {"exception": type(exc).__name__, "message": str(exc)})
         warnings.append(f"{type(exc).__name__}: {exc}")
     except Exception as exc:
-        append_unique(failure_causes, "INCONCLUSIVE-HARNESS")
-        exit_status = "INCONCLUSIVE-HARNESS"
+        record_failure(failure_registry, "INCONCLUSIVE-HARNESS", stage, {"exception": type(exc).__name__, "message": str(exc)})
         warnings.append(f"{type(exc).__name__}: {exc}")
+
+    failure_causes = failure_labels(failure_registry)
+    integrity_labels = [x for x in failure_causes if x in {"LEAKAGE-INVALID", "PROTOCOL-INVALID", "INCONCLUSIVE-HARNESS"}]
+    if integrity_labels:
+        exit_status = failure_priority(integrity_labels)
+
+    classification_path = output_dir / "analysis" / "classification.json"
+    if not classification_path.exists():
+        write_json(
+            classification_path,
+            {
+                "integrity": exit_status if exit_status in {"LEAKAGE-INVALID", "PROTOCOL-INVALID", "INCONCLUSIVE-HARNESS"} else "INCONCLUSIVE-HARNESS",
+                "identifiability": None,
+                "timing": None,
+                "structural_status": None,
+                "direction": None,
+                "magnitude": None,
+                "failure_causes": failure_causes,
+                "failure_evidence": failure_registry,
+            },
+        )
 
     ended = utc_now()
     with open(output_dir / "logs" / "run.log", "w", encoding="utf-8", newline="\n") as f:
@@ -806,7 +1067,12 @@ def run_all(protocol_path: str | Path, output_dir: str | Path, dependency_lock: 
         f.write("versions=" + json.dumps({"python": platform.python_version(), "numpy": np.__version__}, sort_keys=True) + "\n")
         f.write("warnings=" + json.dumps(warnings, ensure_ascii=False) + "\n")
         f.write(f"exit_status={exit_status}\n")
-    final_status = {"status": exit_status, "failure_causes": failure_causes, "warnings": warnings}
+    final_status = {
+        "status": exit_status,
+        "failure_causes": failure_causes,
+        "failure_evidence": failure_registry,
+        "warnings": warnings,
+    }
     finalize_run(output_dir, final_status)
     return final_status
 

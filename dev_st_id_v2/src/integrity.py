@@ -48,7 +48,7 @@ def _validate_dict_keys(obj: dict, allowed: set, context: str) -> None:
             raise SchemaViolation(f"unexpected key in {context}: {key}")
 
 
-def validate_visible_packet(packet: dict, *, expected_audit_delay: int | None = None) -> None:
+def validate_visible_packet(packet: dict, *, expected_audit_delay: int | None = None, audit_allowed: bool = True) -> None:
     if not isinstance(packet, dict):
         raise SchemaViolation("visible packet must be a dictionary")
     _validate_dict_keys(packet, ALLOWED_PACKET_KEYS, "packet")
@@ -75,16 +75,18 @@ def validate_visible_packet(packet: dict, *, expected_audit_delay: int | None = 
     if not isinstance(packet["actions"], list) or not isinstance(packet["feedback"], list) or not isinstance(packet["audits"], list):
         raise SchemaViolation("actions, feedback and audits must be lists")
     decision_time = packet["decision_time"]
-    previous_action_time = -1
+    expected_action_time = 0
     for item in packet.get("actions", []):
         _validate_dict_keys(item, ALLOWED_ACTION_KEYS, "actions[]")
         if set(item) != ALLOWED_ACTION_KEYS:
             raise SchemaViolation("action entry keys must be exactly time/action")
         if not isinstance(item["time"], int) or item["action"] not in ACTIONS:
             raise SchemaViolation("invalid action entry types")
-        if not 0 <= item["time"] < decision_time or item["time"] <= previous_action_time:
-            raise SchemaViolation("action history must be strictly increasing and precede decision_time")
-        previous_action_time = item["time"]
+        if item["time"] != expected_action_time or item["time"] >= decision_time:
+            raise SchemaViolation("action history must exactly cover times 0..decision_time-1")
+        expected_action_time += 1
+    if expected_action_time != decision_time:
+        raise SchemaViolation("action history is incomplete for the current decision time")
     action_by_time = {item["time"]: item["action"] for item in packet.get("actions", [])}
     feedback_by_action_time = {}
     for item in packet.get("feedback", []):
@@ -113,6 +115,9 @@ def validate_visible_packet(packet: dict, *, expected_audit_delay: int | None = 
             if item["time"] in audit_request_actions:
                 raise SchemaViolation("duplicate audit-request action time in visible history")
             audit_request_actions[item["time"]] = True
+    if not audit_allowed:
+        if audit_request_actions or packet.get("audits"):
+            raise SchemaViolation("audit requests/messages are forbidden in a no-audit row")
     seen_audit_requests = set()
     for item in packet.get("audits", []):
         _validate_dict_keys(item, ALLOWED_AUDIT_KEYS, "audits[]")
@@ -134,6 +139,10 @@ def validate_visible_packet(packet: dict, *, expected_audit_delay: int | None = 
         if expected_audit_delay is not None and delay != expected_audit_delay:
             raise SchemaViolation("audit delay differs from the active row timing contract")
         seen_audit_requests.add(item["request_time"])
+    if expected_audit_delay is not None:
+        for request_time in audit_request_actions:
+            if request_time + expected_audit_delay <= decision_time and request_time not in seen_audit_requests:
+                raise SchemaViolation("due audit message is missing from visible history")
 
 
 def finite_float(value: float) -> bool:
