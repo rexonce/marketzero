@@ -45,7 +45,15 @@ def acquire_build_lock() -> tuple[int, Path]:
             f"FMRB-4 raw-close build lock already exists: {LOCK_PATH}; another build may be active, "
             "or a crashed build requires manual provenance review"
         ) from exc
-    os.write(fd, f"pid={os.getpid()}\n".encode())
+    try:
+        os.write(fd, f"pid={os.getpid()}\n".encode())
+    except Exception:
+        os.close(fd)
+        try:
+            LOCK_PATH.unlink()
+        except FileNotFoundError:
+            pass
+        raise
     return fd, LOCK_PATH
 
 

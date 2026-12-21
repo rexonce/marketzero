@@ -379,3 +379,20 @@ def test_rawclose_manifest_writer_uses_lf_bytes(tmp_path):
     raw = out.read_bytes()
     assert b"\r" not in raw
     assert raw.endswith(b"\n")
+
+
+def test_rawclose_lock_write_failure_does_not_leave_stale_lock(tmp_path, monkeypatch):
+    import importlib.util
+    script = Path(__file__).resolve().parents[1] / "scripts" / "build_fmrb4_raw_close_data.py"
+    spec = importlib.util.spec_from_file_location("build_fmrb4_raw_close_test_stale", script)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    monkeypatch.setattr(mod, "LOCK_PATH", tmp_path / ".rawclose.lock")
+
+    def fail_write(fd, data):
+        raise OSError("simulated write failure")
+
+    monkeypatch.setattr(mod.os, "write", fail_write)
+    with pytest.raises(OSError):
+        mod.acquire_build_lock()
+    assert not (tmp_path / ".rawclose.lock").exists()
