@@ -173,3 +173,39 @@ def test_placebo_residual_rows_stay_in_permuted_world(monkeypatch):
     original = memory["ctx1"].to_numpy()
     assert not np.array_equal(got, original)
     assert sorted(got) == sorted(original)
+
+
+def test_feature_matrices_preserve_missing_bars():
+    dates = pd.date_range("2024-01-01", periods=8, freq="4h")
+    shape = (len(dates), 1)
+    arrs = {k: np.full(shape, np.nan) for k in ["open", "high", "low", "close", "volume"]}
+    for i in range(len(dates)):
+        if i == 4:
+            continue
+        for k in arrs:
+            arrs[k][i, 0] = 10.0 + i
+    panel = fmrb1.FMRBPanel(dates, ["BTCUSDT"], arrs["open"], arrs["high"], arrs["low"], arrs["close"], arrs["volume"], np.array([True]))
+    feats = fmrb1.compute_feature_matrices(panel)
+    assert not np.isfinite(feats["ret1"][4, 0])
+    assert not np.isfinite(feats["ret1"][5, 0])
+
+
+def test_within_recent6_falls_back_to_cumulative_when_recent_observations_sparse():
+    rows = []
+    months = [str(x) for x in pd.period_range("2024-01", "2024-08", freq="M")]
+    rewards = [0.10, np.nan, np.nan, np.nan, np.nan, 0.01, 0.02, np.nan]
+    for month, reward in zip(months, rewards):
+        rows.append({
+            "asset": "ALGOUSDT", "month": month, "action": "simple_rev18", "reward": reward,
+            **{f"ctx{k}": 0.0 for k in range(1, 7)},
+        })
+        for action in fmrb1.ACTIONS[1:]:
+            rows.append({
+                "asset": "ALGOUSDT", "month": month, "action": action, "reward": -1.0,
+                **{f"ctx{k}": 0.0 for k in range(1, 7)},
+            })
+    out = fmrb1.simulate_policies(pd.DataFrame(rows), ["ALGOUSDT"], b"recent-root")
+    last = out[(out.month == "2024-08") & (out.policy == "within_recent6")].iloc[0]
+    # July has only two valid observations inside the six-episode window, so the
+    # frozen rule falls back to the cumulative mean rather than the recent mean.
+    assert last.action == "simple_rev18"

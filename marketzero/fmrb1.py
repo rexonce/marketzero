@@ -222,9 +222,9 @@ def compute_feature_matrices(panel: FMRBPanel) -> dict[str, np.ndarray]:
     std5 = rdf.rolling(5, min_periods=3).std().to_numpy(dtype=float)
     std20 = rdf.rolling(20, min_periods=10).std().to_numpy(dtype=float)
     feats["vol_ratio"] = np.clip(std5 / np.maximum(std20, 1e-4), 0.0, 5.0)
-    for key in list(feats):
-        if key not in {"target", "reference_bret"}:
-            feats[key] = np.nan_to_num(feats[key], nan=0.0, posinf=0.0, neginf=0.0)
+    # Missing bars remain missing. They must not be silently converted into
+    # zero returns or flat-price microstructure evidence; ridge fitting and
+    # rank-IC scoring explicitly drop non-finite rows instead.
     return feats
 
 
@@ -502,6 +502,7 @@ def simulate_policies(rows: pd.DataFrame, validation_assets: list[str], root: by
         if not len(current):
             continue
         wide = current.pivot_table(index="asset", columns="action", values="reward", aggfunc="first")
+        wide = wide.reindex(columns=ACTIONS)
         ctx = current.drop_duplicates("asset").set_index("asset").loc[wide.index].reset_index()
         assets = list(wide.index)
         n = len(assets)
@@ -521,8 +522,15 @@ def simulate_policies(rows: pd.DataFrame, validation_assets: list[str], root: by
                 hist = memory[(memory.asset == asset) & (memory.action == action)].sort_values("month")
                 arr = hist.reward.to_numpy(dtype=float)
                 vals.append(np.nanmean(arr) if np.isfinite(arr).any() else 0.0)
-                recent = arr[np.isfinite(arr)][-6:]
-                rvals.append(np.mean(recent) if len(recent) >= 3 else (np.mean(recent) if len(recent) else 0.0))
+                recent = arr[-6:]
+                recent = recent[np.isfinite(recent)]
+                finite = arr[np.isfinite(arr)]
+                if len(recent) >= 3:
+                    rvals.append(np.mean(recent))
+                elif len(finite):
+                    rvals.append(np.mean(finite))
+                else:
+                    rvals.append(0.0)
             within_scores[action] = np.array(vals)
             recent_scores[action] = np.array(rvals)
         policy_choices["within_mean"] = deterministic_choice(within_scores, rng)
