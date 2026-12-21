@@ -294,3 +294,36 @@ def test_contrast_long_preserves_valid_rewards_when_context_is_missing():
     assert len(got) == 1
     assert np.isfinite(got.iloc[0].y)
     assert not np.isfinite(got.iloc[0].ctx1)
+
+
+def test_dollar_volume_uses_dividend_unadjusted_raw_close():
+    panel = make_panel()
+    ai = panel.symbols.index("V0")
+    panel.raw_close = panel.close * 2.0
+    feats = f.compute_feature_matrices(panel)
+    t = 100
+    window = panel.raw_close[t - 59:t + 1, ai] * panel.volume[t - 59:t + 1, ai]
+    assert feats["dollarvol_med"][t, ai] == pytest.approx(float(np.nanmedian(window)), rel=1e-12)
+    assert feats["dollarvol_med"][t, ai] != pytest.approx(
+        float(np.nanmedian(panel.close[t - 59:t + 1, ai] * panel.volume[t - 59:t + 1, ai])), rel=1e-12
+    )
+
+
+def test_future_dividend_back_adjustment_cannot_rewrite_liquidity_context():
+    panel = make_panel()
+    ai = panel.symbols.index("V0")
+    panel.raw_close = panel.close.copy()
+    feats_before = f.compute_feature_matrices(panel)
+
+    panel2 = f.FMRB4Panel(
+        panel.symbols, panel.validation_symbols, panel.dates,
+        panel.open.copy(), panel.high.copy(), panel.low.copy(), panel.close.copy(), panel.volume.copy(),
+        panel.validation_mask.copy(), raw_close=panel.raw_close.copy(),
+    )
+    # A later dividend causes Yahoo-style adjusted closes before the ex-date to
+    # be revised downward. The raw closes observed at the time must not move.
+    panel2.close[:150, :] *= 0.93
+    feats_after = f.compute_feature_matrices(panel2)
+    t = 100
+    assert feats_before["dollarvol_med"][t, ai] == pytest.approx(feats_after["dollarvol_med"][t, ai], rel=1e-12)
+    assert not np.allclose(panel.close[t, ai], panel2.close[t, ai])

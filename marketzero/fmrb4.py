@@ -95,6 +95,7 @@ class FMRB4Panel:
     close: np.ndarray
     volume: np.ndarray
     validation_mask: np.ndarray
+    raw_close: np.ndarray | None = None
 
     @property
     def asset_index(self) -> dict[str, int]:
@@ -118,6 +119,7 @@ def load_panel(
     development_data_dir: Path | str,
     validation_assets: list[str],
     development_assets: list[str] | None = None,
+    raw_close_path: Path | str | None = None,
     start: str = GRID_START,
     end: str = GRID_END,
 ) -> FMRB4Panel:
@@ -130,6 +132,13 @@ def load_panel(
     dates = spy.index[(spy.index >= pd.Timestamp(start)) & (spy.index < pd.Timestamp(end))]
     symbols = list(validation_assets) + [a for a in development_assets if a not in validation_assets]
     frames: dict[str, pd.DataFrame] = {}
+    raw_closes: pd.DataFrame | None = None
+    if raw_close_path is not None:
+        raw_closes = pd.read_csv(raw_close_path, compression="gzip")
+        if raw_closes.columns[0] != "date":
+            raise ValueError(f"{raw_close_path}: first column must be date")
+        raw_closes["date"] = pd.to_datetime(raw_closes["date"])
+        raw_closes = raw_closes.set_index("date").sort_index()
     for sym in validation_assets:
         path = validation_data_dir / f"{sym.lower().replace('-', '_')}_1d.csv.gz"
         if not path.exists():
@@ -149,6 +158,7 @@ def load_panel(
     lo = np.full((T, N), np.nan)
     cl = np.full((T, N), np.nan)
     vo = np.full((T, N), np.nan)
+    rc = np.full((T, N), np.nan)
     for k, sym in enumerate(symbols):
         sub = frames[sym].reindex(dates)
         op[:, k] = sub["open"].to_numpy(float)
@@ -156,8 +166,14 @@ def load_panel(
         lo[:, k] = sub["low"].to_numpy(float)
         cl[:, k] = sub["close"].to_numpy(float)
         vo[:, k] = sub["volume"].to_numpy(float)
+        if raw_closes is not None:
+            if sym not in raw_closes.columns:
+                raise ValueError(f"raw close panel is missing symbol {sym}")
+            rc[:, k] = raw_closes[sym].reindex(dates).to_numpy(float)
+        else:
+            rc[:, k] = cl[:, k]
     mask = np.array([sym in set(validation_assets) for sym in symbols], dtype=bool)
-    return FMRB4Panel(symbols, list(validation_assets), dates, op, hi, lo, cl, vo, mask)
+    return FMRB4Panel(symbols, list(validation_assets), dates, op, hi, lo, cl, vo, mask, raw_close=rc)
 
 
 def _shift(a: np.ndarray, periods: int) -> np.ndarray:
@@ -211,7 +227,11 @@ def compute_feature_matrices(panel: FMRB4Panel) -> dict[str, np.ndarray]:
     ac = rdf.rolling(59, min_periods=CONTEXT_MIN_OBS - 1).corr(rdf.shift(1)).to_numpy(float)
     feats["autocorr"] = ac
 
-    dvol = cl * vo
+    # Dividend-unadjusted raw close is required for liquidity level context:
+    # later dividend back-adjustments must not rewrite historically observable
+    # dollar-volume levels. Adjusted closes remain in use for returns/signals.
+    dv_price = panel.raw_close if panel.raw_close is not None else cl
+    dvol = dv_price * vo
     feats["dollarvol_med"] = pd.DataFrame(dvol).rolling(60, min_periods=CONTEXT_MIN_OBS).median().to_numpy(float)
 
     rng = hi - lo

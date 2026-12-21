@@ -43,6 +43,8 @@ DATA_DIR = Path("data/fmrb4_equities")
 DEV_DIR = Path("data/equities")
 MANIFEST = DATA_DIR / "manifest.json"
 DEV_MANIFEST = DATA_DIR / "development_manifest.json"
+RAW_CLOSE_MANIFEST = Path("data/fmrb4_rawclose/manifest.json")
+RAW_CLOSE_PATH = Path("data/fmrb4_rawclose/raw_close.csv.gz")
 OUTDIR = Path("artifacts/fmrb4_validation")
 COMMITMENT_PATH = Path("docs/fmrb4_validation_root_commitment.json")
 DESIGN = Path("data/fmrb4_design")
@@ -52,6 +54,9 @@ AUDIT_SHA256 = "47892f87fef54f6ff122aa70548eeea5ab9e6382a9feb16ba7e44e3de642d84b
 PROVENANCE_SHA256 = "2db37bcec9060ca8ff2250ee7bd7a9c1797b1818d124d9934d87828ee5daa095"
 MANIFEST_SHA256 = "742620897327166ed7efb45f86177abd51fc234e399952366e5727c748ecd413"
 DEV_MANIFEST_SHA256 = "986434ba7a918c0e4035ce9bfb61a4fc1a2f2a29d5d1cdd01a986e074d5196e2"
+RAW_CLOSE_MANIFEST_SHA256 = "22f42d62f02079aa7b9c7066131562c1402734d6c1d79430066b357f88965114"
+RAW_CLOSE_PAYLOAD_SHA256 = "e65632ce32b0473e5ccc2318b6cba0bb0bbca67b7be1e8b3524151b2efb592dd"
+RAW_CLOSE_GZIP_SHA256 = "aa238f631aa65c0832b392cdeed77574771349aec5ccd18532af8302c91287dd"
 EXPECTED_VALIDATION_ASSETS = 421
 EXPECTED_EVALUATION_EPISODE_UPPER_BOUND = 421 * len(VALIDATION_MONTHS) - len(CONTAMINATED_VALIDATION_EPISODES)
 
@@ -110,6 +115,25 @@ def verify_design_hashes() -> list[str]:
     if len(assets) != EXPECTED_VALIDATION_ASSETS:
         raise RuntimeError("frozen validation-asset count mismatch")
     return list(assets)
+
+
+def verify_raw_close_panel(validation_assets: list[str]) -> dict:
+    if sha256_file(RAW_CLOSE_MANIFEST) != RAW_CLOSE_MANIFEST_SHA256:
+        raise RuntimeError("raw-close manifest hash mismatch")
+    if sha256_file(RAW_CLOSE_PATH) != RAW_CLOSE_GZIP_SHA256:
+        raise RuntimeError("raw-close gzip hash mismatch")
+    payload = gzip.open(RAW_CLOSE_PATH, "rb").read()
+    if sha256(payload).hexdigest() != RAW_CLOSE_PAYLOAD_SHA256:
+        raise RuntimeError("raw-close payload hash mismatch")
+    manifest = json.loads(RAW_CLOSE_MANIFEST.read_text())
+    if manifest.get("payload_sha256") != RAW_CLOSE_PAYLOAD_SHA256:
+        raise RuntimeError("raw-close manifest payload digest mismatch")
+    if manifest.get("gzip_sha256") != RAW_CLOSE_GZIP_SHA256:
+        raise RuntimeError("raw-close manifest gzip digest mismatch")
+    missing = sorted(set(validation_assets) - set(manifest.get("symbols", [])))
+    if missing:
+        raise RuntimeError(f"raw-close panel is missing validation assets: {missing[:5]}")
+    return manifest
 
 
 def verify_manifest(validation_assets: list[str]) -> tuple[dict, dict]:
@@ -172,6 +196,7 @@ def run(root_file: Path, jobs: int, outdir: Path = OUTDIR) -> dict:
     published_commitment = verify_published_root_commitment(root)
     validation_assets = verify_design_hashes()
     manifest, dev_manifest = verify_manifest(validation_assets)
+    raw_close_manifest = verify_raw_close_panel(validation_assets)
     lock_fd, lock_path = acquire_output_lock(outdir)
     try:
         evidence_files = [outdir / "outcome_matrix.csv", outdir / "policy_rows.csv", outdir / "evaluation.json"]
@@ -181,7 +206,7 @@ def run(root_file: Path, jobs: int, outdir: Path = OUTDIR) -> dict:
                 "official validation evidence already exists and must not be overwritten: " + ", ".join(existing)
             )
         started = time.time()
-        panel = load_panel(DATA_DIR, DEV_DIR, validation_assets)
+        panel = load_panel(DATA_DIR, DEV_DIR, validation_assets, raw_close_path=RAW_CLOSE_PATH)
         features = compute_feature_matrices(panel)
         all_symbols = list(validation_assets) + [x for x in DEVELOPMENT_ASSETS if x not in validation_assets]
         months = [str(x) for x in pd.period_range("2019-01", "2026-11", freq="M")]
@@ -203,6 +228,9 @@ def run(root_file: Path, jobs: int, outdir: Path = OUTDIR) -> dict:
             "root_commitment_sha256": published_commitment,
             "manifest_sha256": sha256_file(MANIFEST),
             "development_manifest_sha256": sha256_file(DEV_MANIFEST),
+            "raw_close_manifest_sha256": sha256_file(RAW_CLOSE_MANIFEST),
+            "raw_close_payload_sha256": RAW_CLOSE_PAYLOAD_SHA256,
+            "raw_close_gzip_sha256": RAW_CLOSE_GZIP_SHA256,
             "validation_assets_sha256": VALIDATION_ASSETS_SHA256,
             "candidate_quality_audit_sha256": AUDIT_SHA256,
             "cohort_construction_provenance_sha256": PROVENANCE_SHA256,
@@ -213,6 +241,7 @@ def run(root_file: Path, jobs: int, outdir: Path = OUTDIR) -> dict:
             "elapsed_seconds": elapsed,
             "symbols": all_symbols,
             "validation_assets": validation_assets,
+            "raw_close_symbols": int(len(raw_close_manifest.get("symbols", []))),
             "validation_episode_upper_bound_after_quarantine": EXPECTED_EVALUATION_EPISODE_UPPER_BOUND,
             "evaluated_episode_count": evaluated_episode_count,
             "contaminated_excluded_episodes": sorted([list(x) for x in CONTAMINATED_VALIDATION_EPISODES]),

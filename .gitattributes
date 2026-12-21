@@ -36,3 +36,4 @@ data/fmrb4_equities/*.json text eol=lf
 artifacts/fmrb4_development_integrity.json text eol=lf
 artifacts/fmrb4_validation/*.csv text eol=lf
 artifacts/fmrb4_validation/*.json text eol=lf
+data/fmrb4_rawclose/*.json text eol=lf
