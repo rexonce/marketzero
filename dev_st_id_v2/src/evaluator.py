@@ -1,7 +1,9 @@
-"""Evaluator-side orchestration for the frozen evaluation matrix.
+"""Evaluator-side generation and integrity evidence for the frozen matrix.
 
 Hidden truth is confined to evaluator records and scoring.  No hidden field is added
-to visible policy packets.
+to visible policy packets.  This module deliberately does not compute confidence
+intervals or classify outcomes; those interpretation steps happen only after
+integrity controls pass.
 """
 
 from __future__ import annotations
@@ -22,25 +24,8 @@ from noise_oracle import (
     draw_performance_noise,
     reconstruct_eta,
     reconstruct_placebo_r,
+    stream_identifier,
 )
-
-
-@dataclass(frozen=True)
-class CellDifference:
-    row_id: str
-    block_id: int
-    cell_id: int
-    contrast_id: str
-    value: float
-    weight: float
-
-
-@dataclass(frozen=True)
-class BlockDifference:
-    row_id: str
-    block_id: int
-    contrast_id: str
-    value: float
 
 
 @dataclass(frozen=True)
@@ -53,6 +38,7 @@ class InvarianceRecord:
     pre_information_equal: bool
     post_information_divergence: bool
     matched: bool
+    visible_inputs_equal: bool | None = None
 
 
 def audit_arms(row: dict) -> Tuple[str, ...]:
@@ -71,6 +57,14 @@ def pre_information_actions_equal(left: EpisodeResult, right: EpisodeResult, fir
     return True
 
 
+def pre_information_visible_histories_equal(left: EpisodeResult, right: EpisodeResult, first_information_time: int | None) -> bool:
+    limit = HORIZON if first_information_time is None else first_information_time
+    for lp, rp in zip(left.visible_history, right.visible_history):
+        if int(lp["decision_time"]) < limit and lp != rp:
+            return False
+    return True
+
+
 def post_information_actions_diverge(left: EpisodeResult, right: EpisodeResult, first_information_time: int | None) -> bool:
     if first_information_time is None:
         return False
@@ -80,24 +74,105 @@ def post_information_actions_diverge(left: EpisodeResult, right: EpisodeResult, 
     return False
 
 
-def iter_performance_row(row: dict) -> Iterator[object]:
-    """Yield EpisodeResult, CellDifference and BlockDifference objects.
+def visible_histories_equal(left: EpisodeResult, right: EpisodeResult) -> bool:
+    return tuple(left.visible_history) == tuple(right.visible_history)
 
-    Reference policies that do not consume audit content are evaluated in the
-    informative arm only; audit1 is evaluated in both arms for paired contrasts.
-    """
+
+def _message_provenance(message, channel: str) -> dict:
+    if message is None:
+        return {}
+    if channel == "eta":
+        if message.eta_stream_id is None or message.eta_draw_index is None:
+            return {}
+        return {"stream_id": message.eta_stream_id, "draw_index": message.eta_draw_index}
+    if message.r_stream_id is None or message.r_draw_index is None:
+        return {}
+    return {"stream_id": message.r_stream_id, "draw_index": message.r_draw_index}
+
+
+def placebo_provenance_record(
+    *, row_id: str, family: str, timing: str, cell: Tuple, cid: int, block: int,
+    informative: EpisodeResult, placebo: EpisodeResult,
+) -> dict:
+    """Validate actual recorded message provenance against independently rebuilt IDs."""
+    expected_eta = {
+        "stream_id": stream_identifier(
+            purpose="performance", family=family, timing=timing, cell=cid,
+            replicate=block, noise_channel="shared_audit_eta",
+        ),
+        "draw_index": 0,
+    }
+    expected_r = {
+        "stream_id": stream_identifier(
+            purpose="performance", family=family, timing=timing, cell=cid,
+            replicate=block, noise_channel="placebo_R",
+        ),
+        "draw_index": 0,
+    }
+    zi_msgs = [a for a in informative.audits if a.request_time == 0]
+    zp_msgs = [a for a in placebo.audits if a.request_time == 0]
+    base = {
+        "type": "placebo_provenance_check",
+        "row_id": row_id,
+        "block_id": block,
+        "cell_id": cid,
+        "eta_provenance_informative": _message_provenance(zi_msgs[0] if len(zi_msgs) == 1 else None, "eta"),
+        "eta_provenance_placebo": _message_provenance(zp_msgs[0] if len(zp_msgs) == 1 else None, "eta"),
+        "r_provenance": _message_provenance(zp_msgs[0] if len(zp_msgs) == 1 else None, "r"),
+        "expected_eta_provenance": expected_eta,
+        "expected_r_provenance": expected_r,
+    }
+    if len(zi_msgs) != 1 or len(zp_msgs) != 1:
+        return {
+            **base,
+            "pass": False,
+            "details": {"reason": "missing_or_duplicate_audit_message", "informative_count": len(zi_msgs), "placebo_count": len(zp_msgs)},
+        }
+
+    zi_msg = zi_msgs[0]
+    zp_msg = zp_msgs[0]
+    hidden = hidden_for_cell(family, cell, block)
+    eta_reconstructed = reconstruct_eta(family=family, timing=timing, cell=cid, replicate=block, draw_index=0)
+    r_reconstructed = reconstruct_placebo_r(family=family, timing=timing, cell=cid, replicate=block, draw_index=0)
+    reconstructed_zi = 0.6 * hidden.s_m + eta_reconstructed
+    reconstructed_zp = 0.6 * r_reconstructed + eta_reconstructed
+    ok, details = validate_placebo_pair(
+        z_informative=zi_msg.z,
+        z_placebo=zp_msg.z,
+        s_m=hidden.s_m,
+        placebo_r=r_reconstructed,
+        eta_provenance_informative=_message_provenance(zi_msg, "eta"),
+        eta_provenance_placebo=_message_provenance(zp_msg, "eta"),
+        r_provenance=_message_provenance(zp_msg, "r"),
+        expected_eta_provenance=expected_eta,
+        expected_r_provenance=expected_r,
+        reconstructed_z_informative=reconstructed_zi,
+        reconstructed_z_placebo=reconstructed_zp,
+    )
+    return {**base, "pass": bool(ok), "details": details}
+
+
+def first_differential_audit_information_time(left: EpisodeResult, right: EpisodeResult) -> int | None:
+    """First in-horizon time at which paired audit-message content actually differs."""
+    left_msgs = sorted(left.audits, key=lambda x: (x.request_time, x.arrival_time))
+    right_msgs = sorted(right.audits, key=lambda x: (x.request_time, x.arrival_time))
+    for a, b in zip(left_msgs, right_msgs):
+        if a.request_time != b.request_time or a.arrival_time != b.arrival_time:
+            return min(a.arrival_time, b.arrival_time) if min(a.arrival_time, b.arrival_time) < HORIZON else None
+        if a.z != b.z and a.arrival_time < HORIZON:
+            return a.arrival_time
+    return None
+
+
+def generate_performance_row(row: dict) -> Iterator[object]:
+    """Yield raw EpisodeResult, InvarianceRecord and provenance-check dictionaries."""
     family = row["family"]
     timing = row["timing"]
     row_id = row["row_id"]
     policies = list(row["policies"])
     n_blocks = int(row.get("independent_blocks", 8192))
-    weight = float(row.get("cell_weights", 1.0 / len(cells_for_family(family))))
 
     for block in range(n_blocks):
-        combined = 0.0
-        combined_reference = 0.0
-        combined_audit_gross = 0.0
-        combined_audit_vs_pair = 0.0
         for cell in cells_for_family(family):
             cid = cell_id(family, cell)
             noise = draw_performance_noise(family=family, timing=timing, cell=cid, replicate=block)
@@ -125,17 +200,9 @@ def iter_performance_row(row: dict) -> Iterator[object]:
                     yield result
 
             if ("informative", "audit1_then_commit") in results and ("placebo", "audit1_then_commit") in results:
-                diff = results[("informative", "audit1_then_commit")].utility - results[("placebo", "audit1_then_commit")].utility
-                combined += weight * diff
-                yield CellDifference(row_id, block, cid, "primary_informative_minus_placebo", float(diff), weight)
-
                 left = results[("informative", "audit1_then_commit")]
                 right = results[("placebo", "audit1_then_commit")]
-                scheduled_arrival = next((a.arrival_time for a in left.audits if a.request_time == 0), None)
-                audit_information_time = scheduled_arrival if scheduled_arrival is not None and scheduled_arrival < HORIZON else None
-                # This invariance clock is arm-differential: shared ordinary feedback
-                # enters identical legal histories and cannot itself separate paired arms.
-                first_information_time = audit_information_time
+                first_information_time = first_differential_audit_information_time(left, right)
                 comp = compare_action_sequences(left.action_table(), right.action_table())
                 yield InvarianceRecord(
                     row_id=row_id,
@@ -146,77 +213,22 @@ def iter_performance_row(row: dict) -> Iterator[object]:
                     pre_information_equal=pre_information_actions_equal(left, right, first_information_time),
                     post_information_divergence=post_information_actions_diverge(left, right, first_information_time),
                     matched=comp.matched,
+                    visible_inputs_equal=pre_information_visible_histories_equal(left, right, first_information_time),
+                )
+                yield placebo_provenance_record(
+                    row_id=row_id, family=family, timing=timing, cell=cell, cid=cid,
+                    block=block, informative=left, placebo=right,
                 )
 
-                # Validator-only provenance control for every paired audit message.
-                zi = next((a.z for a in results[("informative", "audit1_then_commit")].audits if a.request_time == 0), None)
-                zp = next((a.z for a in results[("placebo", "audit1_then_commit")].audits if a.request_time == 0), None)
-                if zi is not None and zp is not None:
-                    hidden = hidden_for_cell(family, cell, block)
-                    eta_prov = {"stream_id": noise.provenance["eta_stream_id"], "draw_index": 0}
-                    r_prov = {"stream_id": noise.provenance["r_stream_id"], "draw_index": 0}
-                    eta_reconstructed = reconstruct_eta(
-                        family=family, timing=timing, cell=cid, replicate=block, draw_index=0
-                    )
-                    r_reconstructed = reconstruct_placebo_r(
-                        family=family, timing=timing, cell=cid, replicate=block, draw_index=0
-                    )
-                    reconstructed_zi = 0.6 * hidden.s_m + eta_reconstructed
-                    reconstructed_zp = 0.6 * r_reconstructed + eta_reconstructed
-                    ok, details = validate_placebo_pair(
-                        z_informative=zi,
-                        z_placebo=zp,
-                        s_m=hidden.s_m,
-                        placebo_r=r_reconstructed,
-                        shared_eta=True,
-                        eta_provenance_informative=eta_prov,
-                        eta_provenance_placebo=eta_prov,
-                        r_provenance=r_prov,
-                        reconstructed_z_informative=reconstructed_zi,
-                        reconstructed_z_placebo=reconstructed_zp,
-                    )
-                    yield {
-                        "type": "placebo_provenance_check",
-                        "row_id": row_id,
-                        "block_id": block,
-                        "cell_id": cid,
-                        "pass": bool(ok),
-                        "eta_provenance": eta_prov,
-                        "r_provenance": r_prov,
-                        "details": details,
-                    }
 
-            first_arm = audit_arms(row)[0]
-            if family == "T" and (first_arm, "pair_abs12_structure_aware") in results and (first_arm, "fixed_S1") in results:
-                ref_diff = results[(first_arm, "pair_abs12_structure_aware")].utility - results[(first_arm, "fixed_S1")].utility
-                combined_reference += weight * ref_diff
-                yield CellDifference(row_id, block, cid, "reference_pair_abs12_minus_fixed", float(ref_diff), weight)
-            if row["audit_channel"] == "informative_vs_placebo" and (first_arm, "audit1_then_commit") in results and (first_arm, "fixed_S1") in results:
-                gross_diff = results[(first_arm, "audit1_then_commit")].utility - results[(first_arm, "fixed_S1")].utility
-                combined_audit_gross += weight * gross_diff
-                yield CellDifference(row_id, block, cid, "diagnostic_audit1_minus_fixed_same_arm", float(gross_diff), weight)
-            if family == "T" and row["audit_channel"] == "informative_vs_placebo" and (first_arm, "audit1_then_commit") in results and (first_arm, "pair_abs12_structure_aware") in results:
-                avp_diff = results[(first_arm, "audit1_then_commit")].utility - results[(first_arm, "pair_abs12_structure_aware")].utility
-                combined_audit_vs_pair += weight * avp_diff
-                yield CellDifference(row_id, block, cid, "diagnostic_audit1_minus_pair_abs12_same_arm", float(avp_diff), weight)
-
-        if family == "T":
-            yield BlockDifference(row_id, block, "reference_pair_abs12_minus_fixed", float(combined_reference))
-        if row["audit_channel"] == "informative_vs_placebo":
-            yield BlockDifference(row_id, block, "diagnostic_audit1_minus_fixed_same_arm", float(combined_audit_gross))
-            if family == "T":
-                yield BlockDifference(row_id, block, "diagnostic_audit1_minus_pair_abs12_same_arm", float(combined_audit_vs_pair))
-            yield BlockDifference(row_id, block, "primary_informative_minus_placebo", float(combined))
-
-
-def iter_nsym_control(row: dict) -> Iterator[InvarianceRecord]:
+def iter_nsym_control(row: dict) -> Iterator[object]:
     family = "NSYM"
     timing = row["timing"]
     row_id = row["row_id"]
     policies = list(row["policies"])
-    for cell in CELLS_T_NSYM_BY_ID:
-        cid = cell_id(family, cell)
-        for replicate in range(int(row.get("pairs_per_base_state", 8192))):
+    for replicate in range(int(row.get("pairs_per_base_state", 8192))):
+        for cell in CELLS_T_NSYM_BY_ID:
+            cid = cell_id(family, cell)
             noise = draw_performance_noise(family=family, timing=timing, cell=cid, replicate=replicate)
             base_world = WorldSpec(family, timing, hidden_for_cell(family, cell, replicate), "pure_noise", mirror="base")
             inverted_world = base_world.inverted_nsym()
@@ -230,18 +242,19 @@ def iter_nsym_control(row: dict) -> Iterator[InvarianceRecord]:
                     world=inverted_world, noise=noise,
                 )
                 comp = compare_action_sequences(left.action_table(), right.action_table())
-                mismatch = comp.first_mismatch_time
+                inputs_equal = visible_histories_equal(left, right)
                 yield left
                 yield right
                 yield InvarianceRecord(
                     row_id=row_id,
-                    pair_id=f"cell{cid}-rep{replicate}-{policy}",
+                    pair_id=f"rep{replicate}-cell{cid}-{policy}",
                     policy=policy,
                     first_information_time=None,
-                    mismatch_time=mismatch,
+                    mismatch_time=comp.first_mismatch_time,
                     pre_information_equal=pre_information_actions_equal(left, right, None),
                     post_information_divergence=False,
                     matched=comp.matched,
+                    visible_inputs_equal=inputs_equal,
                 )
 
 

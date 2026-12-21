@@ -67,6 +67,14 @@ def episode_record(result: EpisodeResult) -> dict:
             for x in result.audits
             if x.arrival_time < HORIZON
         ],
+        "audit_message_provenance": [
+            {
+                "request_time": x.request_time,
+                "eta_provenance": {"stream_id": x.eta_stream_id, "draw_index": x.eta_draw_index},
+                "r_provenance": {"stream_id": x.r_stream_id, "draw_index": x.r_draw_index},
+            }
+            for x in result.audits
+        ],
         "utility": result.utility,
         "noise_provenance": result.noise_provenance,
     }
@@ -93,7 +101,7 @@ def history_records(result: EpisodeResult) -> Iterator[dict]:
 
 INVARIANCE_FIELDNAMES = [
     "row_id", "pair_id", "first_information_time", "mismatch_time",
-    "pre_information_equal", "post_information_divergence", "policy",
+    "pre_information_equal", "post_information_divergence", "policy", "visible_inputs_equal",
 ]
 
 

@@ -1,6 +1,6 @@
 """Explicit runner for the frozen DEV-ST-ID-v2 evaluation.
 
-Importing this module has no experiment side effects.  run_all(...) is the only
+Importing this module has no experiment side effects. run_all(...) is the only
 execution entry point and is intended to be invoked only after independent
 implementation audit and explicit execution authorization.
 """
@@ -34,15 +34,13 @@ from artifacts import (
 )
 from environment import HiddenState, WorldSpec
 from evaluator import (
-    BlockDifference,
-    CellDifference,
     InvarianceRecord,
+    generate_performance_row,
     iter_noiseless_geometric_episodes,
     iter_nsym_control,
-    iter_performance_row,
 )
 from harness import EpisodeResult, behavioral_corruption, simulate_episode
-from integrity import compare_action_sequences, run_schema_positive_control, validate_placebo_pair
+from integrity import SchemaViolation, compare_action_sequences, run_schema_positive_control, validate_placebo_pair
 from noise_oracle import (
     FAMILY_ID,
     NOISE_CHANNEL_ID,
@@ -53,8 +51,9 @@ from noise_oracle import (
     draw_integrity_noise,
     reconstruct_eta,
     reconstruct_placebo_r,
+    stream_identifier,
 )
-from statistics import (
+from statistical_rules import (
     calibration_decision,
     classify_direction,
     classify_practical_magnitude,
@@ -62,6 +61,13 @@ from statistics import (
     pair_abs12_structural_status,
     paired_summary,
 )
+
+APPROVED_PREREG_SHA256 = "e67bce8b09e77290755a5941e57bb94c428b9c40975166509ca63c7f35f01f36"
+APPROVED_FREEZE_MANIFEST_SHA256 = "643ea7a9fe8ebe4cf44dd0f9471a03f2e55d5c3a53fe4ddd123f831dc1b964d9"
+
+
+class LeakageViolation(RuntimeError):
+    """Independent evidence that policy-side code accessed hidden/provenance data."""
 
 
 def utc_now() -> str:
@@ -90,6 +96,34 @@ def load_protocol(path: str | Path) -> dict:
         return json.load(f)
 
 
+def append_unique(items: List[str], item: str) -> None:
+    if item not in items:
+        items.append(item)
+
+
+def validate_frozen_inputs(protocol_path: Path, dependency_lock: Path) -> None:
+    if sha256_file(protocol_path) != APPROVED_PREREG_SHA256:
+        raise ValueError("preregistration digest does not match the approved freeze")
+    freeze_path = protocol_path.parent / "freeze_manifest.json"
+    if not freeze_path.exists():
+        raise ValueError("approved freeze manifest is missing")
+    if sha256_file(freeze_path) != APPROVED_FREEZE_MANIFEST_SHA256:
+        raise ValueError("freeze manifest digest does not match the approved freeze")
+    if not dependency_lock.exists():
+        raise ValueError("dependency lock is missing")
+    lines = [x.strip() for x in dependency_lock.read_text(encoding="utf-8").splitlines() if x.strip() and not x.startswith("#")]
+    if "numpy==2.2.6" not in lines or any("=" not in x for x in lines):
+        raise ValueError("dependency lock is missing exact approved pins")
+
+
+def prepare_exclusive_output_dir(output_dir: Path) -> None:
+    if output_dir.exists() and any(output_dir.iterdir()):
+        raise FileExistsError(f"output directory already contains evidence: {output_dir}")
+    output_dir.mkdir(parents=True, exist_ok=True)
+    for subdir in ("raw", "analysis", "logs", "manifest", "protocol", "rng"):
+        (output_dir / subdir).mkdir(parents=True, exist_ok=False)
+
+
 def example_packet_builder() -> dict:
     return {
         "protocol_context": {
@@ -116,6 +150,18 @@ def integrity_record(control_id: str, fixture_id: str, passed: bool, details: di
         "details_digest": canonical_digest(details),
         "details": jsonable(details),
     }
+
+
+def actual_eta_provenance(message) -> dict:
+    if message is None or message.eta_stream_id is None or message.eta_draw_index is None:
+        return {}
+    return {"stream_id": message.eta_stream_id, "draw_index": message.eta_draw_index}
+
+
+def actual_r_provenance(message) -> dict:
+    if message is None or message.r_stream_id is None or message.r_draw_index is None:
+        return {}
+    return {"stream_id": message.r_stream_id, "draw_index": message.r_draw_index}
 
 
 def run_integrity_controls(output_dir: str | Path) -> dict:
@@ -169,10 +215,6 @@ def run_integrity_controls(output_dir: str | Path) -> dict:
         )
     )
 
-    # Validator-only reconstruction fixture using actual harness-recorded audit
-    # messages in the independent integrity stream.
-    eta = reconstruct_eta(family="AT", timing="target", cell=1, replicate=0, purpose="integrity_fixture")
-    r = reconstruct_placebo_r(family="AT", timing="target", cell=1, replicate=0, purpose="integrity_fixture")
     informative_result = simulate_episode(
         row_id="INTEGRITY_PLACEBO", block_id=0, cell_id=1, arm="informative",
         policy_name="audit1_then_commit",
@@ -183,22 +225,34 @@ def run_integrity_controls(output_dir: str | Path) -> dict:
         policy_name="audit1_then_commit",
         world=WorldSpec("AT", "target", hidden, "placebo"), noise=noise,
     )
-    zi = next((a.z for a in informative_result.audits if a.request_time == 0), None)
-    zp = next((a.z for a in placebo_result.audits if a.request_time == 0), None)
-    reconstructed_zi = 0.6 * hidden.s_m + eta
-    reconstructed_zp = 0.6 * r + eta
-    ok, details = validate_placebo_pair(
-        z_informative=zi,
-        z_placebo=zp,
-        s_m=hidden.s_m,
-        placebo_r=r,
-        shared_eta=True,
-        eta_provenance_informative={"stream_id": noise.provenance["eta_stream_id"], "draw_index": 0},
-        eta_provenance_placebo={"stream_id": noise.provenance["eta_stream_id"], "draw_index": 0},
-        r_provenance={"stream_id": noise.provenance["r_stream_id"], "draw_index": 0},
-        reconstructed_z_informative=reconstructed_zi,
-        reconstructed_z_placebo=reconstructed_zp,
-    )
+    zi_msg = next((a for a in informative_result.audits if a.request_time == 0), None)
+    zp_msg = next((a for a in placebo_result.audits if a.request_time == 0), None)
+    expected_eta = {
+        "stream_id": stream_identifier(purpose="integrity_fixture", family="AT", timing="target", cell=1, replicate=0, noise_channel="shared_audit_eta"),
+        "draw_index": 0,
+    }
+    expected_r = {
+        "stream_id": stream_identifier(purpose="integrity_fixture", family="AT", timing="target", cell=1, replicate=0, noise_channel="placebo_R"),
+        "draw_index": 0,
+    }
+    eta = reconstruct_eta(family="AT", timing="target", cell=1, replicate=0, purpose="integrity_fixture")
+    r = reconstruct_placebo_r(family="AT", timing="target", cell=1, replicate=0, purpose="integrity_fixture")
+    ok = False
+    details = {"reason": "missing_audit_message"}
+    if zi_msg is not None and zp_msg is not None:
+        ok, details = validate_placebo_pair(
+            z_informative=zi_msg.z,
+            z_placebo=zp_msg.z,
+            s_m=hidden.s_m,
+            placebo_r=r,
+            eta_provenance_informative=actual_eta_provenance(zi_msg),
+            eta_provenance_placebo=actual_eta_provenance(zp_msg),
+            r_provenance=actual_r_provenance(zp_msg),
+            expected_eta_provenance=expected_eta,
+            expected_r_provenance=expected_r,
+            reconstructed_z_informative=0.6 * hidden.s_m + eta,
+            reconstructed_z_placebo=0.6 * r + eta,
+        )
     records.append(
         integrity_record(
             "placebo_provenance_control", "integrity-placebo-reconstruction-001", ok,
@@ -206,123 +260,141 @@ def run_integrity_controls(output_dir: str | Path) -> dict:
         )
     )
 
-    output_dir.mkdir(parents=True, exist_ok=True)
     with open(output_dir / "raw" / "integrity_controls.jsonl", "w", encoding="utf-8", newline="\n") as f:
         for record in records:
             append_jsonl(f, record)
     return {"all_pass": all(x["pass"] for x in records), "records": records}
 
 
-class PerformanceRowProcessor:
+class PerformanceRawProcessor:
     def __init__(self, row: dict, handles):
         self.row = row
         self.handles = handles
-        self.weight = float(row["cell_weights"])
-        self.block_values: Dict[str, List[float]] = defaultdict(list)
-        self.cell_buffer: Dict[Tuple[int, str], List[CellDifference]] = defaultdict(list)
-        self.utility_sums: Dict[Tuple[int, str, str], float] = defaultdict(float)
-        self.reference_values: Dict[Tuple[str, str], List[float]] = defaultdict(list)
-        self.current_block = None
         self.provenance_failures = 0
         self.invariance_failures = 0
         self.episode_count = 0
+        self.blocks_seen = set()
 
-    def flush_reference_block(self, block: int) -> None:
-        for (b, arm, policy), value in sorted(self.utility_sums.items()):
-            if b == block:
-                self.reference_values[(arm, policy)].append(float(value))
-        for key in [k for k in self.utility_sums if k[0] == block]:
-            del self.utility_sums[key]
-
-    def process(self):
-        for item in iter_performance_row(self.row):
+    def process(self) -> dict:
+        for item in generate_performance_row(self.row):
             if isinstance(item, EpisodeResult):
-                if self.current_block is None:
-                    self.current_block = item.block_id
-                elif item.block_id != self.current_block:
-                    self.flush_reference_block(self.current_block)
-                    self.current_block = item.block_id
                 append_jsonl(self.handles["episodes"], episode_record(item))
                 if item.block_id < 16:
                     for record in history_records(item):
                         append_jsonl(self.handles["history"], record)
                 self.episode_count += 1
-                self.utility_sums[(item.block_id, item.arm, item.policy)] += self.weight * item.utility
+                self.blocks_seen.add(item.block_id)
             elif isinstance(item, InvarianceRecord):
-                if not item.pre_information_equal:
+                if not item.pre_information_equal or item.visible_inputs_equal is False:
                     self.invariance_failures += 1
-                self.handles["invariance_writer"].writerow(
-                    {
-                        "row_id": item.row_id,
-                        "pair_id": item.pair_id,
-                        "first_information_time": item.first_information_time,
-                        "mismatch_time": item.mismatch_time,
-                        "pre_information_equal": item.pre_information_equal,
-                        "post_information_divergence": item.post_information_divergence,
-                        "policy": item.policy,
-                    }
-                )
-            elif isinstance(item, CellDifference):
-                self.cell_buffer[(item.block_id, item.contrast_id)].append(item)
-            elif isinstance(item, BlockDifference):
-                for cell_diff in self.cell_buffer.pop((item.block_id, item.contrast_id), []):
-                    append_jsonl(
-                        self.handles["paired"],
-                        {
-                            "row_id": item.row_id,
-                            "block_id": item.block_id,
-                            "contrast_id": item.contrast_id,
-                            "cell_id": cell_diff.cell_id,
-                            "D_cell": cell_diff.value,
-                            "D_combined": item.value,
-                        },
-                    )
-                self.block_values[item.contrast_id].append(float(item.value))
+                write_invariance_record(self.handles["invariance_writer"], item)
             elif isinstance(item, dict) and item.get("type") == "placebo_provenance_check":
                 append_jsonl(self.handles["placebo"], item)
                 if not item.get("pass"):
                     self.provenance_failures += 1
-        if self.current_block is not None:
-            self.flush_reference_block(self.current_block)
-        return self.summaries()
-
-    def summaries(self) -> dict:
-        out = {}
-        expected_blocks = int(self.row.get("independent_blocks", 8192))
-        first_arm = "informative" if self.row["audit_channel"] == "informative_vs_placebo" else "pure_noise"
-        for contrast, values in sorted(self.block_values.items()):
-            if len(values) != expected_blocks:
-                raise ValueError(f"{self.row['row_id']}:{contrast} has {len(values)} blocks, expected {expected_blocks}")
-            s = paired_summary(values)
-            out[contrast] = {
-                **asdict(s),
-                "n_blocks": s.n,
-                "direction": classify_direction(s.ci_low, s.ci_high),
-                "magnitude": classify_practical_magnitude(s.ci_low, s.ci_high),
-            }
-        references = {}
-        for (arm, policy), values in sorted(self.reference_values.items()):
-            if arm != first_arm:
-                continue
-            if len(values) != expected_blocks:
-                raise ValueError(f"{self.row['row_id']}:{policy} reference has {len(values)} blocks, expected {expected_blocks}")
-            if len(values) >= 2:
-                s = paired_summary(values)
-                references[policy] = {
-                    "mean_utility": s.mean,
-                    "ci_low": s.ci_low,
-                    "ci_high": s.ci_high,
-                    "n_blocks": s.n,
-                }
         return {
             "row_id": self.row["row_id"],
             "role": self.row.get("role"),
             "episode_count": self.episode_count,
+            "blocks_seen": len(self.blocks_seen),
             "provenance_failures": self.provenance_failures,
             "invariance_failures": self.invariance_failures,
-            "contrasts": out,
-            "references": references,
         }
+
+
+def write_invariance_record(writer, rec: InvarianceRecord) -> None:
+    writer.writerow(
+        {
+            "row_id": rec.row_id,
+            "pair_id": rec.pair_id,
+            "first_information_time": rec.first_information_time,
+            "mismatch_time": rec.mismatch_time,
+            "pre_information_equal": rec.pre_information_equal,
+            "post_information_divergence": rec.post_information_divergence,
+            "policy": rec.policy,
+            "visible_inputs_equal": rec.visible_inputs_equal,
+        }
+    )
+
+
+def process_nsym(row: dict, handles) -> dict:
+    total = 0
+    mismatches = 0
+    input_mismatches = 0
+    episode_count = 0
+    by_policy = defaultdict(lambda: {"total": 0, "mismatches": 0, "input_mismatches": 0})
+    for item in iter_nsym_control(row):
+        if isinstance(item, EpisodeResult):
+            append_jsonl(handles["episodes"], episode_record(item))
+            if item.block_id < 16:
+                for record in history_records(item):
+                    append_jsonl(handles["history"], record)
+            episode_count += 1
+            continue
+        rec = item
+        write_invariance_record(handles["invariance_writer"], rec)
+        total += 1
+        by_policy[rec.policy]["total"] += 1
+        if not rec.matched:
+            mismatches += 1
+            by_policy[rec.policy]["mismatches"] += 1
+        if rec.visible_inputs_equal is False:
+            input_mismatches += 1
+            by_policy[rec.policy]["input_mismatches"] += 1
+    return {
+        "row_id": row["row_id"],
+        "role": row.get("role"),
+        "episode_count": episode_count,
+        "total_pairs": total,
+        "mismatches": mismatches,
+        "visible_input_mismatches": input_mismatches,
+        "pass": mismatches == 0 and input_mismatches == 0,
+        "by_policy": dict(by_policy),
+    }
+
+
+def process_geometric_raw(row: dict, handles) -> dict:
+    records = []
+    episode_count = 0
+    for episode, record in iter_noiseless_geometric_episodes(row):
+        records.append(record)
+        append_jsonl(handles["episodes"], episode_record(episode))
+        for visible_record in history_records(episode):
+            append_jsonl(handles["history"], visible_record)
+        episode_count += 1
+    return {
+        "row_id": row["row_id"],
+        "role": row.get("role"),
+        "episode_count": episode_count,
+        "states": len(records),
+        "successes": sum(1 for x in records if x["success"]),
+        "pass": all(x["success"] for x in records),
+        "structural_status": geometric_structural_status(all(x["success"] for x in records)),
+        "records": records,
+    }
+
+
+def generate_raw_evidence(protocol: dict, output_dir: Path) -> dict:
+    episodes_path = output_dir / "raw" / "episodes.jsonl"
+    history_path = output_dir / "raw" / "history_subsample.jsonl"
+    placebo_path = output_dir / "raw" / "placebo_provenance.jsonl"
+    invariance_path = output_dir / "raw" / "invariance.csv"
+    generated = {}
+    with open(episodes_path, "w", encoding="utf-8", newline="\n") as ef, \
+         open(history_path, "w", encoding="utf-8", newline="\n") as hf, \
+         open(placebo_path, "w", encoding="utf-8", newline="\n") as ppf, \
+         open(invariance_path, "w", encoding="utf-8", newline="") as ivf:
+        invariance_writer = csv.DictWriter(ivf, fieldnames=INVARIANCE_FIELDNAMES, lineterminator="\n")
+        invariance_writer.writeheader()
+        handles = {"episodes": ef, "history": hf, "placebo": ppf, "invariance_writer": invariance_writer}
+        for row in protocol["evaluation_matrix"]:
+            if row["row_id"] == "NSYM_CONTROL":
+                generated[row["row_id"]] = process_nsym(row, handles)
+            elif row["row_id"] == "GEOMETRIC_NOISELESS":
+                generated[row["row_id"]] = process_geometric_raw(row, handles)
+            else:
+                generated[row["row_id"]] = PerformanceRawProcessor(row, handles).process()
+    return generated
 
 
 def implementation_source_digest() -> str:
@@ -335,27 +407,21 @@ def implementation_source_digest() -> str:
 
 def write_protocol_and_rng(protocol_path: Path, output_dir: Path, dependency_lock: Path) -> None:
     protocol_dir = output_dir / "protocol"
-    protocol_dir.mkdir(parents=True, exist_ok=True)
     shutil.copyfile(protocol_path, protocol_dir / "preregistration.json")
-    source_hash = sha256_file(protocol_path)
     freeze_manifest_path = protocol_path.parent / "freeze_manifest.json"
-    freeze_manifest_digest = None
-    if freeze_manifest_path.exists():
-        shutil.copyfile(freeze_manifest_path, protocol_dir / "freeze_manifest.json")
-        freeze_manifest_digest = sha256_file(freeze_manifest_path)
-    dependency_digest = sha256_file(dependency_lock) if dependency_lock.exists() else None
+    shutil.copyfile(freeze_manifest_path, protocol_dir / "freeze_manifest.json")
     write_json(
         protocol_dir / "source_lock.json",
         {
             "source_hash": implementation_source_digest(),
-            "preregistration_hash": source_hash,
-            "freeze_manifest_digest": freeze_manifest_digest,
+            "preregistration_hash": sha256_file(protocol_path),
+            "freeze_manifest_digest": sha256_file(freeze_manifest_path),
             "runtime_versions": {
                 "python": platform.python_version(),
                 "numpy": np.__version__,
                 "implementation_python_executable": sys.executable,
             },
-            "dependency_lock_digest": dependency_digest,
+            "dependency_lock_digest": sha256_file(dependency_lock),
         },
     )
     write_json(
@@ -375,76 +441,153 @@ def write_protocol_and_rng(protocol_path: Path, output_dir: Path, dependency_loc
     )
 
 
-def process_nsym(row: dict, output_dir: Path, handles) -> dict:
-    total = 0
-    mismatches = 0
-    episode_count = 0
-    by_policy = defaultdict(lambda: {"total": 0, "mismatches": 0})
-    invariance_writer = handles["invariance_writer"]
-    for item in iter_nsym_control(row):
-        if isinstance(item, EpisodeResult):
-            append_jsonl(handles["episodes"], episode_record(item))
-            if item.block_id < 16:
-                for record in history_records(item):
-                    append_jsonl(handles["history"], record)
-            episode_count += 1
-            continue
-        rec = item
-        invariance_writer.writerow(
-            {
-                "row_id": rec.row_id,
-                "pair_id": rec.pair_id,
-                "first_information_time": rec.first_information_time,
-                "mismatch_time": rec.mismatch_time,
-                "pre_information_equal": rec.pre_information_equal,
-                "post_information_divergence": rec.post_information_divergence,
-                "policy": rec.policy,
-            }
-        )
-        total += 1
-        by_policy[rec.policy]["total"] += 1
-        if not rec.matched:
-            mismatches += 1
-            by_policy[rec.policy]["mismatches"] += 1
+def _contrasts_for_cell(row: dict, utilities: dict, cid: int, weight: float) -> List[dict]:
+    out = []
+    family = row["family"]
+    row_id = row["row_id"]
+    first_arm = "informative" if row["audit_channel"] == "informative_vs_placebo" else "pure_noise"
+    if row["audit_channel"] == "informative_vs_placebo":
+        if ("informative", "audit1_then_commit") in utilities and ("placebo", "audit1_then_commit") in utilities:
+            cid_name = "primary_informative_minus_placebo" if row_id == "AT_TARGET_AUDIT1" else "diagnostic_informative_minus_placebo"
+            out.append({"contrast_id": cid_name, "value": utilities[("informative", "audit1_then_commit")] - utilities[("placebo", "audit1_then_commit")], "weight": weight, "cell_id": cid})
+        if (first_arm, "audit1_then_commit") in utilities and (first_arm, "fixed_S1") in utilities:
+            out.append({"contrast_id": "diagnostic_audit1_minus_fixed_same_arm", "value": utilities[(first_arm, "audit1_then_commit")] - utilities[(first_arm, "fixed_S1")], "weight": weight, "cell_id": cid})
+        if family == "T" and (first_arm, "audit1_then_commit") in utilities and (first_arm, "pair_abs12_structure_aware") in utilities:
+            out.append({"contrast_id": "diagnostic_audit1_minus_pair_abs12_same_arm", "value": utilities[(first_arm, "audit1_then_commit")] - utilities[(first_arm, "pair_abs12_structure_aware")], "weight": weight, "cell_id": cid})
+    if family == "T" and (first_arm, "pair_abs12_structure_aware") in utilities and (first_arm, "fixed_S1") in utilities:
+        out.append({"contrast_id": "reference_pair_abs12_minus_fixed", "value": utilities[(first_arm, "pair_abs12_structure_aware")] - utilities[(first_arm, "fixed_S1")], "weight": weight, "cell_id": cid})
+    return out
+
+
+def analyze_performance_row(row: dict, episodes_path: Path, paired_handle) -> dict:
+    weight = float(row["cell_weights"])
+    expected_blocks = int(row.get("independent_blocks", 8192))
+    first_arm = "informative" if row["audit_channel"] == "informative_vs_placebo" else "pure_noise"
+    block_values: Dict[str, List[float]] = defaultdict(list)
+    reference_block_values: Dict[Tuple[str, str], Dict[int, float]] = defaultdict(lambda: defaultdict(float))
+    blocks_seen = set()
+    current_key = None
+    current_utilities = {}
+    current_block = None
+    block_contrast_cells: Dict[str, List[dict]] = defaultdict(list)
+
+    def flush_block(block: int) -> None:
+        for contrast_id, cells in sorted(block_contrast_cells.items()):
+            combined = float(sum(x["weight"] * x["value"] for x in cells))
+            for cell_diff in cells:
+                append_jsonl(
+                    paired_handle,
+                    {
+                        "row_id": row["row_id"],
+                        "block_id": block,
+                        "contrast_id": contrast_id,
+                        "cell_id": cell_diff["cell_id"],
+                        "D_cell": cell_diff["value"],
+                        "D_combined": combined,
+                    },
+                )
+            block_values[contrast_id].append(combined)
+        block_contrast_cells.clear()
+
+    def flush_cell() -> None:
+        nonlocal current_key, current_utilities
+        if current_key is None:
+            return
+        block, cid = current_key
+        for (arm, policy), utility in current_utilities.items():
+            if arm == first_arm:
+                reference_block_values[(arm, policy)][block] += weight * utility
+        for diff in _contrasts_for_cell(row, current_utilities, cid, weight):
+            block_contrast_cells[diff["contrast_id"]].append(diff)
+        current_key = None
+        current_utilities = {}
+
+    with open(episodes_path, "r", encoding="utf-8") as f:
+        for line in f:
+            if not line.strip():
+                continue
+            rec = json.loads(line)
+            if rec.get("row_id") != row["row_id"]:
+                continue
+            key = (int(rec["block_id"]), int(rec["cell_id"]))
+            if current_key is not None and key != current_key:
+                flush_cell()
+            if current_block is not None and key[0] != current_block:
+                flush_block(current_block)
+            current_key = key
+            current_block = key[0]
+            blocks_seen.add(key[0])
+            current_utilities[(rec["arm"], rec["policy"])] = float(rec["utility"])
+    flush_cell()
+    if current_block is not None:
+        flush_block(current_block)
+
+    if blocks_seen != set(range(expected_blocks)):
+        raise ValueError(f"{row['row_id']} has incomplete block coverage")
+    expected_contrast = "primary_informative_minus_placebo" if row["row_id"] == "AT_TARGET_AUDIT1" else "diagnostic_informative_minus_placebo"
+    if row["audit_channel"] == "informative_vs_placebo" and len(block_values[expected_contrast]) != expected_blocks:
+        raise ValueError(f"{row['row_id']} has incomplete paired contrast coverage")
+
+    contrasts = {}
+    for contrast, values in sorted(block_values.items()):
+        if len(values) != expected_blocks:
+            raise ValueError(f"{row['row_id']}:{contrast} has {len(values)} blocks, expected {expected_blocks}")
+        s = paired_summary(values)
+        contrasts[contrast] = {
+            **asdict(s),
+            "n_blocks": s.n,
+            "direction": classify_direction(s.ci_low, s.ci_high),
+            "magnitude": classify_practical_magnitude(s.ci_low, s.ci_high),
+        }
+
+    references = {}
+    for (arm, policy), by_block in sorted(reference_block_values.items()):
+        if set(by_block) != set(range(expected_blocks)):
+            raise ValueError(f"{row['row_id']}:{policy} reference has incomplete block coverage")
+        values = [by_block[i] for i in range(expected_blocks)]
+        s = paired_summary(values)
+        references[policy] = {
+            "mean_utility": s.mean,
+            "ci_low": s.ci_low,
+            "ci_high": s.ci_high,
+            "n_blocks": s.n,
+        }
     return {
         "row_id": row["row_id"],
         "role": row.get("role"),
-        "episode_count": episode_count,
-        "total_pairs": total,
-        "mismatches": mismatches,
-        "pass": mismatches == 0,
-        "by_policy": dict(by_policy),
+        "contrasts": contrasts,
+        "references": references,
     }
 
 
-def process_geometric(row: dict, output_dir: Path, handles) -> dict:
-    records = []
-    for episode, record in iter_noiseless_geometric_episodes(row):
-        records.append(record)
-        append_jsonl(handles["episodes"], episode_record(episode))
-        for visible_record in history_records(episode):
-            append_jsonl(handles["history"], visible_record)
-    return {
-        "row_id": row["row_id"],
-        "states": len(records),
-        "successes": sum(1 for x in records if x["success"]),
-        "pass": all(x["success"] for x in records),
-        "structural_status": geometric_structural_status(all(x["success"] for x in records)),
-        "records": records,
-        "references": {
-            "geometric3_diagnostic": {
-                "mean_utility": sum(x["utility"] for x in records) / len(records),
-                "ci_low": None,
-                "ci_high": None,
-                "n_blocks": len(records),
-            }
-        },
-    }
+def analyze_performance_rows(protocol: dict, output_dir: Path) -> dict:
+    episodes_path = output_dir / "raw" / "episodes.jsonl"
+    paired_path = output_dir / "raw" / "paired_differences.jsonl"
+    results = {}
+    with open(paired_path, "w", encoding="utf-8", newline="\n") as pf:
+        for row in protocol["evaluation_matrix"]:
+            if row["row_id"] in {"NSYM_CONTROL", "GEOMETRIC_NOISELESS"}:
+                continue
+            results[row["row_id"]] = analyze_performance_row(row, episodes_path, pf)
+    return results
 
 
-def write_reference_table(row_results: dict, output_dir: Path) -> None:
+def write_reference_table(row_results: dict, geometric_result: dict, output_dir: Path) -> None:
     rows = []
-    for row_id, result in sorted(row_results.items()):
+    merged = dict(row_results)
+    if geometric_result:
+        merged["GEOMETRIC_NOISELESS"] = {
+            **geometric_result,
+            "references": {
+                "geometric3_diagnostic": {
+                    "mean_utility": sum(x["utility"] for x in geometric_result["records"]) / len(geometric_result["records"]),
+                    "ci_low": None,
+                    "ci_high": None,
+                    "n_blocks": len(geometric_result["records"]),
+                }
+            },
+        }
+    for row_id, result in sorted(merged.items()):
         for reference, stats in sorted(result.get("references", {}).items()):
             rows.append(
                 {
@@ -489,21 +632,34 @@ def identifiability_report(protocol: dict) -> dict:
         timing = row.get("timing")
         family = row.get("family")
         audit = row.get("audit_channel")
-        arrival = delay.get(timing)
-        if family == "T":
-            first_legal = 1
-        elif family == "NSYM":
-            first_legal = 1
-        elif audit == "informative_vs_placebo":
-            first_legal = arrival
-        else:
-            first_legal = None
-        first_use = "POLICY-DEPENDENT"
+        audit_arrival = delay.get(timing)
+        by_policy = {}
+        for policy in row.get("policies", []):
+            arms = ("informative", "placebo") if audit == "informative_vs_placebo" else ((audit,) if audit == "pure_noise" else ("not_used",))
+            by_arm = {}
+            for arm in arms:
+                if family == "T":
+                    first_legal = 2 if policy == "audit1_then_commit" else 1
+                elif policy == "audit1_then_commit" and arm == "informative" and audit == "informative_vs_placebo":
+                    first_legal = audit_arrival
+                else:
+                    first_legal = None
+                if policy == "pair_abs12_structure_aware" and family == "T":
+                    first_use = 2
+                elif policy == "audit1_then_commit" and arm == "informative":
+                    first_use = audit_arrival
+                else:
+                    first_use = None
+                by_arm[arm] = {
+                    "first_legal_information_time": first_legal,
+                    "audit_arrival_time": audit_arrival if policy == "audit1_then_commit" else None,
+                    "first_actual_information_use_time": first_use,
+                    "scheduled_late_arrival_time": 12 if timing == "late" and policy == "audit1_then_commit" else None,
+                }
+            by_policy[policy] = by_arm
         rows[row["row_id"]] = {
             "family_potential": family_potential.get(family, "UNKNOWN"),
-            "first_legal_information_time": first_legal,
-            "audit_arrival_time": arrival,
-            "first_actual_information_use_time": first_use,
+            "by_policy": by_policy,
         }
     return {
         "family_potential": family_potential,
@@ -519,21 +675,28 @@ def identifiability_report(protocol: dict) -> dict:
             "N0": "NONE",
             "NSYM_without_informative_audit": "OBSERVATIONAL-SYMMETRY",
         },
+        "mentor_decision_required": "Boundary between use of an uninformative placebo observation and use of discriminating information remains unresolved; unresolved fields are null rather than newly defined.",
         "rows": rows,
     }
 
 
-def structural_statuses(row_results: dict) -> dict:
+def structural_statuses(row_results: dict, geometric_result: dict) -> dict:
     statuses = {}
     for row_id in ("T_TARGET_ALL", "T_SLOW_ALL", "T_LATE_ALL"):
         s = row_results.get(row_id, {}).get("contrasts", {}).get("reference_pair_abs12_minus_fixed")
-        if s is None:
-            statuses[f"{row_id}:pair_abs12"] = "UNKNOWN"
-        else:
-            statuses[f"{row_id}:pair_abs12"] = pair_abs12_structural_status(s["ci_low"])
-    geom = row_results.get("GEOMETRIC_NOISELESS")
-    statuses["GEOMETRIC_NOISELESS:geometric3"] = geom.get("structural_status", "UNKNOWN") if geom else "UNKNOWN"
+        statuses[f"{row_id}:pair_abs12"] = "UNKNOWN" if s is None else pair_abs12_structural_status(s["ci_low"])
+    statuses["GEOMETRIC_NOISELESS:geometric3"] = geometric_result.get("structural_status", "UNKNOWN") if geometric_result else "UNKNOWN"
     return statuses
+
+
+def failure_priority(causes: List[str]) -> str:
+    if "LEAKAGE-INVALID" in causes:
+        return "LEAKAGE-INVALID"
+    if "PROTOCOL-INVALID" in causes:
+        return "PROTOCOL-INVALID"
+    if "INCONCLUSIVE-HARNESS" in causes:
+        return "INCONCLUSIVE-HARNESS"
+    return "PASS"
 
 
 def run_all(protocol_path: str | Path, output_dir: str | Path, dependency_lock: str | Path | None = None) -> dict:
@@ -543,47 +706,38 @@ def run_all(protocol_path: str | Path, output_dir: str | Path, dependency_lock: 
     protocol_path = Path(protocol_path)
     output_dir = Path(output_dir)
     dependency_lock = Path(dependency_lock) if dependency_lock else Path(__file__).resolve().parents[1] / "requirements.lock"
+    validate_frozen_inputs(protocol_path, dependency_lock)
+    prepare_exclusive_output_dir(output_dir)
     protocol = load_protocol(protocol_path)
-    for subdir in ("raw", "analysis", "logs", "manifest", "protocol", "rng"):
-        (output_dir / subdir).mkdir(parents=True, exist_ok=True)
     write_protocol_and_rng(protocol_path, output_dir, dependency_lock)
 
     warnings = []
-    failure_causes = []
-    row_results = {}
+    failure_causes: List[str] = []
     exit_status = "RUNNING"
+    ended = None
     try:
-        episodes_path = output_dir / "raw" / "episodes.jsonl"
-        paired_path = output_dir / "raw" / "paired_differences.jsonl"
-        history_path = output_dir / "raw" / "history_subsample.jsonl"
-        placebo_path = output_dir / "raw" / "placebo_provenance.jsonl"
-        invariance_path = output_dir / "raw" / "invariance.csv"
-        with open(episodes_path, "w", encoding="utf-8", newline="\n") as ef, \
-             open(paired_path, "w", encoding="utf-8", newline="\n") as pf, \
-             open(history_path, "w", encoding="utf-8", newline="\n") as hf, \
-             open(placebo_path, "w", encoding="utf-8", newline="\n") as ppf, \
-             open(invariance_path, "w", encoding="utf-8", newline="") as ivf:
-            invariance_writer = csv.DictWriter(ivf, fieldnames=INVARIANCE_FIELDNAMES, lineterminator="\n")
-            invariance_writer.writeheader()
-            handles = {"episodes": ef, "paired": pf, "history": hf, "placebo": ppf, "invariance_writer": invariance_writer}
-            for row in protocol["evaluation_matrix"]:
-                if row["row_id"] == "NSYM_CONTROL":
-                    row_results[row["row_id"]] = process_nsym(row, output_dir, handles)
-                elif row["row_id"] == "GEOMETRIC_NOISELESS":
-                    row_results[row["row_id"]] = process_geometric(row, output_dir, handles)
-                else:
-                    row_results[row["row_id"]] = PerformanceRowProcessor(row, handles).process()
-
+        generated = generate_raw_evidence(protocol, output_dir)
         integrity = run_integrity_controls(output_dir)
-        if not integrity["all_pass"]:
-            placebo_failed = any(
-                (not x["pass"]) and x["control_id"] == "placebo_provenance_control"
-                for x in integrity["records"]
-            )
-            initial_label = "PROTOCOL-INVALID" if placebo_failed else "INCONCLUSIVE-HARNESS"
-            failure_causes.append(initial_label)
+
+        for record in integrity["records"]:
+            if not record["pass"]:
+                if record["control_id"] == "placebo_provenance_control":
+                    append_unique(failure_causes, "PROTOCOL-INVALID")
+                else:
+                    append_unique(failure_causes, "INCONCLUSIVE-HARNESS")
+
+        provenance_failures = sum(int(x.get("provenance_failures", 0)) for x in generated.values())
+        invariance_failures = sum(int(x.get("invariance_failures", 0)) for x in generated.values())
+        nsym_pass = generated["NSYM_CONTROL"]["pass"]
+        if provenance_failures:
+            append_unique(failure_causes, "PROTOCOL-INVALID")
+        if invariance_failures or not nsym_pass:
+            append_unique(failure_causes, "INCONCLUSIVE-HARNESS")
+        integrity_label = failure_priority(failure_causes)
+
+        if integrity_label != "PASS":
             classification = {
-                "integrity": initial_label,
+                "integrity": integrity_label,
                 "identifiability": None,
                 "timing": None,
                 "structural_status": None,
@@ -592,96 +746,57 @@ def run_all(protocol_path: str | Path, output_dir: str | Path, dependency_lock: 
                 "failure_causes": failure_causes,
             }
             write_json(output_dir / "analysis" / "classification.json", classification)
-            exit_status = initial_label
-            ended = utc_now()
-            with open(output_dir / "logs" / "run.log", "w", encoding="utf-8", newline="\n") as f:
-                f.write(f"start_time={started}\nend_time={ended}\n")
-                f.write("versions=" + json.dumps({"python": platform.python_version(), "numpy": np.__version__}, sort_keys=True) + "\n")
-                f.write("warnings=[]\n")
-                f.write(f"exit_status={exit_status}\n")
-            final_status = {"status": exit_status, "failure_causes": failure_causes, "warnings": warnings}
-            finalize_run(output_dir, final_status)
-            return final_status
-
-        provenance_failures = sum(int(x.get("provenance_failures", 0)) for x in row_results.values())
-        invariance_failures = sum(int(x.get("invariance_failures", 0)) for x in row_results.values())
-        nsym_pass = row_results["NSYM_CONTROL"]["pass"]
-        if provenance_failures:
-            failure_causes.append("PROTOCOL-INVALID")
-        if invariance_failures or not nsym_pass:
-            failure_causes.append("INCONCLUSIVE-HARNESS")
-
-        if provenance_failures:
-            integrity_label = "PROTOCOL-INVALID"
-        elif invariance_failures or not nsym_pass:
-            integrity_label = "INCONCLUSIVE-HARNESS"
-        else:
-            integrity_label = "PASS"
-
-        if integrity_label != "PASS":
-            classification = {
-                "integrity": integrity_label,
-                "identifiability": identifiability_report(protocol),
-                "timing": {"target": "EARLY", "slow": "SLOW", "late": "LATE", "T ordinary information": "POLICY-DEPENDENT"},
-                "structural_status": None,
-                "direction": None,
-                "magnitude": None,
-                "failure_causes": failure_causes,
-            }
-            write_json(output_dir / "analysis" / "classification.json", classification)
             exit_status = integrity_label
-            ended = utc_now()
-            with open(output_dir / "logs" / "run.log", "w", encoding="utf-8", newline="\n") as f:
-                f.write(f"start_time={started}\nend_time={ended}\n")
-                f.write("versions=" + json.dumps({"python": platform.python_version(), "numpy": np.__version__}, sort_keys=True) + "\n")
-                f.write("warnings=[]\n")
-                f.write(f"exit_status={exit_status}\n")
-            final_status = {"status": exit_status, "failure_causes": failure_causes, "warnings": warnings}
-            finalize_run(output_dir, final_status)
-            return final_status
-
-        geometric_result = row_results.get("GEOMETRIC_NOISELESS")
-        if geometric_result:
-            write_json(output_dir / "analysis" / "geometric_noiseless.json", {"records": geometric_result["records"]})
-            oracle = {str(rec["cell_id"]): rec["oracle_utility"] for rec in geometric_result["records"]}
-            write_json(output_dir / "analysis" / "oracle_ceiling.json", oracle)
-
-        write_reference_table(row_results, output_dir)
-        write_contrast_summary(row_results, output_dir)
-
-        primary = row_results["AT_TARGET_AUDIT1"]["contrasts"]["primary_informative_minus_placebo"]
-        calibration = calibration_decision(
-            c_hat=primary["mean"], ci_low=primary["ci_low"], ci_high=primary["ci_high"]
-        )
-        write_json(output_dir / "analysis" / "calibration.json", calibration)
-
-        calibration_status = calibration["status"]
-        if calibration_status in {"CALIBRATION-FAIL", "CALIBRATION-UNCERTAIN"}:
-            failure_causes.append(calibration_status)
-            final_direction = None
-            final_magnitude = None
         else:
-            final_direction = primary["direction"]
-            final_magnitude = primary["magnitude"]
-
-        classification = {
-            "integrity": integrity_label,
-            "identifiability": identifiability_report(protocol),
-            "timing": {"target": "EARLY", "slow": "SLOW", "late": "LATE", "T ordinary information": "POLICY-DEPENDENT"},
-            "structural_status": structural_statuses(row_results),
-            "direction": final_direction,
-            "magnitude": final_magnitude,
-            "failure_causes": failure_causes,
-        }
-        write_json(output_dir / "analysis" / "classification.json", classification)
-
-        if calibration_status != "CALIBRATION-PASS":
-            exit_status = calibration_status
-        else:
-            exit_status = "COMPLETED"
-
+            row_results = analyze_performance_rows(protocol, output_dir)
+            primary = row_results["AT_TARGET_AUDIT1"]["contrasts"]["primary_informative_minus_placebo"]
+            calibration = calibration_decision(
+                c_hat=primary["mean"], ci_low=primary["ci_low"], ci_high=primary["ci_high"]
+            )
+            write_json(output_dir / "analysis" / "calibration.json", calibration)
+            calibration_status = calibration["status"]
+            if calibration_status != "CALIBRATION-PASS":
+                append_unique(failure_causes, calibration_status)
+                classification = {
+                    "integrity": integrity_label,
+                    "identifiability": None,
+                    "timing": None,
+                    "structural_status": None,
+                    "direction": None,
+                    "magnitude": None,
+                    "failure_causes": failure_causes,
+                }
+                write_json(output_dir / "analysis" / "classification.json", classification)
+                exit_status = calibration_status
+            else:
+                geometric_result = generated.get("GEOMETRIC_NOISELESS")
+                if geometric_result:
+                    write_json(output_dir / "analysis" / "geometric_noiseless.json", {"records": geometric_result["records"]})
+                    oracle = {str(rec["cell_id"]): rec["oracle_utility"] for rec in geometric_result["records"]}
+                    write_json(output_dir / "analysis" / "oracle_ceiling.json", oracle)
+                write_reference_table(row_results, geometric_result, output_dir)
+                write_contrast_summary(row_results, output_dir)
+                classification = {
+                    "integrity": integrity_label,
+                    "identifiability": identifiability_report(protocol),
+                    "timing": {"target": "EARLY", "slow": "SLOW", "late": "LATE", "T ordinary information": "POLICY-DEPENDENT"},
+                    "structural_status": structural_statuses(row_results, geometric_result),
+                    "direction": primary["direction"],
+                    "magnitude": primary["magnitude"],
+                    "failure_causes": failure_causes,
+                }
+                write_json(output_dir / "analysis" / "classification.json", classification)
+                exit_status = "COMPLETED"
+    except LeakageViolation as exc:
+        append_unique(failure_causes, "LEAKAGE-INVALID")
+        exit_status = "LEAKAGE-INVALID"
+        warnings.append(f"{type(exc).__name__}: {exc}")
+    except SchemaViolation as exc:
+        append_unique(failure_causes, "PROTOCOL-INVALID")
+        exit_status = "PROTOCOL-INVALID"
+        warnings.append(f"{type(exc).__name__}: {exc}")
     except Exception as exc:
-        failure_causes.append("INCONCLUSIVE-HARNESS")
+        append_unique(failure_causes, "INCONCLUSIVE-HARNESS")
         exit_status = "INCONCLUSIVE-HARNESS"
         warnings.append(f"{type(exc).__name__}: {exc}")
 

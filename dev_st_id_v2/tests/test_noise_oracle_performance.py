@@ -1,17 +1,15 @@
+"""Performance-stream tests are separated because they generate random samples.
+
+They must not run under any future authorization limited to static tests or
+non-performance fixture tests.
+"""
+
 import numpy as np
+import pytest
 
-from noise_oracle import (
-    CELL_ID_AT_N0,
-    CELL_ID_T_NSYM,
-    NUMPY_VERSION_REQUIRED,
-    draw_performance_noise,
-    stream_identifier,
-)
+from noise_oracle import draw_performance_noise
 
-
-def test_cell_id_mappings_are_unique():
-    assert len(set(CELL_ID_AT_N0.values())) == 4
-    assert len(set(CELL_ID_T_NSYM.values())) == 8
+pytestmark = pytest.mark.performance_noise
 
 
 def test_same_identifiers_reproduce_same_bundle():
@@ -36,12 +34,3 @@ def test_distinct_replicates_have_distinct_noise():
     a = draw_performance_noise(family="T", timing="target", cell=1, replicate=0)
     b = draw_performance_noise(family="T", timing="target", cell=1, replicate=1)
     assert not np.array_equal(a.epsilon, b.epsilon)
-
-
-def test_frozen_numpy_version_and_stream_identifier_format():
-    assert NUMPY_VERSION_REQUIRED == "2.2.6"
-    sid = stream_identifier(
-        purpose="performance", family="AT", timing="target", cell=1, replicate=0,
-        noise_channel="shared_audit_eta",
-    )
-    assert sid == "seed20261221/purpose1/family2/timing1/cell1/replicate0/channel2"

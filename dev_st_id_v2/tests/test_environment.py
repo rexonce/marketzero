@@ -1,3 +1,5 @@
+import pytest
+
 from environment import (
     HiddenState,
     WorldSpec,
@@ -12,8 +14,8 @@ from environment import (
 def test_specialist_quality_tables_and_offset():
     qv = specialist_qualities(HiddenState("V", 1, 0.3))
     qi = specialist_qualities(HiddenState("I", 1, -0.3))
-    assert qv == {"S1": 1.1, "S2": 0.5, "S3": -0.6}
-    assert qi == {"S1": -0.1, "S2": 0.5, "S3": -1.2}
+    assert qv == {"S1": pytest.approx(1.1), "S2": pytest.approx(0.5), "S3": pytest.approx(-0.6)}
+    assert qi == {"S1": pytest.approx(-0.1), "S2": pytest.approx(0.5), "S3": pytest.approx(-1.2)}
 
 
 def test_audit_timing_contract():

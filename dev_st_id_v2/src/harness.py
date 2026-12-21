@@ -98,7 +98,7 @@ def simulate_episode(
             remaining_budget=HORIZON - t,
         )
         packet = history.visible_packet()
-        validate_visible_packet(packet)
+        validate_visible_packet(packet, expected_audit_delay=audit_arrival_time(0, world.timing))
         visible_history.append(packet)
         policy_action = choose_action(policy_name, copy.deepcopy(packet))
         if policy_action not in ACTIONS:
@@ -124,7 +124,8 @@ def simulate_episode(
             )
         elif applied_action == "D12":
             arrival = audit_arrival_time(t, world.timing)
-            z = make_audit_z(world, noise, audit_request_count)
+            draw_index = audit_request_count
+            z = make_audit_z(world, noise, draw_index)
             audit_request_count += 1
             audits.append(
                 AuditMessage(
@@ -132,6 +133,10 @@ def simulate_episode(
                     arrival_time=arrival,
                     z=z,
                     audit_channel=world.audit_channel,
+                    eta_stream_id=noise.provenance.get("eta_stream_id"),
+                    eta_draw_index=draw_index,
+                    r_stream_id=noise.provenance.get("r_stream_id") if world.audit_channel == "placebo" else None,
+                    r_draw_index=0 if world.audit_channel == "placebo" else None,
                 )
             )
 

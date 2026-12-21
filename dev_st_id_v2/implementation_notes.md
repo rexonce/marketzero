@@ -1,4 +1,4 @@
-# یادداشت پیاده‌سازی DEV-ST-ID-v2
+# یادداشت پیاده‌سازی DEV-ST-ID-v2 — نسخهٔ R2
 
 شناسهٔ مجوز: `DEV-ST-ID-v2-AUTH-002`  
 پیش‌ثبت فریزشده: `e67bce8b09e77290755a5941e57bb94c428b9c40975166509ca63c7f35f01f36`  
@@ -6,12 +6,12 @@
 
 ## ۱. وضعیت اجرا
 
-این فضای کاری فقط شامل پیاده‌سازی، کد تست، قفل وابستگی، سند تطابق و مانفیست هش است. طبق مجوز:
+این فضای کاری نسخهٔ اصلاحی R2 است و شامل پیاده‌سازی، کد تست، قفل وابستگی، سند تطابق، گزارش تغییرات R1→R2 و مانفیست هش است. نسخهٔ R1 در آرشیو مستقل قبلی و تاریخچهٔ git حفظ شده است. طبق مجوز:
 
 - هیچ تست واحدی اجرا نشده است.
 - هیچ نمونهٔ تصادفی performance تولید نشده است.
 - هیچ simulation، pilot یا evaluation اجرا نشده است.
-- هیچ تغییری در مخزن MarketZero یا evidence تاریخی انجام نشده است.
+- هیچ evidence تاریخی یا پروتکل فریزشده‌ای تغییر نکرده است. بنابر دستور مستقیم مالک، revision کد در مخزن برای بازبینی ثبت/push می‌شود؛ این override مالک بر ممنوعیت repository modification منتور است، اما هیچ مجوز اجرایی ایجاد نمی‌کند.
 - هیچ دادهٔ مالی، credential یا trading involvement وجود نداشته است.
 
 تنها بررسی‌های انجام‌شده، تحلیل ایستای syntax با `py_compile` و بررسی ایستای import/نام‌ها با `pyflakes` بوده است؛ هر دو بدون خروجی خطا بودند. این بررسی‌ها execution آزمایش یا تست محسوب نشده‌اند.
@@ -23,11 +23,15 @@
 - `src/noise_oracle.py`: قرارداد RNG با `NumPy PCG64DXSM` و نسخهٔ فریزشدهٔ `2.2.6`، نگاشت‌های عددی purpose/family/timing/cell/replicate/channel، ماتریس `12x4 float64`، دنبالهٔ eta در ترتیب درخواست audit، R و بازسازی provenance.
 - `src/policies.py`: فقط سیاست‌های مجاز فریزشده؛ هیچ مرجع حافظه‌ای یا سیاست مستثنی‌شده‌ای پیاده‌سازی نشده است.
 - `src/harness.py`: ساخت visible packet، اعتبارسنجی schema پیش از تماس با policy، ثبت action/feedback/audit، جداسازی policy action از applied action و fixture فساد behavioral control.
-- `src/evaluator.py`: ماتریس ارزیابی، coupled paired arms، contrastهای جفت‌شده، کنترل NSYM، noiseless geometric و validator-side provenance reconstruction.
+- `src/evaluator.py`: تولید raw evidence ماتریس ارزیابی، coupled paired arms، ثبت provenance واقعی پیام‌ها، کنترل NSYM، noiseless geometric و validator-side provenance reconstruction؛ contrast/CI در این ماژول و پیش از integrity ساخته نمی‌شود.
 - `src/integrity.py`: whitelist schema، ممنوعیت کلیدهای hidden/provenance/seed/RNG، کنترل بازسازی float64، tolerance گردکردن و comparator مسیرها.
-- `src/statistics.py`: قاعدهٔ دقیق `mean +/- 1.96*s_D/sqrt(n)` با `ddof=1`، direction/magnitude با `delta=0.25` و calibration حول `C*=1.5559808476` با `delta_cal=0.10`.
+- `src/statistical_rules.py`: قاعدهٔ دقیق `mean +/- 1.96*s_D/sqrt(n)` با `ddof=1`، direction/magnitude با `delta=0.25` و calibration حول `C*=1.5559808476` با `delta_cal=0.10`.
 - `src/artifacts.py`: تولید فرمت‌های خروجی قرارداد، history subsample، hash manifest بدون self-hash و finalization مشترک.
 - `src/runner.py`: تنها نقطهٔ اجرای صریح. import ماژول هیچ آزمایشی را اجرا نمی‌کند؛ `run_all` فقط با فراخوانی مستقیم و پس از مجوز اجرا قابل استفاده است.
+
+## ۲.۱ خلاصهٔ اصلاحات ممیزی R1
+
+نگاشت کامل شناسه‌های A-01 تا A-06 در `audit_r1_to_r2_change_report_fa.md` آمده است. مهم‌ترین تغییرها: گیت‌بندی integrity/calibration پیش از انتشار برچسب، provenance مستقل و کامل، جمع‌آوری هم‌زمان علت‌ها، قفل digest ورودی، مسیر output انحصاری، مقایسهٔ مستقیم مرز calibration در مقیاس C، و تفکیک زمان‌ها بر اساس policy/arm.
 
 ## ۳. تطابق‌های کلیدی قرارداد
 
@@ -50,8 +54,9 @@
 
 ### placebo و provenance
 
-- validator بازسازی مستقل eta و R را از stream identifiers انجام می‌دهد.
-- برای هر بازو، پیام recorded با reconstructed مقایسه می‌شود.
+- validator شناسهٔ کامل stream و draw index مورد انتظار را مستقل از مختصات قرارداد بازسازی می‌کند.
+- منشأ مصرف واقعی هر پیام informative/placebo و R به‌صورت evaluator-side ثبت و با شناسه‌های مستقل مقایسه می‌شود؛ `shared_eta` فرض نیست.
+- برای هر بازو، پیام recorded با reconstructed مقایسه می‌شود و پیام missing/duplicate به‌جای skip، fail است.
 - اختلاف `(Z_I-Z_P)-0.6*(s_m-R)` با tolerance مبتنی بر `8*epsilon64*max(...)` کنترل می‌شود.
 - NaN/nonfinite، eta provenance ناهماهنگ، R provenance ناقص یا residual خارج tolerance fail است.
 
@@ -62,7 +67,7 @@
 - clean coupled negative control: fixture بدون corruption نباید divergence ایجاد کند.
 - placebo provenance control: بازسازی جبری و provenance باید pass شود.
 - در performance rows نیز pre-differential-information invariance برای paired informative/placebo ثبت می‌شود.
-- raw episode scoring و paired cell differences به‌عنوان خروجی مکانیکی evaluator تولید می‌شوند، ولی reference table، contrast summary، geometric/oracle analysis، calibration و classification فقط پس از pass شدن کنترل‌های integrity نوشته می‌شوند؛ در غیر این صورت performance interpretation کاملاً skip می‌شود.
+- ابتدا raw episode/history/provenance/invariance evidence و همهٔ کنترل‌های integrity تکمیل می‌شوند و همهٔ علت‌های شکست هم‌زمان حفظ می‌شوند. فقط پس از `integrity=PASS` اختلاف‌ها، CIها و calibration از raw episodes ساخته می‌شوند. reference table، contrast summary، geometric/oracle analysis و برچسب‌های direction/magnitude فقط پس از `CALIBRATION-PASS` نوشته می‌شوند؛ در غیر این صورت performance interpretation کاملاً skip می‌شود.
 
 ## ۴. تعبیرهای عملیاتی غیرمؤثر بر نتیجهٔ علمی
 
@@ -75,7 +80,7 @@
 5. در noiseless geometric، epsilon/eta صفرِ fixture است و هیچ Monte Carlo یا performance replicate نیست؛ این همان استثنای noiseless فریزشده است.
 6. tie ordering در geometric از ترتیب قطعی جفت‌ها و global tie order پیروی می‌کند. در هشت حالت پایهٔ noiseless فریزشده tie مؤثر رخ نمی‌دهد.
 
-هیچ ابهام باقی‌مانده‌ای که بر نتیجهٔ confirmatory اثر بگذارد شناسایی نشد؛ بنابراین `MENTOR_DECISION_REQUIRED` جدیدی ایجاد نشده است. نکتهٔ documentary این است که متن byte-frozen preregistration همچنان status داخلیِ `FREEZE_CANDIDATE_NOT_FROZEN` را دارد، چون تغییر آن متن hash فریز را باطل می‌کرد؛ وضعیت freezing فقط از `prereg/freeze_manifest.json` با `status=FROZEN` و AUTH-001 اثبات می‌شود. runner این manifest را در کنار preregistration کپی و digest آن را در `source_lock.json` ثبت می‌کند.
+یک ابهام تفسیری ممیزی R1 همچنان عمداً حل‌نشده باقی است: مرز «استفاده از مشاهدهٔ placebo بی‌اطلاع» و «استفاده از اطلاعات متمایزکننده» با عنوان `MENTOR_DECISION_REQUIRED` معلق مانده و در R2 هیچ تعریف موفقیت جدیدی جایگزین نشده است. الزام نوع integer/null و تفکیک policy/arm اصلاح شده است. نکتهٔ documentary این است که متن byte-frozen preregistration همچنان status داخلیِ `FREEZE_CANDIDATE_NOT_FROZEN` را دارد، چون تغییر آن متن hash فریز را باطل می‌کرد؛ وضعیت freezing فقط از `prereg/freeze_manifest.json` با `status=FROZEN` و AUTH-001 اثبات می‌شود. runner این manifest را در کنار preregistration کپی و digest آن را در `source_lock.json` ثبت می‌کند.
 
 ## ۵. خروجی مورد انتظار هنگام اجرای آینده
 
@@ -100,7 +105,7 @@
 
 ## ۶. محدودیت‌های صادقانه
 
-- صحت implementation هنوز توسط mentor audit تأیید نشده است.
+- صحت implementation R2 هنوز توسط mentor audit تأیید نشده است؛ R1 رسماً `CHANGES_REQUIRED` بود.
 - هیچ execution evidence وجود ندارد، چون اجرای تست/آزمایش هنوز مجاز نیست.
 - این پیاده‌سازی هیچ ادعایی دربارهٔ هوشمندی، انتقال دانش، profitability یا توانایی MarketZero ایجاد نمی‌کند.
 - FMRB-4 همچنان `INCONCLUSIVE` است.

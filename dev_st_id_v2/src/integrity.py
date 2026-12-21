@@ -48,7 +48,7 @@ def _validate_dict_keys(obj: dict, allowed: set, context: str) -> None:
             raise SchemaViolation(f"unexpected key in {context}: {key}")
 
 
-def validate_visible_packet(packet: dict) -> None:
+def validate_visible_packet(packet: dict, *, expected_audit_delay: int | None = None) -> None:
     if not isinstance(packet, dict):
         raise SchemaViolation("visible packet must be a dictionary")
     _validate_dict_keys(packet, ALLOWED_PACKET_KEYS, "packet")
@@ -85,6 +85,8 @@ def validate_visible_packet(packet: dict) -> None:
         if not 0 <= item["time"] < decision_time or item["time"] <= previous_action_time:
             raise SchemaViolation("action history must be strictly increasing and precede decision_time")
         previous_action_time = item["time"]
+    action_by_time = {item["time"]: item["action"] for item in packet.get("actions", [])}
+    feedback_by_action_time = {}
     for item in packet.get("feedback", []):
         _validate_dict_keys(item, ALLOWED_FEEDBACK_KEYS, "feedback[]")
         if set(item) != ALLOWED_FEEDBACK_KEYS:
@@ -97,6 +99,21 @@ def validate_visible_packet(packet: dict) -> None:
             raise SchemaViolation("feedback timing violates the one-step arrival contract")
         if item["arrival_time"] > decision_time:
             raise SchemaViolation("unarrived feedback is not legal visible history")
+        if item["action_time"] in feedback_by_action_time:
+            raise SchemaViolation("duplicate feedback message for one action")
+        if action_by_time.get(item["action_time"]) != item["action"]:
+            raise SchemaViolation("feedback message lacks the corresponding recorded ordinary action")
+        feedback_by_action_time[item["action_time"]] = True
+    for action_time, action in action_by_time.items():
+        if action in ORDINARY_ACTIONS and action_time + 1 <= decision_time and action_time not in feedback_by_action_time:
+            raise SchemaViolation("arrived feedback is missing from visible history")
+    audit_request_actions = {}
+    for item in packet.get("actions", []):
+        if item["action"] == "D12":
+            if item["time"] in audit_request_actions:
+                raise SchemaViolation("duplicate audit-request action time in visible history")
+            audit_request_actions[item["time"]] = True
+    seen_audit_requests = set()
     for item in packet.get("audits", []):
         _validate_dict_keys(item, ALLOWED_AUDIT_KEYS, "audits[]")
         if set(item) != ALLOWED_AUDIT_KEYS:
@@ -107,6 +124,16 @@ def validate_visible_packet(packet: dict) -> None:
             raise SchemaViolation("audit request/arrival timing is invalid")
         if item["arrival_time"] > decision_time:
             raise SchemaViolation("unarrived audit message is not legal visible history")
+        if item["request_time"] not in audit_request_actions:
+            raise SchemaViolation("audit message lacks the corresponding D12 request action")
+        if item["request_time"] in seen_audit_requests:
+            raise SchemaViolation("duplicate audit message for one request")
+        delay = item["arrival_time"] - item["request_time"]
+        if delay not in {3, 6, 12}:
+            raise SchemaViolation("audit delay is not one of the frozen target/slow/late delays")
+        if expected_audit_delay is not None and delay != expected_audit_delay:
+            raise SchemaViolation("audit delay differs from the active row timing contract")
+        seen_audit_requests.add(item["request_time"])
 
 
 def finite_float(value: float) -> bool:
@@ -124,14 +151,15 @@ def validate_placebo_pair(
     z_placebo: float,
     s_m: int,
     placebo_r: int,
-    shared_eta: bool,
     eta_provenance_informative: dict,
     eta_provenance_placebo: dict,
     r_provenance: dict,
+    expected_eta_provenance: dict,
+    expected_r_provenance: dict,
     reconstructed_z_informative: float | None = None,
     reconstructed_z_placebo: float | None = None,
 ) -> Tuple[bool, Dict[str, float]]:
-    """Validator-only provenance, reconstruction and float64 residual control."""
+    """Validator-only independent provenance, reconstruction and residual control."""
     details = {}
     if s_m not in {-1, 1} or placebo_r not in {-1, 1}:
         return False, {"reason": 0.0}
@@ -142,37 +170,43 @@ def validate_placebo_pair(
         values.append(reconstructed_z_placebo)
     if not all(finite_float(x) for x in values):
         return False, {"reason": 1.0}
-    if not shared_eta:
-        return False, {"reason": 2.0}
+
+    provenance_items = {
+        "eta_informative": eta_provenance_informative,
+        "eta_placebo": eta_provenance_placebo,
+        "r": r_provenance,
+        "expected_eta": expected_eta_provenance,
+        "expected_r": expected_r_provenance,
+    }
+    for name, prov in provenance_items.items():
+        if not isinstance(prov, dict) or set(prov) != {"stream_id", "draw_index"}:
+            return False, {"reason": 2.0, "provenance_item": name}
+        if not isinstance(prov["stream_id"], str) or not isinstance(prov["draw_index"], int) or prov["draw_index"] < 0:
+            return False, {"reason": 2.1, "provenance_item": name}
+
     if eta_provenance_informative != eta_provenance_placebo:
         return False, {"reason": 3.0}
-    if set(eta_provenance_informative) != {"stream_id", "draw_index"}:
+    if eta_provenance_informative != expected_eta_provenance:
         return False, {"reason": 3.1}
-    if set(r_provenance) != {"stream_id", "draw_index"}:
+    if r_provenance != expected_r_provenance:
         return False, {"reason": 4.0}
-    if not str(eta_provenance_informative["stream_id"]).endswith("/channel2"):
-        return False, {"reason": 3.2}
-    if not str(r_provenance["stream_id"]).endswith("/channel3"):
-        return False, {"reason": 4.1}
-    if not isinstance(eta_provenance_informative["draw_index"], int) or eta_provenance_informative["draw_index"] < 0:
-        return False, {"reason": 3.3}
-    if not isinstance(r_provenance["draw_index"], int) or r_provenance["draw_index"] < 0:
-        return False, {"reason": 4.2}
+    details["actual_eta_stream_id"] = eta_provenance_informative["stream_id"]
+    details["actual_r_stream_id"] = r_provenance["stream_id"]
 
-    if reconstructed_z_informative is not None:
-        ri = abs(z_informative - reconstructed_z_informative)
-        ti = float_tolerance(z_informative, reconstructed_z_informative)
-        details["reconstruction_residual_informative"] = ri
-        details["reconstruction_tolerance_informative"] = ti
-        if ri > ti:
-            return False, {**details, "reason": 5.0}
-    if reconstructed_z_placebo is not None:
-        rp = abs(z_placebo - reconstructed_z_placebo)
-        tp = float_tolerance(z_placebo, reconstructed_z_placebo)
-        details["reconstruction_residual_placebo"] = rp
-        details["reconstruction_tolerance_placebo"] = tp
-        if rp > tp:
-            return False, {**details, "reason": 6.0}
+    if reconstructed_z_informative is None or reconstructed_z_placebo is None:
+        return False, {**details, "reason": 5.0}
+    ri = abs(z_informative - reconstructed_z_informative)
+    ti = float_tolerance(z_informative, reconstructed_z_informative)
+    details["reconstruction_residual_informative"] = ri
+    details["reconstruction_tolerance_informative"] = ti
+    if ri > ti:
+        return False, {**details, "reason": 5.1}
+    rp = abs(z_placebo - reconstructed_z_placebo)
+    tp = float_tolerance(z_placebo, reconstructed_z_placebo)
+    details["reconstruction_residual_placebo"] = rp
+    details["reconstruction_tolerance_placebo"] = tp
+    if rp > tp:
+        return False, {**details, "reason": 5.2}
 
     expected_delta = 0.6 * (s_m - placebo_r)
     residual = abs((z_informative - z_placebo) - expected_delta)

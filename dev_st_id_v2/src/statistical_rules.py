@@ -63,13 +63,15 @@ def calibration_decision(
     *, c_hat: float, ci_low: float, ci_high: float,
     c_star: float = C_STAR, delta_cal: float = DELTA_CAL,
 ) -> dict:
-    """Exact frozen calibration decision around the analytical target C*."""
+    """Exact frozen calibration decision using direct C-scale boundaries."""
+    lower_boundary = c_star - delta_cal
+    upper_boundary = c_star + delta_cal
     e_hat = c_hat - c_star
     e_low = ci_low - c_star
     e_high = ci_high - c_star
-    if e_high < -delta_cal or e_low > delta_cal:
+    if ci_high < lower_boundary or ci_low > upper_boundary:
         status = "CALIBRATION-FAIL"
-    elif -delta_cal < e_low and e_high < delta_cal:
+    elif ci_low > lower_boundary and ci_high < upper_boundary:
         status = "CALIBRATION-PASS"
     else:
         status = "CALIBRATION-UNCERTAIN"

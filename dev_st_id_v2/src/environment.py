@@ -121,6 +121,10 @@ class AuditMessage:
     arrival_time: int
     z: float
     audit_channel: str
+    eta_stream_id: str | None = None
+    eta_draw_index: int | None = None
+    r_stream_id: str | None = None
+    r_draw_index: int | None = None
 
 
 @dataclass(frozen=True)

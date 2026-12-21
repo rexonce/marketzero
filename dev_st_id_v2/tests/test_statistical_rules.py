@@ -1,4 +1,4 @@
-from statistics import (
+from statistical_rules import (
     calibration_decision,
     classify_direction,
     classify_practical_magnitude,
@@ -22,10 +22,17 @@ def test_magnitude_classification_exact_labels():
 
 
 def test_calibration_exact_boundaries_are_uncertain():
-    assert calibration_decision(c_hat=1.5559808476, ci_low=1.47, ci_high=1.64)["status"] == "CALIBRATION-PASS"
-    assert calibration_decision(c_hat=1.5559808476, ci_low=1.44, ci_high=1.64)["status"] == "CALIBRATION-UNCERTAIN"
-    assert calibration_decision(c_hat=1.8, ci_low=1.7, ci_high=1.9)["status"] == "CALIBRATION-FAIL"
-    assert calibration_decision(c_hat=1.2, ci_low=1.1, ci_high=1.3)["status"] == "CALIBRATION-FAIL"
+    c_star = 1.5559808476
+    lower = c_star - 0.10
+    upper = c_star + 0.10
+    eps = 1e-12
+    assert calibration_decision(c_hat=c_star, ci_low=lower + eps, ci_high=upper - eps)["status"] == "CALIBRATION-PASS"
+    assert calibration_decision(c_hat=c_star, ci_low=lower, ci_high=upper - eps)["status"] == "CALIBRATION-UNCERTAIN"
+    assert calibration_decision(c_hat=c_star, ci_low=lower + eps, ci_high=upper)["status"] == "CALIBRATION-UNCERTAIN"
+    assert calibration_decision(c_hat=c_star, ci_low=lower - eps, ci_high=upper - eps)["status"] == "CALIBRATION-FAIL"
+    assert calibration_decision(c_hat=c_star, ci_low=lower + eps, ci_high=upper + eps)["status"] == "CALIBRATION-FAIL"
+    assert calibration_decision(c_hat=c_star, ci_low=lower - eps, ci_high=lower - eps)["status"] == "CALIBRATION-FAIL"
+    assert calibration_decision(c_hat=c_star, ci_low=upper + eps, ci_high=upper + 2 * eps)["status"] == "CALIBRATION-FAIL"
 
 
 def test_paired_summary_uses_frozen_normal_form():
