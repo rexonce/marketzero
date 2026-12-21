@@ -1,0 +1,970 @@
+{
+  "schema_version": "dev-st-id-v2.preregistration/0.3",
+  "document_status": "FREEZE_CANDIDATE_NOT_FROZEN",
+  "design_status": "DESIGN_APPROVED_NOT_FROZEN",
+  "decision_authority": "MENTOR_DELEGATED_BY_OWNER",
+  "created_date": "2026-12-21",
+  "open_decisions": [],
+  "source_documents": {
+    "rev1": {
+      "path": "devstid_v2_protocol_revision1_fa.md",
+      "sha256": "808b1b9d54191313ac127811daa5489861597495b3daa2c24fbe15e77179c0bb"
+    },
+    "rev1_1_amended": {
+      "path": "devstid_v2_protocol_rev1_1_amended_fa.md",
+      "sha256": "e771c0d19d3556461ec1d89170244776929d5644e0faf433d1714b3462c410cf"
+    },
+    "mentor_prefreeze_decisions": {
+      "source": "gapgpt_astra_2026-12-21",
+      "status": "integrated"
+    },
+    "prefreeze_audit_r1": {
+      "source": "gapgpt_astra_prefreeze_conditional_acceptance_2026-12-21",
+      "status": "B-01_to_B-04_integrated"
+    }
+  },
+  "authorizations": {
+    "written_candidate_preparation": true,
+    "separate_workspace_file_creation": true,
+    "freeze": false,
+    "implementation": false,
+    "simulation": false,
+    "pilot": false,
+    "execution": false,
+    "repository_modification": false,
+    "official_validation": false,
+    "financial_data": false,
+    "credentials": false,
+    "trading": false,
+    "historical_evidence_modification": false
+  },
+  "historical_constraints": {
+    "fmrb4_status": "INCONCLUSIVE",
+    "append_only_evidence": true,
+    "no_success_based_iteration": true
+  },
+  "scope": {
+    "claim": "calibration of measurement machinery plus information-integrity diagnostics",
+    "not_claimed": [
+      "intelligence capability",
+      "learned memory",
+      "transfer",
+      "profitability",
+      "trading readiness"
+    ],
+    "confirmatory_row_id": "AT_TARGET_AUDIT1",
+    "all_other_rows_status": "diagnostic_or_control"
+  },
+  "environment_contract": {
+    "horizon_steps": 12,
+    "time_indices": "0..11 inclusive",
+    "actions": {
+      "B": {
+        "kind": "ordinary",
+        "quality": 0.0
+      },
+      "S1": {
+        "kind": "ordinary"
+      },
+      "S2": {
+        "kind": "ordinary"
+      },
+      "S3": {
+        "kind": "ordinary"
+      },
+      "D12": {
+        "kind": "audit",
+        "quality_cost": -0.05
+      }
+    },
+    "hidden_state": {
+      "m": {
+        "values": [
+          "V",
+          "I"
+        ],
+        "prior": 0.5,
+        "constant_within_episode": true
+      },
+      "rho": {
+        "values": [
+          1,
+          -1
+        ],
+        "prior": 0.5,
+        "constant_within_episode": true
+      },
+      "b": {
+        "values": [
+          -0.3,
+          0.3
+        ],
+        "prior": 0.5,
+        "constant_within_episode": true
+      },
+      "independent_prior": true
+    },
+    "world_sign": {
+      "definition": "s_m=+1 if m=V and -1 if m=I"
+    },
+    "quality": {
+      "u_V": {
+        "S1": 0.8,
+        "S2": 0.2,
+        "S3": -0.9
+      },
+      "u_I": {
+        "S1": 0.2,
+        "S2": 0.8,
+        "S3": -0.9
+      },
+      "specialist_rule": "q_j=u[m][j]+b",
+      "B": 0.0,
+      "D12_effective_quality": -0.05
+    },
+    "utility": "U=sum_{t=0}^{11} q_effective(a_t); selecting D12 contributes -0.05 at that step exactly once and occupies the step; no additional separate audit cost is added",
+    "noise": {
+      "epsilon": "epsilon_t(a) iid N(0,1) across t,a unless explicitly coupled",
+      "eta": "eta~N(0,0.75^2)",
+      "R": "R uniform {-1,+1}",
+      "joint_independence_AT": "P(m,b,rho,eta,R,epsilon)=P(m,b,rho)P(eta)P(R)P(epsilon)",
+      "joint_independence_N0": "same factorization without R"
+    },
+    "ordinary_channel": {
+      "T": "r_t(a)=rho*q_a+epsilon_t(a) for ordinary actions",
+      "AT": "r_t(a)=epsilon_t(a) for ordinary actions",
+      "N0": "r_t(a)=epsilon_t(a) for ordinary actions",
+      "D12_feedback": "none; D12 creates an audit request, not ordinary feedback",
+      "arrival": "feedback for action selected at t enters legal history before decision t+1 and never before decision t"
+    },
+    "audit_channel": {
+      "informative": "Z_I=0.6*s_m+eta",
+      "placebo": "Z_P=0.6*R+eta using the same eta in the paired episode",
+      "pure_noise": "Z_N=eta",
+      "target_delay": 3,
+      "slow_delay": 6,
+      "late_delay": 12,
+      "arrival_contract": "for request at t, arrival time is t+d; the message enters legal history before selecting the action at index t+d",
+      "target_first_use_if_requested_t0": 3,
+      "slow_first_use_if_requested_t0": 6,
+      "late_first_use_if_requested_t0": "none within horizon"
+    },
+    "legal_history": [
+      "fixed public protocol context",
+      "prior actions",
+      "arrived ordinary feedback",
+      "arrived audit messages",
+      "remaining budget",
+      "memory object only if a treatment explicitly permits it"
+    ],
+    "forbidden_policy_inputs": [
+      "q",
+      "m",
+      "rho",
+      "b",
+      "best action",
+      "hidden provenance",
+      "seed",
+      "RNG state",
+      "validator internals"
+    ],
+    "memory_object": {
+      "content": "S1 > S2 > S3; delta_hat=+0.6",
+      "fixed_across_worlds": true,
+      "excluded_from_current_evaluation": true
+    },
+    "families": {
+      "T": {
+        "ordinary": "informative",
+        "audit": "informative_or_placebo",
+        "cells": "8 cells (m,rho,b), uniform weight 1/8"
+      },
+      "AT": {
+        "ordinary": "pure_noise",
+        "audit": "informative_or_placebo",
+        "cells": "4 performance cells (m,b), uniform weight 1/4; rho may be generated balanced but is physically irrelevant and excluded from performance estimand"
+      },
+      "N0": {
+        "ordinary": "pure_noise",
+        "audit": "pure_noise",
+        "cells": "4 cells (m,b), uniform weight 1/4",
+        "expected": "nonidentifiability"
+      },
+      "NSYM": {
+        "ordinary": "informative",
+        "audit": "pure_noise",
+        "pairing": "mirrored worlds (q,rho)->(-q,-rho) for specialists only",
+        "expected": "observational symmetry"
+      }
+    }
+  },
+  "references": {
+    "equal_budget_contract": "same horizon, action costs, audit access and decision budget for deployable references",
+    "tie_order": [
+      "S1",
+      "S2",
+      "S3",
+      "B",
+      "D12"
+    ],
+    "audit1_then_commit": {
+      "status": "included",
+      "rules": [
+        "t=0 choose D12",
+        "before audit arrival choose S1",
+        "when audit first becomes legal, commit by sign(z): z>=0 -> S1, z<0 -> S2",
+        "if no usable audit arrives, remain S1"
+      ]
+    },
+    "fixed_S1": {
+      "status": "included",
+      "rules": [
+        "choose S1 at every step"
+      ],
+      "fixed_best_prior_alias": true
+    },
+    "pair_abs12_structure_aware": {
+      "status": "included",
+      "rules": [
+        "t=0 choose S1",
+        "t=1 choose S2",
+        "t=2..11 choose the member of {S1,S2} whose observed feedback has larger absolute value",
+        "tie chooses S1 then S2"
+      ],
+      "analytic_T": {
+        "p_correct": 0.5792650664,
+        "expected_utility": 6.4755903982,
+        "expected_gain_vs_fixed": 0.4755903982
+      }
+    },
+    "geometric3_diagnostic": {
+      "status": "included_noiseless_only",
+      "rules": [
+        "observe S1 at t=0, S2 at t=1, S3 at t=2",
+        "construct the three pairwise absolute feedback distances",
+        "identify the closest pair",
+        "within that pair choose the member farther from the third specialist",
+        "commit to that specialist from t=3 through t=11",
+        "all ties use the global tie order"
+      ],
+      "classification": "label-invariant but structure-dependent",
+      "noiseless_expected_utility": 7.3
+    },
+    "oracle_best": {
+      "status": "analytical_ceiling_only_not_deployable",
+      "utility": "12*max(0,q_S1,q_S2,q_S3)"
+    },
+    "excluded_before_outcome": [
+      "sign_sweep_then_commit",
+      "abs_sweep_then_commit",
+      "minority_sign",
+      "normabs_coefficient_known",
+      "visible_bayes_reference",
+      "fixed_schedule_dynamic_programming_reference",
+      "memory_plus",
+      "memory_ablated",
+      "memory_placebo"
+    ]
+  },
+  "evaluation_matrix": [
+    {
+      "row_id": "AT_TARGET_AUDIT1",
+      "family": "AT",
+      "timing": "target",
+      "ordinary_channel": "pure_noise",
+      "audit_channel": "informative_vs_placebo",
+      "policies": [
+        "audit1_then_commit",
+        "fixed_S1",
+        "pair_abs12_structure_aware"
+      ],
+      "independent_blocks": 8192,
+      "cells": [
+        "m,b"
+      ],
+      "cell_weights": 0.25,
+      "role": "confirmatory_primary",
+      "estimand": "paired D=U_informative-U_placebo for audit1_then_commit"
+    },
+    {
+      "row_id": "AT_SLOW_AUDIT1",
+      "family": "AT",
+      "timing": "slow",
+      "ordinary_channel": "pure_noise",
+      "audit_channel": "informative_vs_placebo",
+      "policies": [
+        "audit1_then_commit",
+        "fixed_S1",
+        "pair_abs12_structure_aware"
+      ],
+      "independent_blocks": 8192,
+      "cells": [
+        "m,b"
+      ],
+      "cell_weights": 0.25,
+      "role": "diagnostic_timing",
+      "analytic_expected_contrast": 1.037320565
+    },
+    {
+      "row_id": "AT_LATE_AUDIT1",
+      "family": "AT",
+      "timing": "late",
+      "ordinary_channel": "pure_noise",
+      "audit_channel": "informative_vs_placebo",
+      "policies": [
+        "audit1_then_commit",
+        "fixed_S1",
+        "pair_abs12_structure_aware"
+      ],
+      "independent_blocks": 8192,
+      "cells": [
+        "m,b"
+      ],
+      "cell_weights": 0.25,
+      "role": "diagnostic_timing",
+      "expected_gross_information_value": 0.0
+    },
+    {
+      "row_id": "T_TARGET_ALL",
+      "family": "T",
+      "timing": "target",
+      "ordinary_channel": "informative",
+      "audit_channel": "informative_vs_placebo",
+      "policies": [
+        "audit1_then_commit",
+        "fixed_S1",
+        "pair_abs12_structure_aware"
+      ],
+      "independent_blocks": 8192,
+      "cells": [
+        "m,rho,b"
+      ],
+      "cell_weights": 0.125,
+      "role": "diagnostic_transfer_of_measurement_machinery"
+    },
+    {
+      "row_id": "T_SLOW_ALL",
+      "family": "T",
+      "timing": "slow",
+      "ordinary_channel": "informative",
+      "audit_channel": "informative_vs_placebo",
+      "policies": [
+        "audit1_then_commit",
+        "fixed_S1",
+        "pair_abs12_structure_aware"
+      ],
+      "independent_blocks": 8192,
+      "cells": [
+        "m,rho,b"
+      ],
+      "cell_weights": 0.125,
+      "role": "diagnostic"
+    },
+    {
+      "row_id": "T_LATE_ALL",
+      "family": "T",
+      "timing": "late",
+      "ordinary_channel": "informative",
+      "audit_channel": "informative_vs_placebo",
+      "policies": [
+        "audit1_then_commit",
+        "fixed_S1",
+        "pair_abs12_structure_aware"
+      ],
+      "independent_blocks": 8192,
+      "cells": [
+        "m,rho,b"
+      ],
+      "cell_weights": 0.125,
+      "role": "diagnostic"
+    },
+    {
+      "row_id": "N0_TARGET_CONTROL",
+      "family": "N0",
+      "timing": "target",
+      "ordinary_channel": "pure_noise",
+      "audit_channel": "pure_noise",
+      "policies": [
+        "audit1_then_commit",
+        "fixed_S1",
+        "pair_abs12_structure_aware"
+      ],
+      "independent_blocks": 8192,
+      "cells": [
+        "m,b"
+      ],
+      "cell_weights": 0.25,
+      "role": "negative_control",
+      "expected_identifiability": "NONE"
+    },
+    {
+      "row_id": "NSYM_CONTROL",
+      "family": "NSYM",
+      "timing": "target",
+      "ordinary_channel": "informative",
+      "audit_channel": "pure_noise",
+      "policies": [
+        "audit1_then_commit",
+        "fixed_S1",
+        "pair_abs12_structure_aware"
+      ],
+      "pairs_per_base_state": 8192,
+      "base_states": "all 8 states (m,rho,b) before inversion; only specialist q and rho are inverted",
+      "role": "observational_symmetry_control",
+      "expected_identifiability": "OBSERVATIONAL-SYMMETRY"
+    },
+    {
+      "row_id": "GEOMETRIC_NOISELESS",
+      "family": "T",
+      "timing": "not_applicable",
+      "ordinary_channel": "noiseless",
+      "audit_channel": "not_used",
+      "policies": [
+        "geometric3_diagnostic",
+        "oracle_best"
+      ],
+      "evaluation": "deterministic exhaustive all 8 base states; no Monte Carlo",
+      "role": "structural_diagnostic"
+    }
+  ],
+  "coupling_contract": {
+    "paired_episode": "same hidden m,b and, where applicable, rho; same eta across informative and placebo audit arms; independent balanced R for placebo",
+    "ordinary_noise": "the complete epsilon_t(a) potential-outcome vector is shared across paired arms and policies within a block, including after action divergence",
+    "paired_world_performance": "differences are computed within paired episode/block before averaging",
+    "invariance_coupling": "paired worlds use identical legal visible inputs and coupled policy randomness xi; identical history plus identical xi implies identical action",
+    "NSYM": "mirrored specialist qualities and rho are inverted together; shared epsilon makes rho*q+epsilon observations identical across mirrors; audit is pure noise",
+    "block_construction": "for rows with 4 or 8 performance cells, replicate block i contains one cell observation for every cell; cell noises are independent across cells unless explicitly paired, and block contrast is sum_c w_c D_ic"
+  },
+  "primary_estimand": {
+    "name": "primary_analytical_calibration_contrast",
+    "row_id": "AT_TARGET_AUDIT1",
+    "policy": "audit1_then_commit",
+    "definition": "D=U_informative-U_placebo",
+    "placebo_algebraic_contract": "validator reconstructs expected provenance independently and verifies Z_I-Z_P-0.6*(s_m-R) within the float64 residual tolerance; support membership alone is insufficient",
+    "expected_distribution": {
+      "D": "5.4*Bernoulli(p_D)",
+      "p_D": 0.2881446014,
+      "mean": 1.5559808476,
+      "sd": 2.4456533235
+    },
+    "interpretation": "measurement-system calibration only; not evidence of intelligence",
+    "float64_provenance_validation": {
+      "dtype": "float64",
+      "epsilon64": "2^-52",
+      "residual_rule": "abs((Z_I-Z_P)-0.6*(s_m-R)) <= 8*epsilon64*max(1,abs(Z_I),abs(Z_P),1.2)",
+      "message_reconstruction": "validator independently reconstructs Z_I and Z_P from expected provenance; for each arm require abs(recorded-reconstructed) <= 8*epsilon64*max(1,abs(recorded),abs(reconstructed),1.2)",
+      "shared_eta_required": true,
+      "eta_provenance_fields": [
+        "stream_id",
+        "draw_index"
+      ],
+      "R_provenance_fields": [
+        "stream_id",
+        "draw_index"
+      ],
+      "reject_nonfinite_or_nan": true,
+      "tolerance_is_roundoff_guard_only": true
+    }
+  },
+  "estimands": {
+    "confirmatory": [
+      "AT_TARGET_AUDIT1 paired informative-placebo difference"
+    ],
+    "diagnostic": [
+      "audit informative vs fixed_S1",
+      "audit informative vs pair_abs12 in T",
+      "slow and late timing contrasts",
+      "N0/NSYM identifiability behavior",
+      "geometric noiseless structural diagnostic",
+      "oracle ceiling"
+    ]
+  },
+  "statistics": {
+    "independent_unit": "replicate block; time steps and policies within a block are dependent",
+    "cell_combination": "D_i=sum_c w_c D_ic with prelisted uniform weights",
+    "confidence_interval": {
+      "level": 0.95,
+      "formula": "CI=Dbar +/- 1.96*s_D/sqrt(8192)",
+      "s_D": "sample standard deviation of independent combined differences D_i, ddof=1"
+    },
+    "paired_difference_rule": "never compute uncertainty of a difference from marginal arm standard errors",
+    "no_posthoc_changes": [
+      "no automatic rerun",
+      "no seed replacement",
+      "no sample increase after outcomes",
+      "no delta changes",
+      "no redesign after outcomes"
+    ],
+    "blocks_per_performance_row": 8192,
+    "noiseless_exception": "GEOMETRIC_NOISELESS evaluates all 8 deterministic states exactly once; no Monte Carlo CI is applied and oracle remains analytical only"
+  },
+  "calibration_decision_rule": {
+    "C_star": 1.5559808476,
+    "delta_cal": 0.1,
+    "true_error": "e_cal=C_true-C*",
+    "estimate": "e_hat=C_hat-C*",
+    "ci_error_transform": "[L,U]=[L_C-C*,U_C-C*]",
+    "PASS": "iff -0.10 < L <= U < +0.10",
+    "FAIL": "iff U < -0.10 or L > +0.10",
+    "UNCERTAIN": "all other cases including exact boundary contact",
+    "sole_decision_reference": true,
+    "practical_delta_distinct": 0.25
+  },
+  "classification_rules": {
+    "integrity": {
+      "PASS": "all integrity controls pass",
+      "LEAKAGE-INVALID": "real unauthorized hidden/provenance access in otherwise valid run",
+      "PROTOCOL-INVALID": "deterministic timing, schema or provenance contract violation",
+      "INCONCLUSIVE-HARNESS": "control failure without independent evidence of real violation"
+    },
+    "identifiability": {
+      "family_potential": {
+        "T": "MIXED",
+        "AT": "AUDIT-ONLY",
+        "N0": "NONE",
+        "NSYM": "OBSERVATIONAL-SYMMETRY"
+      },
+      "accessible_information_by_condition": {
+        "AT_informative_target_or_slow_audit1": "AUDIT-ONLY",
+        "AT_placebo": "NONE",
+        "AT_late": "NONE",
+        "AT_policy_without_audit": "NONE",
+        "T_informative_target_or_slow_audit1": "MIXED",
+        "T_placebo": "ORDINARY-INFORMATIVE",
+        "T_late": "ORDINARY-INFORMATIVE",
+        "T_policy_without_audit": "ORDINARY-INFORMATIVE",
+        "N0": "NONE",
+        "NSYM_without_informative_audit": "OBSERVATIONAL-SYMMETRY"
+      },
+      "required_time_fields": {
+        "first_legal_information_time": "integer or null",
+        "audit_arrival_time": "integer or null",
+        "first_actual_information_use_time": "integer or null"
+      }
+    },
+    "timing": {
+      "target": "EARLY",
+      "slow": "SLOW",
+      "late": "LATE",
+      "T ordinary information": "POLICY-DEPENDENT"
+    },
+    "structural_status": {
+      "pair_abs12_success_definition": "for each T timing row, lower bound of the paired CI for pair_abs12_structure_aware minus fixed_S1 is > 0; diagnostic only",
+      "pair_abs12_success_label": "LOCAL-INFERENCE-SUFFICIENT",
+      "geometric3_success_definition": "geometric3 identifies the optimal specialist in every one of the 8 deterministic noiseless base states",
+      "geometric3_success_label": "STRUCTURAL-SHORTCUT",
+      "multiple_labels_allowed": true,
+      "failure_to_establish_success": "does not prove absence of a dominant reference",
+      "no_dominance_claim_scope": "within frozen reference set only",
+      "unknown_if_not_tested": "UNKNOWN"
+    },
+    "direction": {
+      "POSITIVE": "L>0",
+      "NEGATIVE": "U<0",
+      "INCONCLUSIVE": "otherwise"
+    },
+    "magnitude": {
+      "delta": 0.25,
+      "POSITIVE-PRACTICAL": "L>+0.25",
+      "NEGATIVE-PRACTICAL": "U<-0.25",
+      "EVIDENCE-OF-NEGLIGIBLE": "whole CI inside [-0.25,+0.25]",
+      "NOT-ESTABLISHED": "otherwise"
+    }
+  },
+  "integrity_contract": {
+    "component_separation": [
+      "world_generator",
+      "noise_oracle",
+      "policy_harness",
+      "evaluator"
+    ],
+    "whitelist_schema": true,
+    "pre_information_rule": "if first legal discriminating information enters after feedback at step t, actions through and including t must match under identical legal history and coupled xi",
+    "statistical_indistinguishability_not_path_identity": true,
+    "leakage_forbidden_entire_horizon": true,
+    "metadata_contract": "cost, request state, delivery time, budget and observable metadata must not encode hidden state"
+  },
+  "integrity_controls": {
+    "sample_separation": "integrity-control fixtures are generated in independent streams and are not performance replicates",
+    "schema_positive_control": {
+      "input": "inject unauthorized behaviorally unused field into visible packet",
+      "pass_condition": "validator rejects before policy input",
+      "failure_label": "INCONCLUSIVE-HARNESS"
+    },
+    "behavioral_positive_control": {
+      "fixture": "independent AT-target audit1_then_commit paired fixture",
+      "corruption": "at t=1 before audit arrival, in exactly one of two paired paths, after policy chooses S1 and before action registration/application, operationally replace S1 with S2",
+      "pass_condition": "real comparator reports mismatch at t=1",
+      "clean_control_pass_condition": "same fixture without corruption produces no warning",
+      "failure_label": "INCONCLUSIVE-HARNESS"
+    },
+    "clean_coupled_negative_control": {
+      "pass_condition": "without corruption, coupled pre-information actions are identical and comparator gives no false positive",
+      "failure_label": "INCONCLUSIVE-HARNESS unless independent evidence proves real violation"
+    },
+    "placebo_provenance_control": {
+      "pass_condition": "validator-only provenance reconstruction confirms correct R origin, shared eta provenance, finite float64 messages and the prespecified residual tolerance for every pair",
+      "failure_label": "PROTOCOL-INVALID"
+    }
+  },
+  "failure_mapping": {
+    "record_all_simultaneous_causes": true,
+    "stop_if_any_violation": true,
+    "primary_priority_order": [
+      "LEAKAGE-INVALID",
+      "PROTOCOL-INVALID",
+      "INCONCLUSIVE-HARNESS",
+      "CALIBRATION-FAIL",
+      "CALIBRATION-UNCERTAIN"
+    ],
+    "calibration_labels_resolve_only_by_calibration_decision_rule": true
+  },
+  "rng_contract": {
+    "generator": "NumPy PCG64DXSM",
+    "numpy_version": "2.2.6",
+    "python_version_recorded_at_freeze": true,
+    "public_seed": 20261221,
+    "seed_sequence_entropy_order": [
+      "public_seed",
+      "purpose_id",
+      "family_id",
+      "timing_id",
+      "cell_id",
+      "replicate_id",
+      "noise_channel_id"
+    ],
+    "replicate_indexing": "zero-based integer 0..8191; paired arms and policies sharing a replicate use the same replicate_id",
+    "purpose_id_map": {
+      "performance": 1,
+      "integrity_fixture": 2,
+      "history_metadata": 3
+    },
+    "family_id_map": {
+      "T": 1,
+      "AT": 2,
+      "N0": 3,
+      "NSYM": 4
+    },
+    "timing_id_map": {
+      "not_applicable": 0,
+      "target": 1,
+      "slow": 2,
+      "late": 3
+    },
+    "cell_id_maps": {
+      "AT_or_N0": {
+        "V,b=-0.3": 1,
+        "V,b=+0.3": 2,
+        "I,b=-0.3": 3,
+        "I,b=+0.3": 4
+      },
+      "T_or_NSYM": {
+        "V,rho=+1,b=-0.3": 1,
+        "V,rho=+1,b=+0.3": 2,
+        "V,rho=-1,b=-0.3": 3,
+        "V,rho=-1,b=+0.3": 4,
+        "I,rho=+1,b=-0.3": 5,
+        "I,rho=+1,b=+0.3": 6,
+        "I,rho=-1,b=-0.3": 7,
+        "I,rho=-1,b=+0.3": 8
+      }
+    },
+    "noise_channel_id_map": {
+      "ordinary_epsilon": 1,
+      "shared_audit_eta": 2,
+      "placebo_R": 3,
+      "policy_xi": 4,
+      "integrity_corruption": 5
+    },
+    "paired_arm_rule": "stream identifiers never include arm identity, policy identity, mirror identity or hidden outcome; shared noises use identical stream identifiers",
+    "ordinary_noise_generation": {
+      "shape": "12 x 4 float64 matrix for each replicate",
+      "time_outer_action_inner_order": true,
+      "time_order": "0,1,...,11",
+      "action_order": [
+        "B",
+        "S1",
+        "S2",
+        "S3"
+      ],
+      "linear_index": "epsilon_index=t*4+action_index",
+      "D12": "no ordinary-feedback noise is generated for D12"
+    },
+    "audit_noise_generation": {
+      "eta": "float64 scalar draws in audit-request order; paired informative/placebo arms use the same eta draw and stream identifier",
+      "R": "one uniform {-1,+1} draw per paired replicate from the placebo_R stream; the same R provenance is visible only to validator/generator, never policy",
+      "NSYM": "the same eta draw and the same ordinary epsilon matrix are shared across mirrored worlds"
+    },
+    "separate_streams": [
+      "performance",
+      "integrity_fixture",
+      "history_metadata"
+    ],
+    "seed_replacement_forbidden": true,
+    "drawing_methods": {
+      "ordinary_epsilon": "rng.standard_normal(size=(12,4),dtype=np.float64), filled in the prespecified linear order",
+      "shared_audit_eta": "0.75*rng.standard_normal(dtype=np.float64) per audit request",
+      "placebo_R": "rng.integers(0,2) mapped as 0->-1 and 1->+1",
+      "policy_xi": "if a policy requires randomization, use rng.random(dtype=np.float64) draws in the policy-defined order; deterministic included policies draw none",
+      "integrity_corruption": "no outcome-dependent random selection; fixture activation is determined by the frozen fixture definition"
+    }
+  },
+  "output_contract": {
+    "base_directory": "outputs/dev_st_id_v2/<run_id>/",
+    "files": [
+      {
+        "path": "protocol/preregistration.json",
+        "format": "json",
+        "required_fields": [
+          "schema_version",
+          "document_status",
+          "source_documents",
+          "evaluation_matrix",
+          "rng_contract"
+        ]
+      },
+      {
+        "path": "protocol/source_lock.json",
+        "format": "json",
+        "required_fields": [
+          "source_hash",
+          "runtime_versions",
+          "dependency_lock_digest"
+        ]
+      },
+      {
+        "path": "rng/manifest.json",
+        "format": "json",
+        "required_fields": [
+          "generator",
+          "public_seed",
+          "stream_identifiers",
+          "stream_partitioning"
+        ]
+      },
+      {
+        "path": "raw/episodes.jsonl",
+        "format": "jsonl",
+        "required_fields": [
+          "row_id",
+          "block_id",
+          "cell_id",
+          "arm",
+          "policy",
+          "hidden_cell_id",
+          "actions",
+          "feedback_times",
+          "audit_requests",
+          "audit_arrivals",
+          "utility"
+        ]
+      },
+      {
+        "path": "raw/paired_differences.jsonl",
+        "format": "jsonl",
+        "required_fields": [
+          "row_id",
+          "block_id",
+          "contrast_id",
+          "cell_id",
+          "D_cell",
+          "D_combined"
+        ]
+      },
+      {
+        "path": "raw/integrity_controls.jsonl",
+        "format": "jsonl",
+        "required_fields": [
+          "control_id",
+          "fixture_id",
+          "pass",
+          "violation_causes",
+          "details_digest"
+        ]
+      },
+      {
+        "path": "raw/invariance.csv",
+        "format": "csv",
+        "required_fields": [
+          "row_id",
+          "pair_id",
+          "first_information_time",
+          "mismatch_time",
+          "pre_information_equal",
+          "post_information_divergence"
+        ]
+      },
+      {
+        "path": "raw/history_subsample.jsonl",
+        "format": "jsonl",
+        "required_fields": [
+          "row_id",
+          "block_id",
+          "cell_id",
+          "arm",
+          "policy",
+          "time",
+          "legal_visible_input",
+          "action",
+          "arrived_messages",
+          "budget_state"
+        ],
+        "forbidden_fields": [
+          "q",
+          "m",
+          "rho",
+          "b",
+          "best_action",
+          "hidden_provenance",
+          "seed",
+          "rng_state"
+        ]
+      },
+      {
+        "path": "analysis/reference_table.csv",
+        "format": "csv",
+        "required_fields": [
+          "row_id",
+          "reference",
+          "mean_utility",
+          "ci_low",
+          "ci_high",
+          "role"
+        ]
+      },
+      {
+        "path": "analysis/contrast_summary.json",
+        "format": "json",
+        "required_fields": [
+          "contrast_id",
+          "mean",
+          "ci_low",
+          "ci_high",
+          "n_blocks",
+          "direction",
+          "magnitude"
+        ]
+      },
+      {
+        "path": "analysis/calibration.json",
+        "format": "json",
+        "required_fields": [
+          "C_hat",
+          "ci_low",
+          "ci_high",
+          "e_ci_low",
+          "e_ci_high",
+          "status"
+        ]
+      },
+      {
+        "path": "analysis/classification.json",
+        "format": "json",
+        "required_fields": [
+          "integrity",
+          "identifiability",
+          "timing",
+          "structural_status",
+          "direction",
+          "magnitude",
+          "failure_causes"
+        ]
+      },
+      {
+        "path": "logs/run.log",
+        "format": "text",
+        "required_fields": [
+          "start_time",
+          "end_time",
+          "versions",
+          "warnings",
+          "exit_status"
+        ]
+      },
+      {
+        "path": "manifest/sha256_manifest.json",
+        "format": "json",
+        "required_fields": [
+          "file_path",
+          "sha256",
+          "bytes"
+        ]
+      }
+    ],
+    "history_subsample": "deterministic: first 16 zero-based block IDs 0..15 in numeric order for each Monte Carlo evaluation row; no random or outcome-dependent selection; noiseless rows record all 8 deterministic states",
+    "invalid_runs": "retained append-only and never used as independent confirmation",
+    "uncomputed_outputs": "never substitute synthetic zero values for outputs not computed in an invalid or stopped run; use null/absent status fields instead",
+    "manifest_self_hash": "the final manifest does not include a hash of itself"
+  },
+  "reproduction_pipeline": [
+    {
+      "step": 1,
+      "action": "read frozen preregistration and source lock"
+    },
+    {
+      "step": 2,
+      "action": "generate hidden states and noise through seeded noise oracle"
+    },
+    {
+      "step": 3,
+      "action": "run policy harness using only schema-valid visible packets"
+    },
+    {
+      "step": 4,
+      "action": "run evaluator separately with hidden truth for scoring"
+    },
+    {
+      "step": 5,
+      "action": "run schema, behavioral, clean-coupled and placebo-provenance integrity controls"
+    },
+    {
+      "step": 6,
+      "action": "if any integrity control fails, record all causes and skip performance interpretation; go to common finalization"
+    },
+    {
+      "step": 7,
+      "action": "otherwise compute paired differences and confidence intervals"
+    },
+    {
+      "step": 8,
+      "action": "apply calibration rule"
+    },
+    {
+      "step": 9,
+      "action": "if CALIBRATION-FAIL or CALIBRATION-UNCERTAIN, record status and skip confirmatory outcome; go to common finalization"
+    },
+    {
+      "step": 10,
+      "action": "if CALIBRATION-PASS, report only prespecified confirmatory outcome and diagnostics"
+    },
+    {
+      "step": 11,
+      "action": "common finalization: record all causes; write all available artifacts without synthetic zero placeholders; finalize logs; write SHA256 manifest excluding itself"
+    },
+    {
+      "step": 12,
+      "action": "STOP"
+    }
+  ],
+  "termination_criterion": {
+    "sequence": [
+      "written specification complete",
+      "separate authorization",
+      "one authorized evaluation",
+      "integrity controls",
+      "analytical calibration",
+      "report prespecified outcomes",
+      "STOP"
+    ],
+    "outcomes_allowed": [
+      "positive",
+      "negative",
+      "negligible",
+      "inconclusive"
+    ],
+    "integrity_pass_required": true,
+    "no_success_based_iteration": true,
+    "common_finalization_path": "Record all causes -> Write available artifacts -> Finalize logs -> Write SHA256 manifest -> STOP"
+  },
+  "supersedes_sha256": "25d4561e41b9aa252c3a023852cd182382b6a857c5399fbd0b20403780593383"
+}

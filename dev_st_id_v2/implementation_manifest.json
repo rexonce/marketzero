@@ -1,0 +1,135 @@
+{
+  "authorization_id": "DEV-ST-ID-v2-AUTH-002",
+  "authorization_scope": "implementation_only; no test execution, random sample generation, simulation, pilot, evaluation execution, implementation freeze, repository modification, official validation, financial data, credentials, trading, or historical evidence modification",
+  "created_at_utc": "2026-12-21T14:28:40.091971Z",
+  "files": [
+    {
+      "bytes": 10414,
+      "file_path": "implementation_notes.md",
+      "sha256": "f8b3987601f3bb0e4b955076c1e9ec1dc83f612faa249eeb6ba63e74847b078e"
+    },
+    {
+      "bytes": 31267,
+      "file_path": "prereg/dev_st_id_v2_preregistration.json",
+      "sha256": "e67bce8b09e77290755a5941e57bb94c428b9c40975166509ca63c7f35f01f36"
+    },
+    {
+      "bytes": 1668,
+      "file_path": "prereg/freeze_manifest.json",
+      "sha256": "643ea7a9fe8ebe4cf44dd0f9471a03f2e55d5c3a53fe4ddd123f831dc1b964d9"
+    },
+    {
+      "bytes": 43,
+      "file_path": "requirements.lock",
+      "sha256": "8c6cd3c569e4bc9c91fae6661047b241cebaa37435be85b62d0d10c660112c66"
+    },
+    {
+      "bytes": 4459,
+      "file_path": "src/artifacts.py",
+      "sha256": "f795ce24943b0194509f57ef434d16cbb1595ff61594b89d8d596cc26ffd8376"
+    },
+    {
+      "bytes": 5504,
+      "file_path": "src/environment.py",
+      "sha256": "4e45a6b2b584ebd1868b37d7a83a94981ea408c2f2935a4c1de81bb494fa05a6"
+    },
+    {
+      "bytes": 13296,
+      "file_path": "src/evaluator.py",
+      "sha256": "ae62565f405d51b7c425c6a4e316baa985ef362256e40505a97a46adb97c05e5"
+    },
+    {
+      "bytes": 5368,
+      "file_path": "src/harness.py",
+      "sha256": "c455fbb7169566f3feca15980d6855644db0583ee1540dce9f4bad23776ee5e3"
+    },
+    {
+      "bytes": 10314,
+      "file_path": "src/integrity.py",
+      "sha256": "28843c397f6b26843e212d70fec6c6b36acee4aa383c9dbf13a3ce82859c4a84"
+    },
+    {
+      "bytes": 8897,
+      "file_path": "src/noise_oracle.py",
+      "sha256": "2f22fb982b74add85cea0c6759c4d7980aef3edfbf243c71e02817f7cce89a38"
+    },
+    {
+      "bytes": 2703,
+      "file_path": "src/policies.py",
+      "sha256": "3e6be5b633a275c7a20951bcec71f5dbb0ea85b61dcb1b9e642a63a3be25b0e9"
+    },
+    {
+      "bytes": 30404,
+      "file_path": "src/runner.py",
+      "sha256": "9eb9681b192671d6a2aa0c51a8c3c0005e05da50e4150c6f59f5baee64f9fbf9"
+    },
+    {
+      "bytes": 2712,
+      "file_path": "src/statistics.py",
+      "sha256": "926cadc22a00874b15a417f9e68ae92e67e7a82991e17672036b5895085e2bc7"
+    },
+    {
+      "bytes": 909,
+      "file_path": "src/world_generator.py",
+      "sha256": "a91c59d3bdc64101e414af3301efd4c530cfec24df7f4a3762e5a86225dcd9b9"
+    },
+    {
+      "bytes": 149,
+      "file_path": "tests/conftest.py",
+      "sha256": "91002c531bca713be4ef5f52ea74dc21974e3e81da9ae43efed6da57d8f8ae74"
+    },
+    {
+      "bytes": 1195,
+      "file_path": "tests/test_environment.py",
+      "sha256": "a89863445df205ca80924dbaa6f5d80cf03fc1f97965d78906280794b7c3e61f"
+    },
+    {
+      "bytes": 1475,
+      "file_path": "tests/test_harness.py",
+      "sha256": "900f228f24991f9ea8333deeb2deba328dedf1f23f85f8726e5f0f14f7cd4ccc"
+    },
+    {
+      "bytes": 2058,
+      "file_path": "tests/test_integrity.py",
+      "sha256": "db253a0c76ab16b71b3e8e91c53f2d8e17cd732b5fa16ab01df388c82c5a3b85"
+    },
+    {
+      "bytes": 1655,
+      "file_path": "tests/test_noise_oracle.py",
+      "sha256": "5ffe3e874c46628b41b0318b54a0d57cb3b5bd9f2bbd5b67b9bbc72afbd4e463"
+    },
+    {
+      "bytes": 1590,
+      "file_path": "tests/test_policies.py",
+      "sha256": "baffed64e2f24171e05c73f9373d08473a7f909503c383a48dbaa0d5ab4d9831"
+    },
+    {
+      "bytes": 260,
+      "file_path": "tests/test_runner_static.py",
+      "sha256": "96ad8d936ee46fb6f6eba46ac04e799b018bae576bdd672dc93997c8bda5bae5"
+    },
+    {
+      "bytes": 1765,
+      "file_path": "tests/test_statistics.py",
+      "sha256": "21b06e39d6ba09fec589a0c856f8bff4f046c6668f286dd894de79f18b867a70"
+    }
+  ],
+  "freeze_manifest": {
+    "bytes": 1668,
+    "file_path": "prereg/freeze_manifest.json",
+    "sha256": "643ea7a9fe8ebe4cf44dd0f9471a03f2e55d5c3a53fe4ddd123f831dc1b964d9"
+  },
+  "frozen_preregistration": {
+    "bytes": 31267,
+    "file_path": "prereg/dev_st_id_v2_preregistration.json",
+    "sha256": "e67bce8b09e77290755a5941e57bb94c428b9c40975166509ca63c7f35f01f36"
+  },
+  "manifest_version": "dev-st-id-v2.implementation-manifest/1.0",
+  "self_hash_included": false,
+  "static_checks": {
+    "experiment_or_simulation_executed": false,
+    "pyflakes": "PASS_NO_ERROR_OUTPUT",
+    "python_py_compile": "PASS_NO_ERROR_OUTPUT",
+    "unit_tests_executed": false
+  }
+}

@@ -1,0 +1,44 @@
+{
+  "manifest_version": "dev-st-id-v2.freeze-manifest/1.0",
+  "status": "FROZEN",
+  "authorization_id": "DEV-ST-ID-v2-AUTH-001",
+  "authority": "MENTOR_DELEGATED_BY_OWNER",
+  "frozen_at_utc": "2026-12-21T13:28:02.404916Z",
+  "approved_schema_version": "dev-st-id-v2.preregistration/0.3",
+  "frozen_file": {
+    "path": "dev_st_id_v2_preregistration.json",
+    "sha256": "e67bce8b09e77290755a5941e57bb94c428b9c40975166509ca63c7f35f01f36",
+    "bytes": 31267
+  },
+  "byte_identical_source": {
+    "path": "dev_st_id_v2_preregistration_candidate_r2.json",
+    "sha256": "e67bce8b09e77290755a5941e57bb94c428b9c40975166509ca63c7f35f01f36",
+    "comparison": "BYTE_IDENTICAL"
+  },
+  "supersedes_sha256": "25d4561e41b9aa252c3a023852cd182382b6a857c5399fbd0b20403780593383",
+  "reference_document_hashes": {
+    "rev1": "808b1b9d54191313ac127811daa5489861597495b3daa2c24fbe15e77179c0bb",
+    "rev1_1_amended": "e771c0d19d3556461ec1d89170244776929d5644e0faf433d1714b3462c410cf"
+  },
+  "environment": {
+    "python_version": "3.10.12",
+    "numpy_version": "2.2.6"
+  },
+  "scope": {
+    "preregistration_freeze": true,
+    "freeze_manifest_creation": true,
+    "separate_workspace_only": true,
+    "implementation": false,
+    "simulation": false,
+    "random_sample_generation": false,
+    "pilot": false,
+    "execution": false,
+    "repository_modification": false,
+    "official_validation": false,
+    "financial_data": false,
+    "trading": false,
+    "historical_evidence_modification": false
+  },
+  "scientific_status": "Preregistration specification frozen only; no implementation correctness or MarketZero capability is established.",
+  "fmrb4_status": "INCONCLUSIVE"
+}

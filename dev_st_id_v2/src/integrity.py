@@ -1,0 +1,215 @@
+"""Information-integrity schema, provenance and comparator controls."""
+
+from __future__ import annotations
+
+import math
+import sys
+from dataclasses import dataclass
+from typing import Dict, List, Sequence, Tuple
+
+from environment import ACTIONS, HORIZON, ORDINARY_ACTIONS, TIE_ORDER
+
+EPS64 = sys.float_info.epsilon
+
+ALLOWED_PACKET_KEYS = {"protocol_context", "decision_time", "actions", "feedback", "audits", "remaining_budget"}
+ALLOWED_PROTOCOL_CONTEXT_KEYS = {"schema_version", "horizon_steps", "actions", "ordinary_feedback_delay", "tie_order"}
+ALLOWED_ACTION_KEYS = {"time", "action"}
+ALLOWED_FEEDBACK_KEYS = {"action_time", "action", "value", "arrival_time"}
+ALLOWED_AUDIT_KEYS = {"request_time", "arrival_time", "z"}
+FORBIDDEN_KEY_FRAGMENTS = (
+    "hidden",
+    "best_action",
+    "provenance",
+    "seed",
+    "rng",
+    "rho",
+    "m_world",
+    "true_q",
+    "qualities",
+)
+
+
+class SchemaViolation(ValueError):
+    pass
+
+
+def _reject_forbidden_key(key: str) -> None:
+    lowered = key.lower()
+    if lowered in {"q", "m", "b"} or any(part in lowered for part in FORBIDDEN_KEY_FRAGMENTS):
+        raise SchemaViolation(f"forbidden visible-packet key: {key}")
+
+
+def _validate_dict_keys(obj: dict, allowed: set, context: str) -> None:
+    if not isinstance(obj, dict):
+        raise SchemaViolation(f"{context} must be a dictionary")
+    for key in obj:
+        _reject_forbidden_key(str(key))
+        if key not in allowed:
+            raise SchemaViolation(f"unexpected key in {context}: {key}")
+
+
+def validate_visible_packet(packet: dict) -> None:
+    if not isinstance(packet, dict):
+        raise SchemaViolation("visible packet must be a dictionary")
+    _validate_dict_keys(packet, ALLOWED_PACKET_KEYS, "packet")
+    missing = ALLOWED_PACKET_KEYS - set(packet)
+    if missing:
+        raise SchemaViolation(f"missing required visible-packet keys: {sorted(missing)}")
+    _validate_dict_keys(packet["protocol_context"], ALLOWED_PROTOCOL_CONTEXT_KEYS, "protocol_context")
+    missing_context = ALLOWED_PROTOCOL_CONTEXT_KEYS - set(packet["protocol_context"])
+    if missing_context:
+        raise SchemaViolation(f"missing required protocol-context keys: {sorted(missing_context)}")
+    context = packet["protocol_context"]
+    if context["schema_version"] != "dev-st-id-v2.preregistration/0.3":
+        raise SchemaViolation("protocol schema version is not the frozen public context")
+    if context["horizon_steps"] != HORIZON or context["ordinary_feedback_delay"] != 1:
+        raise SchemaViolation("protocol timing context differs from the frozen public context")
+    if not isinstance(context["actions"], list) or not isinstance(context["tie_order"], list):
+        raise SchemaViolation("protocol action/tie-order context must be lists")
+    if tuple(context["actions"]) != ACTIONS or tuple(context["tie_order"]) != TIE_ORDER:
+        raise SchemaViolation("protocol action/tie-order context differs from the frozen public context")
+    if not isinstance(packet["decision_time"], int) or not 0 <= packet["decision_time"] <= 11:
+        raise SchemaViolation("decision_time must be an integer in 0..11")
+    if not isinstance(packet["remaining_budget"], int) or packet["remaining_budget"] != 12 - packet["decision_time"]:
+        raise SchemaViolation("remaining_budget must equal 12-decision_time")
+    if not isinstance(packet["actions"], list) or not isinstance(packet["feedback"], list) or not isinstance(packet["audits"], list):
+        raise SchemaViolation("actions, feedback and audits must be lists")
+    decision_time = packet["decision_time"]
+    previous_action_time = -1
+    for item in packet.get("actions", []):
+        _validate_dict_keys(item, ALLOWED_ACTION_KEYS, "actions[]")
+        if set(item) != ALLOWED_ACTION_KEYS:
+            raise SchemaViolation("action entry keys must be exactly time/action")
+        if not isinstance(item["time"], int) or item["action"] not in ACTIONS:
+            raise SchemaViolation("invalid action entry types")
+        if not 0 <= item["time"] < decision_time or item["time"] <= previous_action_time:
+            raise SchemaViolation("action history must be strictly increasing and precede decision_time")
+        previous_action_time = item["time"]
+    for item in packet.get("feedback", []):
+        _validate_dict_keys(item, ALLOWED_FEEDBACK_KEYS, "feedback[]")
+        if set(item) != ALLOWED_FEEDBACK_KEYS:
+            raise SchemaViolation("feedback entry keys are incomplete or unexpected")
+        if not isinstance(item["action_time"], int) or not isinstance(item["arrival_time"], int) or not finite_float(item["value"]):
+            raise SchemaViolation("invalid feedback entry types")
+        if item["action"] not in ORDINARY_ACTIONS:
+            raise SchemaViolation("feedback action must be ordinary")
+        if not 0 <= item["action_time"] < decision_time or item["arrival_time"] != item["action_time"] + 1:
+            raise SchemaViolation("feedback timing violates the one-step arrival contract")
+        if item["arrival_time"] > decision_time:
+            raise SchemaViolation("unarrived feedback is not legal visible history")
+    for item in packet.get("audits", []):
+        _validate_dict_keys(item, ALLOWED_AUDIT_KEYS, "audits[]")
+        if set(item) != ALLOWED_AUDIT_KEYS:
+            raise SchemaViolation("audit entry keys are incomplete or unexpected")
+        if not isinstance(item["request_time"], int) or not isinstance(item["arrival_time"], int) or not finite_float(item["z"]):
+            raise SchemaViolation("invalid audit entry types")
+        if not 0 <= item["request_time"] < 12 or item["arrival_time"] < item["request_time"]:
+            raise SchemaViolation("audit request/arrival timing is invalid")
+        if item["arrival_time"] > decision_time:
+            raise SchemaViolation("unarrived audit message is not legal visible history")
+
+
+def finite_float(value: float) -> bool:
+    return isinstance(value, (int, float)) and math.isfinite(float(value))
+
+
+def float_tolerance(*values: float) -> float:
+    scale = max([1.0, 1.2] + [abs(float(v)) for v in values])
+    return 8.0 * EPS64 * scale
+
+
+def validate_placebo_pair(
+    *,
+    z_informative: float,
+    z_placebo: float,
+    s_m: int,
+    placebo_r: int,
+    shared_eta: bool,
+    eta_provenance_informative: dict,
+    eta_provenance_placebo: dict,
+    r_provenance: dict,
+    reconstructed_z_informative: float | None = None,
+    reconstructed_z_placebo: float | None = None,
+) -> Tuple[bool, Dict[str, float]]:
+    """Validator-only provenance, reconstruction and float64 residual control."""
+    details = {}
+    if s_m not in {-1, 1} or placebo_r not in {-1, 1}:
+        return False, {"reason": 0.0}
+    values = [z_informative, z_placebo]
+    if reconstructed_z_informative is not None:
+        values.append(reconstructed_z_informative)
+    if reconstructed_z_placebo is not None:
+        values.append(reconstructed_z_placebo)
+    if not all(finite_float(x) for x in values):
+        return False, {"reason": 1.0}
+    if not shared_eta:
+        return False, {"reason": 2.0}
+    if eta_provenance_informative != eta_provenance_placebo:
+        return False, {"reason": 3.0}
+    if set(eta_provenance_informative) != {"stream_id", "draw_index"}:
+        return False, {"reason": 3.1}
+    if set(r_provenance) != {"stream_id", "draw_index"}:
+        return False, {"reason": 4.0}
+    if not str(eta_provenance_informative["stream_id"]).endswith("/channel2"):
+        return False, {"reason": 3.2}
+    if not str(r_provenance["stream_id"]).endswith("/channel3"):
+        return False, {"reason": 4.1}
+    if not isinstance(eta_provenance_informative["draw_index"], int) or eta_provenance_informative["draw_index"] < 0:
+        return False, {"reason": 3.3}
+    if not isinstance(r_provenance["draw_index"], int) or r_provenance["draw_index"] < 0:
+        return False, {"reason": 4.2}
+
+    if reconstructed_z_informative is not None:
+        ri = abs(z_informative - reconstructed_z_informative)
+        ti = float_tolerance(z_informative, reconstructed_z_informative)
+        details["reconstruction_residual_informative"] = ri
+        details["reconstruction_tolerance_informative"] = ti
+        if ri > ti:
+            return False, {**details, "reason": 5.0}
+    if reconstructed_z_placebo is not None:
+        rp = abs(z_placebo - reconstructed_z_placebo)
+        tp = float_tolerance(z_placebo, reconstructed_z_placebo)
+        details["reconstruction_residual_placebo"] = rp
+        details["reconstruction_tolerance_placebo"] = tp
+        if rp > tp:
+            return False, {**details, "reason": 6.0}
+
+    expected_delta = 0.6 * (s_m - placebo_r)
+    residual = abs((z_informative - z_placebo) - expected_delta)
+    tolerance = float_tolerance(z_informative, z_placebo, expected_delta)
+    details.update({"residual": residual, "tolerance": tolerance, "expected_delta": expected_delta})
+    return residual <= tolerance, details
+
+
+@dataclass(frozen=True)
+class ComparatorResult:
+    matched: bool
+    first_mismatch_time: int | None
+    mismatches: Tuple[dict, ...]
+
+
+def compare_action_sequences(left: Sequence[dict], right: Sequence[dict]) -> ComparatorResult:
+    mismatches: List[dict] = []
+    for a, b in zip(left, right):
+        if a["time"] != b["time"] or a["applied_action"] != b["applied_action"]:
+            mismatches.append(
+                {
+                    "time": a.get("time", b.get("time")),
+                    "left_action": a.get("applied_action"),
+                    "right_action": b.get("applied_action"),
+                }
+            )
+    if len(left) != len(right):
+        mismatches.append({"time": None, "left_length": len(left), "right_length": len(right)})
+    first = next((int(x["time"]) for x in mismatches if x.get("time") is not None), None)
+    return ComparatorResult(matched=not mismatches, first_mismatch_time=first, mismatches=tuple(mismatches))
+
+
+def run_schema_positive_control(packet_builder) -> dict:
+    packet = packet_builder()
+    packet["unauthorized_hidden_best"] = "S1"
+    try:
+        validate_visible_packet(packet)
+    except SchemaViolation:
+        return {"control_id": "schema_positive", "pass": True, "violation_causes": []}
+    return {"control_id": "schema_positive", "pass": False, "violation_causes": ["schema control was not rejected"]}
