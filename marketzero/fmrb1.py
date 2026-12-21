@@ -404,25 +404,34 @@ def fit_context_action_model(rows: pd.DataFrame, action: str) -> ContextActionMo
     return ContextActionModel(model.coef_.astype(float), float(model.intercept_), mean, scale, len(y))
 
 
-def fit_context_models(memory: pd.DataFrame, placebo: bool = False, placebo_seed: int = 0) -> dict[str, ContextActionModel]:
+def permuted_context_rows(memory: pd.DataFrame, placebo_seed: int) -> pd.DataFrame:
     fit_rows = memory.copy()
-    if placebo and len(fit_rows):
+    if len(fit_rows):
         cols = [f"ctx{j}" for j in range(1, 7)]
         rng = np.random.default_rng(placebo_seed)
         perm = rng.permutation(len(fit_rows))
         fit_rows.loc[:, cols] = fit_rows[cols].to_numpy()[perm]
+    return fit_rows
+
+
+def fit_context_models(memory: pd.DataFrame, placebo: bool = False, placebo_seed: int = 0) -> dict[str, ContextActionModel]:
+    fit_rows = permuted_context_rows(memory, placebo_seed) if placebo else memory
     return {a: fit_context_action_model(fit_rows, a) for a in ACTIONS}
 
 
 def context_scores(memory: pd.DataFrame, contexts: pd.DataFrame, placebo: bool = False,
                    placebo_seed: int = 0, use_asset_residual: bool = True) -> dict[str, np.ndarray]:
-    models = fit_context_models(memory, placebo=placebo, placebo_seed=placebo_seed)
+    # Residual diagnostics must use exactly the same context rows used to fit
+    # the model. In particular, the placebo cannot unshuffle contexts when
+    # computing residuals, or semantic information leaks back into the control.
+    fit_memory = permuted_context_rows(memory, placebo_seed) if placebo else memory
+    models = fit_context_models(fit_memory, placebo=False)
     cols = [f"ctx{j}" for j in range(1, 7)]
     out: dict[str, np.ndarray] = {}
     assets = contexts.asset.to_numpy()
     Xall = contexts[cols].to_numpy(dtype=float)
     for action, model in models.items():
-        sub = memory[memory.action == action].copy()
+        sub = fit_memory[fit_memory.action == action].copy()
         base = np.array([model.predict_raw(x) for x in Xall], dtype=float)
         if use_asset_residual and len(sub):
             cols = [f"ctx{j}" for j in range(1, 7)]
