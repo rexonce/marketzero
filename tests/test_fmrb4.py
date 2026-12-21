@@ -433,3 +433,16 @@ def test_json_atomic_writer_preserves_existing_scratch_file(tmp_path):
         f.write_json_atomic(out, {"x": 1})
     assert scratch.read_bytes() == b"preserve-me"
     assert not out.exists()
+
+
+def test_rawclose_manifest_writer_preserves_existing_scratch_file(tmp_path):
+    import importlib.util
+    script = Path(__file__).resolve().parents[1] / "scripts" / "build_fmrb4_raw_close_data.py"
+    spec = importlib.util.spec_from_file_location("build_fmrb4_raw_close_test_scratch", script)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    scratch = tmp_path / "manifest.json.tmp"
+    scratch.write_bytes(b"preserve-me")
+    with pytest.raises(FileExistsError):
+        mod.write_json_lf_atomic(tmp_path / "manifest.json", {"x": 1})
+    assert scratch.read_bytes() == b"preserve-me"
