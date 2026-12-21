@@ -24,16 +24,18 @@ Implementation-hardening corrections before freeze include:
 - fixed pre-2024 scaling coordinates applied at ridge prediction time;
 - pairwise-valid market variance for beta/correlation when asset histories are truncated;
 - context-free contrast memory that retains valid reward rows even when contextual covariates are missing;
-- dividend-unadjusted raw close for dollar-volume liquidity context, while adjusted OHLC remains in use for returns, rewards, and price signals.
+- dividend-unadjusted raw close for dollar-volume liquidity context, while adjusted OHLC remains in use for returns, rewards, and price signals;
+- placebo context permutation restricted to context-complete rows so real and placebo regressions use identical reward samples;
+- serialized raw-close builds and LF-explicit raw-close manifest writing.
 
 ## Frozen implementation hashes at authoring time
 
-- `marketzero/fmrb4.py`: `0940c8f41ed6d96821d0bd7f9eaf0d88cfa8f9b524264b5cb704c03ec434a301`
+- `marketzero/fmrb4.py`: `c8dfe05f56ea064a03afd96822a5ac0997c4d1ac1e7c9c7c7a80523290484128`
 - `scripts/build_fmrb4_equity_data.py`: `707cbbd06b7194f53e5e7aac41bc2b8426b5ef290bac110e4684607cc28fe418`
-- `scripts/build_fmrb4_raw_close_data.py`: `6de8982663103c92e903af9a319fb131a38a4dc60cb00334e2f54bb1f3bee4e0`
+- `scripts/build_fmrb4_raw_close_data.py`: `0e848e7beab5dbf1ed45596b037c8c45baaffb4d974356a91189e7515f95df4f`
 - `scripts/run_fmrb4_development.py`: `dff5615682c66350c71dc71eb3ecc17c7ef0793fce37cc69aa14420801c69a11`
 - `scripts/run_fmrb4_validation.py`: `919c91dcef5f8e7c820bb02d9e42c50367dfd41736758246ed5711249ba19021`
-- `tests/test_fmrb4.py`: `fce6bec2a7edd8a8145b8e10a9a8f22f0fdf83c5608b60b4fa66db6913745e6a`
+- `tests/test_fmrb4.py`: `995c35fe50705b2e3c61707a159c603cde90c304ee687d3cefc32de520e13943`
 - `docs/fmrb4_preregistration.md`: `b81f2817c42ac2953f8382db741b186ffb39e841a3794020c3a07bb4d4f675fb`
 - `docs/fmrb4_contamination_amendment.md`: `bc9bc240cf3dabbc6088fd802ef5fd514df628c5057010159b13550b6574ae7b`
 - validation data manifest: `742620897327166ed7efb45f86177abd51fc234e399952366e5727c748ecd413`
@@ -41,7 +43,7 @@ Implementation-hardening corrections before freeze include:
 - raw-close manifest: `22f42d62f02079aa7b9c7066131562c1402734d6c1d79430066b357f88965114`
 - raw-close gzip: `aa238f631aa65c0832b392cdeed77574771349aec5ccd18532af8302c91287dd`
 - raw-close decompressed payload: `e65632ce32b0473e5ccc2318b6cba0bb0bbca67b7be1e8b3524151b2efb592dd`
-- development integrity JSON: `6894a0902b4afd408f046bdce236586769b7c3bf7ffbc63942b5f6de851eb312`
+- development integrity JSON: `29da578a5a5129d43ab32f5c0ec0c228e95cd232f5e6bb3a72e6a598df3e1c9c`
 - validation assets JSON: `a897b21f50e559e14f5341b5d02e0b9813761a0e9f0a7c541850f4c1f496c8dc`
 - candidate quality audit CSV: `47892f87fef54f6ff122aa70548eeea5ab9e6382a9feb16ba7e44e3de642d84b`
 - cohort construction provenance JSON: `2db37bcec9060ca8ff2250ee7bd7a9c1797b1818d124d9934d87828ee5daa095`
@@ -76,10 +78,10 @@ The mechanical development test uses only public development equities. `SLB` and
 - outcome digest: `66291c8c516a03cf4cef5080290020c23d3b047666ff82f185328a6fa6ee6e0c`
 - policy digest: `0e7a499f9b3afbb11967156ee4e3a604c15b50b119024fc685d1d0fc01e44c48`
 - evaluation digest: `b1fbbcdfdba21a868124977905c4a837b3fb3ba9b169fc231e5868ef2320e0c7`
-- elapsed: 45.83 seconds with 4 worker processes
-- outcome computation: 7.87 seconds
-- policy simulation: 36.57 seconds
-- mechanical same-parallelism projection for all 44,745 computed development+validation episodes: about 74.14 seconds for outcome computation and about 344.53 seconds for policy simulation under linear memory scaling
+- elapsed: 29.94 seconds with 4 worker processes
+- outcome computation: 4.60 seconds
+- policy simulation: 24.25 seconds
+- mechanical same-parallelism projection for all 44,745 computed development+validation episodes: about 43.35 seconds for outcome computation and about 228.45 seconds for policy simulation under linear memory scaling
 
 The projection is only a feasibility screen, not a runtime guarantee. Official bootstrap evaluation adds additional memory-bound work, but the total remains far below the multi-hour resource budget.
 
@@ -91,7 +93,7 @@ Full repository test command:
 PYTHONPATH=. python -m pytest tests -q
 ```
 
-Result: exit code 0; 1,048 tests were collected and passed. Pytest emitted warnings from pre-existing unrelated tests but no failure or error.
+Result: exit code 0; 1,051 tests were collected and passed. Pytest emitted warnings from pre-existing unrelated tests but no failure or error.
 
 Targeted FMRB-4 tests cover:
 
@@ -116,7 +118,10 @@ Targeted FMRB-4 tests cover:
 - pairwise-valid market variance for beta/correlation with truncated asset histories;
 - preservation of valid context-free contrast reward history when context covariates are missing;
 - use of dividend-unadjusted raw close in dollar-volume context;
-- invariance of liquidity context to simulated future dividend back-adjustment.
+- invariance of liquidity context to simulated future dividend back-adjustment;
+- preservation of identical contextual training samples under placebo permutation;
+- raw-close build-lock exclusion of concurrent builders;
+- LF-only raw-close manifest bytes.
 
 ## Explicit non-events and non-claims
 
