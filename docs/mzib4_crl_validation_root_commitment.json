@@ -1,0 +1,15 @@
+{
+  "commitment_scheme": "SHA256 of the exact 64 lowercase hexadecimal validation root characters, without trailing newline",
+  "development_manifest_sha256": "fc5a122e01a259542f329aaeff8bd96c33623dd0567a9dff627f89ab0d6a4644",
+  "event_type": "mzib4_crl_validation_root_commitment",
+  "implementation_freeze_commit": "5571bcd4fbca0a575f4ec36e3a237145b76e8323",
+  "module_sha256": "147fc04be2286cc1708e1514ee567fd3c9ee3b053724bbb355f2c1abcc9e8215",
+  "preregistration_sha256": "20cfdb479dc6f88952b29d621a82512fe45971982a4800ea7f0033aee998871a",
+  "private_root_location": "outside repository; not published or committed",
+  "protocol_version": "MZIB4-CRL-SCIENCE-v1.0",
+  "public_commit_recording_method": "this file is committed and pushed before validation; the authoritative public recording timestamp is the git commit timestamp",
+  "research_only": true,
+  "root_generation_approximate_utc": "2026-12-20T22:21:04.574213+00:00",
+  "validation_outcome_generated": false,
+  "validation_root_commitment_sha256": "4a4a46d5374892c004839e0e53b87f579148e9e295341b901e55a734d799436a"
+}
