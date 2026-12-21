@@ -43,7 +43,7 @@ The original 18 development assets are retained exactly:
 
 `BTCUSDT, ETHUSDT, BNBUSDT, XRPUSDT, ADAUSDT, SOLUSDT, DOGEUSDT, TRXUSDT, LINKUSDT, LTCUSDT, ATOMUSDT, ETCUSDT, XLMUSDT, NEOUSDT, AVAXUSDT, DOTUSDT, UNIUSDT, AAVEUSDT`
 
-Their experiment-outcome rows remain the original development rows for 2022-01 through 2023-12. They anchor context scaling and initial/static memory. They are never scored as validation episodes.
+Their experiment-outcome rows cover 2022-01 through 2026-11, preserving the FMRB-1 continuing-causal-experience semantics. They anchor context scaling and initial/static memory and continue to provide causal development feedback during validation. They are never scored as validation episodes.
 
 ### 3.2 Quarantined FMRB-1 candidate assets
 
