@@ -22,6 +22,7 @@ from marketzero.fmrb3 import (
     evaluate_policies,
     load_panel,
     simulate_policies,
+    write_json_atomic,
 )
 
 DATA_DIR = Path("data/fmrb3_crypto")
@@ -73,8 +74,7 @@ def run(jobs: int = 2) -> dict:
         "projected_official_compute_seconds_at_same_parallelism": elapsed / development_episodes * official_computed_episodes,
         "nonnull_reward_fraction": float(outcomes.reward.notna().mean()),
     }
-    OUT.parent.mkdir(parents=True, exist_ok=True)
-    OUT.write_text(json.dumps(result, indent=2, sort_keys=True))
+    write_json_atomic(OUT, result)
     return result
 
 
