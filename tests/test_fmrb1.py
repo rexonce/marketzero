@@ -121,3 +121,17 @@ def test_context_scaler_uses_only_development_contexts():
     dev_values = np.array([[i + k for k in range(1, 7)] for i in range(15)])
     np.testing.assert_allclose(model.mean, dev_values.mean(axis=0))
     np.testing.assert_allclose(model.scale, dev_values.std(axis=0) + 1e-8)
+
+
+def test_market_regime_return_is_summed_reference_log_return():
+    dates = pd.date_range("2024-01-01", periods=200, freq="4h")
+    n = 1
+    shape = (len(dates), n)
+    close = np.full(shape, 100.0)
+    panel = fmrb1.FMRBPanel(
+        dates, ["BTCUSDT"], close.copy(), close.copy(), close.copy(), close.copy(),
+        np.ones(shape), np.array([True]),
+    )
+    feats = {"ret1": np.zeros(shape), "reference_bret": np.full(shape, 0.001)}
+    ctx = fmrb1.context_vector(panel, feats, 0, 199)
+    assert ctx[5] == pytest.approx(0.180)

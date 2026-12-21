@@ -299,24 +299,10 @@ def context_vector(panel: FMRBPanel, feats: dict[str, np.ndarray], ai: int, star
     rlo = max(0, start - REGIME_BARS)
     rref = feats["reference_bret"][rlo:start, ai]
     mktvol = float(np.nanstd(rref)) if np.isfinite(rref).sum() > 10 else 0.0
-    first_close = np.nan
-    subclose = panel.close[rlo:start, :][:, panel.development_mask]
-    finite_close = np.isfinite(subclose)
-    if finite_close.any():
-        # Use mean index level ratio as the market regime return proxy.
-        norm = np.full_like(subclose, np.nan, dtype=float)
-        for j in range(subclose.shape[1]):
-            col = subclose[:, j]
-            good = np.isfinite(col)
-            if good.any():
-                norm[good, j] = col[good] / col[good][0]
-        idx = np.nanmean(norm, axis=1)
-        if np.isfinite(idx).sum() > 2 and idx[0] > 0 and idx[-1] > 0:
-            mktret = float(np.log(idx[-1] / idx[0]))
-        else:
-            mktret = 0.0
-    else:
-        mktret = 0.0
+    # Log returns add over time, so the trailing reference-market log return
+    # is simply their causal sum. This also inherits the target-excluding
+    # reference construction used elsewhere in the protocol.
+    mktret = float(np.nansum(rref)) if np.isfinite(rref).sum() > 10 else 0.0
     return np.array([log_dvol, retvol, lag1, mktcorr, mktvol, mktret], dtype=float)
 
 
