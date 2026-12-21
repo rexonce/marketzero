@@ -11,15 +11,18 @@ This freeze includes pre-outcome corrections from design review: initial liquidi
 
 Implementation review produced additional pre-outcome integrity corrections: placebo scaling now uses original unpermuted development contexts so validation contexts cannot move the coordinate system; official validation requires the published root commitment before touching data or outputs; the bootstrap replicate count is no longer operator-overridable; canonical CSV bytes are LF-explicit across operating systems; and dataset rebuilds are serialized by an atomic build lock, audit the full frozen cohort before writing, and refuse to overwrite existing canonical evidence by default. These are implementation-integrity corrections only, not changes to the scientific estimands or decision rules.
 
+A separate pre-outcome statistical audit of the already-burned FMRB-1 archive showed that one-dimensional asset/month bootstrap envelopes can understate joint asset/time dependence. Protocol v1.1 therefore adds a joint asset-by-month-block bootstrap to the conservative envelope before any validation root or FMRB-2 outcome existed. This makes acceptance harder and more conservative; it does not alter the controller, feedback, estimands, contrasts, margin, cohort, or decision hierarchy.
+
 ## Frozen implementation hashes at authoring time
 
-- `marketzero/fmrb2.py`: `fdc64dba10b8493e102e50bc238a53eaddb9102aeae758e75dae92758f128552`
+- `marketzero/fmrb2.py`: `4ecc6b976c51fe7cacefb921f1b8927ec1b321aad62d468580f6753947bb7f01`
 - `scripts/run_fmrb2_validation.py`: `ffa83c38afb6119075afd145fc3ab18130c9205c6e4ac305b76dbb1965ff0361`
 - `scripts/build_fmrb2_dataset.py`: `6dd7b73e562d47c7ca50704cbd052351c06fcf2b6e636ed7c1c59b25862b3174`
-- `tests/test_fmrb2.py`: `50f0d0fcd4fd25eb2b75377d227994a0e76deefa5c75e9257295f9350990266c`
-- `docs/fmrb2_preregistration.md`: `d921366d2b6f52fd4ece8c4e8b3f58ef00faed4704b3c6d7bb3ae672a205e04b`
-- `data/fmrb2_data_manifest.json`: `475a64b9b71be7fb80ec948354f7c5e31ea060d9cff9a01359990f39f4a7f398`
-- development integrity JSON: `bf31dcf948b75eade780e917a5fce39e59b52565d987a069bfc2cdf51cd3a6fd`
+- `scripts/run_fmrb2_development.py`: `1da9833e144d81d319d547d7a8b25256a9779a82aebdffc920b0c6e6e37e9726`
+- `tests/test_fmrb2.py`: `606841f4ce048e8de8664b51bf662476cc2d9de2fe197ccdd40ffc31c203149d`
+- `docs/fmrb2_preregistration.md`: `164e4c3b8fda41518fef9ce82869a2bf715cced1606501b9d9d59bc844b3293c`
+- `data/fmrb2_data_manifest.json`: `deb1039b2f75e9f357ede2c73e628be2452e4fec7d57af730663d60836c7de81`
+- development integrity JSON: `82b27ace51e3695a00bbe9e2b85a878d8b5d0cb519666aa076677ab005943fb9`
 - candidate universe audit CSV: `147bb5b9b8b8ad34893061213173e9fc579abbe247e1cf818fba0db7827e2432`
 
 The implementation freeze commit hash is the authoritative chained reference for these files.
@@ -42,10 +45,12 @@ Mechanical development test used BTC/ETH/SOL/XRP as ordinary development program
 - policy rows: 560
 - nonnull reward fraction: 1.0
 - exact replay equality: `true`
+- exact bootstrap-evaluation replay equality: `true`
+- evaluation digest: `9082f1ca3ef3852f6d5ad5f56613d03cb90fccf12dd38089b32332a67a4920f8`
 - outcome digest: `4475810c5a7738d0ac7054978b26051bf1ac426a6da45935173776e5563bc1de`
 - policy digest: `28bd4e305e0907367d7e6a3249f9f0ca324f25172b388e6b62eba74680507966`
-- elapsed: 11.88 seconds with 8 worker processes
-- rough per-asset compute projection in the artifact: 194.02 seconds at the same parallelism
+- elapsed: 12.06 seconds with 8 worker processes
+- rough per-asset compute projection in the artifact: 196.93 seconds at the same parallelism
 
 The projection is a mechanical scaling estimate from the small development fixture, not a guarantee of official runtime; validation policy simulation has a larger validation-asset cross-section. It is used only as a feasibility screen against the multi-hour resource budget.
 
@@ -57,7 +62,7 @@ Full repository test command:
 PYTHONPATH=. python -m pytest tests -q
 ```
 
-Result: exit code 0; 997 tests collected and passed.
+Result: exit code 0; 998 tests collected and passed.
 
 Targeted FMRB-2 tests cover:
 
@@ -70,6 +75,7 @@ Targeted FMRB-2 tests cover:
 - deterministic policy replay under one root;
 - contextual-ridge small-sample fallback;
 - repeated-block month bootstrap semantics, including the final partial 35-month block;
+- exact joint asset-by-month-block bootstrap duplication in both dimensions;
 - development-only context scaler anchoring;
 - causal summed reference-market return construction;
 - placebo residual consistency inside the permuted-context world;
