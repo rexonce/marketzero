@@ -468,3 +468,17 @@ def test_root_derived_tiebreak_order_controls_exact_ties():
     assert f._choose_positive_mean({"a": np.array([0.1]), "b": np.array([0.1])}, order) == [order[0]]
     assert f._choose_max_mean({"a": np.array([0.1]), "b": np.array([0.1])}, order) == [order[0]]
     assert order == f.root_action_order(["a", "b"], root, b"test")
+
+
+def test_validation_preflight_rejects_scratch_before_any_final_evidence(tmp_path):
+    import importlib.util
+    script = Path(__file__).resolve().parents[1] / "scripts" / "run_fmrb4_validation.py"
+    spec = importlib.util.spec_from_file_location("run_fmrb4_validation_test_preflight", script)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    (tmp_path / "policy_rows.csv.tmp").write_bytes(b"partial")
+    with pytest.raises(FileExistsError):
+        mod.verify_output_paths_available(tmp_path)
+    assert not (tmp_path / "outcome_matrix.csv").exists()
+    assert not (tmp_path / "policy_rows.csv").exists()
+    assert not (tmp_path / "evaluation.json").exists()

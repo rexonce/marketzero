@@ -61,6 +61,17 @@ EXPECTED_VALIDATION_ASSETS = 421
 EXPECTED_EVALUATION_EPISODE_UPPER_BOUND = 421 * len(VALIDATION_MONTHS) - len(CONTAMINATED_VALIDATION_EPISODES)
 
 
+def verify_output_paths_available(outdir: Path) -> None:
+    evidence_files = [outdir / "outcome_matrix.csv", outdir / "policy_rows.csv", outdir / "evaluation.json"]
+    scratch_files = [path.with_suffix(path.suffix + ".tmp") for path in evidence_files]
+    existing = [str(path) for path in evidence_files + scratch_files if path.exists()]
+    if existing:
+        raise FileExistsError(
+            "official validation evidence or incomplete-run scratch already exists and must not be overwritten: "
+            + ", ".join(existing)
+        )
+
+
 def write_csv_lf_atomic(df: pd.DataFrame, path: Path) -> None:
     tmp = path.with_suffix(path.suffix + ".tmp")
     payload = df.to_csv(index=False, lineterminator="\n").encode()
@@ -208,12 +219,7 @@ def run(root_file: Path, jobs: int, outdir: Path = OUTDIR) -> dict:
     raw_close_manifest = verify_raw_close_panel(validation_assets)
     lock_fd, lock_path = acquire_output_lock(outdir)
     try:
-        evidence_files = [outdir / "outcome_matrix.csv", outdir / "policy_rows.csv", outdir / "evaluation.json"]
-        existing = [str(path) for path in evidence_files if path.exists()]
-        if existing:
-            raise FileExistsError(
-                "official validation evidence already exists and must not be overwritten: " + ", ".join(existing)
-            )
+        verify_output_paths_available(outdir)
         started = time.time()
         panel = load_panel(DATA_DIR, DEV_DIR, validation_assets, raw_close_path=RAW_CLOSE_PATH)
         features = compute_feature_matrices(panel)
