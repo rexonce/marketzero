@@ -1,0 +1,1134 @@
+{
+  "action_distributions": {
+    "placebo_eb": {
+      "all_ridge": {
+        "count": 2,
+        "fraction": 0.0008896797153024911
+      },
+      "marketrel_ridge": {
+        "count": 26,
+        "fraction": 0.011565836298932384
+      },
+      "meanrev_ridge": {
+        "count": 8,
+        "fraction": 0.0035587188612099642
+      },
+      "micro_ridge": {
+        "count": 3,
+        "fraction": 0.0013345195729537367
+      },
+      "simple_closepos": {
+        "count": 26,
+        "fraction": 0.011565836298932384
+      },
+      "simple_rev18": {
+        "count": 314,
+        "fraction": 0.1396797153024911
+      },
+      "zmean_all": {
+        "count": 221,
+        "fraction": 0.09830960854092527
+      },
+      "zmean_rev_closepos_marketrel": {
+        "count": 637,
+        "fraction": 0.2833629893238434
+      },
+      "zmean_rev_marketrel": {
+        "count": 336,
+        "fraction": 0.1494661921708185
+      },
+      "zmean_ridges": {
+        "count": 25,
+        "fraction": 0.01112099644128114
+      },
+      "zmean_simple": {
+        "count": 650,
+        "fraction": 0.2891459074733096
+      }
+    },
+    "static_contextual": {
+      "simple_rev18": {
+        "count": 22,
+        "fraction": 0.009786476868327402
+      },
+      "zmean_all": {
+        "count": 24,
+        "fraction": 0.010676156583629894
+      },
+      "zmean_rev_closepos_marketrel": {
+        "count": 56,
+        "fraction": 0.02491103202846975
+      },
+      "zmean_simple": {
+        "count": 2146,
+        "fraction": 0.9546263345195729
+      }
+    },
+    "transfer_eb": {
+      "all_ridge": {
+        "count": 12,
+        "fraction": 0.005338078291814947
+      },
+      "marketrel_ridge": {
+        "count": 43,
+        "fraction": 0.01912811387900356
+      },
+      "simple_closepos": {
+        "count": 6,
+        "fraction": 0.0026690391459074734
+      },
+      "simple_rev18": {
+        "count": 362,
+        "fraction": 0.1610320284697509
+      },
+      "zmean_all": {
+        "count": 205,
+        "fraction": 0.09119217081850534
+      },
+      "zmean_rev_closepos_marketrel": {
+        "count": 871,
+        "fraction": 0.3874555160142349
+      },
+      "zmean_rev_marketrel": {
+        "count": 123,
+        "fraction": 0.0547153024911032
+      },
+      "zmean_ridges": {
+        "count": 34,
+        "fraction": 0.015124555160142349
+      },
+      "zmean_simple": {
+        "count": 592,
+        "fraction": 0.26334519572953735
+      }
+    },
+    "transfer_hard": {
+      "all_ridge": {
+        "count": 27,
+        "fraction": 0.01201067615658363
+      },
+      "marketrel_ridge": {
+        "count": 65,
+        "fraction": 0.02891459074733096
+      },
+      "meanrev_ridge": {
+        "count": 11,
+        "fraction": 0.004893238434163701
+      },
+      "micro_ridge": {
+        "count": 5,
+        "fraction": 0.002224199288256228
+      },
+      "simple_closepos": {
+        "count": 30,
+        "fraction": 0.013345195729537367
+      },
+      "simple_rev18": {
+        "count": 357,
+        "fraction": 0.15880782918149466
+      },
+      "zmean_all": {
+        "count": 233,
+        "fraction": 0.10364768683274021
+      },
+      "zmean_rev_closepos_marketrel": {
+        "count": 738,
+        "fraction": 0.32829181494661924
+      },
+      "zmean_rev_marketrel": {
+        "count": 190,
+        "fraction": 0.08451957295373666
+      },
+      "zmean_ridges": {
+        "count": 47,
+        "fraction": 0.02090747330960854
+      },
+      "zmean_simple": {
+        "count": 545,
+        "fraction": 0.24243772241992884
+      }
+    },
+    "within_recent6": {
+      "all_ridge": {
+        "count": 50,
+        "fraction": 0.02224199288256228
+      },
+      "marketrel_ridge": {
+        "count": 161,
+        "fraction": 0.07161921708185054
+      },
+      "meanrev_ridge": {
+        "count": 147,
+        "fraction": 0.0653914590747331
+      },
+      "micro_ridge": {
+        "count": 104,
+        "fraction": 0.046263345195729534
+      },
+      "simple_closepos": {
+        "count": 183,
+        "fraction": 0.08140569395017794
+      },
+      "simple_rev18": {
+        "count": 423,
+        "fraction": 0.18816725978647686
+      },
+      "zmean_all": {
+        "count": 182,
+        "fraction": 0.0809608540925267
+      },
+      "zmean_rev_closepos_marketrel": {
+        "count": 373,
+        "fraction": 0.1659252669039146
+      },
+      "zmean_rev_marketrel": {
+        "count": 232,
+        "fraction": 0.10320284697508897
+      },
+      "zmean_ridges": {
+        "count": 45,
+        "fraction": 0.02001779359430605
+      },
+      "zmean_simple": {
+        "count": 348,
+        "fraction": 0.15480427046263345
+      }
+    }
+  },
+  "agreement_rates": {
+    "transfer_eb_fixed_combo3": 0.3874555160142349,
+    "transfer_eb_placebo_eb": 0.44083629893238435,
+    "transfer_eb_transfer_hard": 0.7793594306049823,
+    "transfer_hard_placebo_eb": 0.46174377224199287
+  },
+  "asset_contrasts": {
+    "C1_combo3_minus_fixed_rev18": {
+      "asset_mean_dispersion_std": 0.026221202702662146,
+      "negative_assets": 29,
+      "positive_assets": 69,
+      "top_negative": [
+        {
+          "asset": "SYNUSDT",
+          "episodes": 33,
+          "mean": -0.028819169801997346,
+          "sum": -0.9510326034659125
+        },
+        {
+          "asset": "ORDIUSDT",
+          "episodes": 24,
+          "mean": -0.03872841390763569,
+          "sum": -0.9294819337832566
+        },
+        {
+          "asset": "SAGAUSDT",
+          "episodes": 19,
+          "mean": -0.033027609502474166,
+          "sum": -0.6275245805470091
+        },
+        {
+          "asset": "GNSUSDT",
+          "episodes": 33,
+          "mean": -0.018202739322802027,
+          "sum": -0.6006903976524669
+        },
+        {
+          "asset": "ENAUSDT",
+          "episodes": 20,
+          "mean": -0.029223751390292246,
+          "sum": -0.5844750278058449
+        }
+      ],
+      "top_positive": [
+        {
+          "asset": "IQUSDT",
+          "episodes": 26,
+          "mean": 0.1230431335082828,
+          "sum": 3.199121471215353
+        },
+        {
+          "asset": "RPLUSDT",
+          "episodes": 34,
+          "mean": 0.05059101672197878,
+          "sum": 1.7200945685472784
+        },
+        {
+          "asset": "CYBERUSDT",
+          "episodes": 27,
+          "mean": 0.04944871033176249,
+          "sum": 1.3351151789575872
+        },
+        {
+          "asset": "ARKUSDT",
+          "episodes": 26,
+          "mean": 0.047190960477601435,
+          "sum": 1.2269649724176372
+        },
+        {
+          "asset": "TUSDT",
+          "episodes": 35,
+          "mean": 0.03478762426925809,
+          "sum": 1.2175668494240333
+        }
+      ],
+      "top_positive_sum_share_of_net": 0.34140362328429064,
+      "zero_assets": 0
+    },
+    "C3_eb_minus_hard_fullmenu": {
+      "asset_mean_dispersion_std": 0.00634367578370159,
+      "negative_assets": 44,
+      "positive_assets": 48,
+      "top_negative": [
+        {
+          "asset": "SEIUSDT",
+          "episodes": 27,
+          "mean": -0.012662427066496373,
+          "sum": -0.34188553079540207
+        },
+        {
+          "asset": "GNSUSDT",
+          "episodes": 33,
+          "mean": -0.009062969303251601,
+          "sum": -0.29907798700730287
+        },
+        {
+          "asset": "ACTUSDT",
+          "episodes": 12,
+          "mean": -0.022272093131657674,
+          "sum": -0.2672651175798921
+        },
+        {
+          "asset": "ACEUSDT",
+          "episodes": 23,
+          "mean": -0.01144813249144483,
+          "sum": -0.2633070473032311
+        },
+        {
+          "asset": "APEUSDT",
+          "episodes": 35,
+          "mean": -0.006555863676451676,
+          "sum": -0.22945522867580867
+        }
+      ],
+      "top_positive": [
+        {
+          "asset": "BONKUSDT",
+          "episodes": 23,
+          "mean": 0.013265366384463451,
+          "sum": 0.3051034268426594
+        },
+        {
+          "asset": "PENDLEUSDT",
+          "episodes": 29,
+          "mean": 0.008878068079451969,
+          "sum": 0.2574639743041071
+        },
+        {
+          "asset": "RONINUSDT",
+          "episodes": 22,
+          "mean": 0.011627878814283489,
+          "sum": 0.2558133339142368
+        },
+        {
+          "asset": "LQTYUSDT",
+          "episodes": 33,
+          "mean": 0.007572523987135774,
+          "sum": 0.24989329157548051
+        },
+        {
+          "asset": "AEVOUSDT",
+          "episodes": 20,
+          "mean": 0.011569905394007889,
+          "sum": 0.23139810788015777
+        }
+      ],
+      "top_positive_sum_share_of_net": -1.7655132711347274,
+      "zero_assets": 6
+    },
+    "C4_eb_minus_within_recent6": {
+      "asset_mean_dispersion_std": 0.011140612435857379,
+      "negative_assets": 26,
+      "positive_assets": 72,
+      "top_negative": [
+        {
+          "asset": "OSMOUSDT",
+          "episodes": 35,
+          "mean": -0.0395908883754855,
+          "sum": -1.3856810931419925
+        },
+        {
+          "asset": "SSVUSDT",
+          "episodes": 33,
+          "mean": -0.015424392358301552,
+          "sum": -0.5090049478239512
+        },
+        {
+          "asset": "IQUSDT",
+          "episodes": 26,
+          "mean": -0.013485868540566947,
+          "sum": -0.3506325820547406
+        },
+        {
+          "asset": "GNSUSDT",
+          "episodes": 33,
+          "mean": -0.009748853474574342,
+          "sum": -0.32171216466095326
+        },
+        {
+          "asset": "ACEUSDT",
+          "episodes": 23,
+          "mean": -0.012737627647843646,
+          "sum": -0.29296543590040386
+        }
+      ],
+      "top_positive": [
+        {
+          "asset": "WOOUSDT",
+          "episodes": 35,
+          "mean": 0.022931841530446875,
+          "sum": 0.8026144535656407
+        },
+        {
+          "asset": "SYNUSDT",
+          "episodes": 33,
+          "mean": 0.023145193383319735,
+          "sum": 0.7637913816495513
+        },
+        {
+          "asset": "OPUSDT",
+          "episodes": 35,
+          "mean": 0.021203747431221023,
+          "sum": 0.7421311600927358
+        },
+        {
+          "asset": "GMTUSDT",
+          "episodes": 35,
+          "mean": 0.016685110134287105,
+          "sum": 0.5839788547000487
+        },
+        {
+          "asset": "METISUSDT",
+          "episodes": 20,
+          "mean": 0.028476138006212376,
+          "sum": 0.5695227601242475
+        }
+      ],
+      "top_positive_sum_share_of_net": 0.24252618627545738,
+      "zero_assets": 0
+    },
+    "C6_eb_minus_placebo_eb": {
+      "asset_mean_dispersion_std": 0.008949227750851005,
+      "negative_assets": 36,
+      "positive_assets": 62,
+      "top_negative": [
+        {
+          "asset": "TNSRUSDT",
+          "episodes": 19,
+          "mean": -0.02841465523923655,
+          "sum": -0.5398784495454945
+        },
+        {
+          "asset": "MEMEUSDT",
+          "episodes": 25,
+          "mean": -0.020713735204808598,
+          "sum": -0.5178433801202149
+        },
+        {
+          "asset": "APEUSDT",
+          "episodes": 35,
+          "mean": -0.012587934057987964,
+          "sum": -0.44057769202957875
+        },
+        {
+          "asset": "ACEUSDT",
+          "episodes": 23,
+          "mean": -0.015206128130100905,
+          "sum": -0.34974094699232083
+        },
+        {
+          "asset": "GNSUSDT",
+          "episodes": 33,
+          "mean": -0.010011316272839427,
+          "sum": -0.3303734370037011
+        }
+      ],
+      "top_positive": [
+        {
+          "asset": "OSMOUSDT",
+          "episodes": 35,
+          "mean": 0.022653226059165095,
+          "sum": 0.7928629120707783
+        },
+        {
+          "asset": "GMTUSDT",
+          "episodes": 35,
+          "mean": 0.02072557484917578,
+          "sum": 0.7253951197211522
+        },
+        {
+          "asset": "WOOUSDT",
+          "episodes": 35,
+          "mean": 0.016198458919153925,
+          "sum": 0.5669460621703873
+        },
+        {
+          "asset": "FLOKIUSDT",
+          "episodes": 31,
+          "mean": 0.01731813671252688,
+          "sum": 0.5368622380883332
+        },
+        {
+          "asset": "ARKUSDT",
+          "episodes": 26,
+          "mean": 0.020356815173642014,
+          "sum": 0.5292771945146924
+        }
+      ],
+      "top_positive_sum_share_of_net": 0.6961020502281624,
+      "zero_assets": 0
+    },
+    "C7_eb_minus_fixed_combo3": {
+      "asset_mean_dispersion_std": 0.011261095728601254,
+      "negative_assets": 58,
+      "positive_assets": 38,
+      "top_negative": [
+        {
+          "asset": "ALPINEUSDT",
+          "episodes": 35,
+          "mean": -0.012885646987337084,
+          "sum": -0.45099764455679797
+        },
+        {
+          "asset": "MEMEUSDT",
+          "episodes": 25,
+          "mean": -0.016073475793449643,
+          "sum": -0.4018368948362411
+        },
+        {
+          "asset": "ACEUSDT",
+          "episodes": 23,
+          "mean": -0.01584045767076303,
+          "sum": -0.3643305264275497
+        },
+        {
+          "asset": "WUSDT",
+          "episodes": 20,
+          "mean": -0.017509861840643164,
+          "sum": -0.3501972368128633
+        },
+        {
+          "asset": "SSVUSDT",
+          "episodes": 33,
+          "mean": -0.010006550180337592,
+          "sum": -0.3302161559511405
+        }
+      ],
+      "top_positive": [
+        {
+          "asset": "ORDIUSDT",
+          "episodes": 24,
+          "mean": 0.033930919131439884,
+          "sum": 0.8143420591545572
+        },
+        {
+          "asset": "SYNUSDT",
+          "episodes": 33,
+          "mean": 0.021846306613042422,
+          "sum": 0.7209281182303999
+        },
+        {
+          "asset": "PYTHUSDT",
+          "episodes": 22,
+          "mean": 0.028919024987154384,
+          "sum": 0.6362185497173964
+        },
+        {
+          "asset": "WLDUSDT",
+          "episodes": 28,
+          "mean": 0.019567779443213938,
+          "sum": 0.5478978244099902
+        },
+        {
+          "asset": "GNSUSDT",
+          "episodes": 33,
+          "mean": 0.015232405925213193,
+          "sum": 0.5026693955320354
+        }
+      ],
+      "top_positive_sum_share_of_net": 5.751474094120123,
+      "zero_assets": 2
+    },
+    "C8_hard_fullmenu_minus_fixed_combo3": {
+      "asset_mean_dispersion_std": 0.01207610291895745,
+      "negative_assets": 59,
+      "positive_assets": 38,
+      "top_negative": [
+        {
+          "asset": "ALPINEUSDT",
+          "episodes": 35,
+          "mean": -0.01345304076388855,
+          "sum": -0.4708564267360993
+        },
+        {
+          "asset": "REZUSDT",
+          "episodes": 19,
+          "mean": -0.023497914092771674,
+          "sum": -0.4464603677626618
+        },
+        {
+          "asset": "SSVUSDT",
+          "episodes": 33,
+          "mean": -0.013351693130522426,
+          "sum": -0.44060587330724005
+        },
+        {
+          "asset": "PENDLEUSDT",
+          "episodes": 29,
+          "mean": -0.014010222373344972,
+          "sum": -0.4062964488270042
+        },
+        {
+          "asset": "MEMEUSDT",
+          "episodes": 25,
+          "mean": -0.013102315264022814,
+          "sum": -0.32755788160057037
+        }
+      ],
+      "top_positive": [
+        {
+          "asset": "ORDIUSDT",
+          "episodes": 24,
+          "mean": 0.03636569795461305,
+          "sum": 0.8727767509107133
+        },
+        {
+          "asset": "GNSUSDT",
+          "episodes": 33,
+          "mean": 0.024295375228464797,
+          "sum": 0.8017473825393383
+        },
+        {
+          "asset": "SYNUSDT",
+          "episodes": 33,
+          "mean": 0.01857369190985268,
+          "sum": 0.6129318330251384
+        },
+        {
+          "asset": "PYTHUSDT",
+          "episodes": 22,
+          "mean": 0.02753398397448648,
+          "sum": 0.6057476474387026
+        },
+        {
+          "asset": "WLDUSDT",
+          "episodes": 28,
+          "mean": 0.017674720664821866,
+          "sum": 0.4948921786150123
+        }
+      ],
+      "top_positive_sum_share_of_net": 2.6135494667887214,
+      "zero_assets": 1
+    }
+  },
+  "contrast_by_year": {
+    "C1_combo3_minus_fixed_rev18": [
+      {
+        "episodes": 330,
+        "mean": 0.013811418725978167,
+        "median": 0.013365253775832302,
+        "positive_fraction": 0.6060606060606061,
+        "year": "2024"
+      },
+      {
+        "episodes": 840,
+        "mean": 0.003383326742585948,
+        "median": 0.0027519770690033994,
+        "positive_fraction": 0.5190476190476191,
+        "year": "2025"
+      },
+      {
+        "episodes": 1078,
+        "mean": 0.01677174461677244,
+        "median": 0.017476898508534892,
+        "positive_fraction": 0.6001855287569573,
+        "year": "2026"
+      }
+    ],
+    "C3_eb_minus_hard_fullmenu": [
+      {
+        "episodes": 330,
+        "mean": -0.0007236215780348473,
+        "median": 0.0,
+        "positive_fraction": 0.16666666666666666,
+        "year": "2024"
+      },
+      {
+        "episodes": 840,
+        "mean": -0.00045098406960352247,
+        "median": 0.0,
+        "positive_fraction": 0.11071428571428571,
+        "year": "2025"
+      },
+      {
+        "episodes": 1078,
+        "mean": -0.00010994650848080818,
+        "median": 0.0,
+        "positive_fraction": 0.10204081632653061,
+        "year": "2026"
+      }
+    ],
+    "C4_eb_minus_within_recent6": [
+      {
+        "episodes": 330,
+        "mean": 0.008783067652367778,
+        "median": 0.0,
+        "positive_fraction": 0.4,
+        "year": "2024"
+      },
+      {
+        "episodes": 840,
+        "mean": 0.008137419047468616,
+        "median": 0.0,
+        "positive_fraction": 0.35595238095238096,
+        "year": "2025"
+      },
+      {
+        "episodes": 1078,
+        "mean": 0.004212488015801902,
+        "median": 0.0,
+        "positive_fraction": 0.37291280148423006,
+        "year": "2026"
+      }
+    ],
+    "C6_eb_minus_placebo_eb": [
+      {
+        "episodes": 330,
+        "mean": -3.481794945336352e-05,
+        "median": 0.0,
+        "positive_fraction": 0.3090909090909091,
+        "year": "2024"
+      },
+      {
+        "episodes": 840,
+        "mean": 0.0027852969831946997,
+        "median": 0.0,
+        "positive_fraction": 0.2702380952380952,
+        "year": "2025"
+      },
+      {
+        "episodes": 1078,
+        "mean": 0.0020398600143283806,
+        "median": 0.0,
+        "positive_fraction": 0.3098330241187384,
+        "year": "2026"
+      }
+    ],
+    "C7_eb_minus_fixed_combo3": [
+      {
+        "episodes": 330,
+        "mean": 0.0004902446246236581,
+        "median": 0.0,
+        "positive_fraction": 0.3303030303030303,
+        "year": "2024"
+      },
+      {
+        "episodes": 840,
+        "mean": 0.00047636995620982853,
+        "median": 0.0,
+        "positive_fraction": 0.2773809523809524,
+        "year": "2025"
+      },
+      {
+        "episodes": 1078,
+        "mean": -1.5932765577711194e-06,
+        "median": 0.0,
+        "positive_fraction": 0.30890538033395176,
+        "year": "2026"
+      }
+    ],
+    "C8_hard_fullmenu_minus_fixed_combo3": [
+      {
+        "episodes": 330,
+        "mean": 0.001213866202658506,
+        "median": 0.0,
+        "positive_fraction": 0.3424242424242424,
+        "year": "2024"
+      },
+      {
+        "episodes": 840,
+        "mean": 0.0009273540258133515,
+        "median": 0.0,
+        "positive_fraction": 0.30238095238095236,
+        "year": "2025"
+      },
+      {
+        "episodes": 1078,
+        "mean": 0.00010835323192303706,
+        "median": 0.0,
+        "positive_fraction": 0.33116883116883117,
+        "year": "2026"
+      }
+    ]
+  },
+  "decision_axes": {
+    "combination_replication": "INCONCLUSIVE",
+    "continual_memory_evidence": "PASS",
+    "empirical_bayes_increment": "INCONCLUSIVE",
+    "semantic_evidence": "INCONCLUSIVE"
+  },
+  "deviation_from_fixed_combo3": {
+    "placebo_eb": {
+      "by_action": {
+        "all_ridge": {
+          "episodes": 2,
+          "mean": -0.00898087500086675,
+          "median": -0.00898087500086675,
+          "positive_fraction": 0.5
+        },
+        "marketrel_ridge": {
+          "episodes": 26,
+          "mean": -0.018738620925097448,
+          "median": -0.019886803506789695,
+          "positive_fraction": 0.38461538461538464
+        },
+        "meanrev_ridge": {
+          "episodes": 8,
+          "mean": -0.08518619646938691,
+          "median": -0.10721434058002614,
+          "positive_fraction": 0.375
+        },
+        "micro_ridge": {
+          "episodes": 3,
+          "mean": -0.04260453350612764,
+          "median": -0.007641863462340304,
+          "positive_fraction": 0.3333333333333333
+        },
+        "simple_closepos": {
+          "episodes": 26,
+          "mean": -0.010838774983674443,
+          "median": -0.009299625515607604,
+          "positive_fraction": 0.46153846153846156
+        },
+        "simple_rev18": {
+          "episodes": 314,
+          "mean": 0.004350620725379377,
+          "median": -0.0024654290771834453,
+          "positive_fraction": 0.4872611464968153
+        },
+        "zmean_all": {
+          "episodes": 221,
+          "mean": -0.014333877396806109,
+          "median": -0.0163726905613793,
+          "positive_fraction": 0.4072398190045249
+        },
+        "zmean_rev_marketrel": {
+          "episodes": 336,
+          "mean": -0.005549895884923174,
+          "median": -0.004080588302187205,
+          "positive_fraction": 0.46130952380952384
+        },
+        "zmean_ridges": {
+          "episodes": 25,
+          "mean": 0.020380483689625334,
+          "median": -0.0051969220272166106,
+          "positive_fraction": 0.44
+        },
+        "zmean_simple": {
+          "episodes": 650,
+          "mean": 0.0012097037494226363,
+          "median": -0.000552271208416793,
+          "positive_fraction": 0.4938461538461538
+        }
+      },
+      "deviation_episodes": 1611,
+      "deviation_fraction": 0.7166370106761566,
+      "deviation_mean_diff": -0.0024623927379249823,
+      "deviation_median_diff": -0.003491296237129904,
+      "deviation_positive_fraction": 0.46989447548106766,
+      "same_combo_mean_diff": 0.0
+    },
+    "transfer_eb": {
+      "by_action": {
+        "all_ridge": {
+          "episodes": 12,
+          "mean": -0.003088623848666363,
+          "median": 0.014794738637655902,
+          "positive_fraction": 0.5833333333333334
+        },
+        "marketrel_ridge": {
+          "episodes": 43,
+          "mean": -0.02146505936259379,
+          "median": -0.027449626514343108,
+          "positive_fraction": 0.37209302325581395
+        },
+        "simple_closepos": {
+          "episodes": 6,
+          "mean": 0.031360540229394766,
+          "median": 0.025083215712214106,
+          "positive_fraction": 0.8333333333333334
+        },
+        "simple_rev18": {
+          "episodes": 362,
+          "mean": 0.006128279076190137,
+          "median": 0.0009915999126899984,
+          "positive_fraction": 0.511049723756906
+        },
+        "zmean_all": {
+          "episodes": 205,
+          "mean": -0.006908980602812381,
+          "median": -0.005608202873280094,
+          "positive_fraction": 0.44390243902439025
+        },
+        "zmean_rev_marketrel": {
+          "episodes": 123,
+          "mean": -0.005053064526625146,
+          "median": -0.0163583639740722,
+          "positive_fraction": 0.43089430894308944
+        },
+        "zmean_ridges": {
+          "episodes": 34,
+          "mean": 0.008672366845745653,
+          "median": 0.010837345058943898,
+          "positive_fraction": 0.6176470588235294
+        },
+        "zmean_simple": {
+          "episodes": 592,
+          "mean": 0.001447098305113507,
+          "median": 1.4214775785593992e-05,
+          "positive_fraction": 0.5016891891891891
+        }
+      },
+      "deviation_episodes": 1377,
+      "deviation_fraction": 0.6125444839857651,
+      "deviation_mean_diff": 0.000406836555710085,
+      "deviation_median_diff": -0.001991923503441892,
+      "deviation_positive_fraction": 0.49019607843137253,
+      "same_combo_mean_diff": 0.0
+    },
+    "transfer_hard": {
+      "by_action": {
+        "all_ridge": {
+          "episodes": 27,
+          "mean": -0.04740014640620563,
+          "median": -0.025802661006027072,
+          "positive_fraction": 0.25925925925925924
+        },
+        "marketrel_ridge": {
+          "episodes": 65,
+          "mean": -0.00683101316371498,
+          "median": -0.011817630196890699,
+          "positive_fraction": 0.38461538461538464
+        },
+        "meanrev_ridge": {
+          "episodes": 11,
+          "mean": -0.04580051241259846,
+          "median": -0.04867328759334369,
+          "positive_fraction": 0.36363636363636365
+        },
+        "micro_ridge": {
+          "episodes": 5,
+          "mean": -0.042100463505808726,
+          "median": -0.0378611930617454,
+          "positive_fraction": 0.4
+        },
+        "simple_closepos": {
+          "episodes": 30,
+          "mean": 0.005527920322896779,
+          "median": -0.006203103789008151,
+          "positive_fraction": 0.4666666666666667
+        },
+        "simple_rev18": {
+          "episodes": 357,
+          "mean": 0.007666220543994568,
+          "median": -0.0006653694055615,
+          "positive_fraction": 0.4957983193277311
+        },
+        "zmean_all": {
+          "episodes": 233,
+          "mean": -0.004721675948917731,
+          "median": -0.003752700807399305,
+          "positive_fraction": 0.45493562231759654
+        },
+        "zmean_rev_marketrel": {
+          "episodes": 190,
+          "mean": -0.0018523950292520753,
+          "median": -0.005497190370981647,
+          "positive_fraction": 0.45789473684210524
+        },
+        "zmean_ridges": {
+          "episodes": 47,
+          "mean": 0.03332278716369718,
+          "median": 0.015749971570448402,
+          "positive_fraction": 0.6170212765957447
+        },
+        "zmean_simple": {
+          "episodes": 545,
+          "mean": 0.001316957773062756,
+          "median": 9.476517190395994e-06,
+          "positive_fraction": 0.5009174311926605
+        }
+      },
+      "deviation_episodes": 1510,
+      "deviation_fraction": 0.6717081850533808,
+      "deviation_mean_diff": 0.0008585152401149378,
+      "deviation_median_diff": -0.0032384206709485386,
+      "deviation_positive_fraction": 0.4794701986754967,
+      "same_combo_mean_diff": 0.0
+    }
+  },
+  "fixed_best_train_actions": [
+    "zmean_rev_closepos_marketrel"
+  ],
+  "official_decision": "FAIL-PRACTICAL",
+  "oracle_persistence": {
+    "adjacent_pairs": 2150,
+    "next_fixed_rev18_mean": 0.06571138383778342,
+    "next_same_action_mean": 0.06376898184451878,
+    "next_same_minus_fixed_rev18": -0.0019424019932646538,
+    "same_episode_winner_mean": 0.13725857276347633,
+    "uniform_fullmenu_chance": 0.09090909090909091,
+    "winner_repeat_fraction": 0.13627906976744186
+  },
+  "oracle_summary": {
+    "best_fixed_action": "zmean_rev_closepos_marketrel",
+    "best_fixed_mean": 0.07631844869258013,
+    "episode_oracle_mean": 0.1377251335021441,
+    "oracle_action_counts": {
+      "all_ridge": 124,
+      "marketrel_ridge": 231,
+      "meanrev_ridge": 224,
+      "micro_ridge": 227,
+      "simple_closepos": 260,
+      "simple_rev18": 380,
+      "zmean_all": 111,
+      "zmean_rev_closepos_marketrel": 172,
+      "zmean_rev_marketrel": 201,
+      "zmean_ridges": 76,
+      "zmean_simple": 242
+    },
+    "uniform_expectation": 0.05249079665207763
+  },
+  "panel_composition": {
+    "entry_month_counts": {
+      "2024-01": 14,
+      "2024-02": 1,
+      "2024-03": 4,
+      "2024-04": 4,
+      "2024-05": 4,
+      "2024-07": 2,
+      "2024-08": 2,
+      "2024-09": 2,
+      "2024-10": 2,
+      "2024-11": 2,
+      "2024-12": 3,
+      "2025-01": 5,
+      "2025-02": 6,
+      "2025-03": 5,
+      "2025-04": 7,
+      "2025-05": 4,
+      "2025-06": 2,
+      "2025-07": 4,
+      "2025-08": 3,
+      "2025-09": 1,
+      "2025-10": 7,
+      "2025-11": 3,
+      "2025-12": 5,
+      "2026-01": 6
+    },
+    "monthly_asset_count_max": 98,
+    "monthly_asset_count_min": 14,
+    "validation_episodes": 2248
+  },
+  "policy_performance": {
+    "fixed_best_train": {
+      "episodes": 2248,
+      "mean": 0.0763184486925801,
+      "median": 0.0790369963231113,
+      "std": 0.0821891784425794
+    },
+    "fixed_combo3": {
+      "episodes": 2248,
+      "mean": 0.0763184486925801,
+      "median": 0.0790369963231113,
+      "std": 0.0821891784425794
+    },
+    "fixed_combo_all": {
+      "episodes": 2248,
+      "mean": 0.0642841076360388,
+      "median": 0.06404103850690204,
+      "std": 0.08474322449423931
+    },
+    "fixed_rev18": {
+      "episodes": 2248,
+      "mean": 0.06498406108571815,
+      "median": 0.0675183087810294,
+      "std": 0.07366253267837121
+    },
+    "placebo_eb": {
+      "episodes": 2248,
+      "mean": 0.07455380692176286,
+      "median": 0.07379041963003186,
+      "std": 0.08057140374524296
+    },
+    "placebo_hard": {
+      "episodes": 2248,
+      "mean": 0.07448837141097073,
+      "median": 0.0739736549395784,
+      "std": 0.08062779964254954
+    },
+    "static_contextual": {
+      "episodes": 2248,
+      "mean": 0.07233087567897374,
+      "median": 0.07327948854508035,
+      "std": 0.08073758383499698
+    },
+    "transfer_eb": {
+      "episodes": 2248,
+      "mean": 0.07656765418066408,
+      "median": 0.07714518862594935,
+      "std": 0.08159964619873966
+    },
+    "transfer_eb_atomic": {
+      "episodes": 2248,
+      "mean": 0.06524027106006836,
+      "median": 0.06665973297781436,
+      "std": 0.07714673950516786
+    },
+    "transfer_hard": {
+      "episodes": 2248,
+      "mean": 0.07689512040635839,
+      "median": 0.0777232323806597,
+      "std": 0.08155364101044998
+    },
+    "transfer_hard_atomic": {
+      "episodes": 2248,
+      "mean": 0.06580358361593702,
+      "median": 0.06681228914749245,
+      "std": 0.07763016121831985
+    },
+    "uniform": {
+      "episodes": 2248,
+      "mean": 0.05360886257603635,
+      "median": 0.053346770822254405,
+      "std": 0.0846698195365764
+    },
+    "within_mean": {
+      "episodes": 2248,
+      "mean": 0.07220922331832655,
+      "median": 0.0708225973155671,
+      "std": 0.08145953351569281
+    },
+    "within_recent6": {
+      "episodes": 2248,
+      "mean": 0.07021760684694991,
+      "median": 0.0694334938023577,
+      "std": 0.08317533542312185
+    },
+    "within_recent6_atomic": {
+      "episodes": 2248,
+      "mean": 0.0617994996794313,
+      "median": 0.06023657669346335,
+      "std": 0.08065310095936634
+    }
+  },
+  "transfer_eb_non_combo3_rate": 0.6125444839857651
+}
