@@ -1,7 +1,7 @@
 # FMRB-2 Implementation Freeze
 
 Date: 2026-12-21  
-Protocol: `FMRB2-CAX-POWER-v1.0`
+Protocol: `FMRB2-CAX-POWER-v1.1`
 
 ## Freeze status
 

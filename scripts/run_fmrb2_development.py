@@ -18,6 +18,7 @@ import pandas as pd
 from marketzero.fmrb2 import (
     DEVELOPMENT_ASSETS,
     compute_outcome_matrix,
+    evaluate_policies,
     load_panel,
     simulate_policies,
 )
@@ -30,6 +31,11 @@ def frame_digest(df: pd.DataFrame) -> str:
     return sha256(df.to_csv(index=False).encode()).hexdigest()
 
 
+def json_digest(obj) -> str:
+    canon = json.dumps(obj, sort_keys=True, separators=(",", ":"))
+    return sha256(canon.encode()).hexdigest()
+
+
 def run(jobs: int = 2) -> dict:
     train_assets = ["BTCUSDT", "ETHUSDT", "SOLUSDT", "XRPUSDT"]
     pseudo_validation = ["NEOUSDT", "AAVEUSDT"]
@@ -40,7 +46,10 @@ def run(jobs: int = 2) -> dict:
     root = b"development-only-not-validation-root-32b"
     policies_a = simulate_policies(outcomes, pseudo_validation, root)
     policies_b = simulate_policies(outcomes, pseudo_validation, root)
+    evaluation_a = evaluate_policies(policies_a, root)
+    evaluation_b = evaluate_policies(policies_b, root)
     replay_equal = policies_a.equals(policies_b)
+    evaluation_replay_equal = evaluation_a == evaluation_b
     elapsed = time.time() - st
     result = {
         "development_only": True,
@@ -51,6 +60,8 @@ def run(jobs: int = 2) -> dict:
         "outcome_digest": frame_digest(outcomes),
         "policy_digest": frame_digest(policies_a),
         "replay_equal": replay_equal,
+        "evaluation_digest": json_digest(evaluation_a),
+        "evaluation_replay_equal": evaluation_replay_equal,
         "elapsed_seconds": elapsed,
         "seconds_per_asset": elapsed / len(symbols),
         "projected_official_compute_seconds_at_same_parallelism": elapsed / len(symbols) * 98,

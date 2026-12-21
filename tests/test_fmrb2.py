@@ -273,6 +273,32 @@ def test_month_block_bootstrap_supports_final_partial_block():
     assert out["month_block_interval"] == pytest.approx([0.01, 0.01])
 
 
+def test_joint_asset_month_block_bootstrap_duplicates_both_dimensions():
+    rows = []
+    months = [str(x) for x in pd.period_range("2024-01", "2024-06", freq="M")]
+    for a, asset in enumerate(["1INCHUSDT", "AGLDUSDT"]):
+        for m, month in enumerate(months):
+            rows.append({"asset": asset, "month": month, "diff": float(10 * a + m)})
+    diff = pd.DataFrame(rows)
+    out = fmrb2.bootstrap_contrast(diff, b"root", "joint-test", replicates=20)
+
+    from hashlib import sha256
+    seed = int.from_bytes(sha256(b"root" + b"boot" + b"joint-test").digest()[:8], "big")
+    rng = np.random.default_rng(seed)
+    asset_ids = rng.integers(0, 2, size=(20, 2))
+    block_ids = rng.integers(0, 2, size=(20, 2))
+    arr = np.array([[0.0, 1.0, 2.0, 3.0, 4.0, 5.0], [10.0, 11.0, 12.0, 13.0, 14.0, 15.0]])
+    blocks = [np.arange(0, 3), np.arange(3, 6)]
+    expected = []
+    for r in range(20):
+        month_ids = np.concatenate([blocks[i] for i in block_ids[r]])
+        expected.append(np.nanmean(arr[asset_ids[r]][:, month_ids]))
+    lo, hi = np.quantile(expected, [0.025, 0.975])
+    assert out["joint_asset_month_block_interval"] == pytest.approx([lo, hi])
+    assert out["conservative_interval"][0] <= lo
+    assert out["conservative_interval"][1] >= hi
+
+
 def test_fail_practical_and_fail_harm_taxonomy(monkeypatch):
     def fake_boot(diff, root, name, replicates=10_000):
         intervals = {

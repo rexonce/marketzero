@@ -774,7 +774,7 @@
     "ZENUSDT",
     "ZILUSDT"
   ],
-  "protocol": "FMRB2-CAX-POWER-v1.0",
+  "protocol": "FMRB2-CAX-POWER-v1.1",
   "quality": {
     "1INCHUSDT": {
       "coverage": 0.9999071494893222,

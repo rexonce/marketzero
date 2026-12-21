@@ -1,6 +1,6 @@
 """FMRB-2 power-aware financial meta-research benchmark implementation.
 
-Implements the frozen `FMRB2-CAX-POWER-v1.0` protocol: causal monthly
+Implements the frozen `FMRB2-CAX-POWER-v1.1` protocol: causal monthly
 prediction pipelines, complete ex-post feedback, contextual cross-asset
 transfer controls, and dependence-aware paired inference.  This module is a
 predictive research benchmark only; it has no trading or execution semantics.
@@ -17,7 +17,7 @@ import numpy as np
 import pandas as pd
 from sklearn.linear_model import Ridge
 
-PROTOCOL_VERSION = "FMRB2-CAX-POWER-v1.0"
+PROTOCOL_VERSION = "FMRB2-CAX-POWER-v1.1"
 TRAIN_BARS = 2160
 CONTEXT_BARS = 1080
 REGIME_BARS = 180
@@ -660,17 +660,33 @@ def bootstrap_contrast(diff: pd.DataFrame, root: bytes, name: str, replicates: i
         month_draws[:, valid, col] = arr[:, ids[valid]]
     month_stats = np.nanmean(month_draws, axis=(0, 2))
 
+    # Joint two-way resampling is required because finance panels can be
+    # dependent across both assets and time. Resampling only one dimension can
+    # materially understate the uncertainty of the paired mean. Repeated assets
+    # and repeated contiguous month blocks are both duplicated. Invalid padded
+    # positions in the final partial block remain NaN and are not counted.
+    safe_month_ids = np.maximum(chosen_month_ids, 0)
+    joint_draws = np.take_along_axis(
+        asset_draws,
+        safe_month_ids[:, None, :],
+        axis=2,
+    )
+    joint_draws = np.where(chosen_month_ids[:, None, :] >= 0, joint_draws, np.nan)
+    joint_stats = np.nanmean(joint_draws, axis=(1, 2))
+
     def interval(vals):
         arrv = np.asarray(vals, dtype=float)
         return float(np.quantile(arrv, 0.025)), float(np.quantile(arrv, 0.975))
 
     alo, ahi = interval(asset_stats)
     mlo, mhi = interval(month_stats)
+    jlo, jhi = interval(joint_stats)
     return {
         "mean": _mean_diff(diff),
         "asset_interval": [alo, ahi],
         "month_block_interval": [mlo, mhi],
-        "conservative_interval": [min(alo, mlo), max(ahi, mhi)],
+        "joint_asset_month_block_interval": [jlo, jhi],
+        "conservative_interval": [min(alo, mlo, jlo), max(ahi, mhi, jhi)],
         "n": int(len(diff)),
     }
 
