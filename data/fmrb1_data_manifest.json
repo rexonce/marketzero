@@ -1,21 +1,21 @@
 {
-  "created_utc": "2026-12-21T02:50:48.828500+00:00",
+  "created_utc": "2026-12-21T03:16:13.076258+00:00",
   "download_seconds": {},
   "excluded_validation_assets": {
     "FTMUSDT": [
       "coverage 0.67489 below 0.98",
-      "gap 3203 bars exceeds 12",
+      "gap 3202 bars exceeds 12",
       "episode coverage 0.00000 below 0.90"
     ],
     "GLMRUSDT": [
-      "gap 64 bars exceeds 12"
+      "gap 65 bars exceeds 12"
     ],
     "IMXUSDT": [
-      "gap 56 bars exceeds 12"
+      "gap 57 bars exceeds 12"
     ],
     "MKRUSDT": [
       "coverage 0.82410 below 0.98",
-      "gap 1733 bars exceeds 12",
+      "gap 1732 bars exceeds 12",
       "episode coverage 0.00000 below 0.90"
     ]
   },
@@ -434,328 +434,328 @@
   "protocol": "FMRB1-CAX-SCIENCE-v1.1",
   "quality": {
     "ALGOUSDT": {
-      "coverage": 1.0,
+      "coverage": 0.9998984977669508,
       "included": true,
-      "max_gap_bars": 0,
+      "max_gap_bars": 1,
       "min_episode_coverage": 1.0,
       "reasons": [],
-      "rows": 9852
+      "rows": 9851
     },
     "AXSUSDT": {
-      "coverage": 1.0,
+      "coverage": 0.9998984977669508,
       "included": true,
-      "max_gap_bars": 0,
+      "max_gap_bars": 1,
       "min_episode_coverage": 1.0,
       "reasons": [],
-      "rows": 9852
+      "rows": 9851
     },
     "BATUSDT": {
-      "coverage": 1.0,
+      "coverage": 0.9998984977669508,
       "included": true,
-      "max_gap_bars": 0,
+      "max_gap_bars": 1,
       "min_episode_coverage": 1.0,
       "reasons": [],
-      "rows": 9852
+      "rows": 9851
     },
     "BCHUSDT": {
-      "coverage": 1.0,
+      "coverage": 0.9998984977669508,
       "included": true,
-      "max_gap_bars": 0,
+      "max_gap_bars": 1,
       "min_episode_coverage": 1.0,
       "reasons": [],
-      "rows": 9852
+      "rows": 9851
     },
     "CELOUSDT": {
-      "coverage": 1.0,
+      "coverage": 0.9998984977669508,
       "included": true,
-      "max_gap_bars": 0,
+      "max_gap_bars": 1,
       "min_episode_coverage": 1.0,
       "reasons": [],
-      "rows": 9852
+      "rows": 9851
     },
     "CHZUSDT": {
-      "coverage": 1.0,
+      "coverage": 0.9998984977669508,
       "included": true,
-      "max_gap_bars": 0,
+      "max_gap_bars": 1,
       "min_episode_coverage": 1.0,
       "reasons": [],
-      "rows": 9852
+      "rows": 9851
     },
     "COMPUSDT": {
-      "coverage": 1.0,
+      "coverage": 0.9998984977669508,
       "included": true,
-      "max_gap_bars": 0,
+      "max_gap_bars": 1,
       "min_episode_coverage": 1.0,
       "reasons": [],
-      "rows": 9852
+      "rows": 9851
     },
     "CRVUSDT": {
-      "coverage": 1.0,
+      "coverage": 0.9998984977669508,
       "included": true,
-      "max_gap_bars": 0,
+      "max_gap_bars": 1,
       "min_episode_coverage": 1.0,
       "reasons": [],
-      "rows": 9852
+      "rows": 9851
     },
     "DASHUSDT": {
-      "coverage": 1.0,
+      "coverage": 0.9998984977669508,
       "included": true,
-      "max_gap_bars": 0,
+      "max_gap_bars": 1,
       "min_episode_coverage": 1.0,
       "reasons": [],
-      "rows": 9852
+      "rows": 9851
     },
     "DYDXUSDT": {
-      "coverage": 1.0,
+      "coverage": 0.9998984977669508,
       "included": true,
-      "max_gap_bars": 0,
+      "max_gap_bars": 1,
       "min_episode_coverage": 1.0,
       "reasons": [],
-      "rows": 9852
+      "rows": 9851
     },
     "ENJUSDT": {
-      "coverage": 1.0,
+      "coverage": 0.9998984977669508,
       "included": true,
-      "max_gap_bars": 0,
+      "max_gap_bars": 1,
       "min_episode_coverage": 1.0,
       "reasons": [],
-      "rows": 9852
+      "rows": 9851
     },
     "ENSUSDT": {
-      "coverage": 1.0,
+      "coverage": 0.9998984977669508,
       "included": true,
-      "max_gap_bars": 0,
+      "max_gap_bars": 1,
       "min_episode_coverage": 1.0,
       "reasons": [],
-      "rows": 9852
+      "rows": 9851
     },
     "FETUSDT": {
-      "coverage": 1.0,
+      "coverage": 0.9998984977669508,
       "included": true,
-      "max_gap_bars": 0,
+      "max_gap_bars": 1,
       "min_episode_coverage": 1.0,
       "reasons": [],
-      "rows": 9852
+      "rows": 9851
     },
     "FILUSDT": {
-      "coverage": 1.0,
+      "coverage": 0.9998984977669508,
       "included": true,
-      "max_gap_bars": 0,
+      "max_gap_bars": 1,
       "min_episode_coverage": 1.0,
       "reasons": [],
-      "rows": 9852
+      "rows": 9851
     },
     "FLOWUSDT": {
-      "coverage": 1.0,
+      "coverage": 0.9998984977669508,
       "included": true,
-      "max_gap_bars": 0,
+      "max_gap_bars": 1,
       "min_episode_coverage": 1.0,
       "reasons": [],
-      "rows": 9852
+      "rows": 9851
     },
     "FTMUSDT": {
       "coverage": 0.6748883475436459,
       "included": false,
-      "max_gap_bars": 3203,
+      "max_gap_bars": 3202,
       "min_episode_coverage": 0.0,
       "reasons": [
         "coverage 0.67489 below 0.98",
-        "gap 3203 bars exceeds 12",
+        "gap 3202 bars exceeds 12",
         "episode coverage 0.00000 below 0.90"
       ],
       "rows": 6649
     },
     "GALAUSDT": {
-      "coverage": 1.0,
+      "coverage": 0.9998984977669508,
       "included": true,
-      "max_gap_bars": 0,
+      "max_gap_bars": 1,
       "min_episode_coverage": 1.0,
       "reasons": [],
-      "rows": 9852
+      "rows": 9851
     },
     "GLMRUSDT": {
-      "coverage": 0.9935038570848559,
+      "coverage": 0.9934023548518067,
       "included": false,
-      "max_gap_bars": 64,
+      "max_gap_bars": 65,
       "min_episode_coverage": 1.0,
       "reasons": [
-        "gap 64 bars exceeds 12"
+        "gap 65 bars exceeds 12"
       ],
-      "rows": 9788
+      "rows": 9787
     },
     "GRTUSDT": {
-      "coverage": 1.0,
+      "coverage": 0.9998984977669508,
       "included": true,
-      "max_gap_bars": 0,
+      "max_gap_bars": 1,
       "min_episode_coverage": 1.0,
       "reasons": [],
-      "rows": 9852
+      "rows": 9851
     },
     "HBARUSDT": {
-      "coverage": 1.0,
+      "coverage": 0.9998984977669508,
       "included": true,
-      "max_gap_bars": 0,
+      "max_gap_bars": 1,
       "min_episode_coverage": 1.0,
       "reasons": [],
-      "rows": 9852
+      "rows": 9851
     },
     "ICPUSDT": {
-      "coverage": 1.0,
+      "coverage": 0.9998984977669508,
       "included": true,
-      "max_gap_bars": 0,
+      "max_gap_bars": 1,
       "min_episode_coverage": 1.0,
       "reasons": [],
-      "rows": 9852
+      "rows": 9851
     },
     "IMXUSDT": {
-      "coverage": 0.9943158749492489,
+      "coverage": 0.9942143727161997,
       "included": false,
-      "max_gap_bars": 56,
+      "max_gap_bars": 57,
       "min_episode_coverage": 1.0,
       "reasons": [
-        "gap 56 bars exceeds 12"
+        "gap 57 bars exceeds 12"
       ],
-      "rows": 9796
+      "rows": 9795
     },
     "INJUSDT": {
-      "coverage": 1.0,
+      "coverage": 0.9998984977669508,
       "included": true,
-      "max_gap_bars": 0,
+      "max_gap_bars": 1,
       "min_episode_coverage": 1.0,
       "reasons": [],
-      "rows": 9852
+      "rows": 9851
     },
     "IOTAUSDT": {
-      "coverage": 1.0,
+      "coverage": 0.9998984977669508,
       "included": true,
-      "max_gap_bars": 0,
+      "max_gap_bars": 1,
       "min_episode_coverage": 1.0,
       "reasons": [],
-      "rows": 9852
+      "rows": 9851
     },
     "KAVAUSDT": {
-      "coverage": 1.0,
+      "coverage": 0.9998984977669508,
       "included": true,
-      "max_gap_bars": 0,
+      "max_gap_bars": 1,
       "min_episode_coverage": 1.0,
       "reasons": [],
-      "rows": 9852
+      "rows": 9851
     },
     "KSMUSDT": {
-      "coverage": 1.0,
+      "coverage": 0.9998984977669508,
       "included": true,
-      "max_gap_bars": 0,
+      "max_gap_bars": 1,
       "min_episode_coverage": 1.0,
       "reasons": [],
-      "rows": 9852
+      "rows": 9851
     },
     "MANAUSDT": {
-      "coverage": 1.0,
+      "coverage": 0.9998984977669508,
       "included": true,
-      "max_gap_bars": 0,
+      "max_gap_bars": 1,
       "min_episode_coverage": 1.0,
       "reasons": [],
-      "rows": 9852
+      "rows": 9851
     },
     "MKRUSDT": {
       "coverage": 0.8240966301258628,
       "included": false,
-      "max_gap_bars": 1733,
+      "max_gap_bars": 1732,
       "min_episode_coverage": 0.0,
       "reasons": [
         "coverage 0.82410 below 0.98",
-        "gap 1733 bars exceeds 12",
+        "gap 1732 bars exceeds 12",
         "episode coverage 0.00000 below 0.90"
       ],
       "rows": 8119
     },
     "NEARUSDT": {
-      "coverage": 1.0,
+      "coverage": 0.9998984977669508,
       "included": true,
-      "max_gap_bars": 0,
+      "max_gap_bars": 1,
       "min_episode_coverage": 1.0,
       "reasons": [],
-      "rows": 9852
+      "rows": 9851
     },
     "QTUMUSDT": {
-      "coverage": 1.0,
+      "coverage": 0.9998984977669508,
       "included": true,
-      "max_gap_bars": 0,
+      "max_gap_bars": 1,
       "min_episode_coverage": 1.0,
       "reasons": [],
-      "rows": 9852
+      "rows": 9851
     },
     "SANDUSDT": {
-      "coverage": 1.0,
+      "coverage": 0.9998984977669508,
       "included": true,
-      "max_gap_bars": 0,
+      "max_gap_bars": 1,
       "min_episode_coverage": 1.0,
       "reasons": [],
-      "rows": 9852
+      "rows": 9851
     },
     "SNXUSDT": {
-      "coverage": 1.0,
+      "coverage": 0.9998984977669508,
       "included": true,
-      "max_gap_bars": 0,
+      "max_gap_bars": 1,
       "min_episode_coverage": 1.0,
       "reasons": [],
-      "rows": 9852
+      "rows": 9851
     },
     "STORJUSDT": {
-      "coverage": 1.0,
+      "coverage": 0.9998984977669508,
       "included": true,
-      "max_gap_bars": 0,
+      "max_gap_bars": 1,
       "min_episode_coverage": 1.0,
       "reasons": [],
-      "rows": 9852
+      "rows": 9851
     },
     "THETAUSDT": {
-      "coverage": 1.0,
+      "coverage": 0.9998984977669508,
       "included": true,
-      "max_gap_bars": 0,
+      "max_gap_bars": 1,
       "min_episode_coverage": 1.0,
       "reasons": [],
-      "rows": 9852
+      "rows": 9851
     },
     "VETUSDT": {
-      "coverage": 1.0,
+      "coverage": 0.9998984977669508,
       "included": true,
-      "max_gap_bars": 0,
+      "max_gap_bars": 1,
       "min_episode_coverage": 1.0,
       "reasons": [],
-      "rows": 9852
+      "rows": 9851
     },
     "XTZUSDT": {
-      "coverage": 1.0,
+      "coverage": 0.9998984977669508,
       "included": true,
-      "max_gap_bars": 0,
+      "max_gap_bars": 1,
       "min_episode_coverage": 1.0,
       "reasons": [],
-      "rows": 9852
+      "rows": 9851
     },
     "YFIUSDT": {
-      "coverage": 1.0,
+      "coverage": 0.9998984977669508,
       "included": true,
-      "max_gap_bars": 0,
+      "max_gap_bars": 1,
       "min_episode_coverage": 1.0,
       "reasons": [],
-      "rows": 9852
+      "rows": 9851
     },
     "ZECUSDT": {
-      "coverage": 1.0,
+      "coverage": 0.9998984977669508,
       "included": true,
-      "max_gap_bars": 0,
+      "max_gap_bars": 1,
       "min_episode_coverage": 1.0,
       "reasons": [],
-      "rows": 9852
+      "rows": 9851
     },
     "ZRXUSDT": {
-      "coverage": 1.0,
+      "coverage": 0.9998984977669508,
       "included": true,
-      "max_gap_bars": 0,
+      "max_gap_bars": 1,
       "min_episode_coverage": 1.0,
       "reasons": [],
-      "rows": 9852
+      "rows": 9851
     }
   },
   "quality_window": [

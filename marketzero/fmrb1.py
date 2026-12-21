@@ -127,6 +127,10 @@ def load_panel(data_dir: Path | str, symbols: list[str], start: str = GRID_START
 
 
 def audit_candidate_quality(df: pd.DataFrame) -> tuple[bool, list[str], dict]:
+    # Raw files use Binance open-time stamps, while the deterministic quality
+    # grid and scored episodes are defined in completed-bar close time.
+    df = df.copy()
+    df.index = df.index + pd.Timedelta(hours=4)
     reasons: list[str] = []
     qs = pd.Timestamp(QUALITY_START)
     qe = pd.Timestamp(QUALITY_END)
