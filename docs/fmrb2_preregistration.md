@@ -41,7 +41,7 @@ No change is made to tune the controller after inspecting validation outcomes. N
 
 The original 18 development assets are retained exactly:
 
-`BTCUSDT, ETHUSDT, SOLUSDT, XRPUSDT, ADAUSDT, DOGEUSDT, LTCUSDT, LINKUSDT, MATICUSDT, DOTUSDT, AVAXUSDT, ATOMUSDT, TRXUSDT, ETCUSDT, XLMUSDT, APEUSDT, ARBUSDT, OPUSDT`
+`BTCUSDT, ETHUSDT, BNBUSDT, XRPUSDT, ADAUSDT, SOLUSDT, DOGEUSDT, TRXUSDT, LINKUSDT, LTCUSDT, ATOMUSDT, ETCUSDT, XLMUSDT, NEOUSDT, AVAXUSDT, DOTUSDT, UNIUSDT, AAVEUSDT`
 
 Their experiment-outcome rows remain the original development rows for 2022-01 through 2023-12. They anchor context scaling and initial/static memory. They are never scored as validation episodes.
 
