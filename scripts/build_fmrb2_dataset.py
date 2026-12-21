@@ -75,7 +75,35 @@ def _secure_default_cache() -> Path:
     return path
 
 
+BUILD_LOCK_PATH = Path("data/.fmrb2_build.lock")
+
+
 def build(
+    n_jobs: int = 4,
+    skip_download: bool = False,
+    download_cache: Path | None = None,
+    force_rebuild: bool = False,
+) -> dict:
+    BUILD_LOCK_PATH.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        lock_fd = os.open(BUILD_LOCK_PATH, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
+    except FileExistsError as exc:
+        raise FileExistsError(
+            f"FMRB-2 dataset build lock already exists: {BUILD_LOCK_PATH}; another build may be active, "
+            "or a crashed build requires manual provenance review"
+        ) from exc
+    try:
+        os.write(lock_fd, f"pid={os.getpid()}\n".encode())
+        return _build_impl(n_jobs, skip_download, download_cache, force_rebuild)
+    finally:
+        os.close(lock_fd)
+        try:
+            BUILD_LOCK_PATH.unlink()
+        except FileNotFoundError:
+            pass
+
+
+def _build_impl(
     n_jobs: int = 4,
     skip_download: bool = False,
     download_cache: Path | None = None,

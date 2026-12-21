@@ -355,7 +355,15 @@ def test_dataset_builder_refuses_to_overwrite_existing_canonical_dataset(tmp_pat
         "open": [1.0], "high": [1.1], "low": [0.9], "close": [1.05], "volume": [10.0],
     }, index=pd.DatetimeIndex(["2022-01-01"], name="date")).to_csv(cache / "xusdt_4h.csv")
 
+    lock_path = tmp_path / "data" / ".fmrb2_build.lock"
+    lock_path.write_text("pid=other\n")
+    with pytest.raises(FileExistsError, match="build lock"):
+        builder.build(skip_download=True, download_cache=cache)
+    assert not (tmp_path / "data" / "fmrb2_data_manifest.json").exists()
+    lock_path.unlink()
+
     first = builder.build(skip_download=True, download_cache=cache)
+    assert not lock_path.exists()
     manifest_path = tmp_path / "data" / "fmrb2_data_manifest.json"
     before = manifest_path.read_bytes()
     canonical_bytes = (tmp_path / "data" / "fmrb2_crypto" / "xusdt_4h.csv").read_bytes()
