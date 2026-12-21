@@ -26,3 +26,13 @@ data/fmrb3_data_manifest.json text eol=lf
 artifacts/fmrb3_validation/*.csv text eol=lf
 artifacts/fmrb3_validation/*.json text eol=lf
 artifacts/fmrb3_development_integrity.json text eol=lf
+
+# FMRB-4 design, manifest, integrity, and validation evidence hashes are
+# defined over LF bytes exactly as generated and must remain stable on
+# checkouts with core.autocrlf enabled.
+data/fmrb4_design/*.csv text eol=lf
+data/fmrb4_design/*.json text eol=lf
+data/fmrb4_equities/*.json text eol=lf
+artifacts/fmrb4_development_integrity.json text eol=lf
+artifacts/fmrb4_validation/*.csv text eol=lf
+artifacts/fmrb4_validation/*.json text eol=lf
