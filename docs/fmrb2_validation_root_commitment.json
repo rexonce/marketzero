@@ -1,0 +1,14 @@
+{
+  "commitment_scheme": "SHA256 of the exact 32 raw private root bytes, without encoding or trailing newline",
+  "created_utc": "2026-12-21T05:10:15.425467+00:00",
+  "data_manifest_sha256": "deb1039b2f75e9f357ede2c73e628be2452e4fec7d57af730663d60836c7de81",
+  "event_type": "fmrb2_validation_root_commitment",
+  "implementation_freeze_commit_sha1": "35a25ab7d0f92bb9c4bd5905d8cad6cb3525498b",
+  "implementation_freeze_sha256": "d561f41e3cc32443969f7550bf3c4fe2b8fabc1ac6a4b541fa23e94965a02f4c",
+  "preregistration_sha256": "11bde9465d1db28c103941cc4e9086bc761a34ad8785575ead1db30292cc551d",
+  "private_root_location": "outside repository; owner-only; not published or committed",
+  "protocol_version": "FMRB2-CAX-POWER-v1.1",
+  "research_only": true,
+  "validation_outcome_generated": false,
+  "validation_root_commitment_sha256": "93259aca5b7c38a65289615a3cafd20deda313dc0c133caa450517017d99b557"
+}
