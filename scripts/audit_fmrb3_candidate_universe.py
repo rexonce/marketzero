@@ -82,7 +82,14 @@ def audit_symbol(path: Path, first_actual: pd.Timestamp) -> dict:
             "exclusion_reasons": "empty",
         }
 
-    start = df.index[0]
+    # Continuity starts at the independently observed listing time, not at
+    # the first row that happens to be present in the cache. For assets listed
+    # before the download window, 2022-01-01 is the causal acquisition origin.
+    # Align the first expected completed-bar close to the exchange 4h grid.
+    boundary_origin = max(first_actual + pd.Timedelta(hours=4), pd.Timestamp("2022-01-01 04:00"))
+    epoch = pd.Timestamp("2020-01-01")
+    elapsed_bars = (boundary_origin - epoch) / pd.Timedelta(hours=4)
+    start = epoch + int(np.ceil(elapsed_bars)) * pd.Timedelta(hours=4)
     end = pd.Timestamp("2026-12-01")
     grid = pd.date_range(start, end, freq="4h", inclusive="left")
     present = grid.isin(df.index)
