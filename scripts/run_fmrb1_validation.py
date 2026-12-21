@@ -49,9 +49,19 @@ def verify_manifest() -> tuple[dict, list[str]]:
 
 
 def run(root_file: Path, jobs: int, outdir: Path = OUTDIR, bootstrap_replicates: int = 10_000) -> dict:
-    root = root_file.read_bytes().strip()
-    if len(root) < 32:
-        raise ValueError("validation root must contain at least 32 bytes")
+    raw_root = root_file.read_bytes()
+    # The frozen protocol uses exactly 256 bits. Raw binary roots may begin or
+    # end with whitespace bytes, so do not strip them. A hex encoding of the
+    # same 32 bytes is accepted only when it is exactly 64 hex characters.
+    if len(raw_root) == 64:
+        try:
+            root = bytes.fromhex(raw_root.decode("ascii"))
+        except (UnicodeDecodeError, ValueError):
+            root = raw_root
+    else:
+        root = raw_root
+    if len(root) != 32:
+        raise ValueError("validation root must be exactly 32 bytes, or 64 hex characters encoding them")
     manifest, symbols = verify_manifest()
     started = time.time()
     panel = load_panel(DATA_DIR, symbols)
