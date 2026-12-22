@@ -1,250 +1,312 @@
 # DEV-ST-VOI-1 — Adaptive Value of Information
-## Pre-registration DRAFT v0.2 (NOT FROZEN — incorporates mentor pre-freeze design review)
+## Pre-registration DRAFT v0.3 (NOT FROZEN — incorporates mentor review of v0.2, commit d7daa35)
 
 Status: DRAFT. Nothing here is binding until the frozen preregistration supersedes
-it. No execution is authorized. v0.2 revises v0.1 according to the mentor's
-pre-freeze design note (received 2026-12-23), whose key corrections are:
-single-optional-acquisition framing, exact information contract, analytic
-diversity certificate, 2x2 yoked-control factorial, conditional placebo, and a
-pre-results falsification battery.
+it. No implementation, simulation, pilot or execution is authorized by this draft.
+v0.3 applies all sixteen required corrections from the mentor's independent
+scientific review of v0.2.
 
-## 1. Falsifiable question
+## 1. Objective
 
-Does binding the acquisition decision to the legal history *of the same episode*
-— at equal purchase count, equal direct cost, and identical message-use rule —
-increase net utility relative to acquisition independent of that history?
+Target question: can a pre-specified hand-crafted deterministic rule `g_H` —
+with fixed inputs and parameters, WITHOUT access to the Δ table, the exact
+selection solver, or reference outputs — allocate purchases based on the legal
+prefix better than an equal-cost swap (yoked) control?
 
-**v1 tests only "should I buy?"** after a mandatory observation prefix. It does
-NOT test when to buy, choice among multiple sources, or optimal stopping of
-search. Timing is reserved for a separate multi-opportunity design if v1
-succeeds.
+A net-benefit claim over the best public-only rule is an additional, separately
+gated condition. The goal is NOT discovery or learning of the rule.
 
-## 2. Information and scoring contract
+## 2. Roles (locked by mentor Q7)
 
-- `x` = the public contract: tariff, announced delay, horizon, available quality
-  description. `h` = the legal observation prefix. Regime labels, hidden truth,
-  block ids, arm membership, storage order, noise realizations, other episodes'
-  information, and the computed value of purchase NEVER enter the agent's packet.
-  If quality or delay is hidden, the legal reference must average over it too.
-- Selection function `g(x,h) -> {buy, skip}`; continuation decision function `f`
-  is SHARED across all arms. `f` sees only legal history, applied purchases, and
-  messages actually arrived. `f` receives no intervention flags and no unapplied
-  proposals. Out-of-ordinary-state handling rules are fixed in advance.
-- Net purchase value at the decision point: Δ(x,h) = Q_legal(buy|x,h) −
-  Q_legal(skip|x,h). Both branches include optimal continuation with legal
-  information, including future free feedback. Direct cost is counted once.
-  If buying displaces a rewarded action, the opportunity cost is already in the
-  reward path and is not deducted again. Messages arriving after the final
-  decision cannot affect it. Tie-breaking rules fixed ex ante.
-- The legal reference conditions only on history and public model. The
-  hidden-truth oracle is ceiling-only. If the legal reference is numerically
-  approximate, its error bound is reported separately.
+- **Primary selector `g_H`**: deterministic hand-crafted approximation; fixed
+  inputs/parameters. Environment-acceptance criteria and the rule are specified
+  before any execution; the environment is NEVER accepted using `g_H`
+  performance, and the rule or weights are never changed to make it win.
+  No fallback to `g*` after failure — PROHIBITED.
+- **Reference `g* = 1{Δ_I* > 0}`**: exact legal selector with ties broken toward
+  skip; used ONLY for the opportunity certificate, reference calibration and
+  gap analysis. It is the optimal selector in the informative channel, not in
+  placebo.
+- **Continuation `f = f_I*`**: exact Bayesian continuation optimal for the real
+  message model, defined on both forced branches (buy and skip) for ALL
+  supported histories. The SAME function executes in I and P, A and Y, with no
+  belief change about channel type. Applied decisions are interventions, not
+  observations about truth. Off-natural-path histories and histories possible
+  in P but impossible in I must have pre-specified rules; common support is
+  preferred.
+- `f` inherits no private state or unapplied proposals from `g`. Since `g` is
+  deterministic, its proposal is reconstructible from `(x,h)` — but absence of
+  intervention flags alone does not guarantee blinding; `f` is defined directly
+  on legal belief and applied action, with no "was my proposal swapped?" branch.
+  In Y, only the outcome of the receiver's action is visible; no metadata from
+  the sender is delivered.
 
-## 3. Pre-freeze diversity certificate (REQUIRED before freeze)
+### 2.1 Candidate hand-crafted rule (binary model, single final answer, timely purchase)
 
-For each x, the prior-predictive distribution of histories and Δ must be pinned
-analytically or by exact enumeration over the small state space. In main
-contexts carrying pre-specified mass, BOTH events Δ > ε and Δ < −ε must have
-meaningful probability. ε, minimum mass, context weights, and the share of
-near-tie cases are fixed before confirmatory data. Always-buy/never-buy/late
-contexts are controls but do NOT substitute for this within-context crossover.
+`p_h` = posterior probability of the more likely answer; `q` = symmetric message
+accuracy conditionally independent given truth; `r_h` = legal probability of
+receiving a designated free signal before the answer; `c` = price. Assuming the
+purchase does not displace a rewarded action and free-signal arrival is
+unaffected by purchase:
 
-For the single-opportunity version with optimal continuation, the adaptivity gap
-of the best history-based choice over the best x-only choice is:
+    buy  iff  (1 − r_h) · [q − p_h]_+  >  c
 
-    G(x) = E[max(Δ,0) | x] − max(E[Δ | x], 0)
+This rule treats any arriving free signal as a full substitute for purchase, so
+it approximates evidence complementarity even when `f` combines everything
+exactly. It is a simple free-feedback-sensitive rule, not evidence of planning.
+If late purchase delivery is possible, the proposed choice is skip. After
+observing the disagreement structure, the rule must NOT be deliberately degraded.
 
-G(x) is aggregated with target weights and compared against the desired minimum
-scientific effect. If the gap is small, enlarging the sample does NOT replace
-redesign — the design is rejected pre-freeze. G is not the agent's performance;
-if f is suboptimal, the achievable opportunity under that same f is assessed
-separately.
+### 2.2 Behavioral equivalence controls
 
-"Fixed" means the acquisition decision is independent of h; rules with constant
-parameters but h-dependent behavior ARE adaptive. A fixed policy will have the
-best mean among fixed policies — the goal is not to eliminate that winner but to
-prove exploitable adaptive opportunity exists.
+Report separately: the disagreement mass `P(g_H ≠ g*)`, the away-from-tie
+disagreement mass, and the value-weighted loss `E[|Δ|·1{g_H ≠ g*}]`. If the two
+rules agree on the whole support, an implementation difference is not a
+behavioral difference. Differences only at ties preserve value but can change
+purchase rates and even the yoked contrast.
 
-### 3.1 Analytic example (calibration, NOT final design parameters)
+## 3. Formal separation of C, B, G (REQUIRED correction)
 
-Balanced binary truth; reward 1 correct / 0 wrong. Initial observation is a
-signal of known accuracy p, p independent of truth, equiprobably 0.60 or 0.95.
-Purchasable message accuracy 0.90, conditionally independent of the first signal
-given truth, symmetric. Price 0.15; no other reward opportunity lost; timely
-arrival. With Bayesian decision pre-message, expected accuracy given purchase is
-max(p, 0.90): on disagreement the more accurate signal governs.
+Within fixed public context `x`, with `g` the purchase indicator, `Δ` the
+expected net value of purchase vs skip under the same continuation in I,
+`ρ = E[g|x]`, `μ = E[Δ|x]`, and i.i.d. paired members where the sender's decision
+affects only through the applied action:
 
-- weak history: Δ = +0.15 ; strong history: Δ = −0.15
-- always-buy = 0.775 ; never-buy = 0.775 ; buy-only-on-weak = 0.850 ; hence
-  G = 0.075. Random purchase at rate 1/2 = 0.775. (Equality of the two fixed
-  references is not required in the real design.)
-- This example is solvable by a simple threshold — suitable for control
-  calibration, not proof of planning. For a harder contrast, at the same current
-  uncertainty and price, one history indicates a free independent signal of
-  accuracy 0.98 will arrive before the final decision and another indicates it
-  will not. In the weak state, gross purchase value with the free signal present
-  is at most 0.02; without it 0.30. The future-access indicator must be legal
-  and observation-derived, not a cell name. A simple reference sensitive to that
-  indicator is then also required.
+    A-I = E[Q_skip] + E[gΔ]
+    Y-I = E[Q_skip] + ρμ
+    C_g = E[A-I − Y-I] = Cov(g, Δ)                (allocation measure)
+    B_g = E[gΔ] − max(μ, 0)                       (net benefit over best x-only)
+    G   = E[max(Δ,0)] − max(μ,0)                  (best achievable B)
+    G − B_g = E[|Δ| · 1{g ≠ g*}]
+    C_g − B_g = max(μ,0) − ρμ ≥ 0
 
-Exact combinatorial enumeration (not the max() shorthand) is required for the
-real design numbers.
+Consequences (recorded verbatim in the protocol):
+- `B_g ≤ G` and `B_g ≤ C_g`; NOT necessarily `C_g ≤ G`.
+- For the exact selector `B_* = G`, but `C_*` is generally not G — even `g*`
+  does not maximize C: maximizing C alone yields the rule `Δ > μ`, not `Δ > 0`.
+  C is an allocation measure, NOT a purchase-optimality measure.
+- Compute all quantities per-x first, then aggregate with fixed target weights.
+  The best-public-only max lives inside the per-x sum; unconditional aggregate
+  covariance can mistake response to tariff for response to the prefix.
+- The opportunity certificate compares G against the **B** margin, not as a
+  target or ceiling for C. Rejecting an environment for insufficient G is valid
+  for the composite claim and does not imply C = 0.
+- Agent-independent witness: `G = min(E[Δ_+], E[(−Δ)_+])`; thus minimum mass m
+  on both sides of ±ε gives the bound `G ≥ mε`.
 
-## 4. The 2x2 intervention (core design)
+## 4. F5 placebo logic corrected (BLOCKING correction)
 
-Within one fixed public context, build two independent identically-distributed
-worlds 1 and 2; prefixes are generated before purchase and shared across arms up
-to the decision point. Proposals g are taken only from each member's own prefix.
-Both buy and skip must be legal for both members.
+Analytic counterexample recorded in the protocol: in the binary model with
+initial accuracies p ∈ {0.55, 0.80} (equal weights, p observed in prefix),
+q = 0.90, c = 0.15:
+- In I, net purchase values are +0.20 and −0.05; `g*` buys only in the first.
+  μ = 0.075, ρ = 0.5, hence C_I = 0.0625 while B_* = G = 0.025.
+- In P, message-truth independence given history: agreement probability with the
+  first signal a = pq + (1−p)(1−q); post-purchase correctness pa + (1−p)(1−a) =
+  0.504 and 0.644 respectively. Both placebo purchases are harmful:
+  Δ_P = −0.196, −0.306 — yet `C_P = +0.0275 > 0`: A assigns the placebo purchase
+  to the history where it is less harmful. The A-over-Y advantage survives with
+  NO leakage, while `W = E[A-I − A-P] = 0.198` remains positive.
 
-**Factor 1 — allocation:** A: each member's own proposal is applied. Y: the
-evaluator SWAPS proposals as (g2, g1) — the yoked control. History, truth,
-feedback and any message remain the receiver's own. In each pair exactly the
-same number of purchases and the same direct amount is paid. Realized
-opportunity-cost differences may occur and are part of the selection consequence.
-Pairs must NOT be constructed by weak/strong history, purchase decision, truth,
-message or yield — enforcing "one weak one strong" makes the control
-anti-adaptive. Same-decision pairs remain in the analysis. Matching is on the
-public context only; the variable whose response-value is being measured must
-not be held fixed. This contrast measures response to h beyond x.
+Therefore "advantage survives placebo" is split into TWO separate questions:
+(a) is `C_P > 0`? (b) does `W` fail to cross its margin? Neither alone is an
+integrity violation. Negative or small W limits the content claim. `C_I − C_P`
+is diagnostic, NOT a definitive leak detector or mechanism proof.
 
-**Factor 2 — content:** I: the receiver world's real message. P: placebo —
-independent of receiver truth given (x,h), drawn from the predictive
-distribution of the real message given (x,h) under the pre-run-known model. In
-the binary example, agreement probability of placebo with the first signal is
-p×0.90 + (1−p)×0.10, not necessarily 1/2. Rate, format, cost and delivery timing
-identical. If arrival time itself is informative, it is fixed in the study core
-or the whole delivery process is modeled.
+Correction to the v0.2 calibration note: `max(p,q)` in the binary example is NOT
+an approximation — with two symmetric binary signals, balanced prior, known
+above-chance accuracies, conditional independence and 0/1 reward, the optimal
+decision on signal disagreement follows the more accurate signal exactly. This
+identity does NOT automatically generalize to multiple witnesses or future
+feedback.
 
-Pre-message proposals and costs are identical across I/P. For each receiver the
-potential message of one channel is shared between A/Y. Messages or decisions of
-the other member are NEVER delivered to the agent; swapping is evaluator-only.
-If g is stochastic, members' independent randomness is locked before the
-intervention. The four arms A-I, Y-I, A-P, Y-P from one pair are NOT four
-independent samples.
+## 5. Generative model (Q1/Q4 resolved to framework; parameters OPEN)
 
-### 4.1 Quantities and interpretation
+Small fresh finite core: binary truth; legal prefix; fixed public contract per
+pair; fixed direct price in x; timely message; in some histories the possibility
+of free feedback before the answer; ONE final decision. Embed two histories with
+equal current posterior but different future-feedback possibility if a
+beyond-threshold claim is intended. Purchase timing is not optional in v1.
 
-U = mean net utility of pair members. Differences are built within-pair first,
-then aggregated within-block with fixed context weights.
+The late control is separate and OUTSIDE the confirmatory core weights. To avoid
+a vacuous test, the late control includes a FORCED purchase with identical cost
+and path in I/P — if nobody buys, equality is uninformative. The old
+DEV-ST-ID-v2 structure and pair_abs12 are meaningful only if corresponding
+actions and feedback exist. Parameters, probability supports, weights, ε,
+minimum mass and margins remain open decisions.
 
-1. **Primary:** U(A,I) − U(Y,I). Value of history-based allocation at equal
-   purchase count and direct cost.
-2. **Information-content witness:** U(A,I) − U(A,P). Effect of substituting the
-   message for the same use mechanism; if the policy treats placebo as valid,
-   part of the difference may be loss from trusting invalid messages — hence
-   comparison with not-buying and, if needed, buy-and-ignore-message is also
-   required.
-3. **Practical benefit in this environment:** superiority of A-I over every
-   strong pre-specified non-adaptive reference, including no-purchase with
-   strong continuation. The best reference must NOT be selected on confirmatory
-   data and then compared with a plain CI — use simultaneous paired differences
-   with a pre-defined multiple-comparison method over a limited family, or a
-   pre-locked analytic optimal reference.
-4. **Diagnostic:** [U(A,I) − U(Y,I)] − [U(A,P) − U(Y,P)]. Difference in
-   differences; A-P minus Y-P is not necessarily zero, since trusting
-   uninformative messages may hurt more in some histories. Not by itself license
-   for a capability claim.
+## 6. Computation of the legal reference (Q2)
 
-Composite-claim acceptance conditions, test ordering, scientific-effect margin,
-error-control method, inconclusive cases and control-failure rules must all be
-defined before results. For "practical zero" an equivalence margin is required;
-absence of significance is insufficient. In the late control, the I/P comparison
-at equal purchase must be exactly equal at the path level; purchase-vs-skip
-comparisons carry no such requirement.
+Exact enumeration over the finite space; independent crosscheck by two routes:
+(1) summation over complete worlds; (2) Bayesian recursion over histories.
+Condition on the legal history FIRST and then optimize the action — never select
+the best action per hidden truth. In P use fresh randomness independent of the
+receiver's hidden world and future innovations, conditional on `(x,h)`. Real
+messages and feedback may be correlated through truth; their joint distribution
+is not necessarily preserved in P. Arrival status is fixed in the core.
 
-## 5. References, analysis unit, claim boundaries
+## 7. Statistics (Q3)
 
-**References roster:** fixed action; never-buy with best free-information use;
-always-buy; best x-only decision; cheap structural rule appropriate to the
-environment; uncertainty threshold; simple cost/time/free-feedback rule; legal
-reference; hidden-truth ceiling (never an execution competitor). If the old
-environment structure is retained, pair_abs12 is also retained. The difference
-over a simple threshold is a separate claim from the difference over
-non-adaptive references.
+- Minimum scientific benefit per claim is fixed in utility units, independent of
+  agent output; the acceptance margin is distinguished from the surrogate value
+  used for power design.
+- Per receiver, `R_i = U_i(buy,I) − U_i(skip,I)` is the realized potential
+  difference, NOT Δ. Under shared-path coupling `D = (g₁−g₂)(R₁−R₂)/2`; in
+  exactly-same-decision pairs D is exactly zero. Variance is taken from the full
+  distribution of D and its weighted within-block sum — not only from
+  conditional Δ means.
+- For the composite claim, power targets SIMULTANEOUS passage of C, W and B,
+  via the joint block distribution or a conservative sum of type-II errors.
+  No N is recommended before model and margins are fixed.
+- If all fixed-policy expectations are exactly enumerable, the model outcome is
+  known in advance; the sample estimate then primarily verifies implementation
+  correspondence, not independent discovery of the same fact or generalization
+  to a new environment. This limitation is recorded honestly in the protocol.
 
-**Independence unit:** the paired-worlds block. Block count is set by power
-analysis and block-difference variance in the NEW design — NOT inherited from
-DEV-ST-ID-v2 (its 8192/0.10/0.25 numbers do not transfer by tradition). Seeds,
-versions, keys, weights, distance method, multiple-testing rules, invalidation
-rules, stopping and reproducible outputs are locked before execution. No tuning
-on confirmatory output.
+## 8. References and multiplicity (Q6)
 
-**Minimum recording:** block key and member at the evaluator layer, legal
-prefix, proposal and applied decision, cost and opportunity, arrival, subsequent
-action, component and total scores, stream id and file fingerprint. The
-arrival/use/action-change boundary is preserved. Large files are kept in
-independent chunks with separate sizes and hashes.
+- Best public-only decision `b*(x) = 1{μ(x) > 0}` with the shared continuation
+  is pre-locked. This reference covers in expectation ALL h-independent
+  selectors with the same action set and continuation.
+- Composite single claim issued only if all of C, W, B pass: intersection-union
+  test (IUT) at a pre-specified level per component; test independence not
+  required. This does NOT license announcing multiple separate discoveries or
+  simultaneous CI coverage.
+- For multiple independent claims, the family and method (e.g. Holm for
+  p-values or Bonferroni simultaneous intervals) are pre-specified.
+- h-dependent references belong to the beyond-threshold claim family, not the
+  x-only family.
 
-**Claim boundary:** the present version is evaluated with a fixed policy and no
-cross-episode state transfer. Within-episode belief updating is NOT learning the
-purchase rule from experience. Learning claims require a separate study
-(provisional DEV-ST-VOI-2): only the selector trains, f stays fixed, a
-no-update control from the same initialization with matched experience and
-resources, corrupted-feedback control, untouched post-lock test, and independent
-training replications in inference. Generalization to a new family is a further
-separate claim.
+## 9. Validity vs scientific verdicts — separated layers (REQUIRED correction)
 
-## 6. Pre-results falsification battery (answers locked before any results)
+### Layer 0 — experiment validity (INVALID gate)
 
-F1. If best never-buy beats the agent → outcome recorded as FAILURE of adaptive
-    value; no adaptive-selection credit, regardless of placebo comparisons.
-F2. If the agent succeeds by looking only at price and delay → the allowable
-    claim is bounded to "cost/timing sensitivity", not history-based adaptive
-    information selection; primary contrast must still pass for any stronger
-    claim.
-F3. If a simple uncertainty threshold matches the agent → the claim is demoted
-    to "threshold-level adaptivity"; no planning/inference credit.
-F4. If the agent beats the budget-matched control but not the best fixed policy
-    → adaptive allocation shows within-resource benefit but no practical
-    superiority; recorded as INCONCLUSIVE-PRACTICAL.
-F5. If the advantage survives placebo substitution → alternative explanations
-    investigated: leakage, structural exploitation, timing artifact; the run
-    integrity status drops to FAIL pending resolution.
-F6. If the agent buys at inappropriate times but wins via another environment
-    feature → the win is attributed to that feature; detected by the
-    diagnostic contrast (4) and per-regime breakdowns; no adaptive credit.
-F7. If the analytic reference shows the achievable adaptivity gap ≈ 0 → the
-    study is rejected BEFORE freeze (not after).
-F8. If the agent is statistically better but practically negligible →
-    classification is POSITIVE-NEGLIGIBLE (statistical significance without
-    practical significance), not a capability pass.
+Broken contract, unequal rate/cost, incorrectly swapped decision, forbidden
+input, non-equal observable path in the late control, or key defects → INVALID,
+with NO verdict about policy ability. Undelivered internal message differences
+must not be confused with observable-path differences. Positive C_P alone does
+NOT trigger this layer. An invalid experiment permits no verdict on success or
+failure of agent capability.
 
-## 7. Acceptance / failure / inconclusive rules (draft, numbers TBD at freeze)
+### Layer 1 — allocation value: C = U(A,I) − U(Y,I)
+Does the agent allocate its purchases better than the equal-resource control?
 
-- PASS (bounded adaptive information selection): primary contrast positive with
-  CI95 entirely above the pre-registered practical margin; placebo witness
-  consistent with information use; all integrity controls pass; superiority over
-  every locked non-adaptive reference.
-- FAIL: primary CI95 entirely below zero, or integrity failure, or F1/F5/F6
-  triggered.
-- INCONCLUSIVE: CI straddles the margin, mixed reference outcomes, or control
-  results prevent attribution.
-- Equivalence margin required for practical-zero claims.
+### Layer 2 — content substitution effect: W = U(A,I) − U(A,P)
+Does substituting real content change performance? Interpreted with the recorded
+limitation: part of the difference may stem from the harm of trusting placebo.
+Clarify pre-freeze whether the target is merely the substitution effect or the
+positive utility of the message vs ignoring it — the latter requires a
+buy-and-ignore reference.
 
-## 8. Open questions remaining before freeze
+### Layer 3 — net benefit: B = U(A,I) − U(b*,I)
+Does the adaptive policy create net benefit beyond the best public-only decision?
 
-Q1. Generative model exact specification: world families, context weights,
-    grids for cost/delay/quality — must satisfy the diversity certificate.
-Q2. Exact Bayesian Δ computation method and its verification (enumeration vs
-    numeric approximation + error bound).
-Q3. Power analysis: minimum scientific effect, block-difference variance
-    estimate (from analytic derivation, not from DEV-ST-ID-v2 numbers), block
-    count.
-Q4. Whether to keep the DEV-ST-ID-v2 noise-oracle/free-feedback structure
-    (enabling pair_abs12 retention) or simplify.
-Q5. Exact f specification (shared continuation) and its optimality status.
-Q6. Multiple-comparison control method across the reference family.
-Q7. Whether g for the first study is the exact legal-optimal rule (making the
-    adaptive arm identical to the legal reference by construction — measuring
-    the environment's adaptive opportunity as much as the agent) or a
-    hand-crafted approximation. Mentor input requested: measuring "adaptive
-    selection capability of a fixed rule" vs "achievable adaptive value in the
-    environment" differ in interpretation.
+### Layer 4 — complexity interpretation
+Does a simple threshold or structural rule create the same benefit? This layer
+determines claim scope; it does not erase successes in earlier layers.
 
-## 9. Status
+### Per-component statistical rule
 
-Ready for protocol drafting only after Q1–Q7 are resolved and the mentor
-approves. NOT freeze-ready. DEV-ST-ID-v2 is at STOP; no further official
-execution of it occurs. This draft inherits its measurement discipline, not its
-numbers.
+For CI `[L,U]` and scientific margin δ:
+
+| status | condition |
+|---|---|
+| PASS | L > δ |
+| BELOW_REQUIRED_MARGIN | U < δ |
+| INCONCLUSIVE | otherwise (boundary touch included) |
+
+Failing the practical margin is not necessarily a negative effect. Separate
+labels for negative effect, equivalence and negligible positive effect are
+defined: equivalence requires the WHOLE interval inside an approved two-sided
+margin; POSITIVE-NEGLIGIBLE only if the whole interval is positive and below
+the negligibility bound; an interval crossing the bound is inconclusive.
+
+### Composite verdict
+
+    INVALID             if experiment integrity is violated
+    PASS                if validity and all three scientific gates pass
+    FAIL_COMPOSITE_CLAIM if at least one required condition is defensibly rejected
+    INCONCLUSIVE        if none rejected but not all confirmed
+
+If separate confirmatory claims are decided, their error control is also
+pre-registered.
+
+## 10. Falsification battery — corrected (F1–F8)
+
+- F1/F4: clear failure against never-buy blocks the practical-benefit claim but
+  does NOT erase positive C. A lower point estimate alone is not clear failure.
+  "C superior with B inconclusive" is distinguished from "C superior with B
+  rejected".
+- F2: for a deterministic x-only selector, both members' proposals are identical
+  and D = 0 path by path. For an h-independent randomized selector, only
+  expectation-zero is guaranteed.
+- F3/F8: equivalence requires the whole interval inside the approved two-sided
+  margin; absence of superiority over a threshold is not necessarily
+  equivalence. Equal utility does not prove equal decision maps. No outcome of
+  this comparison alone identifies planning.
+- F5: per section 4 — split into C_P and W questions; neither alone an
+  integrity violation.
+- F6: "inappropriate timing" replaced by "purchase at Δ < −ε and missed purchase
+  at Δ > +ε". Mass and expected loss of both error types are measured against
+  the legal reference; error is distinguished from random bad outcomes. The mere
+  existence of some selection errors does not automatically reject the
+  approximation. Attributing cause to another feature requires a specified
+  intervention or control of that feature.
+- F7: environment opportunity certificate pre-freeze, independent of agent
+  wins/losses. Insufficient opportunity is not cured by increasing N or
+  post-hoc removal of contexts.
+
+## 11. Standard paragraph (mentor-approved transfer text)
+
+> The confirmatory selector is a single pre-specified hand-crafted approximation
+> `g_H`. The exact legal selector `g*` is an opportunity and calibration
+> reference, not a fallback candidate. The continuation `f_I*` is shared across
+> all arms, including forced decisions, and is not informed of channel
+> assignment. Within each public context, the expected yoked contrast is
+> `Cov(g_H, Δ_I | x)`, whereas the gain over the best public-only acquisition
+> rule is `E[g_H Δ_I | x] − max(E[Δ_I | x], 0)`. Only the latter equals `G(x)`
+> for the optimal selector. A positive placebo allocation contrast is not an
+> integrity violation. Protocol validity, allocation benefit, content
+> substitution, and net practical benefit receive separate verdicts before any
+> composite claim.
+
+## 12. Fundamental scientific limitation (recorded pre-freeze)
+
+If the environment is fully finite, the generative model exactly known, and the
+hand-crafted policy fixed and specified, not only G but even the expected
+performance of g_H itself may be computable by complete enumeration. Then two
+levels of evidence exist: analytic level (proof of what value the specified rule
+creates in the specified model) and experimental-execution level (checking that
+the real implementation, controls, world generation, information contract and
+evaluator reproduce that theoretical behavior). This does not destroy VOI-1's
+value: the first goal is creating an analyzable scientific problem for measuring
+the quality of information allocation by bounded policies — not expecting
+discovery of learning or general reasoning at this stage. VOI-2 matters for
+testing acquisition of the rule from experience.
+
+## 13. Inherited discipline (unchanged)
+
+One official run; no seed changes; no post-hoc evidence replacement; hash
+manifests and chunking of large files; arrival/use/action-change boundary
+preserved; block-level independence; documentation consistency between the
+preregistration and freeze manifest (the DEV-ST-ID-v2 documentation mismatch is
+recorded as a historical limitation and must not recur).
+
+## 14. Remaining open items before freeze-readiness review
+
+O1. Exact numerical parameters of the generative model: probability supports,
+    cost grid, context weights, free-feedback structure.
+O2. ε, minimum mass m, scientific margins δ_C, δ_W, δ_B and equivalence margins.
+O3. Power analysis and block count N (after O1–O2).
+O4. Whether W targets substitution effect only or also buy-and-ignore utility.
+O5. Final specification of g_H inputs for the chosen model (beyond the §2.1
+    candidate form).
+O6. Multiplicity method for any secondary claims.
+O7. Exact late-control forced-purchase path specification.
+
+## 15. Status
+
+v0.3 answers the mentor's sixteen required corrections in structure; numerical
+content (O1–O7) remains open. NOT freeze-ready. DEV-ST-ID-v2 remains at STOP,
+its historical findings preserved. No implementation, simulation, pilot or
+official execution is authorized or implied by this draft.
