@@ -1,184 +1,250 @@
 # DEV-ST-VOI-1 — Adaptive Value of Information
-## Pre-registration DRAFT v0.1 (NOT FROZEN — subject to mentor review before freeze)
+## Pre-registration DRAFT v0.2 (NOT FROZEN — incorporates mentor pre-freeze design review)
 
-Status: DRAFT. Nothing in this document is binding until the frozen preregistration
-supersedes it. No execution is authorized by this draft. This draft follows the
-scientific succession: DEV-ST-ID-v2 established a calibrated measurement instrument
-(CALIBRATION-PASS, independent review ACCEPTED within bounded scope); DEV-ST-VOI-1
-uses that instrument class to ask the next scientific question.
+Status: DRAFT. Nothing here is binding until the frozen preregistration supersedes
+it. No execution is authorized. v0.2 revises v0.1 according to the mentor's
+pre-freeze design note (received 2026-12-23), whose key corrections are:
+single-optional-acquisition framing, exact information contract, analytic
+diversity certificate, 2x2 yoked-control factorial, conditional placebo, and a
+pre-results falsification battery.
 
-## 1. Scientific question
+## 1. Falsifiable question
 
-Can a policy decide *adaptively* — using only legally observable history — whether
-acquiring additional information is worth its cost, under a distribution of
-information costs, delays and qualities?
+Does binding the acquisition decision to the legal history *of the same episode*
+— at equal purchase count, equal direct cost, and identical message-use rule —
+increase net utility relative to acquisition independent of that history?
 
-Null/comparator framing: an adaptive policy must beat BOTH
-(a) every fixed (non-adaptive) reference policy at equal or greater information
-    budget, AND
-(b) budget-matched non-adaptive ablations of itself,
-by a pre-registered practical margin, or no adaptive-information-selection
-capability credit is awarded.
+**v1 tests only "should I buy?"** after a mandatory observation prefix. It does
+NOT test when to buy, choice among multiple sources, or optimal stopping of
+search. Timing is reserved for a separate multi-opportunity design if v1
+succeeds.
 
-This experiment separates two concepts that DEV-ST-ID-v2 deliberately did not
-separate:
-- **Ability to select valuable information** (a hand-crafted adaptive rule may
-  pass) from
-- **Learning to select information** (requires the policy to infer the value
-  structure from experience, not from designer priors).
+## 2. Information and scoring contract
 
-DEV-ST-VOI-1 tests the first. Learning is explicitly out of scope and reserved for
-a successor experiment (provisional name DEV-ST-LRN).
+- `x` = the public contract: tariff, announced delay, horizon, available quality
+  description. `h` = the legal observation prefix. Regime labels, hidden truth,
+  block ids, arm membership, storage order, noise realizations, other episodes'
+  information, and the computed value of purchase NEVER enter the agent's packet.
+  If quality or delay is hidden, the legal reference must average over it too.
+- Selection function `g(x,h) -> {buy, skip}`; continuation decision function `f`
+  is SHARED across all arms. `f` sees only legal history, applied purchases, and
+  messages actually arrived. `f` receives no intervention flags and no unapplied
+  proposals. Out-of-ordinary-state handling rules are fixed in advance.
+- Net purchase value at the decision point: Δ(x,h) = Q_legal(buy|x,h) −
+  Q_legal(skip|x,h). Both branches include optimal continuation with legal
+  information, including future free feedback. Direct cost is counted once.
+  If buying displaces a rewarded action, the opportunity cost is already in the
+  reward path and is not deducted again. Messages arriving after the final
+  decision cannot affect it. Tie-breaking rules fixed ex ante.
+- The legal reference conditions only on history and public model. The
+  hidden-truth oracle is ceiling-only. If the legal reference is numerically
+  approximate, its error bound is reported separately.
 
-## 2. Why this is the right next question
+## 3. Pre-freeze diversity certificate (REQUIRED before freeze)
 
-In DEV-ST-ID-v2, `audit1_then_commit` knew in advance that auditing once was good.
-A genuinely more intelligent agent must decide:
-- Do I need more information at all?
-- Is what I already observe sufficient?
-- Is information worth its cost here?
-- Will it arrive before the decision opportunity ends?
-- Can cheaper inference substitute for acquisition?
-- When should exploration stop and exploitation begin?
+For each x, the prior-predictive distribution of histories and Δ must be pinned
+analytically or by exact enumeration over the small state space. In main
+contexts carrying pre-specified mass, BOTH events Δ > ε and Δ < −ε must have
+meaningful probability. ε, minimum mass, context weights, and the share of
+near-tie cases are fixed before confirmatory data. Always-buy/never-buy/late
+contexts are controls but do NOT substitute for this within-context crossover.
 
-The theoretical object is the net value of information:
+For the single-opportunity version with optimal continuation, the adaptivity gap
+of the best history-based choice over the best x-only choice is:
 
-VOI_net(h_t) = E[U | acquire info at h_t] - E[U | act now at h_t]
+    G(x) = E[max(Δ,0) | x] − max(E[Δ | x], 0)
 
-including direct cost, opportunity cost, and effective-horizon reduction. In
-multi-stage designs the comparison is against continuation value, not the best
-myopic action.
+G(x) is aggregated with target weights and compared against the desired minimum
+scientific effect. If the gap is small, enlarging the sample does NOT replace
+redesign — the design is rejected pre-freeze. G is not the agent's performance;
+if f is suboptimal, the achievable opportunity under that same f is assessed
+separately.
 
-## 3. Environment sketch (to be pinned in the frozen protocol)
+"Fixed" means the acquisition decision is independent of h; rules with constant
+parameters but h-dependent behavior ARE adaptive. A fixed policy will have the
+best mean among fixed policies — the goal is not to eliminate that winner but to
+prove exploitable adaptive opportunity exists.
 
-Single latent state per episode with a hidden binary structure (as in DEV-ST-ID-v2
-families), extended so that ALL of the following regimes occur with non-trivial
-probability across blocks:
+### 3.1 Analytic example (calibration, NOT final design parameters)
 
-1. **audit-optimal**: information is cheap, fast, accurate — auditing is the best
-   action.
-2. **audit-harmful**: information cost exceeds its maximum possible benefit —
-   acting on prior knowledge is best; any audit loses utility.
-3. **inference-sufficient**: the legally observable feedback stream already
-   identifies the optimal action within the horizon — auditing is redundant.
-4. **too-late**: information is valuable in principle but arrives after the
-   decision deadline — acquiring it is pure loss (inherited MD-02 semantics:
-   decisions at t in {0..11}; late arrival is valid in the generator but not a
-   decision time).
-5. **act-now-optimal**: delay itself is costly enough that even free information
-   is dominated by immediate commitment.
-6. **continuation-switching**: one additional cheap observation changes whether
-   further exploration is worth it — the correct policy is non-stationary in the
-   information state.
+Balanced binary truth; reward 1 correct / 0 wrong. Initial observation is a
+signal of known accuracy p, p independent of truth, equiprobably 0.60 or 0.95.
+Purchasable message accuracy 0.90, conditionally independent of the first signal
+given truth, symmetric. Price 0.15; no other reward opportunity lost; timely
+arrival. With Bayesian decision pre-message, expected accuracy given purchase is
+max(p, 0.90): on disagreement the more accurate signal governs.
 
-Hard design requirement (verified analytically BEFORE freeze, not after results):
-no fixed policy (always-audit, never-audit, fixed-S1, audit1-then-commit) may be
-the natural winner of the whole experiment. The regime mixture must be balanced
-so that each fixed policy is dominated in at least one regime, while remaining
-competitive in others. The mixture weights are frozen pre-registration parameters.
+- weak history: Δ = +0.15 ; strong history: Δ = −0.15
+- always-buy = 0.775 ; never-buy = 0.775 ; buy-only-on-weak = 0.850 ; hence
+  G = 0.075. Random purchase at rate 1/2 = 0.775. (Equality of the two fixed
+  references is not required in the real design.)
+- This example is solvable by a simple threshold — suitable for control
+  calibration, not proof of planning. For a harder contrast, at the same current
+  uncertainty and price, one history indicates a free independent signal of
+  accuracy 0.98 will arrive before the final decision and another indicates it
+  will not. In the weak state, gross purchase value with the free signal present
+  is at most 0.02; without it 0.30. The future-access indicator must be legal
+  and observation-derived, not a cell name. A simple reference sensitive to that
+  indicator is then also required.
 
-## 4. Information acquisition mechanics (draft)
+Exact combinatorial enumeration (not the max() shorthand) is required for the
+real design numbers.
 
-- Auditing at time t costs c_a drawn per-episode from a frozen distribution
-  (discrete grid, e.g. {0.05, 0.2, 0.55, 1.0} in the same utility units as
-  DEV-ST-ID-v2, exact values TBD in freeze).
-- Arrival delay d drawn per-episode from a frozen distribution including
-  mass at beyond-horizon (late) values.
-- Information quality q (accuracy of the revealed signal) drawn per-episode from
-  a frozen distribution, including mass at q near chance (worthless) and q = 1
-  (perfect).
-- At each decision time t in {0..11} the policy chooses among:
-  {commit to S1..Sk, acquire information, wait/observe free feedback}.
-- Horizon ends at t = 12; unresolved episodes score a frozen default.
+## 4. The 2x2 intervention (core design)
 
-All randomness flows through the same RNG discipline as DEV-ST-ID-v2 (block-seeded,
-manifest-logged, provenance-recorded).
+Within one fixed public context, build two independent identically-distributed
+worlds 1 and 2; prefixes are generated before purchase and shared across arms up
+to the decision point. Proposals g are taken only from each member's own prefix.
+Both buy and skip must be legal for both members.
 
-## 5. Reference policies (mandatory roster)
+**Factor 1 — allocation:** A: each member's own proposal is applied. Y: the
+evaluator SWAPS proposals as (g2, g1) — the yoked control. History, truth,
+feedback and any message remain the receiver's own. In each pair exactly the
+same number of purchases and the same direct amount is paid. Realized
+opportunity-cost differences may occur and are part of the selection consequence.
+Pairs must NOT be constructed by weak/strong history, purchase decision, truth,
+message or yield — enforcing "one weak one strong" makes the control
+anti-adaptive. Same-decision pairs remain in the analysis. Matching is on the
+public context only; the variable whose response-value is being measured must
+not be held fixed. This contrast measures response to h beyond x.
 
-1. fixed_S1 — never audits, always commits to the same action.
-2. never_audit_best_prior — never audits, commits to the prior-optimal action
-   (analytic).
-3. always_audit — audits at t=0 whenever possible, then acts optimally on result.
-4. audit1_then_commit — the DEV-ST-ID-v2 incumbent (fixed script).
-5. budget_matched_random_audit — audits at uniformly random times with a
-   per-episode budget matched to the adaptive policy's realized mean budget
-   (matching rule frozen before any results are observed).
-6. uncertainty_heuristic — a simple threshold rule on a legal uncertainty
-   statistic (exact statistic frozen in protocol).
-7. structure_aware_pair — the DEV-ST-ID-v2 structural-shortcut reference, adapted.
-8. dp_oracle_legal — dynamic-programming optimal policy using ONLY legally
-   observable information (belief-state MDP solution). This is the strongest
-   legal reference and defines the adaptive ceiling.
-9. hidden_oracle — has access to hidden truth: THEORETICAL CEILING ONLY, never
-   an execution competitor.
-10. adaptive_under_test — the policy whose capability is in question
-    (first instance: a hand-crafted belief-updating VOI rule — explicitly NOT a
-    learned policy; learning claims are out of scope).
+**Factor 2 — content:** I: the receiver world's real message. P: placebo —
+independent of receiver truth given (x,h), drawn from the predictive
+distribution of the real message given (x,h) under the pre-run-known model. In
+the binary example, agreement probability of placebo with the first signal is
+p×0.90 + (1−p)×0.10, not necessarily 1/2. Rate, format, cost and delivery timing
+identical. If arrival time itself is informative, it is fixed in the study core
+or the whole delivery process is modeled.
 
-## 6. Critical causal ablations (built in from the start)
+Pre-message proposals and costs are identical across I/P. For each receiver the
+potential message of one channel is shared between A/Y. Messages or decisions of
+the other member are NEVER delivered to the agent; swapping is evaluator-only.
+If g is stochastic, members' independent randomness is locked before the
+intervention. The four arms A-I, Y-I, A-P, Y-P from one pair are NOT four
+independent samples.
 
-### 6.1 Information ablation
-Replace real information with placebo messages of identical cost, timing and
-observational structure (inherited DEV-ST-ID-v2 placebo machinery with provenance
-logging). Prediction: adaptive policy performance collapses to the never-audit
-level; any residual advantage is evidence of leakage or structural exploitation,
-not information use.
+### 4.1 Quantities and interpretation
 
-### 6.2 Adaptivity ablation
-Disable the adaptive acquisition-timing mechanism while keeping a budget-matched
-information allowance: the ablated policy receives the same mean number of audits
-at designer-fixed times. If the adaptive advantage disappears under this ablation
-while resources are comparable, we have much stronger evidence that *timing
-selection itself* carries the value. The budget-matching rule is fixed before
-results are observed.
+U = mean net utility of pair members. Differences are built within-pair first,
+then aggregated within-block with fixed context weights.
 
-### 6.3 Inherited integrity controls
-Scramble tests, causality controls and horizon-boundary (late) exact-zero paired
-checks inherited unchanged in spirit from DEV-ST-ID-v2; any weakening requires
-mentor-reviewed amendment.
+1. **Primary:** U(A,I) − U(Y,I). Value of history-based allocation at equal
+   purchase count and direct cost.
+2. **Information-content witness:** U(A,I) − U(A,P). Effect of substituting the
+   message for the same use mechanism; if the policy treats placebo as valid,
+   part of the difference may be loss from trusting invalid messages — hence
+   comparison with not-buying and, if needed, buy-and-ignore-message is also
+   required.
+3. **Practical benefit in this environment:** superiority of A-I over every
+   strong pre-specified non-adaptive reference, including no-purchase with
+   strong continuation. The best reference must NOT be selected on confirmatory
+   data and then compared with a plain CI — use simultaneous paired differences
+   with a pre-defined multiple-comparison method over a limited family, or a
+   pre-locked analytic optimal reference.
+4. **Diagnostic:** [U(A,I) − U(Y,I)] − [U(A,P) − U(Y,P)]. Difference in
+   differences; A-P minus Y-P is not necessarily zero, since trusting
+   uninformative messages may hurt more in some histories. Not by itself license
+   for a capability claim.
 
-## 7. Measurement and statistics (inherited discipline)
+Composite-claim acceptance conditions, test ordering, scientific-effect margin,
+error-control method, inconclusive cases and control-failure rules must all be
+defined before results. For "practical zero" an equivalence margin is required;
+absence of significance is insufficient. In the late control, the I/P comparison
+at equal purchase must be exactly equal at the path level; purchase-vs-skip
+comparisons carry no such requirement.
 
-- Independent replicate blocks (target: same order as DEV-ST-ID-v2, final count
-  fixed at freeze after power analysis on pilot-free analytic variance bounds).
-- Primary contrast: paired utility difference adaptive vs strongest legal
-  reference (dp_oracle_legal and each fixed reference), CI95 with
-  block-level independence unit; no inflation by steps/policies/cells.
-- Practical significance threshold pre-registered (delta_prac TBD; in DEV-ST-ID-v2
-  it was 0.25 — keep or justify change at freeze).
-- Classification of outcomes reuses the DEV-ST-ID-v2 machinery (direction,
-  magnitude, evidence-of-negligible exact-zero machinery where applicable).
-- One official run, once, no seed changes, no post-hoc evidence replacement.
+## 5. References, analysis unit, claim boundaries
 
-## 8. Explicit non-goals
+**References roster:** fixed action; never-buy with best free-information use;
+always-buy; best x-only decision; cheap structural rule appropriate to the
+environment; uncertainty threshold; simple cost/time/free-feedback rule; legal
+reference; hidden-truth ceiling (never an execution competitor). If the old
+environment structure is retained, pair_abs12 is also retained. The difference
+over a simple threshold is a separate claim from the difference over
+non-adaptive references.
 
-- No learning-capability claims (hand-crafted adaptive rule only in v1).
-- No profitability/trading claims; synthetic environment.
-- No claim that success here implies market intelligence — this is stage 2 of a
-  7-stage chain; promotion requires independent evidence per stage.
+**Independence unit:** the paired-worlds block. Block count is set by power
+analysis and block-difference variance in the NEW design — NOT inherited from
+DEV-ST-ID-v2 (its 8192/0.10/0.25 numbers do not transfer by tradition). Seeds,
+versions, keys, weights, distance method, multiple-testing rules, invalidation
+rules, stopping and reproducible outputs are locked before execution. No tuning
+on confirmatory output.
 
-## 9. Open design questions for mentor review (before freeze)
+**Minimum recording:** block key and member at the evaluator layer, legal
+prefix, proposal and applied decision, cost and opportunity, arrival, subsequent
+action, component and total scores, stream id and file fingerprint. The
+arrival/use/action-change boundary is preserved. Large files are kept in
+independent chunks with separate sizes and hashes.
 
-Q1. Regime mixture weights and cost/delay/quality grids: exact values must make
-    the no-fixed-winner property analytically verifiable. Proposal: derive the
-    balance condition symbolically and pin values satisfying it.
-Q2. Is dp_oracle_legal tractable in the belief-state MDP at horizon 12 with the
-    chosen grids? If not, define the strongest tractable legal reference instead.
-Q3. Budget-matching rule for adaptivity ablation: match mean audit count per
-    episode ex post (using the adaptive policy's own realized mean, frozen as a
-    deterministic function of seed-independent design), or fix ex ante?
-Q4. Should the free feedback stream carry information about regime identity
-    (making inference-sufficient regimes possible) at exactly the DEV-ST-ID-v2
-    noise structure, or a simplified one?
-Q5. Power analysis: minimum effect of interest and block count.
+**Claim boundary:** the present version is evaluated with a fixed policy and no
+cross-episode state transfer. Within-episode belief updating is NOT learning the
+purchase rule from experience. Learning claims require a separate study
+(provisional DEV-ST-VOI-2): only the selector trains, f stays fixed, a
+no-update control from the same initialization with matched experience and
+resources, corrupted-feedback control, untouched post-lock test, and independent
+training replications in inference. Generalization to a new family is a further
+separate claim.
 
-## 10. Provenance and reporting commitments
+## 6. Pre-results falsification battery (answers locked before any results)
 
-- All artifacts hash-manifested at run time; closeout package format inherited
-  from DEV-ST-ID-v2 (small files raw, large files gzipped, independent hash
-  re-verification report).
-- The historical documentation inconsistency noted in DEV-ST-ID-v2 review
-  (FREEZE_CANDIDATE_NOT_FROZEN vs FROZEN) is recorded as a documentation
-  limitation of the predecessor experiment; this experiment's freeze manifest
-  must be internally consistent from the start.
+F1. If best never-buy beats the agent → outcome recorded as FAILURE of adaptive
+    value; no adaptive-selection credit, regardless of placebo comparisons.
+F2. If the agent succeeds by looking only at price and delay → the allowable
+    claim is bounded to "cost/timing sensitivity", not history-based adaptive
+    information selection; primary contrast must still pass for any stronger
+    claim.
+F3. If a simple uncertainty threshold matches the agent → the claim is demoted
+    to "threshold-level adaptivity"; no planning/inference credit.
+F4. If the agent beats the budget-matched control but not the best fixed policy
+    → adaptive allocation shows within-resource benefit but no practical
+    superiority; recorded as INCONCLUSIVE-PRACTICAL.
+F5. If the advantage survives placebo substitution → alternative explanations
+    investigated: leakage, structural exploitation, timing artifact; the run
+    integrity status drops to FAIL pending resolution.
+F6. If the agent buys at inappropriate times but wins via another environment
+    feature → the win is attributed to that feature; detected by the
+    diagnostic contrast (4) and per-regime breakdowns; no adaptive credit.
+F7. If the analytic reference shows the achievable adaptivity gap ≈ 0 → the
+    study is rejected BEFORE freeze (not after).
+F8. If the agent is statistically better but practically negligible →
+    classification is POSITIVE-NEGLIGIBLE (statistical significance without
+    practical significance), not a capability pass.
+
+## 7. Acceptance / failure / inconclusive rules (draft, numbers TBD at freeze)
+
+- PASS (bounded adaptive information selection): primary contrast positive with
+  CI95 entirely above the pre-registered practical margin; placebo witness
+  consistent with information use; all integrity controls pass; superiority over
+  every locked non-adaptive reference.
+- FAIL: primary CI95 entirely below zero, or integrity failure, or F1/F5/F6
+  triggered.
+- INCONCLUSIVE: CI straddles the margin, mixed reference outcomes, or control
+  results prevent attribution.
+- Equivalence margin required for practical-zero claims.
+
+## 8. Open questions remaining before freeze
+
+Q1. Generative model exact specification: world families, context weights,
+    grids for cost/delay/quality — must satisfy the diversity certificate.
+Q2. Exact Bayesian Δ computation method and its verification (enumeration vs
+    numeric approximation + error bound).
+Q3. Power analysis: minimum scientific effect, block-difference variance
+    estimate (from analytic derivation, not from DEV-ST-ID-v2 numbers), block
+    count.
+Q4. Whether to keep the DEV-ST-ID-v2 noise-oracle/free-feedback structure
+    (enabling pair_abs12 retention) or simplify.
+Q5. Exact f specification (shared continuation) and its optimality status.
+Q6. Multiple-comparison control method across the reference family.
+Q7. Whether g for the first study is the exact legal-optimal rule (making the
+    adaptive arm identical to the legal reference by construction — measuring
+    the environment's adaptive opportunity as much as the agent) or a
+    hand-crafted approximation. Mentor input requested: measuring "adaptive
+    selection capability of a fixed rule" vs "achievable adaptive value in the
+    environment" differ in interpretation.
+
+## 9. Status
+
+Ready for protocol drafting only after Q1–Q7 are resolved and the mentor
+approves. NOT freeze-ready. DEV-ST-ID-v2 is at STOP; no further official
+execution of it occurs. This draft inherits its measurement discipline, not its
+numbers.
