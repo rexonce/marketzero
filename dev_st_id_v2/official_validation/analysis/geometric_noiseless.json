@@ -1,0 +1,76 @@
+{
+  "records": [
+    {
+      "cell_id": 1,
+      "chosen_specialist": "S1",
+      "optimal_specialist": "S1",
+      "oracle_utility": 6.0,
+      "row_id": "GEOMETRIC_NOISELESS",
+      "success": true,
+      "utility": 3.7
+    },
+    {
+      "cell_id": 2,
+      "chosen_specialist": "S1",
+      "optimal_specialist": "S1",
+      "oracle_utility": 13.200000000000001,
+      "row_id": "GEOMETRIC_NOISELESS",
+      "success": true,
+      "utility": 10.899999999999999
+    },
+    {
+      "cell_id": 3,
+      "chosen_specialist": "S1",
+      "optimal_specialist": "S1",
+      "oracle_utility": 6.0,
+      "row_id": "GEOMETRIC_NOISELESS",
+      "success": true,
+      "utility": 3.7
+    },
+    {
+      "cell_id": 4,
+      "chosen_specialist": "S1",
+      "optimal_specialist": "S1",
+      "oracle_utility": 13.200000000000001,
+      "row_id": "GEOMETRIC_NOISELESS",
+      "success": true,
+      "utility": 10.899999999999999
+    },
+    {
+      "cell_id": 5,
+      "chosen_specialist": "S2",
+      "optimal_specialist": "S2",
+      "oracle_utility": 6.0,
+      "row_id": "GEOMETRIC_NOISELESS",
+      "success": true,
+      "utility": 3.7
+    },
+    {
+      "cell_id": 6,
+      "chosen_specialist": "S2",
+      "optimal_specialist": "S2",
+      "oracle_utility": 13.200000000000001,
+      "row_id": "GEOMETRIC_NOISELESS",
+      "success": true,
+      "utility": 10.899999999999999
+    },
+    {
+      "cell_id": 7,
+      "chosen_specialist": "S2",
+      "optimal_specialist": "S2",
+      "oracle_utility": 6.0,
+      "row_id": "GEOMETRIC_NOISELESS",
+      "success": true,
+      "utility": 3.7
+    },
+    {
+      "cell_id": 8,
+      "chosen_specialist": "S2",
+      "optimal_specialist": "S2",
+      "oracle_utility": 13.200000000000001,
+      "row_id": "GEOMETRIC_NOISELESS",
+      "success": true,
+      "utility": 10.899999999999999
+    }
+  ]
+}

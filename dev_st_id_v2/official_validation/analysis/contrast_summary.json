@@ -1,0 +1,164 @@
+{
+  "AT_LATE_AUDIT1:diagnostic_audit1_minus_fixed_same_arm": {
+    "ci_high": -0.5499999999999997,
+    "ci_low": -0.5499999999999997,
+    "contrast_id": "AT_LATE_AUDIT1:diagnostic_audit1_minus_fixed_same_arm",
+    "direction": "NEGATIVE",
+    "magnitude": "NEGATIVE-PRACTICAL",
+    "mean": -0.5499999999999997,
+    "n_blocks": 8192
+  },
+  "AT_LATE_AUDIT1:diagnostic_informative_minus_placebo": {
+    "ci_high": 0.0,
+    "ci_low": 0.0,
+    "contrast_id": "AT_LATE_AUDIT1:diagnostic_informative_minus_placebo",
+    "direction": "INCONCLUSIVE",
+    "magnitude": "EVIDENCE-OF-NEGLIGIBLE",
+    "mean": 0.0,
+    "n_blocks": 8192
+  },
+  "AT_SLOW_AUDIT1:diagnostic_audit1_minus_fixed_same_arm": {
+    "ci_high": 0.5016324508553689,
+    "ci_low": 0.46994958039463147,
+    "contrast_id": "AT_SLOW_AUDIT1:diagnostic_audit1_minus_fixed_same_arm",
+    "direction": "POSITIVE",
+    "magnitude": "POSITIVE-PRACTICAL",
+    "mean": 0.4857910156250002,
+    "n_blocks": 8192
+  },
+  "AT_SLOW_AUDIT1:diagnostic_informative_minus_placebo": {
+    "ci_high": 1.057051712807328,
+    "ci_low": 1.0217812950051715,
+    "contrast_id": "AT_SLOW_AUDIT1:diagnostic_informative_minus_placebo",
+    "direction": "POSITIVE",
+    "magnitude": "POSITIVE-PRACTICAL",
+    "mean": 1.0394165039062497,
+    "n_blocks": 8192
+  },
+  "AT_TARGET_AUDIT1:diagnostic_audit1_minus_fixed_same_arm": {
+    "ci_high": 1.0395889309638255,
+    "ci_low": 0.9918441745049235,
+    "contrast_id": "AT_TARGET_AUDIT1:diagnostic_audit1_minus_fixed_same_arm",
+    "direction": "POSITIVE",
+    "magnitude": "POSITIVE-PRACTICAL",
+    "mean": 1.0157165527343746,
+    "n_blocks": 8192
+  },
+  "AT_TARGET_AUDIT1:primary_informative_minus_placebo": {
+    "ci_high": 1.59371068760887,
+    "ci_low": 1.5406887264536295,
+    "contrast_id": "AT_TARGET_AUDIT1:primary_informative_minus_placebo",
+    "direction": "POSITIVE",
+    "magnitude": "POSITIVE-PRACTICAL",
+    "mean": 1.5671997070312498,
+    "n_blocks": 8192
+  },
+  "T_LATE_ALL:diagnostic_audit1_minus_fixed_same_arm": {
+    "ci_high": -0.5499999999999997,
+    "ci_low": -0.5499999999999997,
+    "contrast_id": "T_LATE_ALL:diagnostic_audit1_minus_fixed_same_arm",
+    "direction": "NEGATIVE",
+    "magnitude": "NEGATIVE-PRACTICAL",
+    "mean": -0.5499999999999997,
+    "n_blocks": 8192
+  },
+  "T_LATE_ALL:diagnostic_audit1_minus_pair_abs12_same_arm": {
+    "ci_high": -1.008465623929032,
+    "ci_low": -1.0537536143522177,
+    "contrast_id": "T_LATE_ALL:diagnostic_audit1_minus_pair_abs12_same_arm",
+    "direction": "NEGATIVE",
+    "magnitude": "NEGATIVE-PRACTICAL",
+    "mean": -1.0311096191406248,
+    "n_blocks": 8192
+  },
+  "T_LATE_ALL:diagnostic_informative_minus_placebo": {
+    "ci_high": 0.0,
+    "ci_low": 0.0,
+    "contrast_id": "T_LATE_ALL:diagnostic_informative_minus_placebo",
+    "direction": "INCONCLUSIVE",
+    "magnitude": "EVIDENCE-OF-NEGLIGIBLE",
+    "mean": 0.0,
+    "n_blocks": 8192
+  },
+  "T_LATE_ALL:reference_pair_abs12_minus_fixed": {
+    "ci_high": 0.5037536143522178,
+    "ci_low": 0.45846562392903223,
+    "contrast_id": "T_LATE_ALL:reference_pair_abs12_minus_fixed",
+    "direction": "POSITIVE",
+    "magnitude": "POSITIVE-PRACTICAL",
+    "mean": 0.481109619140625,
+    "n_blocks": 8192
+  },
+  "T_SLOW_ALL:diagnostic_audit1_minus_fixed_same_arm": {
+    "ci_high": 0.5055233209167943,
+    "ci_low": 0.48308751892695617,
+    "contrast_id": "T_SLOW_ALL:diagnostic_audit1_minus_fixed_same_arm",
+    "direction": "POSITIVE",
+    "magnitude": "POSITIVE-PRACTICAL",
+    "mean": 0.49430541992187527,
+    "n_blocks": 8192
+  },
+  "T_SLOW_ALL:diagnostic_audit1_minus_pair_abs12_same_arm": {
+    "ci_high": 0.06257180705491881,
+    "ci_low": 0.011427216382581745,
+    "contrast_id": "T_SLOW_ALL:diagnostic_audit1_minus_pair_abs12_same_arm",
+    "direction": "POSITIVE",
+    "magnitude": "EVIDENCE-OF-NEGLIGIBLE",
+    "mean": 0.03699951171875028,
+    "n_blocks": 8192
+  },
+  "T_SLOW_ALL:diagnostic_informative_minus_placebo": {
+    "ci_high": 1.0479772567018122,
+    "ci_low": 1.0229455948606878,
+    "contrast_id": "T_SLOW_ALL:diagnostic_informative_minus_placebo",
+    "direction": "POSITIVE",
+    "magnitude": "POSITIVE-PRACTICAL",
+    "mean": 1.03546142578125,
+    "n_blocks": 8192
+  },
+  "T_SLOW_ALL:reference_pair_abs12_minus_fixed": {
+    "ci_high": 0.4800600800600989,
+    "ci_low": 0.4345517363461511,
+    "contrast_id": "T_SLOW_ALL:reference_pair_abs12_minus_fixed",
+    "direction": "POSITIVE",
+    "magnitude": "POSITIVE-PRACTICAL",
+    "mean": 0.457305908203125,
+    "n_blocks": 8192
+  },
+  "T_TARGET_ALL:diagnostic_audit1_minus_fixed_same_arm": {
+    "ci_high": 1.027729671144155,
+    "ci_low": 0.994474918699595,
+    "contrast_id": "T_TARGET_ALL:diagnostic_audit1_minus_fixed_same_arm",
+    "direction": "POSITIVE",
+    "magnitude": "POSITIVE-PRACTICAL",
+    "mean": 1.011102294921875,
+    "n_blocks": 8192
+  },
+  "T_TARGET_ALL:diagnostic_audit1_minus_pair_abs12_same_arm": {
+    "ci_high": 0.5381191462576242,
+    "ci_low": 0.4812167912423759,
+    "contrast_id": "T_TARGET_ALL:diagnostic_audit1_minus_pair_abs12_same_arm",
+    "direction": "POSITIVE",
+    "magnitude": "POSITIVE-PRACTICAL",
+    "mean": 0.5096679687500001,
+    "n_blocks": 8192
+  },
+  "T_TARGET_ALL:diagnostic_informative_minus_placebo": {
+    "ci_high": 1.583805619274036,
+    "ci_low": 1.5464739217415886,
+    "contrast_id": "T_TARGET_ALL:diagnostic_informative_minus_placebo",
+    "direction": "POSITIVE",
+    "magnitude": "POSITIVE-PRACTICAL",
+    "mean": 1.5651397705078123,
+    "n_blocks": 8192
+  },
+  "T_TARGET_ALL:reference_pair_abs12_minus_fixed": {
+    "ci_high": 0.5241529815286876,
+    "ci_low": 0.4787156708150624,
+    "contrast_id": "T_TARGET_ALL:reference_pair_abs12_minus_fixed",
+    "direction": "POSITIVE",
+    "magnitude": "POSITIVE-PRACTICAL",
+    "mean": 0.501434326171875,
+    "n_blocks": 8192
+  }
+}
