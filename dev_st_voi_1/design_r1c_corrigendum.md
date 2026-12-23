@@ -42,11 +42,11 @@ full legal pre-purchase history:
 
     V(H) − V(p_h) = [V(H) − V(S)] + [V(S) − V(p_h)]
 
-Both gaps are zero in O1, for different reasons: the first because Δ is
-S-measurable (no beyond-S opportunity), the second because in the binary
-symmetric model the posterior is one-dimensional and p_h determines the
-agreement class so no within-S richness exists beyond confidence either. For
-the hand rule, exact check consistent with previous numbers:
+In O1, V(H) − V(S) = 0 because Δ is S-measurable. Separately, V(S) − V(p_h) = 0
+in this specific candidate because d_S = Δ is positive for k=1 in every
+context and negative for agreement in every context. At fixed confidence, z
+changes the magnitude but not the sign of d_S. Thus a confidence-only rule
+attains V(S). For the hand rule, exact check consistent with previous numbers:
 
     E[g_H·Δ] − V(S) = B_H − G = −7/10000
 
@@ -100,9 +100,11 @@ selector never had (V(H) − V(T)) plus rule loss given what it did have.
     Operative:    G_access > 0   — does NOT imply rule success;
                                    access may be partial
 
-If T does not include S, nestedness is not assumed and the difference
-V(T) − V(S) is interpreted as the value of adding T to S rather than a nested
-gap. No new input is given to the selector in this memo.
+If T does not contain S, V(T) − V(S) compares T alone with S alone and can be
+negative. Let U = S ∨ T denote joint observation. The value of adding T to S
+is V(U) − V(S) ≥ 0, not generally V(T) − V(S). The latter equals
+[V(U) − V(S)] − [V(U) − V(T)]. The preceding G_access classification assumes
+S ⊆ T ⊆ H. U is a comparison only; the selector still receives T alone.
 
 ## R1-C4. Attribution and checklist correction — the five conditions are NOT iff
 
