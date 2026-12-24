@@ -1,5 +1,6 @@
 """Scan richer r-grid for natural g_H/g* divergence — DESIGN ANALYSIS ONLY."""
-exec(open('/home/ubuntu/voi1_design/enumerate_candidate.py').read().split('print("=== Candidate')[0])
+import os as _os
+exec(open(_os.path.join(_os.path.dirname(_os.path.abspath(__file__)), 'enumerate_candidate.py')).read().split('print("=== Candidate')[0])
 from math import comb
 p0,n0,q,qf,c=0.7,2,0.9,0.85,0.15
 def kprob(k):

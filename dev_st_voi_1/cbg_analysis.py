@@ -1,5 +1,6 @@
 """Per-context C/B/G computation for candidate DEV-ST-VOI-1 model — DESIGN ANALYSIS ONLY."""
-exec(open('/home/ubuntu/voi1_design/enumerate_candidate.py').read().split('print("=== Candidate')[0])
+import os as _os
+exec(open(_os.path.join(_os.path.dirname(_os.path.abspath(__file__)), 'enumerate_candidate.py')).read().split('print("=== Candidate')[0])
 from math import comb
 
 def analyze(p0, n0, q, qf, r1, r0, c, w_z1=0.5, eps=0.05):

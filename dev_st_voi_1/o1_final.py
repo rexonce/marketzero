@@ -1,5 +1,6 @@
 """O1 numerical candidate: 3 channel states, exact enumeration, full certificate. DESIGN ANALYSIS ONLY."""
-exec(open('/home/ubuntu/voi1_design/enumerate_candidate.py').read().split('print("=== Candidate')[0])
+import os as _os
+exec(open(_os.path.join(_os.path.dirname(_os.path.abspath(__file__)), 'enumerate_candidate.py')).read().split('print("=== Candidate')[0])
 from math import comb
 import json
 
