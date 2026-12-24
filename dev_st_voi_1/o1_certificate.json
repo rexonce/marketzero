@@ -1,0 +1,172 @@
+{
+ "model": {
+  "p0": 0.7,
+  "n0": 2,
+  "q": 0.9,
+  "qf": 0.85,
+  "c": 0.15,
+  "channel_states": [
+   [
+    "z0",
+    0.0
+   ],
+   [
+    "z1",
+    0.5
+   ],
+   [
+    "z2",
+    0.7
+   ]
+  ],
+  "eps": 0.05
+ },
+ "histories": [
+  {
+   "z": "z0",
+   "k": 0,
+   "mass": 0.29,
+   "p_h": 0.8448,
+   "r": 0.0,
+   "delta": -0.094828,
+   "gH": false,
+   "gstar": false,
+   "disagree": false
+  },
+  {
+   "z": "z0",
+   "k": 1,
+   "mass": 0.42,
+   "p_h": 0.5,
+   "r": 0.0,
+   "delta": 0.25,
+   "gH": true,
+   "gstar": true,
+   "disagree": false
+  },
+  {
+   "z": "z0",
+   "k": 2,
+   "mass": 0.29,
+   "p_h": 0.8448,
+   "r": 0.0,
+   "delta": -0.094828,
+   "gH": false,
+   "gstar": false,
+   "disagree": false
+  },
+  {
+   "z": "z1",
+   "k": 0,
+   "mass": 0.29,
+   "p_h": 0.8448,
+   "r": 0.5,
+   "delta": -0.071983,
+   "gH": false,
+   "gstar": false,
+   "disagree": false
+  },
+  {
+   "z": "z1",
+   "k": 1,
+   "mass": 0.42,
+   "p_h": 0.5,
+   "r": 0.5,
+   "delta": 0.075,
+   "gH": true,
+   "gstar": true,
+   "disagree": false
+  },
+  {
+   "z": "z1",
+   "k": 2,
+   "mass": 0.29,
+   "p_h": 0.8448,
+   "r": 0.5,
+   "delta": -0.071983,
+   "gH": false,
+   "gstar": false,
+   "disagree": false
+  },
+  {
+   "z": "z2",
+   "k": 0,
+   "mass": 0.29,
+   "p_h": 0.8448,
+   "r": 0.7,
+   "delta": -0.062845,
+   "gH": false,
+   "gstar": false,
+   "disagree": false
+  },
+  {
+   "z": "z2",
+   "k": 1,
+   "mass": 0.42,
+   "p_h": 0.5,
+   "r": 0.7,
+   "delta": 0.005,
+   "gH": false,
+   "gstar": true,
+   "disagree": true
+  },
+  {
+   "z": "z2",
+   "k": 2,
+   "mass": 0.29,
+   "p_h": 0.8448,
+   "r": 0.7,
+   "delta": -0.062845,
+   "gH": false,
+   "gstar": false,
+   "disagree": false
+  }
+ ],
+ "per_context": {
+  "z0": {
+   "weight": 0.3333333333333333,
+   "mu": 0.05,
+   "G": 0.055,
+   "B_star": 0.055,
+   "C_star": 0.084,
+   "B_H": 0.055,
+   "C_H": 0.084,
+   "m_pos": 0.42,
+   "m_neg": 0.58,
+   "bound_G_min": 0.021
+  },
+  "z1": {
+   "weight": 0.3333333333333333,
+   "mu": -0.0103,
+   "G": 0.0315,
+   "B_star": 0.0315,
+   "C_star": 0.0358,
+   "B_H": 0.0315,
+   "C_H": 0.0358,
+   "m_pos": 0.42,
+   "m_neg": 0.58,
+   "bound_G_min": 0.021
+  },
+  "z2": {
+   "weight": 0.3333333333333333,
+   "mu": -0.0344,
+   "G": 0.0021,
+   "B_star": 0.0021,
+   "C_star": 0.0165,
+   "B_H": 0.0,
+   "C_H": 0.0,
+   "m_pos": 0,
+   "m_neg": 0.58,
+   "bound_G_min": 0.0
+  }
+ },
+ "weighted": {
+  "G": 0.0295,
+  "B_star": 0.0295,
+  "C_star": 0.0454
+ },
+ "gH_vs_gstar": {
+  "disagreement_mass": 0.14,
+  "value_weighted_loss": 0.0007
+ }
+}
