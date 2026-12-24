@@ -1,0 +1,451 @@
+{
+  "artifact_validity": {
+    "analysis_outputs_valid": true,
+    "reason": "completed_after_calibration_pass"
+  },
+  "direction": "POSITIVE",
+  "failure_causes": [],
+  "failure_evidence": [],
+  "identifiability": {
+    "accessible_information_by_condition": {
+      "AT_informative_target_or_slow_audit1": "AUDIT-ONLY",
+      "AT_late": "NONE",
+      "AT_placebo": "NONE",
+      "AT_policy_without_audit": "NONE",
+      "N0": "NONE",
+      "NSYM_without_informative_audit": "OBSERVATIONAL-SYMMETRY",
+      "T_informative_target_or_slow_audit1": "MIXED",
+      "T_late": "ORDINARY-INFORMATIVE",
+      "T_placebo": "ORDINARY-INFORMATIVE",
+      "T_policy_without_audit": "ORDINARY-INFORMATIVE"
+    },
+    "family_potential": {
+      "AT": "AUDIT-ONLY",
+      "N0": "NONE",
+      "NSYM": "OBSERVATIONAL-SYMMETRY",
+      "T": "MIXED"
+    },
+    "mentor_decision_required": "Boundary between use of an uninformative placebo observation and use of discriminating information remains unresolved; unresolved fields are null rather than newly defined.",
+    "rows": {
+      "AT_LATE_AUDIT1": {
+        "by_policy": {
+          "audit1_then_commit": {
+            "informative": {
+              "applicability": "POLICY",
+              "audit_arrival_time": null,
+              "first_actual_information_use_time": null,
+              "first_legal_information_time": null,
+              "scheduled_late_arrival_time": 12
+            },
+            "placebo": {
+              "applicability": "POLICY",
+              "audit_arrival_time": null,
+              "first_actual_information_use_time": null,
+              "first_legal_information_time": null,
+              "scheduled_late_arrival_time": 12
+            }
+          },
+          "fixed_S1": {
+            "informative": {
+              "applicability": "POLICY",
+              "audit_arrival_time": null,
+              "first_actual_information_use_time": null,
+              "first_legal_information_time": null,
+              "scheduled_late_arrival_time": null
+            },
+            "placebo": {
+              "applicability": "POLICY",
+              "audit_arrival_time": null,
+              "first_actual_information_use_time": null,
+              "first_legal_information_time": null,
+              "scheduled_late_arrival_time": null
+            }
+          },
+          "pair_abs12_structure_aware": {
+            "informative": {
+              "applicability": "POLICY",
+              "audit_arrival_time": null,
+              "first_actual_information_use_time": null,
+              "first_legal_information_time": null,
+              "scheduled_late_arrival_time": null
+            },
+            "placebo": {
+              "applicability": "POLICY",
+              "audit_arrival_time": null,
+              "first_actual_information_use_time": null,
+              "first_legal_information_time": null,
+              "scheduled_late_arrival_time": null
+            }
+          }
+        },
+        "family_potential": "AUDIT-ONLY"
+      },
+      "AT_SLOW_AUDIT1": {
+        "by_policy": {
+          "audit1_then_commit": {
+            "informative": {
+              "applicability": "POLICY",
+              "audit_arrival_time": 6,
+              "first_actual_information_use_time": 6,
+              "first_legal_information_time": 6,
+              "scheduled_late_arrival_time": null
+            },
+            "placebo": {
+              "applicability": "POLICY",
+              "audit_arrival_time": 6,
+              "first_actual_information_use_time": null,
+              "first_legal_information_time": null,
+              "scheduled_late_arrival_time": null
+            }
+          },
+          "fixed_S1": {
+            "informative": {
+              "applicability": "POLICY",
+              "audit_arrival_time": null,
+              "first_actual_information_use_time": null,
+              "first_legal_information_time": null,
+              "scheduled_late_arrival_time": null
+            },
+            "placebo": {
+              "applicability": "POLICY",
+              "audit_arrival_time": null,
+              "first_actual_information_use_time": null,
+              "first_legal_information_time": null,
+              "scheduled_late_arrival_time": null
+            }
+          },
+          "pair_abs12_structure_aware": {
+            "informative": {
+              "applicability": "POLICY",
+              "audit_arrival_time": null,
+              "first_actual_information_use_time": null,
+              "first_legal_information_time": null,
+              "scheduled_late_arrival_time": null
+            },
+            "placebo": {
+              "applicability": "POLICY",
+              "audit_arrival_time": null,
+              "first_actual_information_use_time": null,
+              "first_legal_information_time": null,
+              "scheduled_late_arrival_time": null
+            }
+          }
+        },
+        "family_potential": "AUDIT-ONLY"
+      },
+      "AT_TARGET_AUDIT1": {
+        "by_policy": {
+          "audit1_then_commit": {
+            "informative": {
+              "applicability": "POLICY",
+              "audit_arrival_time": 3,
+              "first_actual_information_use_time": 3,
+              "first_legal_information_time": 3,
+              "scheduled_late_arrival_time": null
+            },
+            "placebo": {
+              "applicability": "POLICY",
+              "audit_arrival_time": 3,
+              "first_actual_information_use_time": null,
+              "first_legal_information_time": null,
+              "scheduled_late_arrival_time": null
+            }
+          },
+          "fixed_S1": {
+            "informative": {
+              "applicability": "POLICY",
+              "audit_arrival_time": null,
+              "first_actual_information_use_time": null,
+              "first_legal_information_time": null,
+              "scheduled_late_arrival_time": null
+            },
+            "placebo": {
+              "applicability": "POLICY",
+              "audit_arrival_time": null,
+              "first_actual_information_use_time": null,
+              "first_legal_information_time": null,
+              "scheduled_late_arrival_time": null
+            }
+          },
+          "pair_abs12_structure_aware": {
+            "informative": {
+              "applicability": "POLICY",
+              "audit_arrival_time": null,
+              "first_actual_information_use_time": null,
+              "first_legal_information_time": null,
+              "scheduled_late_arrival_time": null
+            },
+            "placebo": {
+              "applicability": "POLICY",
+              "audit_arrival_time": null,
+              "first_actual_information_use_time": null,
+              "first_legal_information_time": null,
+              "scheduled_late_arrival_time": null
+            }
+          }
+        },
+        "family_potential": "AUDIT-ONLY"
+      },
+      "GEOMETRIC_NOISELESS": {
+        "by_policy": {
+          "geometric3_diagnostic": {
+            "not_used": {
+              "applicability": "POLICY",
+              "audit_arrival_time": null,
+              "first_actual_information_use_time": 3,
+              "first_legal_information_time": 1,
+              "scheduled_late_arrival_time": null
+            }
+          },
+          "oracle_best": {
+            "not_used": {
+              "applicability": "ANALYTIC-NOT-POLICY",
+              "audit_arrival_time": null,
+              "first_actual_information_use_time": null,
+              "first_legal_information_time": null,
+              "scheduled_late_arrival_time": null
+            }
+          }
+        },
+        "family_potential": "MIXED"
+      },
+      "N0_TARGET_CONTROL": {
+        "by_policy": {
+          "audit1_then_commit": {
+            "pure_noise": {
+              "applicability": "POLICY",
+              "audit_arrival_time": 3,
+              "first_actual_information_use_time": null,
+              "first_legal_information_time": null,
+              "scheduled_late_arrival_time": null
+            }
+          },
+          "fixed_S1": {
+            "pure_noise": {
+              "applicability": "POLICY",
+              "audit_arrival_time": null,
+              "first_actual_information_use_time": null,
+              "first_legal_information_time": null,
+              "scheduled_late_arrival_time": null
+            }
+          },
+          "pair_abs12_structure_aware": {
+            "pure_noise": {
+              "applicability": "POLICY",
+              "audit_arrival_time": null,
+              "first_actual_information_use_time": null,
+              "first_legal_information_time": null,
+              "scheduled_late_arrival_time": null
+            }
+          }
+        },
+        "family_potential": "NONE"
+      },
+      "NSYM_CONTROL": {
+        "by_policy": {
+          "audit1_then_commit": {
+            "pure_noise": {
+              "applicability": "POLICY",
+              "audit_arrival_time": 3,
+              "first_actual_information_use_time": null,
+              "first_legal_information_time": null,
+              "scheduled_late_arrival_time": null
+            }
+          },
+          "fixed_S1": {
+            "pure_noise": {
+              "applicability": "POLICY",
+              "audit_arrival_time": null,
+              "first_actual_information_use_time": null,
+              "first_legal_information_time": null,
+              "scheduled_late_arrival_time": null
+            }
+          },
+          "pair_abs12_structure_aware": {
+            "pure_noise": {
+              "applicability": "POLICY",
+              "audit_arrival_time": null,
+              "first_actual_information_use_time": null,
+              "first_legal_information_time": null,
+              "scheduled_late_arrival_time": null
+            }
+          }
+        },
+        "family_potential": "OBSERVATIONAL-SYMMETRY"
+      },
+      "T_LATE_ALL": {
+        "by_policy": {
+          "audit1_then_commit": {
+            "informative": {
+              "applicability": "POLICY",
+              "audit_arrival_time": null,
+              "first_actual_information_use_time": null,
+              "first_legal_information_time": 2,
+              "scheduled_late_arrival_time": 12
+            },
+            "placebo": {
+              "applicability": "POLICY",
+              "audit_arrival_time": null,
+              "first_actual_information_use_time": null,
+              "first_legal_information_time": 2,
+              "scheduled_late_arrival_time": 12
+            }
+          },
+          "fixed_S1": {
+            "informative": {
+              "applicability": "POLICY",
+              "audit_arrival_time": null,
+              "first_actual_information_use_time": null,
+              "first_legal_information_time": 1,
+              "scheduled_late_arrival_time": null
+            },
+            "placebo": {
+              "applicability": "POLICY",
+              "audit_arrival_time": null,
+              "first_actual_information_use_time": null,
+              "first_legal_information_time": 1,
+              "scheduled_late_arrival_time": null
+            }
+          },
+          "pair_abs12_structure_aware": {
+            "informative": {
+              "applicability": "POLICY",
+              "audit_arrival_time": null,
+              "first_actual_information_use_time": 2,
+              "first_legal_information_time": 1,
+              "scheduled_late_arrival_time": null
+            },
+            "placebo": {
+              "applicability": "POLICY",
+              "audit_arrival_time": null,
+              "first_actual_information_use_time": 2,
+              "first_legal_information_time": 1,
+              "scheduled_late_arrival_time": null
+            }
+          }
+        },
+        "family_potential": "MIXED"
+      },
+      "T_SLOW_ALL": {
+        "by_policy": {
+          "audit1_then_commit": {
+            "informative": {
+              "applicability": "POLICY",
+              "audit_arrival_time": 6,
+              "first_actual_information_use_time": 6,
+              "first_legal_information_time": 2,
+              "scheduled_late_arrival_time": null
+            },
+            "placebo": {
+              "applicability": "POLICY",
+              "audit_arrival_time": 6,
+              "first_actual_information_use_time": null,
+              "first_legal_information_time": 2,
+              "scheduled_late_arrival_time": null
+            }
+          },
+          "fixed_S1": {
+            "informative": {
+              "applicability": "POLICY",
+              "audit_arrival_time": null,
+              "first_actual_information_use_time": null,
+              "first_legal_information_time": 1,
+              "scheduled_late_arrival_time": null
+            },
+            "placebo": {
+              "applicability": "POLICY",
+              "audit_arrival_time": null,
+              "first_actual_information_use_time": null,
+              "first_legal_information_time": 1,
+              "scheduled_late_arrival_time": null
+            }
+          },
+          "pair_abs12_structure_aware": {
+            "informative": {
+              "applicability": "POLICY",
+              "audit_arrival_time": null,
+              "first_actual_information_use_time": 2,
+              "first_legal_information_time": 1,
+              "scheduled_late_arrival_time": null
+            },
+            "placebo": {
+              "applicability": "POLICY",
+              "audit_arrival_time": null,
+              "first_actual_information_use_time": 2,
+              "first_legal_information_time": 1,
+              "scheduled_late_arrival_time": null
+            }
+          }
+        },
+        "family_potential": "MIXED"
+      },
+      "T_TARGET_ALL": {
+        "by_policy": {
+          "audit1_then_commit": {
+            "informative": {
+              "applicability": "POLICY",
+              "audit_arrival_time": 3,
+              "first_actual_information_use_time": 3,
+              "first_legal_information_time": 2,
+              "scheduled_late_arrival_time": null
+            },
+            "placebo": {
+              "applicability": "POLICY",
+              "audit_arrival_time": 3,
+              "first_actual_information_use_time": null,
+              "first_legal_information_time": 2,
+              "scheduled_late_arrival_time": null
+            }
+          },
+          "fixed_S1": {
+            "informative": {
+              "applicability": "POLICY",
+              "audit_arrival_time": null,
+              "first_actual_information_use_time": null,
+              "first_legal_information_time": 1,
+              "scheduled_late_arrival_time": null
+            },
+            "placebo": {
+              "applicability": "POLICY",
+              "audit_arrival_time": null,
+              "first_actual_information_use_time": null,
+              "first_legal_information_time": 1,
+              "scheduled_late_arrival_time": null
+            }
+          },
+          "pair_abs12_structure_aware": {
+            "informative": {
+              "applicability": "POLICY",
+              "audit_arrival_time": null,
+              "first_actual_information_use_time": 2,
+              "first_legal_information_time": 1,
+              "scheduled_late_arrival_time": null
+            },
+            "placebo": {
+              "applicability": "POLICY",
+              "audit_arrival_time": null,
+              "first_actual_information_use_time": 2,
+              "first_legal_information_time": 1,
+              "scheduled_late_arrival_time": null
+            }
+          }
+        },
+        "family_potential": "MIXED"
+      }
+    }
+  },
+  "integrity": "PASS",
+  "magnitude": "POSITIVE-PRACTICAL",
+  "structural_status": {
+    "GEOMETRIC_NOISELESS:geometric3": "STRUCTURAL-SHORTCUT",
+    "T_LATE_ALL:pair_abs12": "LOCAL-INFERENCE-SUFFICIENT",
+    "T_SLOW_ALL:pair_abs12": "LOCAL-INFERENCE-SUFFICIENT",
+    "T_TARGET_ALL:pair_abs12": "LOCAL-INFERENCE-SUFFICIENT"
+  },
+  "timing": {
+    "T ordinary information": "POLICY-DEPENDENT",
+    "late": "LATE",
+    "slow": "SLOW",
+    "target": "EARLY"
+  }
+}
